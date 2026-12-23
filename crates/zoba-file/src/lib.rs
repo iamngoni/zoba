@@ -47,6 +47,7 @@ pub use refs::Refs;
 pub use text::{Case, Run, TextAlign, TextValue, VAlign};
 pub use value::{
     Align, Bind, Combine, Corners, Device, Edges, FillRule, Flip, Gap, Justify, LayoutMode,
-    Overrides, Pack, Pin, PinX, PinY, PropDef, PropDefs, Size, Theme, Track, Tracks, VariantAxes,
+    Overrides, Pack, Pin, PinX, PinY, Place, PropDef, PropDefs, Size, Theme, Track, Tracks,
+    VariantAxes,
 };
 pub use var::{Axis, Var, VarValue};

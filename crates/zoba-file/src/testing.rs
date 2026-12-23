@@ -98,9 +98,10 @@ pub fn paint() -> impl Strategy<Value = Json> {
     let point = || (fraction(), fraction()).prop_map(|(x, y)| json!([x, y]));
     let kind = prop_oneof![
         color().prop_map(|color| json!({"paint": "solid", "color": color})),
-        (point(), point(), stops()).prop_map(|(from, to, stops)| json!({"paint": "linear", "from": from, "to": to, "stops": stops})),
-        (point(), point(), stops()).prop_map(|(at, size, stops)| json!({"paint": "radial", "at": at, "size": size, "stops": stops})),
+        (point(), point(), any::<bool>(), stops()).prop_map(|(from, to, stretch, stops)| json!({"paint": "linear", "from": from, "to": to, "stretch": stretch, "stops": stops})),
+        (point(), point(), 0..360, any::<bool>(), stops()).prop_map(|(at, size, angle, stretch, stops)| json!({"paint": "radial", "at": at, "size": size, "angle": angle, "stretch": stretch, "stops": stops})),
         (point(), 0..360, stops()).prop_map(|(at, angle, stops)| json!({"paint": "angular", "at": at, "angle": angle, "stops": stops})),
+        (point(), point(), 0..360, any::<bool>(), stops()).prop_map(|(at, size, angle, stretch, stops)| json!({"paint": "angular", "at": at, "size": size, "angle": angle, "stretch": stretch, "stops": stops})),
         vec(color(), 4).prop_map(|colors| json!({"paint": "mesh", "columns": 2, "rows": 2, "colors": colors})),
         word(&["cover", "contain", "stretch", "tile"]).prop_map(|fit| json!({"paint": "image", "asset": "hero-9f2c41", "fit": fit, "crop": [0, 0.25, 1, 0.75]})),
         inputs().prop_map(|inputs| json!({"paint": "shader", "asset": "grain-71bc02", "inputs": inputs})),
@@ -149,8 +150,8 @@ pub fn value_for(key: Key) -> BoxedStrategy<Json> {
         Key::X | Key::Y | Key::MinW | Key::MaxW | Key::MinH | Key::MaxH | Key::Rotate | Key::FontSize | Key::Weight | Key::LineHeight | Key::Tracking | Key::Lines | Key::Sides | Key::Zoom => number().boxed(),
         Key::W | Key::H => size().boxed(),
         Key::Opacity | Key::Hole => fraction().boxed(),
-        Key::Flip => word(&["x", "y", "xy"]).boxed(),
-        Key::Place => Just(json!("free")).boxed(),
+        Key::Flip => word(&["x", "y", "xy", "none"]).boxed(),
+        Key::Place => word(&["free", "flow"]).boxed(),
         Key::Pin => (select(&["left", "right", "center"][..]), select(&["top", "bottom", "middle"][..])).prop_map(|(x, y)| json!([x, y])).boxed(),
         Key::Of => prop_oneof![id().prop_map(|id| json!(id.as_str())), id().prop_map(|id| json!(format!("kit:{id}")))].boxed(),
         Key::Variant | Key::Theme => vec((name(), name()), 0..3).prop_map(|all| all.into_iter().map(|(axis, value)| (axis, json!(value))).collect::<serde_json::Map<_, _>>().into()).boxed(),

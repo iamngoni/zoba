@@ -181,7 +181,7 @@ pub(crate) fn band(shape: &RRect, border: &Border, pixels: Option<Pixels>) -> (R
     if let Some(pixels) = pixels {
         // The inner edge follows from the outer one, so every side stays as
         // thick as it was asked to be.
-        outer = RRect::new_rect_radii(pixels.snap(*outer.rect()), outer.radii_ref());
+        outer = pixels.snap(&outer);
     }
     let inner = grown(&outer, times(-1.0));
     (outer, inner)

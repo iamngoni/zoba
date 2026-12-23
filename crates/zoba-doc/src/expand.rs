@@ -140,7 +140,7 @@ pub(crate) const OWN: &[Key] = &[
 ];
 
 /// Keys a component has for itself, and never gives to its uses.
-pub(crate) const UNSHARED: &[Key] = &[
+pub const UNSHARED: &[Key] = &[
     Key::Component,
     Key::Props,
     Key::Variant,

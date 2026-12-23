@@ -137,6 +137,29 @@ fn only_an_upright_canvas_has_pixels_to_line_up_with() {
     assert!(Pixels::of(canvas).is_none());
 }
 
+#[test]
+fn only_straight_sides_are_lined_up_with_the_pixels() {
+    let pixels = Pixels {
+        scale: (1.0, 1.0),
+        shift: (0.0, 0.0),
+    };
+    let snap = |radii: [f32; 4]| {
+        let rect = SkRect::from_xywh(0.4, 0.4, 60.0, 20.0);
+        let radii = radii.map(|radius| Vector::new(radius, radius));
+        *pixels.snap(&RRect::new_rect_radii(rect, &radii)).rect()
+    };
+    assert_eq!(snap([0.0; 4]), SkRect::new(0.0, 0.0, 60.0, 20.0));
+    assert_eq!(snap([4.0; 4]), SkRect::new(0.0, 0.0, 60.0, 20.0));
+    let pill = snap([10.0; 4]);
+    assert_eq!(
+        pill,
+        SkRect::new(0.4, 0.0, 60.4, 20.0),
+        "its ends are round"
+    );
+    let tab = snap([10.0, 0.0, 0.0, 10.0]);
+    assert_eq!(tab, SkRect::new(0.4, 0.0, 60.0, 20.0));
+}
+
 proptest! {
     #![proptest_config(zoba_file::testing::config(256))]
 
@@ -148,21 +171,32 @@ proptest! {
     ) {
         let pixels = Pixels { scale: (scale, scale), shift: (shift, shift) };
         let rect = SkRect::from_xywh(x, y, w, h);
-        let snapped = pixels.snap(rect);
+        let snap = |rect: SkRect| *pixels.snap(&RRect::new_rect(rect)).rect();
+        let snapped = snap(rect);
         let sides = |rect: SkRect| [rect.left, rect.top, rect.right, rect.bottom];
         for (before, after) in sides(rect).into_iter().zip(sides(snapped)) {
             prop_assert!((before - after).abs() * scale <= 0.51);
         }
-        if w * scale >= 1.0 {
+        if w * scale >= 1.0 && h * scale >= 1.0 {
             let edge = snapped.left * scale + shift;
             prop_assert!((edge - edge.round()).abs() < 0.01, "{edge}");
             prop_assert!(snapped.width() > 0.0);
         }
         // Boxes that touch still touch.
         let next = SkRect::from_xywh(rect.right, y, 20.0 / scale, h);
-        if w * scale >= 1.0 {
-            prop_assert!((pixels.snap(next).left - snapped.right).abs() * scale < 0.01);
+        if w * scale >= 1.0 && h * scale >= 1.0 {
+            prop_assert!((snap(next).left - snapped.right).abs() * scale < 0.01);
         }
+    }
+
+    #[test]
+    fn snapping_keeps_circles_round(
+        x in -50.0_f32..50.0, y in -50.0_f32..50.0, side in 0.5_f32..60.0,
+        scale in 0.5_f32..4.0,
+    ) {
+        let pixels = Pixels { scale: (scale, scale), shift: (0.3, 0.7) };
+        let circle = RRect::new_oval(SkRect::from_xywh(x, y, side, side));
+        prop_assert_eq!(pixels.snap(&circle), circle);
     }
 
     #[test]

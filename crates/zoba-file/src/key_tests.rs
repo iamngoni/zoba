@@ -101,7 +101,7 @@ fn names_the_key_in_errors() {
     );
     assert_eq!(
         says(Key::Place, json!("anywhere")),
-        "`place`: expected \"free\", got \"anywhere\""
+        "`place`: expected one of free flow, got \"anywhere\""
     );
     assert_eq!(
         says(Key::Of, json!("Button")),

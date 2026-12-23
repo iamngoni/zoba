@@ -129,7 +129,7 @@ fn fills_in_paint() {
     assert_eq!(got.fills.len(), 5, "a hidden fill isn't drawn");
     assert_eq!(got.fills[0], Fill::from(ink));
     assert!(
-        matches!(&got.fills[1], Fill { kind: FillKind::Linear { from: [0.0, 0.0], to: [1.0, 1.0], stops }, opacity, .. } if stops[1] == GradientStop { color: ink, at: 1.0 } && (*opacity - 0.5).abs() < 1e-6)
+        matches!(&got.fills[1], Fill { kind: FillKind::Linear { from: [0.0, 0.0], to: [1.0, 1.0], stretch: false, stops }, opacity, .. } if stops[1] == GradientStop { color: ink, at: 1.0 } && (*opacity - 0.5).abs() < 1e-6)
     );
     assert!(matches!(
         &got.fills[2].kind,

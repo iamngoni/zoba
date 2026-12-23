@@ -16,9 +16,9 @@ use std::{
 };
 
 use zoba_file::{
-    AssetId, Bind, Case, Color, Effect, EffectKind, Id, Input, Inputs, Key, Kind, LayoutMode, Name,
-    Pack, Paint, PaintKind, Paints, Path, Real, Run, Size, Stop, Stroke, TextAlign, TextValue,
-    Theme, Track, Tracks, VAlign, Value,
+    AssetId, Bind, Case, Color, Effect, EffectKind, Flip, Id, Input, Inputs, Key, Kind, LayoutMode,
+    Name, Pack, Paint, PaintKind, Paints, Path, Place, Real, Run, Size, Stop, Stroke, TextAlign,
+    TextValue, Theme, Track, Tracks, VAlign, Value,
 };
 
 use crate::{
@@ -374,25 +374,41 @@ impl<'a> Around<'_, 'a> {
         let pair = |point: &[Real; 2]| [point[0].to_f32(), point[1].to_f32()];
         let kind = match &paint.kind {
             PaintKind::Solid(color) => FillKind::Solid(self.color(key, color)),
-            PaintKind::Linear { from, to, stops } => FillKind::Linear {
+            PaintKind::Linear {
+                from,
+                to,
+                stretch,
+                stops,
+            } => FillKind::Linear {
                 from: pair(from),
                 to: pair(to),
+                stretch: *stretch,
                 stops: self.stops(key, stops),
             },
             PaintKind::Radial {
                 at,
                 size,
                 angle,
+                stretch,
                 stops,
             } => FillKind::Radial {
                 at: pair(at),
                 size: pair(size),
                 angle: angle.to_f32(),
+                stretch: *stretch,
                 stops: self.stops(key, stops),
             },
-            PaintKind::Angular { at, angle, stops } => FillKind::Angular {
+            PaintKind::Angular {
+                at,
+                size,
+                angle,
+                stretch,
+                stops,
+            } => FillKind::Angular {
                 at: pair(at),
+                size: size.as_ref().map(pair),
                 angle: angle.to_f32(),
+                stretch: *stretch,
                 stops: self.stops(key, stops),
             },
             PaintKind::Mesh {
@@ -538,8 +554,10 @@ impl<'a> Around<'_, 'a> {
                 (Key::Rotate, Value::Number(degrees)) => {
                     node.rotate = self.number(key, degrees) % 360.0;
                 }
-                (Key::Flip, Value::Flip(flip)) => node.flip = Some(*flip),
-                (Key::Place, _) => node.free = true,
+                (Key::Flip, Value::Flip(flip)) => {
+                    node.flip = Some(*flip).filter(|flip| *flip != Flip::None);
+                }
+                (Key::Place, Value::Place(place)) => node.free = *place == Place::Free,
                 (Key::Pin, Value::Pin(pin)) => node.pin = *pin,
                 (Key::Span, Value::Numbers(span)) => node.span = cells(span),
                 (Key::Opacity, Value::Number(opacity)) => node.opacity = self.opacity(key, opacity),

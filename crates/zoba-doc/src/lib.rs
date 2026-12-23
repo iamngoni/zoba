@@ -28,12 +28,12 @@ mod spec;
 pub mod testing;
 mod vars;
 
-pub use css::gradient_line;
+pub use css::{gradient_line, stretched_line};
 pub use delta::{Applied, Change, Delta, Kept, Removing, Touched, Wrote};
 pub use document::{Broken, Component, Document, LibraryDocs, References};
 pub use draft::{At, Draft, NewComment, Users};
 pub use error::{EditError, Why};
-pub use expand::{Part, UseProblem, expand};
+pub use expand::{Part, UNSHARED, UseProblem, expand};
 pub use find::{Query, Words as Wanted};
 pub use node::{
     Border, Column, Columns, FONT, FONT_SIZE, Fill, FillKind, Fx, GradientStop, Icon, Layout, Node,

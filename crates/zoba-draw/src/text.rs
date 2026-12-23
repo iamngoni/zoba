@@ -492,7 +492,7 @@ impl Typesetter {
             .set_subpixel(true);
         if let Some(lines) = style.line_height {
             out.set_height_override(true)
-                .set_height(lines)
+                .set_height(whole_lines(style.size, lines))
                 .set_half_leading(true);
         }
         for (feature, value) in style.features.iter().filter_map(|text| feature(text)) {
@@ -505,6 +505,30 @@ impl Typesetter {
         out.set_foreground_paint(&paint);
         out
     }
+}
+
+/// How much wider letters are to `FreeType` than to the Mac. It scales a font by
+/// a rounded number, so letters that should be 22 wide may be 22.0003.
+///
+/// That is far too little to see. But a width is rounded up, so without it a
+/// layout could come out a whole unit apart from the same one elsewhere.
+#[expect(clippy::cast_possible_truncation, reason = "drawing works in f32")]
+fn wider(glyphs: &Glyphs) -> f32 {
+    let units = glyphs.font.typeface().units_per_em().unwrap_or(1000);
+    let scale = f64::from(glyphs.font.size()) * 64.0 * 65536.0 / f64::from(units);
+    let start = glyphs.at.first().map_or(0.0, |at| at.x);
+    (f64::from(glyphs.end - start) * (scale.round() / scale - 1.0)) as f32
+}
+
+/// The line height that makes each line a whole number of units tall. Skia
+/// rounds the height itself, but only after it has placed the letters in the
+/// height it was given.
+#[expect(clippy::cast_possible_truncation, reason = "drawing works in f32")]
+fn whole_lines(size: f32, lines: f32) -> f32 {
+    // Four decimals bring back what was written, such as 1.05.
+    let written = (f64::from(lines) * 1e4).round() / 1e4;
+    let height = (f64::from(size) * written).round();
+    (height / f64::from(size)) as f32
 }
 
 /// A colour no other run of the text has.
@@ -568,14 +592,21 @@ fn collect(paragraph: &mut Paragraph, words: &Words) -> SetText {
             glyphs.end -= shift;
             glyphs.blob = blob(&glyphs.font, &glyphs.ids, &glyphs.at);
             line.baseline = glyphs.at.first().map_or(line.baseline, |at| at.y);
-            line.width = line.width.max(glyphs.end);
         }
     }
-    let width = lines.iter().map(|line| line.width).fold(0.0, f32::max);
+    let width = lines
+        .iter()
+        .enumerate()
+        .map(|(at, line)| {
+            let here = glyphs.iter().filter(|glyphs| glyphs.line == at);
+            line.width + here.map(wider).sum::<f32>()
+        })
+        .fold(0.0, f32::max);
     let height: f32 = lines.iter().map(|line| line.height).sum();
     SetText {
         size: TextSize {
-            w: f64::from(width),
+            // A whole number, so that what comes after it is sharp.
+            w: f64::from(width).ceil(),
             h: f64::from(height),
             baseline: lines.first().map_or(0.0, |line| f64::from(line.baseline)),
         },

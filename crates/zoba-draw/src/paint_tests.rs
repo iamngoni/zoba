@@ -82,6 +82,79 @@ fn an_angular_gradient_starts_at_the_top_and_goes_clockwise() {
     assert!(photo.is((25, 75), "#0000FF") && photo.is((25, 25), "#000000"));
 }
 
+/// A box four times as wide as it is tall, with a fill.
+fn wide(fill: &Json) -> Photo {
+    photo(&[json!({"type": "rect", "w": 100, "h": 25, "fill": fill})])
+}
+
+#[test]
+fn a_gradient_can_stretch_with_its_box() {
+    let line = |stretch: bool| {
+        json!({"paint": "linear", "from": [0, 1], "to": [1, 0], "stretch": stretch,
+            "stops": [["#FF0000", 0.5], ["#0000FF", 0.5]]})
+    };
+    // How far the red reaches along the top and the bottom.
+    let reach =
+        |photo: &Photo| [1, 23].map(|y| (0..100).filter(|x| photo.at(*x, y)[0] > 127).count());
+    // Worked out on a square, the middle runs from one corner to the other.
+    let [top, bottom] = reach(&wide(&line(true)));
+    assert!(
+        (3..9).contains(&top) && (91..97).contains(&bottom),
+        "{top} {bottom}"
+    );
+    // Otherwise it is square to the line between the ends.
+    let [top, bottom] = reach(&wide(&line(false)));
+    assert!(
+        (45..50).contains(&top) && (51..56).contains(&bottom),
+        "{top} {bottom}"
+    );
+    // A line has no height to stretch over, and is still drawn.
+    let rule = photo(&[
+        json!({"type": "path", "y": 50, "w": 100, "h": 0, "d": "M0 0H100",
+        "stroke": {"paint": line(true), "width": 10, "align": "center"}}),
+    ]);
+    assert!(!rule.is((50, 50), "#FFFFFF"));
+}
+
+#[test]
+fn rings_can_stretch_with_their_box_too() {
+    let reach = |stretch: bool| {
+        let photo = wide(
+            &json!({"paint": "radial", "at": [0.5, 0.5], "size": [1, 0.5], "angle": 90, "stretch": stretch,
+                "stops": [["#FF0000", 0.99], ["#0000FF", 1]]}),
+        );
+        let across = (50..100).filter(|x| photo.at(*x, 12)[0] > 127).count();
+        let down = (13..25).filter(|y| photo.at(50, *y)[0] > 127).count();
+        (across, down)
+    };
+    // A quarter turn swaps the ring's width and height before it is stretched.
+    let (across, down) = reach(true);
+    assert!(across.abs_diff(25) < 2 && down >= 11, "{across} {down}");
+    // Or turns the ring as it is.
+    let (across, down) = reach(false);
+    assert!(across.abs_diff(6) < 2 && down == 12, "{across} {down}");
+}
+
+#[test]
+fn an_angular_gradient_can_go_round_an_oval() {
+    let fill = |more: Json| {
+        let mut fill = json!({"paint": "angular", "at": [0.5, 0.5],
+            "stops": [["#FF0000", 0.125], ["#0000FF", 0.125]]});
+        for (key, value) in more.as_object().unwrap() {
+            fill[key] = value.clone();
+        }
+        wide(&fill)
+    };
+    // An eighth of a circle is halfway between up and right.
+    let circle = fill(json!({}));
+    assert!(circle.is((56, 3), "#FF0000") && circle.is((63, 3), "#0000FF"));
+    // An eighth of an oval as wide as the box points at its corner.
+    for more in [json!({"size": [1, 1]}), json!({"stretch": true})] {
+        let oval = fill(more);
+        assert!(oval.is((80, 3), "#FF0000") && oval.is((93, 3), "#0000FF"));
+    }
+}
+
 #[test]
 fn a_gradient_without_room_is_its_last_colour() {
     let flat = json!({"paint": "linear", "from": [0.5, 0.5], "to": [0.5, 0.5],

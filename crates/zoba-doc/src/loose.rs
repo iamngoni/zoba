@@ -405,9 +405,10 @@ impl Reader<'_> {
             "position" | "layoutPosition" | "layoutPositioning" => {
                 match json.as_str().map(str::to_lowercase).as_deref() {
                     Some("absolute" | "fixed" | "free") => self.put(Key::Place, json!("free")),
-                    Some("relative" | "static" | "auto") | None => {
-                        self.keys.push((Key::Place, None));
+                    Some("relative" | "static" | "auto" | "flow") => {
+                        self.put(Key::Place, json!("flow"));
                     }
+                    None => self.keys.push((Key::Place, None)),
                     Some(_) => return Err(Expected::new("\"free\"", json)),
                 }
             }
@@ -1226,42 +1227,59 @@ fn tidy_fill(json: &Json, size: (f64, f64)) -> Result<Vec<Json>, Expected> {
             let stops = first(&["stops", "colors", "gradientStops"]).ok_or_else(|| {
                 Expected::missing("a list such as [[\"#2F9E80\",0],[\"#17231F\",1]]").at("stops")
             })?;
+            let angle = map.get("angle").map(|json| {
+                let angle = json.as_str().and_then(css::angle);
+                angle.map_or_else(|| json.clone(), |angle| json!(angle))
+            });
+            // Pen turns gradients the other way from CSS, starts at the bottom
+            // and stretches them over the layer, which shows once it is turned.
+            let is_pens = map.contains_key("gradientType") || map.contains_key("rotation");
+            let turned = (is_pens && angle.is_none()).then(|| {
+                let turned = map.get("rotation").and_then(Json::as_f64);
+                (-turned.unwrap_or(0.0)).rem_euclid(360.0)
+            });
+            let ends = (first(&["from", "start"]), first(&["to", "end"]));
+            let has_ends = ends.0.is_some() || ends.1.is_some();
+            let shows_after = if shape == "linear" { 90.0 } else { 180.0 };
+            let is_stretched = turned.is_some_and(|turned| turned % shows_after != 0.0);
+            let stretch =
+                first(&["stretch"]).or_else(|| (is_stretched && !has_ends).then(|| json!(true)));
             if shape == "linear" {
-                // Pen turns gradients the other way from CSS.
-                let turned = map.get("angle").and_then(Json::as_f64).or_else(|| {
-                    map.get("rotation")
-                        .and_then(Json::as_f64)
-                        .map(|angle| -angle)
-                });
-                let line = turned.map(|angle| css::gradient_line(angle, size));
-                paint.insert(
-                    "from".into(),
-                    first(&["from", "start"])
-                        .or_else(|| line.map(|(from, _)| json!(from)))
-                        .unwrap_or_else(|| json!([0.5, 0])),
-                );
-                paint.insert(
-                    "to".into(),
-                    first(&["to", "end"])
-                        .or_else(|| line.map(|(_, to)| json!(to)))
-                        .unwrap_or_else(|| json!([0.5, 1])),
-                );
+                let line = match (turned, angle.and_then(|angle| angle.as_f64())) {
+                    (Some(turned), _) if !has_ends => {
+                        let part = |key: &str, side: &str, otherwise: f64| {
+                            let own = map.get(key).and_then(|json| json.get(side));
+                            own.and_then(Json::as_f64).unwrap_or(otherwise)
+                        };
+                        let middle = [part("center", "x", 0.5), part("center", "y", 0.5)];
+                        css::stretched_line(turned, middle, part("size", "height", 1.0))
+                    }
+                    (_, Some(angle)) => css::gradient_line(angle, size),
+                    _ => ([0.5, 0.0], [0.5, 1.0]),
+                };
+                let end = |given: Option<Json>, otherwise: [f64; 2]| {
+                    given.map_or_else(|| json!(otherwise), |point| tidy_point(&point))
+                };
+                paint.insert("from".into(), end(ends.0, line.0));
+                paint.insert("to".into(), end(ends.1, line.1));
             } else {
                 paint.extend(first(&["at", "center"]).map(|at| ("at".to_owned(), tidy_point(&at))));
-                paint.extend(first(&["angle"]).map(|angle| ("angle".to_owned(), angle)));
-                if shape == "radial" {
-                    paint.extend(first(&["size", "radius"]).map(|size| {
-                        (
-                            "size".to_owned(),
-                            if size.is_number() {
-                                json!([size, size])
-                            } else {
-                                tidy_point(&size)
-                            },
-                        )
-                    }));
-                }
+                paint.extend(first(&["size", "radius"]).map(|size| {
+                    let size = if size.is_number() {
+                        json!([size, size])
+                    } else {
+                        tidy_point(&size)
+                    };
+                    ("size".to_owned(), size)
+                }));
+                let turned = turned.filter(|turned| *turned != 0.0);
+                paint.extend(
+                    angle
+                        .or_else(|| turned.map(|turned| json!(turned)))
+                        .map(|angle| ("angle".to_owned(), angle)),
+                );
             }
+            paint.extend(stretch.map(|stretch| ("stretch".to_owned(), stretch)));
             paint.insert("stops".into(), tidy_stops(&stops)?);
         }
         Some("solid" | "color") => {

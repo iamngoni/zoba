@@ -19,7 +19,7 @@ use serde_json::{Value as Json, json};
 use crate::{
     Align, AssetId, Bind, Blend, Case, Combine, Corners, Device, Edges, Effect, Expected, FillRule,
     Flip, Gap, Inputs, JsonMap, Justify, Kind, LayoutMode, Overrides, Pack, Paints, Path, Pin,
-    PropDefs, Real, Ref, Run, Size, Stroke, TextAlign, TextValue, Theme, Tracks, VAlign,
+    Place, PropDefs, Real, Ref, Run, Size, Stroke, TextAlign, TextValue, Theme, Tracks, VAlign,
     VariantAxes,
     json::{list, object, text},
     paint::{inputs_from_json, inputs_to_json},
@@ -84,8 +84,8 @@ pub enum Value {
     Flip(Flip),
     /// Mixing with what is below.
     Blend(Blend),
-    /// Out of the parent's layout.
-    Free,
+    /// In the parent's layout or out of it.
+    Place(Place),
     /// The sides a free layer is placed from.
     Pin(Pin),
     /// How children are placed.
@@ -318,10 +318,7 @@ keys! {
     /// Which way it is mirrored.
     Flip = "flip", |json| Flip::from_json(json).map(Value::Flip);
     /// Out of its parent's layout.
-    Place = "place", |json| match json.as_str() {
-        Some("free" | "absolute") => Ok(Value::Free),
-        _ => Err(Expected::new("\"free\"", json)),
-    };
+    Place = "place", |json| Place::from_json(json).map(Value::Place);
     /// The sides it is placed from.
     Pin = "pin", |json| Pin::from_json(json).map(Value::Pin);
     /// The component a use shows.
@@ -519,6 +516,7 @@ impl Key {
             Self::Name | Self::About | Self::Link => {
                 return matches!(value, Value::Words(words) if words.is_empty());
             }
+            Self::Place => return *value == Value::Place(Place::Flow),
             Self::Pin => return *value == Value::Pin(Pin::TOP_LEFT),
             Self::Set => return matches!(value, Value::Set(set) if set.0.is_empty()),
             Self::Override => return matches!(value, Value::Overrides(all) if all.0.is_empty()),
@@ -538,6 +536,7 @@ impl Key {
             Self::Opacity | Self::Zoom => number(Real::ONE),
             Self::Weight => number(Real::from(400)),
             Self::Blend => *value == Value::Blend(Blend::Normal),
+            Self::Flip => *value == Value::Flip(Flip::None),
             Self::Layout => *value == Value::Layout(LayoutMode::Free),
             Self::Justify => *value == Value::Justify(Justify::Start),
             Self::Align => *value == Value::Align(Align::Start),
@@ -684,7 +683,7 @@ impl Value {
             Self::Tracks(tracks) => tracks.to_json(),
             Self::Flip(value) => value.to_json(),
             Self::Blend(value) => value.to_json(),
-            Self::Free => json!("free"),
+            Self::Place(place) => place.to_json(),
             Self::Pin(pin) => pin.to_json(),
             Self::Layout(value) => value.to_json(),
             Self::Justify(value) => value.to_json(),

@@ -120,21 +120,32 @@ impl Mixer {
         };
         match kind {
             FillKind::Solid(color) => (color.a > 0).then(|| Mix::Color(sk_color(*color))),
-            FillKind::Linear { from, to, stops } => {
-                let (from, to) = (at(*from), at(*to));
+            FillKind::Linear {
+                from,
+                to,
+                stretch,
+                stops,
+            } => {
+                let (ends, matrix) = if *stretch {
+                    let ends = [*from, *to].map(|[x, y]| Point::new(x, y));
+                    (ends, Some(over(area)))
+                } else {
+                    ([at(*from), at(*to)], None)
+                };
                 // As in CSS, a line without length shows its last colour.
-                blended(stops, from != to, |stops| {
-                    shaders::linear_gradient((from, to), stops, None)
+                blended(stops, ends[0] != ends[1], |stops| {
+                    shaders::linear_gradient((ends[0], ends[1]), stops, matrix.as_ref())
                 })
             }
             FillKind::Radial {
                 at: middle,
                 size,
                 angle,
+                stretch,
                 stops,
             } => {
-                let (x, y) = (size[0] * area.width() / 2.0, size[1] * area.height() / 2.0);
-                let mut matrix = Matrix::translate(at(*middle));
+                let (mut matrix, w, h) = around(*middle, *stretch, area);
+                let (x, y) = (size[0] * w / 2.0, size[1] * h / 2.0);
                 matrix.pre_rotate(*angle, None).pre_scale((x, y), None);
                 blended(stops, x > 0.0 && y > 0.0, |stops| {
                     shaders::radial_gradient(((0.0, 0.0), 1.0), stops, &matrix)
@@ -142,13 +153,18 @@ impl Mixer {
             }
             FillKind::Angular {
                 at: middle,
+                size,
                 angle,
+                stretch,
                 stops,
             } => {
+                let (mut matrix, w, h) = around(*middle, *stretch, area);
+                let (x, y) = size.map_or((1.0, 1.0), |[x, y]| (x * w, y * h));
+                matrix.pre_rotate(*angle, None).pre_scale((x, y), None);
                 // Skia starts at the right. Designers start at the top.
-                let matrix = Matrix::rotate_deg_pivot(angle - 90.0, at(*middle));
-                blended(stops, true, |stops| {
-                    shaders::sweep_gradient(at(*middle), (0.0, 360.0), stops, &matrix)
+                matrix.pre_rotate(-90.0, None);
+                blended(stops, x > 0.0 && y > 0.0, |stops| {
+                    shaders::sweep_gradient((0.0, 0.0), (0.0, 360.0), stops, &matrix)
                 })
             }
             FillKind::Mesh {
@@ -256,6 +272,25 @@ fn fitted(image: &Image, fit: Fit, crop: [f32; 4], area: SkRect, scale: f32) -> 
         SamplingOptions::new(FilterMode::Linear, MipmapMode::Nearest)
     };
     image.to_shader((tile, tile), sampling, &to)
+}
+
+/// From a square to the layer. A line has no height to stretch over.
+fn over(area: SkRect) -> Matrix {
+    let mut matrix = Matrix::translate((area.left, area.top));
+    matrix.pre_scale((area.width().max(1e-3), area.height().max(1e-3)), None);
+    matrix
+}
+
+/// Where a gradient that goes round `middle` is worked out, and how wide and
+/// tall the layer is there.
+fn around([x, y]: [f32; 2], stretch: bool, area: SkRect) -> (Matrix, f32, f32) {
+    let mut matrix = over(area);
+    matrix.pre_translate((x, y));
+    if stretch {
+        return (matrix, 1.0, 1.0);
+    }
+    let middle = matrix.map_origin();
+    (Matrix::translate(middle), area.width(), area.height())
 }
 
 /// What stands in for something that isn't there: a quiet checkerboard.

@@ -195,6 +195,18 @@ words! {
         Y = "y" | "vertical",
         /// Both.
         Both = "xy" | "both",
+        /// Not at all, which undoes what a component says.
+        None = "none",
+    }
+}
+
+words! {
+    /// Whether a layer takes part in its parent's layout.
+    Place {
+        /// It goes where its `x` and `y` say.
+        Free = "free" | "absolute" | "fixed",
+        /// The layout places it, which undoes what a component says.
+        Flow = "flow" | "auto" | "static" | "relative",
     }
 }
 

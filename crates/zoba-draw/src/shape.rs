@@ -72,10 +72,7 @@ impl Outline {
     /// The same outline with its sides on the edges of pixels.
     pub fn snapped(self, pixels: Option<Pixels>) -> Self {
         match (self, pixels) {
-            (Self::Box(shape), Some(pixels)) => {
-                let rect = pixels.snap(*shape.rect());
-                Self::Box(RRect::new_rect_radii(rect, shape.radii_ref()))
-            }
+            (Self::Box(shape), Some(pixels)) => Self::Box(pixels.snap(&shape)),
             (outline, _) => outline,
         }
     }
@@ -98,19 +95,36 @@ impl Pixels {
         })
     }
 
-    /// Moves a box's sides onto the edges of pixels, so they are sharp. A box
-    /// thinner than a pixel stays where it is, or it could vanish.
-    pub fn snap(&self, rect: SkRect) -> SkRect {
-        let snap = |from: f32, to: f32, scale: f32, shift: f32| {
-            if (to - from) * scale < 1.0 {
-                return (from, to);
+    /// Moves a box's straight sides onto the edges of pixels, so they are
+    /// sharp. Sides that are all curve stay, or a small circle would come out
+    /// oval. So does a box thinner than a pixel, or it could vanish.
+    pub fn snap(&self, shape: &RRect) -> RRect {
+        let (rect, radii) = (shape.rect(), shape.radii_ref());
+        let edge = |at: f32, scale: f32, shift: f32, straight: f32| {
+            if straight < 1.0 {
+                return at;
             }
-            let edge = |at: f32| ((at * scale + shift + 0.5).floor() - shift) / scale;
-            (edge(from), edge(to))
+            ((at * scale + shift + 0.5).floor() - shift) / scale
         };
-        let (left, right) = snap(rect.left, rect.right, self.scale.0, self.shift.0);
-        let (top, bottom) = snap(rect.top, rect.bottom, self.scale.1, self.shift.1);
-        SkRect::new(left, top, right, bottom)
+        let (w, h) = (rect.width() * self.scale.0, rect.height() * self.scale.1);
+        // How long the straight part of a side is, between two corners.
+        let level = |one: usize, two: usize| w - (radii[one].x + radii[two].x) * self.scale.0;
+        let upright = |one: usize, two: usize| h - (radii[one].y + radii[two].y) * self.scale.1;
+        let mut snapped = *rect;
+        if w >= 1.0 {
+            let edge = |at, straight| edge(at, self.scale.0, self.shift.0, straight);
+            snapped.left = edge(rect.left, upright(0, 3));
+            snapped.right = edge(rect.right, upright(1, 2));
+        }
+        if h >= 1.0 {
+            let edge = |at, straight| edge(at, self.scale.1, self.shift.1, straight);
+            snapped.top = edge(rect.top, level(0, 1));
+            snapped.bottom = edge(rect.bottom, level(3, 2));
+        }
+        if snapped == *rect {
+            return *shape;
+        }
+        RRect::new_rect_radii(snapped, radii)
     }
 }
 

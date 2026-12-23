@@ -215,6 +215,9 @@ pub enum PaintKind {
         from: Point,
         /// Where the last stop is.
         to: Point,
+        /// Whether it is worked out on a square, which is then stretched over
+        /// the layer. Otherwise the bands are square to the line, whatever the layer's shape.
+        stretch: bool,
         /// The colours.
         stops: Vec<Stop>,
     },
@@ -226,6 +229,9 @@ pub enum PaintKind {
         size: Point,
         /// Degrees the rings are turned.
         angle: Real,
+        /// Whether it is worked out on a square, which is then stretched over
+        /// the layer. Otherwise the rings keep their own shape when turned, whatever the layer's shape.
+        stretch: bool,
         /// The colours.
         stops: Vec<Stop>,
     },
@@ -233,8 +239,14 @@ pub enum PaintKind {
     Angular {
         /// The middle.
         at: Point,
+        /// The width and height of the ring they go round. Without one it is
+        /// a circle, whatever the shape of the layer.
+        size: Option<Point>,
         /// Degrees clockwise from the top where the first stop is.
         angle: Real,
+        /// Whether it is worked out on a square, which is then stretched over
+        /// the layer. Otherwise it turns evenly, whatever the layer's shape.
+        stretch: bool,
         /// The colours.
         stops: Vec<Stop>,
     },
@@ -321,6 +333,11 @@ fn point_json(point: &Point) -> Json {
     point.iter().map(|value| value.to_json()).collect()
 }
 
+fn yes_or_no(json: &Json) -> Result<bool, Expected> {
+    json.as_bool()
+        .ok_or_else(|| Expected::new("true or false", json))
+}
+
 fn plain(json: &Json) -> Result<Real, Expected> {
     json.as_f64()
         .and_then(Real::new)
@@ -356,7 +373,7 @@ fn stops_json(stops: &[Stop]) -> Json {
         .collect()
 }
 
-const MIDDLE: Point = [Real::ZERO; 2];
+const CORNER: Point = [Real::ZERO; 2];
 
 fn middle() -> Point {
     [0.5, 0.5].map(|half| Real::fraction(half).unwrap_or(Real::ZERO))
@@ -381,11 +398,14 @@ impl PaintKind {
             "linear" => {
                 only(
                     map,
-                    &["paint", "from", "to", "stops", "opacity", "blend", "hidden"],
+                    &[
+                        "paint", "from", "to", "stretch", "stops", "opacity", "blend", "hidden",
+                    ],
                 )?;
                 Ok(Self::Linear {
-                    from: field(map, "from", point)?.unwrap_or(MIDDLE),
+                    from: field(map, "from", point)?.unwrap_or(CORNER),
                     to: field(map, "to", point)?.unwrap_or([Real::ZERO, Real::ONE]),
+                    stretch: field(map, "stretch", yes_or_no)?.unwrap_or(false),
                     stops: stops(map)?,
                 })
             }
@@ -393,13 +413,15 @@ impl PaintKind {
                 only(
                     map,
                     &[
-                        "paint", "at", "size", "angle", "stops", "opacity", "blend", "hidden",
+                        "paint", "at", "size", "angle", "stretch", "stops", "opacity", "blend",
+                        "hidden",
                     ],
                 )?;
                 Ok(Self::Radial {
                     at: field(map, "at", point)?.unwrap_or_else(middle),
                     size: field(map, "size", point)?.unwrap_or([Real::ONE; 2]),
                     angle: field(map, "angle", plain)?.unwrap_or(Real::ZERO),
+                    stretch: field(map, "stretch", yes_or_no)?.unwrap_or(false),
                     stops: stops(map)?,
                 })
             }
@@ -407,12 +429,15 @@ impl PaintKind {
                 only(
                     map,
                     &[
-                        "paint", "at", "angle", "stops", "opacity", "blend", "hidden",
+                        "paint", "at", "size", "angle", "stretch", "stops", "opacity", "blend",
+                        "hidden",
                     ],
                 )?;
                 Ok(Self::Angular {
                     at: field(map, "at", point)?.unwrap_or_else(middle),
+                    size: field(map, "size", point)?,
                     angle: field(map, "angle", plain)?.unwrap_or(Real::ZERO),
+                    stretch: field(map, "stretch", yes_or_no)?.unwrap_or(false),
                     stops: stops(map)?,
                 })
             }
@@ -493,13 +518,25 @@ impl PaintKind {
     fn to_map(&self) -> JsonMap {
         let json = match self {
             Self::Solid(color) => json!({"paint": "solid", "color": color.to_json()}),
-            Self::Linear { from, to, stops } => {
-                json!({"paint": "linear", "from": point_json(from), "to": point_json(to), "stops": stops_json(stops)})
+            Self::Linear {
+                from,
+                to,
+                stretch,
+                stops,
+            } => {
+                let mut map =
+                    json!({"paint": "linear", "from": point_json(from), "to": point_json(to)});
+                if *stretch {
+                    map["stretch"] = json!(true);
+                }
+                map["stops"] = stops_json(stops);
+                map
             }
             Self::Radial {
                 at,
                 size,
                 angle,
+                stretch,
                 stops,
             } => {
                 let mut map =
@@ -507,11 +544,29 @@ impl PaintKind {
                 if *angle != Real::ZERO {
                     map["angle"] = angle.to_json();
                 }
+                if *stretch {
+                    map["stretch"] = json!(true);
+                }
                 map["stops"] = stops_json(stops);
                 map
             }
-            Self::Angular { at, angle, stops } => {
-                json!({"paint": "angular", "at": point_json(at), "angle": angle.to_json(), "stops": stops_json(stops)})
+            Self::Angular {
+                at,
+                size,
+                angle,
+                stretch,
+                stops,
+            } => {
+                let mut map = json!({"paint": "angular", "at": point_json(at)});
+                if let Some(size) = size {
+                    map["size"] = point_json(size);
+                }
+                map["angle"] = angle.to_json();
+                if *stretch {
+                    map["stretch"] = json!(true);
+                }
+                map["stops"] = stops_json(stops);
+                map
             }
             Self::Mesh {
                 columns,

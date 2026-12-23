@@ -11,6 +11,7 @@ license = "AGPL-3.0-or-later"
 [workspace.dependencies]
 zoba-doc = { path = "crates/zoba-doc" }
 zoba-draw = { path = "crates/zoba-draw" }
+zoba-fonts = { path = "crates/zoba-fonts" }
 zoba-file = { path = "crates/zoba-file" }
 zoba-layout = { path = "crates/zoba-layout" }
 
@@ -18,6 +19,7 @@ base64 = "0.22"
 csscolorparser = "0.8"
 fastrand = "2"
 flate2 = "1"
+imagesize = "0.15"
 imbl = "7"
 proptest = "1"
 rayon = "1"

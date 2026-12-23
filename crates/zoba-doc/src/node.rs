@@ -251,6 +251,9 @@ pub enum FillKind {
         from: [f32; 2],
         /// Where the last stop is.
         to: [f32; 2],
+        /// Whether it is worked out on a square, which is then stretched over
+        /// the layer. Otherwise the bands are square to the line, whatever the layer's shape.
+        stretch: bool,
         /// The colours.
         stops: Vec<GradientStop>,
     },
@@ -262,6 +265,9 @@ pub enum FillKind {
         size: [f32; 2],
         /// Degrees the rings are turned.
         angle: f32,
+        /// Whether it is worked out on a square, which is then stretched over
+        /// the layer. Otherwise the rings keep their own shape when turned, whatever the layer's shape.
+        stretch: bool,
         /// The colours.
         stops: Vec<GradientStop>,
     },
@@ -269,8 +275,14 @@ pub enum FillKind {
     Angular {
         /// The middle.
         at: [f32; 2],
+        /// The width and height of the ring they go round, or `None` for a
+        /// circle.
+        size: Option<[f32; 2]>,
         /// Degrees from the top where the first stop is.
         angle: f32,
+        /// Whether it is worked out on a square, which is then stretched over
+        /// the layer. Otherwise it turns evenly, whatever the layer's shape.
+        stretch: bool,
         /// The colours.
         stops: Vec<GradientStop>,
     },

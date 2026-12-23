@@ -93,6 +93,18 @@ pub fn gradient_line(angle: f64, (w, h): (f64, f64)) -> ([f64; 2], [f64; 2]) {
     ([0.5 - x, 0.5 + y], [0.5 + x, 0.5 - y])
 }
 
+/// Where a gradient starts and ends when it is worked out on a square, which is
+/// then stretched over the box. Its middle and length are fractions of the box.
+#[must_use]
+pub fn stretched_line(angle: f64, middle: [f64; 2], length: f64) -> ([f64; 2], [f64; 2]) {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let ([x, y], half) = (middle, length / 2.0);
+    (
+        [x - sin * half, y + cos * half],
+        [x + sin * half, y - cos * half],
+    )
+}
+
 /// The colours of a gradient. Those without a place are spread between their
 /// neighbours.
 fn stops(parts: &[&str]) -> Option<Json> {

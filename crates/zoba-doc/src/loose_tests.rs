@@ -235,6 +235,27 @@ fn understands_pen() {
         &json!({"fill": {"type": "gradient", "gradientType": "linear", "rotation": 180, "colors": [{"color": "#000", "position": 0}, {"color": "#FFF", "position": 1}]}}),
         &json!({"fill": {"paint": "linear", "from": [0.5, 0], "to": [0.5, 1], "stops": [["#000000", 0], ["#FFFFFF", 1]]}}),
     );
+    // Without a turn, Pen's start at the bottom.
+    means(
+        &Kind::Rect,
+        &json!({"fill": {"type": "gradient", "gradientType": "linear", "size": {"height": 0.5}, "colors": [{"color": "#000", "position": 0}, {"color": "#FFF", "position": 1}]}}),
+        &json!({"fill": {"paint": "linear", "from": [0.5, 0.75], "to": [0.5, 0.25], "stops": [["#000000", 0], ["#FFFFFF", 1]]}}),
+    );
+    means(
+        &Kind::Rect,
+        &json!({"fill": {"type": "gradient", "gradientType": "linear", "rotation": 45, "center": {"x": 0, "y": 1}, "colors": [{"color": "#000", "position": 0}, {"color": "#FFF", "position": 1}]}}),
+        &json!({"fill": {"paint": "linear", "from": [0.35355, 1.35355], "to": [-0.35355, 0.64645], "stretch": true, "stops": [["#000000", 0], ["#FFFFFF", 1]]}}),
+    );
+    means(
+        &Kind::Rect,
+        &json!({"fill": {"type": "gradient", "gradientType": "radial", "rotation": 90, "center": {"x": 0.5, "y": 0}, "size": {"width": 1, "height": 0.5}, "colors": [{"color": "#000", "position": 0}, {"color": "#FFF", "position": 1}]}}),
+        &json!({"fill": {"paint": "radial", "at": [0.5, 0], "size": [1, 0.5], "angle": 270, "stretch": true, "stops": [["#000000", 0], ["#FFFFFF", 1]]}}),
+    );
+    means(
+        &Kind::Rect,
+        &json!({"fill": {"type": "gradient", "gradientType": "angular", "rotation": 180, "size": {"width": 1, "height": 1}, "colors": [{"color": "#000", "position": 0}, {"color": "#FFF", "position": 1}]}}),
+        &json!({"fill": {"paint": "angular", "at": [0.5, 0.5], "size": [1, 1], "angle": 180, "stops": [["#000000", 0], ["#FFFFFF", 1]]}}),
+    );
     means(
         &Kind::Rect,
         &json!({"effect": {"type": "shadow", "shadowType": "inner", "offset": {"x": 1, "y": 2}, "blur": 3, "color": "#00000010"}}),
@@ -256,7 +277,7 @@ fn understands_pen() {
 fn takes_paints_borders_and_effects_in_their_own_words_too() {
     means(
         &Kind::Rect,
-        &json!({"fill": {"paint": "linear", "angle": 90, "stops": ["#000", "$accent", "#FFF"]}}),
+        &json!({"fill": {"paint": "linear", "angle": "90deg", "stops": ["#000", "$accent", "#FFF"]}}),
         &json!({"fill": {"paint": "linear", "from": [0, 0.5], "to": [1, 0.5], "stops": [["#000000", 0], ["$accent", 0.5], ["#FFFFFF", 1]]}}),
     );
     means(
@@ -442,7 +463,7 @@ fn places_layers_the_way_css_does() {
             json!({"flex": 0, "position": "relative"})
         )
         .0,
-        json!({"place": null})
+        json!({"place": "flow"})
     );
     assert!(inset(LayoutMode::Column, json!({"alignSelf": "center"})).1[0].contains("alignSelf"));
     assert!(inset(LayoutMode::Column, json!({"marginTop": 8})).1[0].contains("gap"));

@@ -60,7 +60,53 @@ fn text_is_as_big_as_its_glyphs() {
         ..TextStyle::default()
     };
     let big = setter.set(&Words::plain("Rent".into(), big), None);
-    assert!(near(big.size.w, one.size.w * 2.0));
+    assert!(near(
+        f64::from(big.lines[0].width),
+        f64::from(one.lines[0].width) * 2.0
+    ));
+}
+
+#[test]
+fn a_box_around_text_is_a_whole_number_of_units_wide() {
+    let mut setter = setter();
+    for text in ["Rent", "Rent and electricity", "i"] {
+        let set = setter.set(&plain(text), None);
+        let line = f64::from(set.lines[0].width);
+        assert!(near(set.size.w.fract(), 0.0), "{}", set.size.w);
+        assert!(set.size.w >= line && set.size.w < line + 1.0);
+    }
+}
+
+#[test]
+fn letters_are_measured_the_way_freetype_scales_them() {
+    let wider_at = |size: f32| {
+        let style = TextStyle {
+            font: "Avenir Next".into(),
+            size,
+            ..TextStyle::default()
+        };
+        let text = setter().set(&Words::plain("Rent".into(), style), None);
+        f64::from(wider(&text.glyphs[0])) / f64::from(text.lines[0].width)
+    };
+    // It has 1000 units an em, so 13 is 54525.952 of FreeType's, made 54526.
+    assert!((wider_at(13.0) - 0.048 / 54525.952).abs() < 1e-8);
+    assert!((wider_at(11.0) + 0.344 / 46137.344).abs() < 1e-8);
+}
+
+#[test]
+fn every_line_is_a_whole_number_of_units_tall() {
+    let height = |size: f32, lines: f32| {
+        let style = TextStyle {
+            size,
+            line_height: Some(lines),
+            ..TextStyle::default()
+        };
+        let text = setter().set(&Words::plain("Rent\nand water".into(), style), None);
+        text.size.h / 2.0
+    };
+    assert!(near(height(11.5, 1.3), 15.0), "14.95 is nearly 15");
+    assert!(near(height(10.0, 1.05), 11.0), "half goes up");
+    assert!(near(height(16.0, 1.4), 22.0), "22.4 goes down");
 }
 
 #[test]
@@ -234,7 +280,7 @@ fn frame(w: f32, h: f32, align: TextAlign, v_align: VAlign) -> TextBox {
 #[test]
 fn alignment_moves_whole_lines() {
     let text = setter().set(&plain("Rent"), None);
-    let (w, h) = (px(text.size.w), px(text.size.h));
+    let (w, h) = (text.lines[0].width, px(text.size.h));
     let at = |align, v_align| text.shift(0, frame(w + 100.0, h + 50.0, align, v_align));
     assert_eq!(at(TextAlign::Left, VAlign::Top), Vector::new(0.0, 0.0));
     assert_eq!(
@@ -402,7 +448,10 @@ proptest! {
             .collect();
         let words = runs(&parts);
         let text = setter().set(&words, Some(width));
-        prop_assert!(text.size.w <= width + 0.1, "{} in {width}", text.size.w);
+        for line in &text.lines {
+            prop_assert!(f64::from(line.width) <= width + 0.1, "{} in {width}", line.width);
+        }
+        prop_assert!(near(text.size.w.fract(), 0.0) && text.size.w < width + 1.0);
 
         // Every byte is in exactly one line, in order.
         let mut end = 0;

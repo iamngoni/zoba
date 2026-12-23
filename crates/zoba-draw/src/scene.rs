@@ -381,7 +381,12 @@ impl Artist {
                 shadow::inner(canvas, shape, effect);
             }
         }
-        self.content(canvas, node, look, outline);
+        // Children lie over the border, unless the layer clips them: then it
+        // frames them.
+        let is_framed = node.clip || !matches!(node.shape, Shape::Frame | Shape::Group { .. });
+        if is_framed {
+            self.content(canvas, node, look, outline);
+        }
         if let Some(shape) = shape.as_ref().filter(|_| !self.has_halted()) {
             for border in node.borders.iter() {
                 let ground = Ground {
@@ -396,6 +401,9 @@ impl Artist {
                 };
                 self.coat(canvas, &border.fills, &ground, look);
             }
+        }
+        if !is_framed {
+            self.content(canvas, node, look, outline);
         }
     }
 
@@ -723,6 +731,7 @@ pub(crate) fn stand(node: &Node) -> Matrix {
             Flip::X => (-1.0, 1.0),
             Flip::Y => (1.0, -1.0),
             Flip::Both => (-1.0, -1.0),
+            Flip::None => (1.0, 1.0),
         };
         matrix.pre_scale(by, skia_safe::Point::from(middle));
     }

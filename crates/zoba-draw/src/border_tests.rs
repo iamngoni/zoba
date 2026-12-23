@@ -69,6 +69,42 @@ fn each_side_can_be_as_thick_as_it_likes() {
 }
 
 #[test]
+fn children_lie_over_a_border_unless_they_are_clipped() {
+    let card = |clip: bool| {
+        photo(&[json!({
+            "type": "frame", "x": 20, "y": 20, "w": 60, "h": 60, "clip": clip, "layout": "free",
+            "stroke": {"paint": "#0000FF", "width": 8, "align": "center"},
+            "children": [{"type": "rect", "w": 60, "h": 30, "fill": "#FF0000"}],
+        })])
+    };
+    let open = card(false);
+    assert!(open.is((50, 18), "#0000FF") && open.is((50, 22), "#FF0000"));
+    let framed = card(true);
+    assert!(framed.is((50, 18), "#0000FF") && framed.is((50, 22), "#0000FF"));
+    assert!(framed.is((50, 30), "#FF0000"));
+}
+
+#[test]
+fn a_small_circle_keeps_its_size_wherever_it_is() {
+    let dot = |x: f64| {
+        let photo = photo(&[json!({
+            "type": "ellipse", "x": x, "y": 20.3, "w": 12, "h": 12, "fill": "#000000",
+            "stroke": {"paint": "#000000", "width": 1.6, "align": "center"},
+        })]);
+        let ink: u32 = (0..60)
+            .flat_map(|x| (0..60).map(move |y| (x, y)))
+            .map(|(x, y)| u32::from(photo.dark(x, y)))
+            .sum();
+        f64::from(ink) / 255.0
+    };
+    // Soft edges make it a little lighter. A pixel more all round would be 8.
+    let area = std::f64::consts::PI * 6.8 * 6.8;
+    for x in [20.0, 20.2, 20.5, 20.8] {
+        assert!((dot(x) - area).abs() < 5.0, "{} is not {area}", dot(x));
+    }
+}
+
+#[test]
 fn a_border_thicker_than_its_box_fills_it() {
     let photo = boxed(
         "rect",
