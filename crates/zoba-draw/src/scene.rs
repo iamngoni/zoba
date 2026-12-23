@@ -9,15 +9,16 @@
 //! Draws layers.
 
 use skia_safe::{
-    BlendMode, Canvas, ClipOp, ImageFilter, Matrix, Paint, PaintStyle, Path, PathEffect, PathOp,
-    Point, QuickReject, Rect as SkRect, RuntimeEffect, TileMode, canvas::SaveLayerRec,
-    image_filters,
+    BlendMode, Canvas, ClipOp, Data, ImageFilter, Matrix, Paint, PaintStyle, Path, PathEffect,
+    PathOp, Point, QuickReject, Rect as SkRect, RuntimeEffect, TileMode, annotate,
+    canvas::SaveLayerRec, image_filters,
 };
 use zoba_doc::{FillKind, Fx, Icon, Node, Rect, Shape, Words};
-use zoba_file::{Blend, Color, Combine, Flip};
+use zoba_file::{Blend, Combine, Flip};
 use zoba_layout::{NOTE_PADDING, note_words};
 
 use crate::{
+    behind::{Backs, Halt},
     border,
     coat::{Coat, Finish, Ground, Stir, Tone, change_behind, recorded},
     fonts::Fonts,
@@ -29,11 +30,9 @@ use crate::{
     shader::Fields,
     shadow,
     shape::{Outline, Pixels, Shapes},
+    stand_in,
     text::{TextBox, TextCache, Typesetter},
 };
-
-/// The colour of the square that stands in for an icon nobody knows.
-const UNKNOWN: Color = Color::rgb(0xD9, 0x6C, 0x5F);
 
 /// What every thread that draws shares: fonts, text that has been set, and
 /// pictures that have been read.
@@ -52,10 +51,16 @@ pub struct Artist {
     pub(crate) setter: Typesetter,
     pub(crate) shapes: Shapes,
     pub(crate) mixer: Mixer,
-    icons: Icons,
+    pub(crate) icons: Icons,
     pub(crate) fields: Fields,
     pub(crate) glass: Option<RuntimeEffect>,
     pub(crate) stir: Stir,
+    /// What is behind layers, for a canvas that can't be read back.
+    pub(crate) backs: Backs,
+    /// Where to stop drawing.
+    pub(crate) halt: Option<Halt>,
+    /// Whether the canvas is written to a file, so it can't be read back.
+    pub(crate) is_on_paper: bool,
 }
 
 impl Artist {
@@ -70,19 +75,23 @@ impl Artist {
             fields: Fields::default(),
             glass: None,
             stir: Stir::default(),
+            backs: Backs::default(),
+            halt: None,
+            is_on_paper: false,
         }
     }
 
     /// Draws a layer and everything in it. The canvas is in the space of its
     /// parent.
     pub fn draw(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {
-        if node.opacity <= 0.0 {
+        if node.opacity <= 0.0 || self.has_halted() {
             return;
         }
         let saved = canvas.save();
         canvas.concat(&stand(node));
         if !self.is_out_of_sight(canvas, node) {
             self.layer(canvas, node, look);
+            self.halt_at(canvas, node, true, |this| this.extent(node, true));
         }
         canvas.restore_to_count(saved);
     }
@@ -142,7 +151,29 @@ impl Artist {
     }
 
     fn layer(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {
-        self.behind(canvas, node);
+        let back = self.is_on_paper.then(|| self.backs.get(node)).flatten();
+        if let Some(back) = back.cloned() {
+            canvas.save();
+            if back.is_whole {
+                canvas.clip_rect(self.extent(node, true), None, true);
+            } else if let Some(outline) = self.outline(node) {
+                outline.clip(canvas, ClipOp::Intersect);
+            }
+            self.backs.draw(canvas, &back);
+            canvas.restore();
+            if back.is_whole {
+                return;
+            }
+        } else {
+            self.behind(canvas, node);
+        }
+        self.halt_at(canvas, node, false, |this| {
+            let outline = this.outline(node);
+            outline.map_or_default(|outline| outline.bounds())
+        });
+        if self.has_halted() {
+            return;
+        }
         let blur = node
             .effects
             .iter()
@@ -171,6 +202,11 @@ impl Artist {
         paint.set_alpha_f(node.opacity.min(1.0));
         blend(&mut paint, node.blend);
         let extent = self.extent(node, true);
+        if self.is_on_paper && (has_shader || blur.is_some()) {
+            return self.as_picture(canvas, extent, &paint, &mut |this, canvas| {
+                this.layer(canvas, node, look);
+            });
+        }
         if has_shader {
             return self.finished(canvas, node, look, blur, &paint, &extent);
         }
@@ -299,9 +335,11 @@ impl Artist {
             return;
         };
         let extent = self.extent(node, true);
-        canvas.save_layer(&SaveLayerRec::default().bounds(&extent).paint(&paint));
-        self.paint(canvas, node, look, Tone::PLAIN, outline, None);
-        canvas.restore();
+        self.as_picture(canvas, extent, &paint, &mut |this, canvas| {
+            canvas.save_layer(&SaveLayerRec::default().bounds(&extent).paint(&paint));
+            this.paint(canvas, node, look, Tone::PLAIN, outline, None);
+            canvas.restore();
+        });
     }
 
     /// Draws a layer without its outer shadows.
@@ -344,23 +382,19 @@ impl Artist {
             }
         }
         self.content(canvas, node, look, outline);
-        if let Some(shape) = &shape {
+        if let Some(shape) = shape.as_ref().filter(|_| !self.has_halted()) {
             for border in node.borders.iter() {
                 let ground = Ground {
                     area,
                     scale,
                     pointer,
                     tone: Tone::PLAIN,
-                    outline: &|| Some(shape.clone()),
+                    outline: &|| border::shape(shape, border, pixels).map(Outline::from),
                     draw: &|canvas, paint| {
                         border::draw(canvas, shape, border, std::slice::from_ref(paint), pixels);
                     },
                 };
-                for coat in self.coats(&border.fills, &ground, look) {
-                    if let Coat::Paint(paint) = coat {
-                        (ground.draw)(canvas, &paint);
-                    }
-                }
+                self.coat(canvas, &border.fills, &ground, look);
             }
         }
     }
@@ -391,7 +425,7 @@ impl Artist {
             let coats = self.coats(&style.fills, &ground, look).into_iter();
             coats
                 .filter_map(|coat| match coat {
-                    Coat::Paint(paint) => Some(paint),
+                    Coat::Paint(paint) | Coat::Shader(paint) => Some(paint),
                     Coat::Behind { filter, paint } => {
                         behind.push((filter, paint));
                         None
@@ -403,6 +437,10 @@ impl Artist {
             if let Some(outline) = outline() {
                 change_behind(canvas, &outline, &filter, &paint);
             }
+        }
+        // Only a PDF does anything with these.
+        for (place, to) in text.links(words, frame) {
+            annotate::rect_with_url(canvas, place, &Data::new_copy(&escaped(to)));
         }
     }
 
@@ -416,7 +454,7 @@ impl Artist {
                 let (square, line) = icons::unknown(w, h);
                 let mut pen = Paint::default();
                 pen.set_anti_alias(true)
-                    .set_color4f(sk_color(UNKNOWN), None)
+                    .set_color4f(sk_color(stand_in::EDGE), None)
                     .set_style(PaintStyle::Stroke)
                     .set_stroke_width(line)
                     .set_path_effect(PathEffect::dash(&[line * 2.0, line * 1.5], 0.0));
@@ -483,6 +521,16 @@ impl Artist {
                 );
                 canvas.restore();
             }
+            Shape::Web { url, .. } => {
+                if let Some(outline) = outline {
+                    self.web(canvas, node, url, look, outline);
+                }
+            }
+            Shape::Missing(why) => {
+                if let Some(outline) = outline {
+                    self.absent(canvas, node, why, outline);
+                }
+            }
             Shape::Group { combine: Some(_) } => {}
             _ if node.children.is_empty() => {}
             _ => {
@@ -526,7 +574,10 @@ impl Artist {
                 let mut keep = Paint::default();
                 keep.set_blend_mode(BlendMode::DstIn);
                 canvas.save_layer(&SaveLayerRec::default().paint(&keep));
+                // What was drawn before a halt still has its masks.
+                let halt = self.halt.take();
                 self.draw(canvas, mask, look);
+                self.halt = halt;
                 canvas.restore();
             }
             canvas.restore();
@@ -679,9 +730,23 @@ pub(crate) fn stand(node: &Node) -> Matrix {
 }
 
 /// How many pixels a unit takes.
-fn scale_of(canvas: &Canvas) -> f32 {
+pub(crate) fn scale_of(canvas: &Canvas) -> f32 {
     let matrix = canvas.local_to_device_as_3x3();
     matrix.map_radius(1.0).unwrap_or(1.0)
+}
+
+/// An address in the letters a PDF allows, ended the way C ends words.
+fn escaped(address: &str) -> Vec<u8> {
+    let mut all = Vec::with_capacity(address.len() + 1);
+    for byte in address.bytes() {
+        if byte.is_ascii_graphic() {
+            all.push(byte);
+        } else {
+            all.extend(format!("%{byte:02X}").into_bytes());
+        }
+    }
+    all.push(0);
+    all
 }
 
 /// Where the pointer is in the space the canvas is in now.

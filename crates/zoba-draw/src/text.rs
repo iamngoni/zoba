@@ -191,6 +191,19 @@ impl SetText {
         path.detach()
     }
 
+    /// Where words that lead somewhere are, and where they lead.
+    pub(crate) fn links<'w>(&self, words: &'w Words, frame: TextBox) -> Vec<(SkRect, &'w str)> {
+        let place = |glyphs: &Glyphs| {
+            let to = words.runs.get(glyphs.run)?.style.link.as_deref()?;
+            let line = self.lines.get(glyphs.line)?;
+            let left = glyphs.at.first()?.x;
+            let right = glyphs.end.min(line.width).max(left);
+            let place = SkRect::new(left, line.top, right, line.top + line.height);
+            Some((place.with_offset(self.shift(glyphs.line, frame)), to))
+        };
+        self.glyphs.iter().filter_map(place).collect()
+    }
+
     /// The lines under and through some glyphs, before alignment. A line under
     /// text makes room for letters that hang below it.
     fn bars(&self, glyphs: &Glyphs, style: &TextStyle) -> Vec<SkRect> {

@@ -9,7 +9,7 @@
 //! Makes pictures of layers.
 
 use skia_safe::{
-    AlphaType, ColorSpace, ColorType, Image, ImageInfo,
+    AlphaType, Canvas, ColorSpace, ColorType, Image, ImageInfo,
     jpeg_encoder::{self, Downsample},
     png_encoder::{self, FilterFlag},
     surfaces,
@@ -71,6 +71,18 @@ impl Shot {
         }
     }
 
+    /// The same at a scale of its own, or at the largest there is room for.
+    pub(crate) fn within(&self, scale: f32) -> Self {
+        let longest = self.area.w.max(self.area.h).max(1.0);
+        let across = f64::from(MOST_SIDE) / longest;
+        #[expect(clippy::cast_precision_loss, reason = "a round number")]
+        let whole = (MOST_PIXELS as f64 / (self.area.w * self.area.h).max(1.0)).sqrt();
+        Self {
+            scale: scale.min(px(across.min(whole) * 0.99)),
+            ..*self
+        }
+    }
+
     /// The width and height of the picture in pixels.
     ///
     /// # Errors
@@ -121,6 +133,19 @@ impl Artist {
         shot: &Shot,
         look: &Look<'_>,
     ) -> Result<Image, CantExport> {
+        self.image(shot, &mut |this, canvas| {
+            for node in nodes {
+                this.draw(canvas, node, look);
+            }
+        })
+    }
+
+    /// A picture of whatever is drawn.
+    pub(crate) fn image(
+        &mut self,
+        shot: &Shot,
+        draw: &mut dyn FnMut(&mut Self, &Canvas),
+    ) -> Result<Image, CantExport> {
         let (w, h) = shot.size()?;
         let failed = CantExport::Failed("pixels");
         let size = (i32::try_from(w), i32::try_from(h));
@@ -140,9 +165,7 @@ impl Artist {
         }
         canvas.scale((shot.scale, shot.scale));
         canvas.translate((px(-shot.area.x), px(-shot.area.y)));
-        for node in nodes {
-            self.draw(canvas, node, look);
-        }
+        draw(self, canvas);
         Ok(surface.image_snapshot())
     }
 }

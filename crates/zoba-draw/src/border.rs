@@ -12,7 +12,7 @@ use std::borrow::Cow;
 
 use skia_safe::{
     Canvas, ClipOp, Contains, ContourMeasureIter, Paint, PaintCap, PaintJoin, PaintStyle, Path,
-    PathBuilder, PathEffect, PathOp, RRect, Rect as SkRect,
+    PathBuilder, PathEffect, PathFillType, PathOp, RRect, Rect as SkRect,
 };
 use zoba_doc::{Border, Sides};
 use zoba_file::{Cap, Join, StrokeAlign};
@@ -81,6 +81,53 @@ pub(crate) fn draw(
             canvas.restore();
         }
     }
+}
+
+/// A border as a shape of its own.
+pub(crate) fn shape(outline: &Outline, border: &Border, pixels: Option<Pixels>) -> Option<Path> {
+    if border.width.most() <= 0.0 {
+        return None;
+    }
+    let line = |path: &Path, width: f32, fit: bool| {
+        stroked(path, &pen(&Paint::default(), path, border, width, fit))
+    };
+    Some(match outline {
+        Outline::Box(shape) if border.dash.is_empty() => {
+            let (outer, inner) = band(shape, border, pixels);
+            let mut path = PathBuilder::new();
+            path.add_rrect(outer, None, None);
+            if !inner.is_empty() {
+                path.add_rrect(inner, None, None);
+            }
+            path.set_fill_type(PathFillType::EvenOdd);
+            path.detach()
+        }
+        Outline::Box(shape) if border.width.is_even() && !shape.is_rect() => {
+            let middle = Path::rrect(middle(shape, border), None);
+            line(&middle, px(border.width.top), true)
+        }
+        Outline::Box(shape) => {
+            let (outer, inner) = band(shape, border, pixels);
+            let dashes = straight(outer.rect(), inner.rect(), border);
+            let edge = Path::rrect(outer, None);
+            let is_round = !outer.is_rect();
+            let cut = is_round.then(|| dashes.op(&edge, PathOp::Intersect));
+            cut.flatten().unwrap_or(dashes)
+        }
+        Outline::Path { path, open } => {
+            let width = px(border.width.most());
+            let side = match border.align {
+                StrokeAlign::Inside => PathOp::Intersect,
+                StrokeAlign::Outside => PathOp::Difference,
+                StrokeAlign::Center => return Some(line(path, width, !open)),
+            };
+            if *open {
+                return Some(line(path, width, false));
+            }
+            let wide = line(path, width * 2.0, true);
+            wide.op(path, side).unwrap_or(wide)
+        }
+    })
 }
 
 /// The outline around a shape and all of its borders.

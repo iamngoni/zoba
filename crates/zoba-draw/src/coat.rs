@@ -90,6 +90,8 @@ pub struct Stir {
 /// One fill, ready to go on.
 pub(crate) enum Coat {
     Paint(Paint),
+    /// A shader, which paper can only show as a picture.
+    Shader(Paint),
     /// It changes what is behind the shape.
     Behind {
         filter: ImageFilter,
@@ -124,7 +126,13 @@ impl Artist {
     ) {
         for coat in self.coats(fills, ground, look) {
             match coat {
-                Coat::Paint(paint) => (ground.draw)(canvas, &paint),
+                Coat::Shader(paint) if self.is_on_paper => {
+                    let area = (ground.outline)().map_or(ground.area, |shape| shape.bounds());
+                    self.as_picture(canvas, area, &paint, &mut |_, canvas| {
+                        (ground.draw)(canvas, &paint);
+                    });
+                }
+                Coat::Paint(paint) | Coat::Shader(paint) => (ground.draw)(canvas, &paint),
                 Coat::Behind { filter, paint } => {
                     if let Some(outline) = (ground.outline)() {
                         change_behind(canvas, &outline, &filter, &paint);
@@ -157,7 +165,7 @@ impl Artist {
                     .map(Coat::Paint),
             };
             let Some(mut coat) = mixed else { continue };
-            let (Coat::Paint(paint) | Coat::Behind { paint, .. }) = &mut coat;
+            let (Coat::Paint(paint) | Coat::Shader(paint) | Coat::Behind { paint, .. }) = &mut coat;
             if matches!(fill.kind, FillKind::Shader { .. }) {
                 paint.set_alpha_f(fill.opacity.min(1.0));
                 blend(paint, fill.blend);
@@ -194,7 +202,7 @@ impl Artist {
         let builder = program.ready(&moment, |wanted| match wanted {
             Wanted::Object => recorded(area, ground.scale, |canvas| {
                 for coat in under {
-                    if let Coat::Paint(paint) = coat {
+                    if let Coat::Paint(paint) | Coat::Shader(paint) = coat {
                         (ground.draw)(canvas, paint);
                     }
                 }
@@ -213,7 +221,7 @@ impl Artist {
         }
         paint.set_shader(builder.make_shader(&Matrix::translate((area.left, area.top)))?);
         paint.set_dither(true);
-        Some(Coat::Paint(paint))
+        Some(Coat::Shader(paint))
     }
 
     /// Adds a shader to what is done to a finished layer. `draw` draws the

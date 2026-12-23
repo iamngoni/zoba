@@ -27,6 +27,11 @@ pub(crate) struct Photo {
 }
 
 impl Photo {
+    /// Pixels of four bytes each: red, green, blue and alpha.
+    pub fn new(pixels: Vec<u8>, w: usize) -> Self {
+        Self { pixels, w }
+    }
+
     /// Red, green, blue and alpha.
     pub fn at(&self, x: usize, y: usize) -> [u8; 4] {
         let at = (y * self.w + x) * 4;
@@ -65,7 +70,7 @@ pub(crate) fn develop(image: &Image) -> Photo {
     let w = usize::try_from(image.width()).unwrap();
     let mut pixels = vec![0; w * usize::try_from(image.height()).unwrap() * 4];
     assert!(image.read_pixels(&info, &mut pixels, w * 4, (0, 0), CachingHint::Allow));
-    Photo { pixels, w }
+    Photo::new(pixels, w)
 }
 
 /// Draws layers on a white square of 100 by 100.
@@ -109,7 +114,7 @@ pub(crate) fn stage(layers: &[Json]) -> Vec<Node> {
     stage_with(&[], layers)
 }
 
-fn stage_with(assets: &[Asset], layers: &[Json]) -> Vec<Node> {
+pub(crate) fn stage_with(assets: &[Asset], layers: &[Json]) -> Vec<Node> {
     let doc = design_with(assets, layers);
     let mut artist = Artist::new(&Stock::default());
     let mut resolver = Resolver::new(&doc);

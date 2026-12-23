@@ -270,3 +270,95 @@ proptest! {
         prop_assert!((out - wanted).abs() < 0.01, "{out}");
     }
 }
+
+#[test]
+fn a_border_as_a_shape_looks_the_same() {
+    let boxes = [
+        Outline::Box(rounded(60.0, 60.0, [0.0; 4])),
+        Outline::Box(rounded(60.0, 60.0, [20.0, 4.0, 12.0, 0.0])),
+        {
+            let mut star = PathBuilder::new();
+            star.move_to((0.0, 60.0));
+            star.line_to((30.0, 0.0));
+            star.line_to((60.0, 60.0));
+            star.close();
+            star.detach().into()
+        },
+        Outline::Path {
+            path: Path::line((0.0, 5.0), (60.0, 55.0)),
+            open: true,
+        },
+    ];
+    let widths = [
+        Sides::all(6.0),
+        Sides {
+            top: 2.0,
+            right: 8.0,
+            bottom: 4.0,
+            left: 0.0,
+        },
+    ];
+    let aligns = [
+        StrokeAlign::Inside,
+        StrokeAlign::Center,
+        StrokeAlign::Outside,
+    ];
+    for (at, outline) in boxes.iter().enumerate() {
+        for width in widths {
+            for align in aligns {
+                for dash in [vec![], vec![8.0, 5.0]] {
+                    let border = Border {
+                        fills: [zoba_doc::Fill::from(zoba_file::Color::BLACK)].into(),
+                        width,
+                        align,
+                        dash: dash.clone(),
+                        cap: Cap::Butt,
+                        join: Join::Miter,
+                    };
+                    let mut ink = Paint::default();
+                    ink.set_anti_alias(true);
+                    let drawn =
+                        sketch(&|canvas| draw(canvas, outline, &border, &[ink.clone()], None));
+                    let filled = sketch(&|canvas| {
+                        canvas.draw_path(&shape(outline, &border, None).unwrap(), &ink);
+                    });
+                    let differ = (0..100 * 100)
+                        .filter(|at| {
+                            drawn
+                                .dark(at % 100, at / 100)
+                                .abs_diff(filled.dark(at % 100, at / 100))
+                                > 90
+                        })
+                        .count();
+                    assert!(
+                        differ < 12,
+                        "shape {at}, {align:?}, {dash:?}: {differ} pixels"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Draws with the middle of a page of 100 by 100 as the start.
+fn sketch(draw: &dyn Fn(&Canvas)) -> Photo {
+    let mut surface = skia_safe::surfaces::raster_n32_premul((100, 100)).unwrap();
+    let canvas = surface.canvas();
+    canvas.clear(skia_safe::Color::WHITE);
+    canvas.translate((20.0, 20.0));
+    draw(canvas);
+    crate::testing::develop(&surface.image_snapshot())
+}
+
+#[test]
+fn a_border_of_nothing_has_no_shape() {
+    let border = Border {
+        fills: Vec::new(),
+        width: Sides::all(0.0),
+        align: StrokeAlign::Center,
+        dash: Vec::new(),
+        cap: Cap::Butt,
+        join: Join::Miter,
+    };
+    assert!(shape(&Outline::Box(rounded(60.0, 60.0, [0.0; 4])), &border, None).is_none());
+}
