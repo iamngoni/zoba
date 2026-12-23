@@ -158,9 +158,7 @@ impl Surface {
         // SAFETY: Both are constants the frameworks export.
         unsafe {
             layer.setContentsGravity(kCAGravityTopLeft);
-            layer.setColorspace(
-                CGColorSpace::with_name(Some(kCGColorSpaceSRGB)).as_deref(),
-            );
+            layer.setColorspace(CGColorSpace::with_name(Some(kCGColorSpaceSRGB)).as_deref());
         }
 
         let view = NSView::new(main);
@@ -296,9 +294,8 @@ fn draw_frame(
     let drawable = metal.layer.nextDrawable()?;
     let started = Instant::now();
     // SAFETY: The texture is alive while `drawable` is.
-    let texture = unsafe {
-        mtl::TextureInfo::new(Retained::as_ptr(&drawable.texture()).cast_mut().cast())
-    };
+    let texture =
+        unsafe { mtl::TextureInfo::new(Retained::as_ptr(&drawable.texture()).cast_mut().cast()) };
     let size = (viewport.width as i32, viewport.height as i32);
     let target = backend_render_targets::make_mtl(size, &texture);
     let mut surface = gpu::surfaces::wrap_backend_render_target(

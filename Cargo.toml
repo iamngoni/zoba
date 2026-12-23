@@ -5,11 +5,21 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/iamngoni/zoba"
 
 [workspace.dependencies]
+zoba-file = { path = "crates/zoba-file" }
+
+base64 = "0.22"
+csscolorparser = "0.8"
+fastrand = "2"
+proptest = "1"
+# Keeps the keys Zoba doesn't know in the order they were written.
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+smallvec = "1"
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 gpui-kit = "=1.1.0"
