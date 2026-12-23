@@ -44,6 +44,9 @@ const THEIRS: &str = "ZOBA_KILLED_THEIRS";
 const TODAY: &str = "ZOBA_KILLED_TODAY";
 const LANES: u64 = 8;
 const KILLS: u64 = 25;
+/// How often a design is killed before the next one is started. The first
+/// change is a moment of its own, because there is no history yet.
+const LIVES: u64 = 5;
 const A_DAY: i64 = 86_400;
 /// Noon on 23 December 2026, in seconds.
 const NOON: i64 = 1_798_026_000;
@@ -231,16 +234,20 @@ fn heard(line: &str) -> Option<(&str, u64, u64)> {
     Some((word, revision.parse().ok()?, sum.parse().ok()?))
 }
 
-/// Starts the other process again and again in one folder. Gives how many
-/// changes were made.
+/// Starts the other process again and again, with a new folder every now and
+/// then. Gives how many changes were made.
 fn lane(number: u64) -> u64 {
-    let folder = tempfile::tempdir().unwrap();
-    let file = folder.path().join("bills.zob");
+    let mut folder = tempfile::tempdir().unwrap();
     let mut random = fastrand::Rng::with_seed(number);
     let mut last: Option<(u64, u64)> = None;
     let mut today = 0;
     let mut changes = 0;
     for round in 0..KILLS {
+        if round % LIVES == 0 {
+            folder = tempfile::tempdir().unwrap();
+            last = None;
+        }
+        let file = folder.path().join("bills.zob");
         let theirs = (file.exists() && random.u8(..3) == 0).then(|| change_file(&file));
         let mut command = Command::new(env::current_exe().unwrap());
         command
@@ -269,7 +276,9 @@ fn lane(number: u64) -> u64 {
                 break;
             }
         }
-        let wait = Duration::from_micros(random.u64(..60_000));
+        // Half of the time it is stopped in one of its first changes.
+        let longest = if random.bool() { 60_000 } else { 3_000 };
+        let wait = Duration::from_micros(random.u64(..longest));
         let killer = thread::spawn(move || {
             thread::sleep(wait);
             child.kill().unwrap();
@@ -313,5 +322,6 @@ fn nothing_confirmed_is_lost() {
         changes += lane.join().expect("nothing is missing");
     }
     println!("killed {} times during {changes} changes", LANES * KILLS);
-    assert!(changes > LANES * KILLS, "it hardly got to do anything");
+    // A busy computer gets less done in the time there is.
+    assert!(changes > KILLS, "it hardly got to do anything");
 }

@@ -174,6 +174,8 @@ fn a_part_goes_on_until_it_is_full_or_the_day_is_over() {
     assert_eq!(fs::read_to_string(&path).unwrap().lines().count(), 10);
     assert!(!log.is_full(NOW));
     assert!(log.is_full(NOW + 86_400_000));
+    // The clock was set back.
+    assert!(!log.is_full(NOW - 86_400_000));
     log.size = FULL;
     assert!(log.is_full(NOW));
     // A part is never started over another.

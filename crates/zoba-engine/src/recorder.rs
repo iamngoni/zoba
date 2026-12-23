@@ -23,6 +23,7 @@ use zoba_doc::{Delta, Document};
 use crate::{
     Moment, Note,
     log::{Entry, Mark, Marks, Writer, line, part_path},
+    past::last_start,
     shelf::Shelf,
 };
 
@@ -176,32 +177,30 @@ impl Recorder {
 
     fn start(&mut self, doc: &Document, from: u64, now: i64) -> io::Result<()> {
         fs::create_dir_all(&self.folder)?;
-        let mut at = now;
-        let mut path = part_path(&self.folder, from, at, "jsonl");
-        // Two parts can't have one name.
-        while path.try_exists()? {
-            at += 1;
-            path = part_path(&self.folder, from, at, "jsonl");
-        }
+        // Parts are put in order by when they were started. So each is later
+        // than the one before it, even when the clock was set back since.
+        let at = last_start(&self.folder)?.map_or(now, |last| now.max(last + 1));
         let base = Base {
             path: part_path(&self.folder, from, at, "zob.gz"),
             shelf: self.shelf.clone(),
             doc: doc.clone(),
         };
-        let begun = Writer::start(&path, from, at, &self.marks).and_then(|log| {
-            if self.writer.is_some() {
-                self.bases.push(base);
-            } else {
-                // When no part leads here, nothing that follows can be made
-                // again without the whole version, so it can't wait.
-                base.write()?;
-            }
-            Ok(log)
-        });
-        if begun.is_err() {
-            let _ = fs::remove_file(&path);
+        // When no part leads here, nothing that follows can be made again
+        // without the whole version. So it can't wait, and is there before
+        // the log is: Zoba may be stopped between the two.
+        let can_wait = self.writer.is_some();
+        if !can_wait {
+            base.write()?;
         }
-        self.writer = Some(begun?);
+        let path = part_path(&self.folder, from, at, "jsonl");
+        let log = Writer::start(&path, from, at, &self.marks).inspect_err(|_| {
+            let _ = fs::remove_file(&path);
+            let _ = fs::remove_file(&base.path);
+        })?;
+        self.writer = Some(log);
+        if can_wait {
+            self.bases.push(base);
+        }
         Ok(())
     }
 

@@ -309,9 +309,10 @@ impl Writer {
         })
     }
 
-    /// Whether the next change should start another part.
+    /// Whether the next change should start another part. After the clock was
+    /// set back, this one goes on until it is later again.
     pub fn is_full(&self, now: i64) -> bool {
-        self.size >= FULL || day(self.at) != day(now)
+        self.size >= FULL || day(now) > day(self.at)
     }
 
     /// Writes lines in one go. When this returns, they survive Zoba being

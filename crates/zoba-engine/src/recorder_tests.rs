@@ -8,6 +8,8 @@
 
 //! Tests for writing changes down, also when that goes wrong.
 
+use std::os::unix::fs::PermissionsExt as _;
+
 use serde_json::json;
 use tempfile::{TempDir, tempdir};
 use zoba_doc::testing::design;
@@ -171,17 +173,57 @@ fn a_whole_version_waits_until_it_can_be_written() {
 fn nothing_is_confirmed_without_a_whole_version_to_start_from() {
     let folder = tempdir().unwrap();
     let mut recorder = recorder(&folder);
-    // The log can be written, but the whole version can't.
-    let base = part_path(recorder.folder(), 0, NOW, "zob.gz");
-    fs::create_dir_all(base.join("in the way")).unwrap();
+    fs::create_dir(recorder.folder()).unwrap();
+    let allow = |mode| {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(folder.path().join("design"), mode).unwrap();
+    };
+    allow(0o555);
     change(&mut recorder, 1);
     assert!(recorder.trouble().is_some());
-    fs::remove_dir_all(&base).unwrap();
     assert_eq!(past(&folder).parts, [], "nothing is left of it");
+    allow(0o755);
     change(&mut recorder, 2);
     assert_eq!(recorder.trouble(), None);
     assert_eq!(past(&folder).version(1), Ok(at(1)));
     assert_eq!(past(&folder).version(2), Ok(at(2)));
+}
+
+#[test]
+fn a_whole_version_is_there_before_the_log_that_needs_it() {
+    let folder = tempdir().unwrap();
+    change(&mut recorder(&folder), 1);
+    let made = |file: &Option<PathBuf>| {
+        let file = fs::metadata(file.as_ref().unwrap()).unwrap();
+        file.created().unwrap()
+    };
+    let part = &past(&folder).parts[0];
+    // Zoba may be stopped between the two.
+    assert!(made(&part.base) < made(&part.log));
+}
+
+#[test]
+fn parts_stay_in_order_when_the_clock_is_set_back() {
+    let folder = tempdir().unwrap();
+    change(&mut recorder(&folder), 1);
+    // Zoba is started again while the clock is a month ahead, and only saves.
+    let mark = Mark {
+        revision: 1,
+        hash: "hash".into(),
+    };
+    let ahead = NOW + 31 * 86_400_000;
+    recorder(&folder).saved(&moment(1), mark.clone(), ahead);
+    // And once more when the clock is right again.
+    let mut right = recorder(&folder);
+    right.marks.saved(mark.clone());
+    change(&mut right, 2);
+    let head = past(&folder).head().unwrap();
+    assert_eq!((head.revision, head.marks.saved), (2, Some(mark)));
+    assert_eq!(past(&folder).version(2), Ok(at(2)));
+    // It doesn't start another part for every change from then on.
+    change(&mut right, 3);
+    assert_eq!(past(&folder).parts.len(), 3);
+    assert_eq!(past(&folder).version(3), Ok(at(3)));
 }
 
 #[test]

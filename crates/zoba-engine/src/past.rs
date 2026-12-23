@@ -58,6 +58,17 @@ fn part_name(name: &str) -> Option<(u64, i64, &str)> {
     Some((from.parse().ok()?, at.parse().ok()?, ending))
 }
 
+/// When the latest part in a design's folder was started, by its name.
+pub(crate) fn last_start(folder: &Path) -> io::Result<Option<i64>> {
+    let mut last = None;
+    for entry in fs::read_dir(folder)? {
+        let name = entry?.file_name();
+        let part = name.to_str().and_then(part_name);
+        last = last.max(part.map(|(_, at, _)| at));
+    }
+    Ok(last)
+}
+
 /// Where the last part ends.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Head {

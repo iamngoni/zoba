@@ -677,6 +677,33 @@ fn a_damaged_history_starts_again_from_the_file() {
 }
 
 #[test]
+fn a_first_change_that_was_cut_short_leaves_what_it_started_from() {
+    // Zoba was stopped after it wrote the whole version, and before its log.
+    let cut_short = || {
+        let mut bench = Bench::new(&card());
+        bench
+            .update(&Author::User, "card0001", &json!({"x": 1}))
+            .unwrap();
+        let past = Past::of(bench.folder.path()).unwrap();
+        fs::remove_file(past.parts[0].log.as_ref().unwrap()).unwrap();
+        bench
+    };
+    let mut bench = cut_short();
+    assert_eq!(bench.crash(), []);
+    assert_eq!(bench.state.now().revision, 0);
+    assert_eq!(bench.get("card0001", Key::X), json!(5));
+    assert!(bench.state.is_saved());
+    // When another program changed the file before Zoba was back, it can still
+    // be seen what it was.
+    let mut bench = cut_short();
+    bench.file = changed(&bench.file, "card0001", &json!({"x": 9}));
+    assert_eq!(bench.crash(), []);
+    assert_eq!(bench.get("card0001", Key::X), json!(9));
+    assert_eq!(bench.state.now().revision, 1);
+    assert_eq!(bench.version(0).unwrap(), card());
+}
+
+#[test]
 fn undo_reaches_back_over_days() {
     let mut bench = Bench::new(&card());
     let user = Author::User;
