@@ -158,6 +158,35 @@ impl Document {
         }
     }
 
+    /// The design with one more page, and with those of `vars` whose names it
+    /// doesn't have yet. It is for layers that never become part of the file,
+    /// such as the ones a script draws, so nothing may have their IDs already.
+    #[must_use]
+    pub fn with_page(&self, page: PageLines, vars: Vec<Var>) -> Self {
+        let mut new = self.clone();
+        let mut children: BTreeMap<Path, Vec<Id>> = BTreeMap::new();
+        for layer in page.layers {
+            children
+                .entry(layer.parent.clone())
+                .or_default()
+                .push(layer.id);
+            new.put(layer);
+        }
+        for (parent, ids) in children {
+            new.list(&parent, ids);
+        }
+        Arc::make_mut(&mut new.pages).push(page.page);
+        let vars: Vec<_> = vars
+            .into_iter()
+            .filter(|var| self.var(&var.name).is_none())
+            .map(Arc::new)
+            .collect();
+        if !vars.is_empty() {
+            Arc::make_mut(&mut new.vars).extend(vars);
+        }
+        new
+    }
+
     /// The design as a file, with only the assets `keep` wants.
     #[must_use]
     pub fn to_file(&self, keep: impl Fn(&AssetId) -> bool) -> File {

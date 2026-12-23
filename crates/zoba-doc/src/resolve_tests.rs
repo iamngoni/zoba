@@ -423,10 +423,12 @@ fn fills_in_scripts_and_pictures() {
         asset,
         inputs,
         seed,
+        scope,
     } = got.shape
     else {
         panic!("a script")
     };
+    assert_eq!((&*scope.doc, scope.depth), (draft.doc(), 0));
     assert_eq!(
         (asset.map(|asset| asset.id.clone()), seed),
         (Some(script.clone()), layer)
@@ -530,6 +532,39 @@ fn hidden_layers_are_left_out() {
         .expect("a change");
     assert!(Resolver::new(draft.doc()).resolve(top).is_none());
     assert!(Resolver::new(draft.doc()).resolve(id("n0where1")).is_none());
+}
+
+#[test]
+fn scripts_know_the_theme_around_them() {
+    let mut draft = draft();
+    let script = draft.add_asset(Asset::text("dots.js", "text/javascript", "// dots"));
+    let screen = draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "frame", "theme": "dark", "children": [
+                {"type": "script", "asset": script.as_str()},
+                {"type": "script", "asset": script.as_str(), "theme": "light"},
+            ]}),
+        )
+        .expect("a screen");
+    let node = Resolver::for_script(draft.doc(), 3)
+        .resolve(screen)
+        .expect("a screen");
+    let scope = |at: usize| match &node.children[at].shape {
+        Shape::Script { scope, .. } => Arc::clone(scope),
+        other => panic!("a script, not {other:?}"),
+    };
+    let mode = |at: usize| scope(at).theme.0.get("mode").map(ToString::to_string);
+    assert_eq!(mode(0).as_deref(), Some("dark"));
+    assert_eq!(mode(1).as_deref(), Some("light"));
+    assert_ne!(scope(0), scope(1));
+    assert_eq!(scope(0), scope(0));
+    assert_eq!(scope(0).depth, 3);
+    assert!(
+        Arc::ptr_eq(&scope(0).doc, &scope(1).doc),
+        "they share one copy of the design"
+    );
 }
 
 #[test]

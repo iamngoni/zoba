@@ -16,8 +16,11 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use zoba_file::{
     Align, Asset, AssetId, Blend, Cap, Color, Combine, Device, FillRule, Fit, Flip, Id, Inputs,
-    Join, Justify, LayoutMode, MeshPoint, Pack, Path, Pin, Ref, StrokeAlign, TextAlign, VAlign,
+    Join, Justify, LayoutMode, MeshPoint, Pack, Path, Pin, Ref, StrokeAlign, TextAlign, Theme,
+    VAlign,
 };
+
+use crate::Document;
 
 /// A box: its top-left corner, width and height.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -512,6 +515,25 @@ pub struct Icon {
     pub weight: f32,
 }
 
+/// What the names in the layers a script draws mean.
+#[derive(Clone, Debug)]
+pub struct Scope {
+    /// The design whose components, variables and pictures they name.
+    pub doc: Arc<Document>,
+    /// The theme around them, as far as layers set one.
+    pub theme: Theme,
+    /// How many scripts drew each other to get to this one.
+    pub depth: usize,
+}
+
+impl PartialEq for Scope {
+    /// Whether both have the same theme. Two versions of a design are
+    /// compared as documents, not through the nodes they give.
+    fn eq(&self, other: &Self) -> bool {
+        self.theme == other.theme && self.depth == other.depth
+    }
+}
+
 /// What a node is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape {
@@ -559,6 +581,8 @@ pub enum Shape {
         inputs: Arc<Inputs>,
         /// What its random numbers start from.
         seed: Id,
+        /// What the names in its layers mean.
+        scope: Arc<Scope>,
     },
     /// A live web page.
     Web {

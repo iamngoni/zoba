@@ -70,7 +70,12 @@ pub(crate) struct Pen {
 
 impl Pen {
     pub fn read(bytes: &[u8]) -> Result<Self, CantImport> {
-        let json: Json = serde_json::from_slice(bytes).map_err(|_| CantImport::NotPen)?;
+        serde_json::from_slice(bytes)
+            .map_err(|_| CantImport::NotPen)
+            .and_then(Self::from_json)
+    }
+
+    pub fn from_json(json: Json) -> Result<Self, CantImport> {
         let Json::Object(mut file) = json else {
             return Err(CantImport::NotPen);
         };

@@ -16,7 +16,7 @@
 //! A part's path is the use's path and then the part's ID. When a component's
 //! outermost layer is itself a use, it adds no step of its own.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, fmt, sync::Arc};
 
 use smallvec::SmallVec;
 use zoba_file::{Id, Key, Kind, Layer, Path, PropDef, PropDefs, Props, Ref, Value};
@@ -44,6 +44,16 @@ pub enum UseProblem {
         /// What is wrong.
         why: String,
     },
+}
+
+impl fmt::Display for UseProblem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoComponent(of) => write!(f, "its component, `{of}`, isn't in the file"),
+            Self::Loop(of) => write!(f, "its component, `{of}`, is inside itself"),
+            Self::Set { name, why } => write!(f, "`{name}` can't be set: {why}"),
+        }
+    }
 }
 
 /// A layer as it is shown, with every use taken apart.

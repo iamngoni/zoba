@@ -1,0 +1,27 @@
+[package]
+name = "zoba-script"
+description = "Runs the scripts that draw layers, and the ones agents edit with"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rquickjs.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zoba-doc.workspace = true
+zoba-file.workspace = true
+zoba-layout.workspace = true
+zoba-pen.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+zoba-doc = { workspace = true, features = ["testing"] }
+zoba-draw.workspace = true
+zoba-file = { workspace = true, features = ["testing"] }
+zoba-fonts.workspace = true
+zoba-layout = { workspace = true, features = ["testing"] }

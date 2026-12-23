@@ -355,7 +355,7 @@ impl<'a> Builder<'a> {
     fn point(&mut self, raw: &Raw, name: &str, mut set: impl FnMut(Key, Value)) {
         if let Some(of) = raw.text("ref") {
             let found = self.world.find(raw.file, of);
-            if found.is_none() {
+            if found.is_none() && self.world.is_whole {
                 self.report
                     .note(format!("Its component, `{of}`, isn't in the file"), name);
             }

@@ -11,9 +11,10 @@ use std::fmt::Write as _;
 use proptest::{collection::vec, prelude::*};
 use serde_json::{Value as Json, json};
 use zoba_doc::{
-    Resolver, Sides,
+    Document, Resolver, Scope, Sides,
     testing::{design, id},
 };
+use zoba_file::Theme;
 
 use super::*;
 use crate::testing::Plain;
@@ -455,6 +456,11 @@ fn scripts_draw_once_their_size_is_known() {
         asset: None,
         inputs: Arc::default(),
         seed: id("s33d0001"),
+        scope: Arc::new(Scope {
+            doc: Arc::new(Document::new("", id("d0c00001"), id("page0001"))),
+            theme: Theme::default(),
+            depth: 0,
+        }),
     };
     place(&mut node, &mut measure);
     let script = &node.children[0];

@@ -25,6 +25,7 @@ mod ids;
 mod paint;
 mod read;
 mod report;
+mod script;
 #[cfg(test)]
 mod testing;
 mod turned;
@@ -38,6 +39,7 @@ use zoba_layout::Measure;
 
 pub use assets::{Beside, Fetch};
 pub use report::{About, Note, Report};
+pub use script::{Drawn, drawn};
 
 use crate::{build::Builder, read::Pen, world::World};
 
@@ -77,17 +79,28 @@ pub fn import(
 ) -> Result<Import, CantImport> {
     let mut report = Report::default();
     let world = World::open(Pen::read(bytes)?, files, &mut report);
-    let mut builder = Builder::new(&world, files, &mut report);
-    let mut made = builder.files(name);
-    let waiting = builder.into_waiting();
-    turned::settle(&mut made, &world, &waiting, measure);
-    let mut made = made.into_iter();
+    let mut made = build(name, &world, files, measure, &mut report).into_iter();
     let (_, file) = made.next().ok_or(CantImport::NotPen)?;
     Ok(Import {
         file,
         libraries: made.collect(),
         report,
     })
+}
+
+/// Every file of a world, with where it goes. The first is the design itself.
+fn build(
+    name: &str,
+    world: &World,
+    files: &dyn Fetch,
+    measure: &mut dyn Measure,
+    report: &mut Report,
+) -> Vec<(String, File)> {
+    let mut builder = Builder::new(world, files, report);
+    let mut made = builder.files(name);
+    let waiting = builder.into_waiting();
+    turned::settle(&mut made, world, &waiting, measure);
+    made
 }
 
 #[cfg(test)]

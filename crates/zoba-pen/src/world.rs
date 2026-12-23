@@ -96,6 +96,8 @@ pub(crate) struct Found {
 #[derive(Debug)]
 pub(crate) struct World {
     pub sources: Vec<Source>,
+    /// Whether every component should be in one of them.
+    pub is_whole: bool,
 }
 
 impl World {
@@ -103,6 +105,7 @@ impl World {
     pub fn open(pen: Pen, files: &dyn Fetch, report: &mut Report) -> Self {
         let mut world = Self {
             sources: Vec::new(),
+            is_whole: true,
         };
         world.add(String::new(), pen);
         let mut next = 0;

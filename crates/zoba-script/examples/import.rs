@@ -8,7 +8,7 @@
 
 //! Brings in a design from Pen and draws some of it, to check by eye.
 //!
-//! `cargo run -p zoba-pen --example import -- design.pen out fonts [scale] [id…]`
+//! `cargo run -p zoba-script --example import -- design.pen out fonts [scale] [id…]`
 //!
 //! `out` gets the new file and a picture of each node named by the ID it has
 //! in Pen, or of everything on the pages when none is. `fonts` is a folder to
@@ -27,11 +27,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-use zoba_doc::{Document, Node, Resolver, Shape, Trouble};
+use zoba_doc::{Document, Node, Resolver, Shape};
 use zoba_draw::{Artist, Format, Look, Shot, Stock, encode};
 use zoba_file::Id;
 use zoba_fonts::Library;
 use zoba_pen::{Beside, import};
+use zoba_script::{ScriptNoteKind, Scripted, Scripts};
 
 /// The ID a node has once it is here.
 fn new_id(id: &str) -> Id {
@@ -48,23 +49,28 @@ fn find(node: &Node, id: Id) -> Option<&Node> {
     node.children.iter().find_map(|child| find(child, id))
 }
 
-/// Everything on the pages, laid out, and what couldn't be found for it.
-fn lay_out(doc: &Document, artist: &mut Artist) -> (Vec<Node>, Vec<Trouble>) {
+/// Everything on the pages, laid out, and whatever is wrong with it.
+fn lay_out(doc: &Document, artist: &mut Artist, scripts: &Scripts) -> (Vec<Node>, Vec<String>) {
     let mut resolver = Resolver::new(doc);
     let tops: Vec<Id> = doc
         .pages()
         .iter()
         .flat_map(|page| doc.children(&page.id.into()).to_vec())
         .collect();
-    let nodes = tops
-        .iter()
-        .filter_map(|id| resolver.resolve(*id))
-        .map(|mut node| {
-            zoba_layout::place(&mut node, artist);
-            node
-        })
-        .collect();
-    (nodes, resolver.troubles)
+    let mut nodes: Vec<Node> = tops.iter().filter_map(|id| resolver.resolve(*id)).collect();
+    scripts.draw_ahead(&nodes);
+    let mut ruler = Scripted::new(artist, scripts);
+    for node in &mut nodes {
+        zoba_layout::place(node, &mut ruler);
+    }
+    let said = ruler.notes.iter().map(|note| match &note.kind {
+        ScriptNoteKind::Broken(error) => format!("{} draws nothing: {error}", note.path),
+        ScriptNoteKind::Odd(what) => format!("{}: {what}", note.path),
+        ScriptNoteKind::Wrote(line) => format!("{} wrote: {line}", note.path),
+    });
+    let troubles = resolver.troubles.iter();
+    let troubles = troubles.map(|trouble| format!("{}: {}", trouble.path, trouble.kind));
+    (nodes, troubles.chain(said).collect())
 }
 
 /// Where every text layer is, so its words can be compared one by one.
@@ -128,13 +134,18 @@ fn main() {
         ..Stock::default()
     };
     let mut artist = Artist::new(&stock);
+    let scripts = Scripts::default();
     let name = from.file_stem().unwrap().to_string_lossy().into_owned();
     let bytes = fs::read(&from).unwrap();
     let start = Instant::now();
     let folder = Beside(from.parent().unwrap_or(Path::new(".")).to_owned());
     let mut made = import(&name, &bytes, &folder, &mut artist).unwrap();
     // Laying it all out asks for the fonts it is set in.
-    lay_out(&Document::from_file(made.file.clone()), &mut artist);
+    lay_out(
+        &Document::from_file(made.file.clone()),
+        &mut artist,
+        &scripts,
+    );
     if !stock.fonts.coming().is_empty() {
         println!("  fetching {}", stock.fonts.coming().join(", "));
         assert!(stock.fonts.wait(Duration::from_mins(3)), "no fonts");
@@ -156,14 +167,14 @@ fn main() {
     if let Err(broken) = doc.check() {
         println!("  broken: {}", broken.0);
     }
-    let (nodes, troubles) = lay_out(&doc, &mut artist);
+    let (nodes, troubles) = lay_out(&doc, &mut artist, &Scripts::default());
     println!(
         "  {} on the pages, resolved and laid out in {:?}",
         nodes.len(),
         start.elapsed()
     );
     for trouble in troubles.iter().take(10) {
-        println!("  {trouble:?}");
+        println!("  {trouble}");
     }
 
     let shown: Vec<(String, &Node)> = if ids.is_empty() {

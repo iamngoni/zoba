@@ -7,7 +7,7 @@
 //
 
 use serde_json::{Value as Json, json};
-use zoba_file::{Asset, IdMaker};
+use zoba_file::{Asset, Bind, IdMaker, VarValue};
 
 use super::*;
 use crate::{
@@ -41,6 +41,44 @@ fn opens_what_it_saved() {
         (again.id(), again.name(), again.header()),
         (doc.id(), doc.name(), doc.header())
     );
+}
+
+#[test]
+fn takes_one_more_page_for_a_moment() {
+    let mut draft = Draft::with_ids(&nested(), IdMaker::seeded(3));
+    draft
+        .set_vars(&map(&json!({"ink": "#111111"})))
+        .expect("a variable");
+    let (doc, _) = draft.finish();
+    let page = id("extra001");
+    let mut top = Layer::new(id("e0000001"), Path::from(page), Kind::Frame);
+    top.set(Key::Name, Value::Text("Drawn".into()));
+    let inside = Layer::new(id("e1000001"), Path::from(top.id), Kind::Rect);
+    let lines = PageLines {
+        page: Page::new(page, "Drawn"),
+        layers: vec![top, inside],
+        comments: Vec::new(),
+    };
+    let var = |name: &str, color: &str| {
+        let color = color.parse().expect("a colour");
+        Var::new(name, VarValue::Color(Bind::Is(color)))
+    };
+    let more = doc.with_page(
+        lines,
+        vec![var("ink", "#FFFFFF"), var("ink/half", "#888888")],
+    );
+    more.check().expect("a whole design");
+    assert_eq!(more.children(&page.into()), [id("e0000001")]);
+    assert_eq!(more.children(&path("e0000001")), [id("e1000001")]);
+    assert_eq!(more.page_of(id("e1000001")), Some(page));
+    assert_eq!(more.layer_count(), doc.layer_count() + 2);
+    assert_eq!(
+        more.var("ink"),
+        doc.var("ink"),
+        "the design's own comes first"
+    );
+    assert!(more.var("ink/half").is_some() && doc.var("ink/half").is_none());
+    assert_eq!(doc.pages().len() + 1, more.pages().len());
 }
 
 #[test]

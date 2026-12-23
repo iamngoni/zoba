@@ -14,6 +14,7 @@ zoba-draw = { path = "crates/zoba-draw" }
 zoba-fonts = { path = "crates/zoba-fonts" }
 zoba-file = { path = "crates/zoba-file" }
 zoba-layout = { path = "crates/zoba-layout" }
+zoba-pen = { path = "crates/zoba-pen" }
 
 base64 = "0.22"
 csscolorparser = "0.8"
@@ -23,6 +24,8 @@ imagesize = "0.15"
 imbl = "7"
 proptest = "1"
 rayon = "1"
+# QuickJS, for the scripts designs hold and the ones agents edit with.
+rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 # The version GPUI uses, so it is only built once.
 resvg = "0.49"
 # Keeps the keys Zoba doesn't know in the order they were written.

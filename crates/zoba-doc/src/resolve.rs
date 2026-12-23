@@ -11,6 +11,7 @@
 
 use std::{
     collections::{BTreeSet, HashMap},
+    fmt,
     rc::Rc,
     sync::Arc,
 };
@@ -25,7 +26,7 @@ use crate::{
     Document, Part,
     expand::{UseProblem, expand},
     node::{
-        Border, Column, Columns, Fill, FillKind, Fx, GradientStop, Icon, Node, Shape, Sides,
+        Border, Column, Columns, Fill, FillKind, Fx, GradientStop, Icon, Node, Scope, Shape, Sides,
         Sizing, TextRun, TextStyle, Words,
     },
     vars::VarTable,
@@ -59,6 +60,18 @@ pub enum TroubleKind {
     Use(UseProblem),
 }
 
+impl fmt::Display for TroubleKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Variable { name, key } => {
+                write!(f, "there is no variable `${name}` that `{key}` can follow")
+            }
+            Self::Asset(id) => write!(f, "`{id}` isn't in the file"),
+            Self::Use(problem) => problem.fmt(f),
+        }
+    }
+}
+
 /// What a resolved layer was made from, so a change elsewhere is known to
 /// matter to it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -73,14 +86,43 @@ pub struct Used {
     pub libraries: bool,
 }
 
+impl Used {
+    /// Adds what something else was made from.
+    pub fn add(&mut self, other: Self) {
+        self.vars.extend(other.vars);
+        self.components.extend(other.components);
+        self.assets.extend(other.assets);
+        self.libraries |= other.libraries;
+    }
+}
+
 /// A full theme, and the one that layers set to get it.
 type Full = (Rc<Theme>, Rc<Theme>);
+
+/// One of the designs that parts come from.
+#[derive(Debug)]
+struct Source<'a> {
+    doc: &'a Document,
+    vars: VarTable<'a>,
+    /// A copy that nodes can keep, once one needs it.
+    shared: Option<Arc<Document>>,
+}
+
+impl<'a> Source<'a> {
+    fn new(doc: &'a Document) -> Self {
+        Self {
+            doc,
+            vars: VarTable::new(doc),
+            shared: None,
+        }
+    }
+}
 
 /// Resolves layers of one design.
 #[derive(Debug)]
 pub struct Resolver<'a> {
     doc: &'a Document,
-    tables: Vec<(&'a Document, VarTable<'a>)>,
+    sources: Vec<Source<'a>>,
     /// Full themes that have been worked out, by table and by the theme that
     /// layers set. The second `Rc` keeps the address in the key alive.
     themes: HashMap<(usize, *const Theme), Full>,
@@ -88,6 +130,8 @@ pub struct Resolver<'a> {
     pub troubles: Vec<Trouble>,
     /// What was used.
     pub used: Used,
+    /// How many scripts drew each other to get to these layers.
+    depth: usize,
 }
 
 /// What applies to one part: its variables, and the theme around it.
@@ -103,10 +147,21 @@ impl<'a> Resolver<'a> {
     pub fn new(doc: &'a Document) -> Self {
         Self {
             doc,
-            tables: vec![(doc, VarTable::new(doc))],
+            sources: vec![Source::new(doc)],
             themes: HashMap::new(),
             troubles: Vec::new(),
             used: Used::default(),
+            depth: 0,
+        }
+    }
+
+    /// The same, for layers that a script drew. `depth` is how many scripts
+    /// drew each other to get to them.
+    #[must_use]
+    pub fn for_script(doc: &'a Document, depth: usize) -> Self {
+        Self {
+            depth,
+            ..Self::new(doc)
         }
     }
 
@@ -171,7 +226,7 @@ impl<'a> Resolver<'a> {
     /// The value of a variable for the file itself, outside any theme.
     #[must_use]
     pub fn table(&self) -> &VarTable<'a> {
-        &self.tables[0].1
+        &self.sources[0].vars
     }
 
     fn trouble(&mut self, part: &Part<'_>, kind: TroubleKind) {
@@ -181,26 +236,35 @@ impl<'a> Resolver<'a> {
         });
     }
 
-    fn table_for(&mut self, doc: &'a Document) -> usize {
+    fn source_for(&mut self, doc: &'a Document) -> usize {
         if let Some(index) = self
-            .tables
+            .sources
             .iter()
-            .position(|(known, _)| std::ptr::eq(*known, doc))
+            .position(|source| std::ptr::eq(source.doc, doc))
         {
             return index;
         }
-        self.tables.push((doc, VarTable::new(doc)));
-        self.tables.len() - 1
+        self.sources.push(Source::new(doc));
+        self.sources.len() - 1
     }
 
-    fn theme(&mut self, table: usize, set: &Rc<Theme>) -> Rc<Theme> {
-        let key = (table, Rc::as_ptr(set));
-        let tables = &self.tables;
+    fn theme(&mut self, source: usize, set: &Rc<Theme>) -> Rc<Theme> {
+        let key = (source, Rc::as_ptr(set));
+        let sources = &self.sources;
         let entry = self
             .themes
             .entry(key)
-            .or_insert_with(|| (Rc::new(tables[table].1.theme(set)), Rc::clone(set)));
+            .or_insert_with(|| (Rc::new(sources[source].vars.theme(set)), Rc::clone(set)));
         Rc::clone(&entry.0)
+    }
+
+    /// A copy of a design that nodes can keep.
+    fn shared(&mut self, doc: &'a Document) -> Arc<Document> {
+        let source = self.source_for(doc);
+        let shared = self.sources[source]
+            .shared
+            .get_or_insert_with(|| Arc::new(doc.clone()));
+        Arc::clone(shared)
     }
 }
 
@@ -213,9 +277,9 @@ impl<'a> Around<'_, 'a> {
         get: impl FnOnce(&VarTable<'a>, &Theme) -> Option<T>,
     ) -> Option<T> {
         let doc = self.part.doc_for(key);
-        let table = self.resolver.table_for(doc);
-        let theme = self.resolver.theme(table, self.set);
-        let found = get(&self.resolver.tables[table].1, &theme);
+        let source = self.resolver.source_for(doc);
+        let theme = self.resolver.theme(source, self.set);
+        let found = get(&self.resolver.sources[source].vars, &theme);
         if let Some(name) = name {
             self.resolver.used.vars.insert(name.clone());
             if name.contains(':') {
@@ -705,6 +769,11 @@ impl<'a> Around<'_, 'a> {
                     _ => Arc::default(),
                 },
                 seed: layer.id,
+                scope: Arc::new(Scope {
+                    doc: self.resolver.shared(self.part.doc_for(Key::Asset)),
+                    theme: (**self.set).clone(),
+                    depth: self.resolver.depth,
+                }),
             },
             Kind::Web => Shape::Web {
                 url: literal(Key::Url),

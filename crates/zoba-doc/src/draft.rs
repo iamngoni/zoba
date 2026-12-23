@@ -114,6 +114,11 @@ impl Draft {
         &self.warnings
     }
 
+    /// Forgets the warnings so far, once somebody has been told.
+    pub fn forget_warnings(&mut self) {
+        self.warnings.clear();
+    }
+
     /// Adds a warning.
     pub fn warn(&mut self, warning: impl Into<String>) {
         self.warnings.push(warning.into());

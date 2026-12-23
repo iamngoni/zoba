@@ -22,6 +22,4 @@ proptest.workspace = true
 tempfile.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }
-zoba-draw.workspace = true
-zoba-fonts.workspace = true
 zoba-layout = { workspace = true, features = ["testing"] }

@@ -1,0 +1,442 @@
+//
+//  Zoba
+//  sandbox_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+use std::time::Instant;
+
+use proptest::prelude::*;
+use serde_json::json;
+
+use super::*;
+use crate::ScriptErrorKind;
+
+const PRELUDE: &str = "(host) => (given) => { globalThis.given = given; globalThis.ask = host; }";
+
+fn sandbox() -> Sandbox {
+    let limits = Limits {
+        time: Duration::from_millis(300),
+        memory: 32 << 20,
+    };
+    Sandbox::new(limits, PRELUDE).expect("a sandbox")
+}
+
+fn job(source: &str) -> Job {
+    Job {
+        file: "bars.js".to_owned(),
+        source: source.to_owned(),
+        given: Json::Null,
+        fresh: true,
+    }
+}
+
+fn run(source: &str) -> Ran {
+    sandbox().run(job(source), &mut ())
+}
+
+fn result(source: &str) -> Json {
+    let ran = run(source);
+    ran.result
+        .unwrap_or_else(|error| panic!("{source}: {error}"))
+        .unwrap_or(json!("nothing"))
+}
+
+fn error(source: &str) -> ScriptError {
+    match run(source).result {
+        Err(error) => error,
+        Ok(result) => panic!("{source} gave {result:?}"),
+    }
+}
+
+#[test]
+fn gives_what_a_script_returns() {
+    assert_eq!(result("return 1 + 1"), json!(2));
+    assert_eq!(
+        result("return [{type: 'rect', x: 1.5, dash: undefined, call() {}}]"),
+        json!([{"type": "rect", "x": 1.5}])
+    );
+    assert_eq!(result("const a = 1;"), json!("nothing"));
+    assert_eq!(result("return 'it’s ☂ 👋' // done"), json!("it’s ☂ 👋"));
+    assert_eq!(result("x = 3; return x"), json!(3), "as loose as a page");
+    assert_eq!(
+        result("return await new Promise((done) => done(7))"),
+        json!(7)
+    );
+    assert_eq!(
+        result("return Promise.all([1, 2].map(async (n) => n * 2))"),
+        json!([2, 4])
+    );
+}
+
+#[test]
+fn says_what_went_wrong_and_where() {
+    let missing = error("const a = 1;\nconst b = a + nope;\nreturn b");
+    assert_eq!(
+        (missing.kind, missing.line),
+        (ScriptErrorKind::Threw, Some(2))
+    );
+    assert_eq!(
+        missing.to_string(),
+        "ReferenceError: nope is not defined (line 2)"
+    );
+    let first = error("nope()");
+    assert_eq!(first.line, Some(1));
+
+    let inner = error(
+        "function deep(n) {\n  if (n === 0) throw new Error('No room');\n  deep(n - 1);\n}\n\ndeep(3)",
+    );
+    assert_eq!(inner.to_string(), "No room (line 2)");
+
+    let written = error("const a = 1;\n\nreturn a +;");
+    assert_eq!(
+        (written.kind, written.line),
+        (ScriptErrorKind::Syntax, Some(3)),
+        "{written}"
+    );
+    assert!(written.message.starts_with("SyntaxError: "), "{written}");
+
+    let parsed = error("return JSON.parse('{')");
+    assert_eq!(
+        (parsed.kind, parsed.line),
+        (ScriptErrorKind::Threw, Some(1)),
+        "{parsed}"
+    );
+    assert_eq!(error("throw 'no'").to_string(), "It threw no");
+    assert_eq!(error("throw {a: 1}").to_string(), "It threw {\"a\":1}");
+    assert_eq!(
+        error("throw new Error()").message,
+        "It stopped with an error that says nothing"
+    );
+    assert_eq!(
+        error("const a = {}; a.a = a; return a").kind,
+        ScriptErrorKind::Threw
+    );
+    assert_eq!(
+        error("await new Promise(() => {})").message,
+        "It waits for a promise that is never kept"
+    );
+    assert_eq!(
+        error("await null;\nawait Promise.reject(new TypeError('late'))").to_string(),
+        "TypeError: late (line 2)"
+    );
+}
+
+#[test]
+fn stops_what_would_never_end() {
+    for source in [
+        "while (true) {}",
+        "for (;;) { try { while (true) {} } catch {} finally {} }",
+        "const again = () => Promise.resolve().then(again); return again()",
+        "return {toJSON() { while (true) {} }}",
+        "return /^(a+)+$/.test('a'.repeat(40) + 'b')",
+        "return Array.from({length: 1e9}, (_, n) => n % 2).length",
+    ] {
+        let start = Instant::now();
+        let error = error(source);
+        assert!(
+            matches!(error.kind, ScriptErrorKind::Time | ScriptErrorKind::Memory),
+            "{source}: {error}"
+        );
+        assert!(start.elapsed() < Duration::from_secs(4), "{source}");
+    }
+    assert_eq!(
+        error("while (true) {}").to_string(),
+        "It was stopped because it ran for more than 0.3 seconds"
+    );
+}
+
+#[test]
+fn stops_what_takes_too_much_room() {
+    for source in [
+        "const all = []; for (;;) all.push(new Array(1000).fill(1))",
+        "let a = 'x'; for (;;) a += a + 'y'",
+        "return new Array(1e8).fill(0)",
+        "return new Uint8Array(1e9).length",
+        "const all = []; for (;;) { try { for (;;) all.push('x'.repeat(5000) + all.length) } catch {} }",
+    ] {
+        let error = error(source);
+        assert!(
+            matches!(
+                error.kind,
+                ScriptErrorKind::Memory | ScriptErrorKind::Time | ScriptErrorKind::Threw
+            ),
+            "{source}: {error}"
+        );
+    }
+    assert_eq!(
+        error("const all = []; for (;;) all.push(new Array(1000).fill(1))").to_string(),
+        "It was stopped because it used more than 32 MB of memory"
+    );
+}
+
+#[test]
+fn lets_calls_go_deep_but_not_for_ever() {
+    assert_eq!(
+        result("const sum = (n) => n === 0 ? 0 : n + sum(n - 1); return sum(9000)"),
+        json!(40_504_500)
+    );
+    let deep = error("const down = (n) => down(n + 1) + 1;\nreturn down(0)");
+    assert_eq!(deep.kind, ScriptErrorKind::Threw, "{deep}");
+    assert_eq!(deep.line, Some(1));
+    assert_eq!(
+        error("let a = []; for (let n = 0; n < 1e5; n++) a = [a]; return a").kind,
+        ScriptErrorKind::Threw
+    );
+}
+
+#[test]
+fn works_again_after_a_script_was_stopped() {
+    let mut sandbox = sandbox();
+    for source in [
+        "while (true) {}",
+        "const all = []; for (;;) all.push(new Array(1000).fill(1))",
+        "return a +",
+        "const down = () => down(); down()",
+    ] {
+        for fresh in [true, false] {
+            let ran = sandbox.run(
+                Job {
+                    fresh,
+                    ..job(source)
+                },
+                &mut (),
+            );
+            assert!(ran.result.is_err());
+            let next = sandbox.run(job("return 1"), &mut ());
+            assert_eq!(next.result, Ok(Some(json!(1))), "after {source}");
+        }
+    }
+}
+
+#[test]
+fn has_nothing_that_reaches_outside() {
+    for name in [
+        "require",
+        "process",
+        "fetch",
+        "XMLHttpRequest",
+        "WebSocket",
+        "Deno",
+        "std",
+        "os",
+        "bjson",
+        "scriptArgs",
+        "performance",
+        "setTimeout",
+        "navigator",
+        "import.meta",
+    ] {
+        let script = format!("return typeof {name}");
+        let found = run(&script).result;
+        assert!(
+            found.is_err() || found == Ok(Some(json!("undefined"))),
+            "{name} is there: {found:?}"
+        );
+    }
+    let import = error("await import('fs')");
+    assert_eq!(import.kind, ScriptErrorKind::Threw, "{import}");
+}
+
+/// Writes down what it is asked, and answers with how many there were.
+#[derive(Default)]
+struct Counting(Vec<String>);
+
+impl Host for Counting {
+    fn call(&mut self, name: &str, args: Vec<Json>) -> Result<Json, String> {
+        self.0.push(format!("{name} {}", Json::Array(args)));
+        match name {
+            "fail" => Err("there is no such layer".to_owned()),
+            "slow" => {
+                thread::sleep(Duration::from_millis(500));
+                Ok(json!("slept"))
+            }
+            _ => Ok(json!({"count": self.0.len()})),
+        }
+    }
+}
+
+#[test]
+fn asks_its_host() {
+    let mut host = Counting::default();
+    let source =
+        "const first = ask('find', 'Bills', {deep: true}, undefined);\nreturn [first, ask('get')]";
+    let ran = sandbox().run(job(source), &mut host);
+    assert_eq!(
+        ran.result,
+        Ok(Some(json!([{"count": 1}, {"count": 2}]))),
+        "{:?}",
+        host.0
+    );
+    assert_eq!(host.0, ["find [\"Bills\",{\"deep\":true},null]", "get []"]);
+
+    let ran = sandbox().run(job("const a = 1;\nask('fail');"), &mut host);
+    assert_eq!(
+        ran.result.expect_err("an error").to_string(),
+        "there is no such layer (line 2)"
+    );
+    let ran = sandbox().run(
+        job("try { ask('fail') } catch (error) { return error.message }"),
+        &mut host,
+    );
+    assert_eq!(ran.result, Ok(Some(json!("there is no such layer"))));
+    assert_eq!(
+        run("ask('find')").result.expect_err("nobody").message,
+        "`find` can't be used here"
+    );
+}
+
+#[test]
+fn waiting_for_an_answer_takes_no_time() {
+    let ran = sandbox().run(
+        job("const got = ask('slow'); for (let n = 0; n < 1e5; n++); return got"),
+        &mut Counting::default(),
+    );
+    assert_eq!(ran.result, Ok(Some(json!("slept"))));
+}
+
+#[test]
+fn keeps_what_is_left_behind_only_when_asked() {
+    let mut sandbox = sandbox();
+    let mut keep = |source: &str, fresh: bool| {
+        let given = json!({"n": 1});
+        let job = Job {
+            given,
+            fresh,
+            ..job(source)
+        };
+        sandbox.run(job, &mut ()).result.expect("no mistakes")
+    };
+    keep(
+        "list = 'Bills'; const own = 1; Array.prototype.odd = 1",
+        false,
+    );
+    assert_eq!(
+        keep("return [list, typeof own, [].odd, given.n]", false),
+        Some(json!(["Bills", "undefined", 1, 1]))
+    );
+    assert_eq!(
+        keep("return [typeof list, [].odd]", true),
+        Some(json!(["undefined", null]))
+    );
+    keep("list = 'Rent'", true);
+    assert_eq!(
+        keep("return typeof list", false),
+        Some(json!("undefined")),
+        "a fresh run leaves nothing either"
+    );
+}
+
+#[test]
+fn keeps_the_lines_of_the_console() {
+    let ran = run(
+        "console.log('a', 1, {b: [2]}, null, undefined); print(new TypeError('odd')); console.error(() => 1); nope",
+    );
+    assert_eq!(
+        ran.log,
+        [
+            "a 1 {\"b\":[2]} null undefined",
+            "TypeError: odd",
+            "[function ]"
+        ]
+    );
+    assert!(ran.result.is_err(), "lines are kept when it fails");
+    assert_eq!(run("return 1").log, [""; 0]);
+    assert_eq!(run("console.log('')").log, [""; 0], "nothing worth showing");
+
+    let many =
+        run("for (let n = 0; n < 1000; n++) console.log(n); console.log('x'.repeat(1e6))").log;
+    assert_eq!((many.len(), many[200].as_str()), (201, "… and more"));
+    let long = run("console.log('x'.repeat(1e6))").log;
+    assert_eq!(long[0].chars().count(), 2001);
+    let cyclic = run("const a = {}; a.a = a; console.log(a, 10n)").log;
+    assert_eq!(cyclic, ["[object Object] 10"]);
+}
+
+#[test]
+fn points_at_numbers_that_are_not() {
+    let odd = |source: &str| run(source).odd;
+    assert_eq!(
+        odd("return [{x: 1}, {x: 2, dash: [1, 0 / 0]}]").as_deref(),
+        Some("[1].dash[1] is NaN")
+    );
+    assert_eq!(odd("return {w: 1 / 0}").as_deref(), Some("w is Infinity"));
+    assert_eq!(odd("return NaN").as_deref(), Some("it is NaN"));
+    assert_eq!(odd("return [null, {a: null}]"), None);
+    assert_eq!(odd("return [{x: 1}]"), None);
+}
+
+#[test]
+fn writes_numbers_and_dates_for_people() {
+    let written = result(
+        "const day = new Date(Date.UTC(2026, 11, 23, 15, 4));
+        return [
+          (1234567.891).toLocaleString(),
+          (1234.5).toLocaleString('en-US', {style: 'currency', currency: 'USD'}),
+          (0.256).toLocaleString(undefined, {style: 'percent'}),
+          new Intl.NumberFormat('en', {notation: 'compact'}).format(12345),
+          (1234.5).toLocaleString('de-DE'),
+          (1.005).toLocaleString('en', {maximumFractionDigits: 2}),
+          (-3).toLocaleString('en', {signDisplay: 'always'}),
+          day.toLocaleDateString('en-US', {month: 'short', day: 'numeric', timeZone: 'UTC'}),
+          day.toLocaleTimeString('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'UTC'}),
+          new Intl.DateTimeFormat('en-GB', {timeZone: 'UTC'}).format(day),
+        ]",
+    );
+    assert_eq!(
+        written,
+        json!([
+            "1,234,567.891",
+            "$1,234.50",
+            "26%",
+            "12K",
+            "1.234,5",
+            "1.01",
+            "-3",
+            "Dec 23",
+            "3:04 PM",
+            "23/12/2026"
+        ])
+    );
+}
+
+#[test]
+fn refuses_a_prelude_with_a_mistake() {
+    let start = |prelude: &str| Sandbox::new(Limits::default(), prelude).map(drop);
+    assert_eq!(
+        start("(host) =>").expect_err("a mistake").kind,
+        ScriptErrorKind::Syntax
+    );
+    assert!(start("(host) => nope").is_err());
+    assert!(start("1").is_err());
+    assert_eq!(start(PRELUDE), Ok(()));
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+
+    /// Whatever is run, the next script isn't bothered by it.
+    #[test]
+    fn nothing_breaks_it(source in ".{0,60}", tail in "[(){}\\[\\];,'\"`/*.=<>!&|a-z0-9 \n]{0,40}") {
+        let mut sandbox = sandbox();
+        let ran = sandbox.run(job(&format!("{source}{tail}")), &mut ());
+        if let Err(error) = &ran.result {
+            prop_assert!(!error.message.is_empty());
+        }
+        let next = sandbox.run(job("return typeof given"), &mut ());
+        prop_assert_eq!(next.result, Ok(Some(json!("object"))));
+    }
+
+    /// Any data comes back as it went in.
+    #[test]
+    fn data_goes_through_unchanged(numbers in prop::collection::vec(-1e9..1e9_f64, 0..8), whole in any::<i32>(), words in "\\PC{0,30}") {
+        let numbers: Vec<_> = numbers.into_iter().map(|number| number.trunc() + 0.5).collect();
+        let given = json!({"numbers": numbers, "whole": whole, "words": words, "deep": {"on": true, "none": null}});
+        let mut sandbox = sandbox();
+        let ran = sandbox.run(Job { given: given.clone(), ..job("return given") }, &mut ());
+        prop_assert_eq!(ran.result, Ok(Some(given)));
+        prop_assert_eq!(ran.odd, None);
+    }
+}
