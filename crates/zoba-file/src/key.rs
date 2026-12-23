@@ -555,7 +555,11 @@ impl Key {
             Self::Radius => {
                 matches!(value, Value::Corners(corners) if **corners == Corners::all(Bind::Is(Real::ZERO)))
             }
-            Self::Fill => matches!(value, Value::Paints(paints) if paints.0.is_empty()),
+            // Text and icons are black without the key, and a note is yellow.
+            Self::Fill => {
+                !matches!(kind, Kind::Text | Kind::Icon | Kind::Note)
+                    && matches!(value, Value::Paints(paints) if paints.0.is_empty())
+            }
             Self::Stroke => matches!(value, Value::Strokes(strokes) if strokes.is_empty()),
             Self::Effects => matches!(value, Value::Effects(effects) if effects.is_empty()),
             Self::Runs => matches!(value, Value::Runs(runs) if runs.is_empty()),

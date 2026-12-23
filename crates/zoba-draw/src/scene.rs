@@ -11,18 +11,19 @@
 use std::sync::Arc;
 
 use skia_safe::{
-    BlendMode, Canvas, ClipOp, Matrix, Paint, Path, PathOp, QuickReject, Rect as SkRect,
-    canvas::SaveLayerRec, image_filters,
+    BlendMode, Canvas, ClipOp, Matrix, Paint, PaintStyle, Path, PathEffect, PathOp, QuickReject,
+    Rect as SkRect, canvas::SaveLayerRec, image_filters,
 };
-use zoba_doc::{Fill, FillKind, Fx, Node, Rect, Shape};
+use zoba_doc::{Fill, FillKind, Fx, Icon, Node, Rect, Shape};
 use zoba_file::{Blend, Color, Combine, Flip};
 use zoba_layout::{NOTE_PADDING, note_words};
 
 use crate::{
     border,
     fonts::Fonts,
+    icons::{self, Icons, Sketch},
     look::Look,
-    num::{from_sk, px},
+    num::{from_sk, px, sk_color},
     paint::{Mixer, blend},
     picture::Pictures,
     shadow,
@@ -30,8 +31,8 @@ use crate::{
     text::{TextBox, TextCache, Typesetter},
 };
 
-/// The colour of a sticky note that has none of its own.
-const NOTE: Color = Color::rgb(0xFE, 0xE7, 0x9A);
+/// The colour of the square that stands in for an icon nobody knows.
+const UNKNOWN: Color = Color::rgb(0xD9, 0x6C, 0x5F);
 
 /// What every thread that draws shares: fonts, text that has been set, and
 /// pictures that have been read.
@@ -50,6 +51,7 @@ pub struct Artist {
     pub(crate) setter: Typesetter,
     pub(crate) shapes: Shapes,
     pub(crate) mixer: Mixer,
+    icons: Icons,
 }
 
 /// Opacity and mixing that a layer passes on to the only thing it draws, which
@@ -82,6 +84,7 @@ impl Artist {
             setter: Typesetter::new(stock.fonts.clone(), stock.texts.clone()),
             shapes: Shapes::default(),
             mixer: Mixer::new(stock.pictures.clone()),
+            icons: Icons::default(),
         }
     }
 
@@ -123,7 +126,7 @@ impl Artist {
             }
             Shape::Group { .. } | Shape::Script { .. } | Shape::Frame => {}
             _ => {
-                if let Some(outline) = self.shapes.outline(node) {
+                if let Some(outline) = self.outline(node) {
                     extent = around(extent, outline.bounds());
                 }
             }
@@ -264,13 +267,10 @@ impl Artist {
             text.draw(canvas, words, frame, &mut |style| {
                 self.paints(&style.fills, area, scale, look, tone)
             });
+        } else if let Shape::Icon(icon) = &node.shape {
+            self.icon(canvas, node, icon, look, tone);
         } else if let Some(outline) = outline {
-            let paper = [Fill::from(NOTE)];
-            let fills = match &node.shape {
-                Shape::Note { .. } if node.fills.is_empty() => &paper[..],
-                _ => &node.fills,
-            };
-            for paint in self.paints(fills, area, scale, look, tone).iter() {
+            for paint in self.paints(&node.fills, area, scale, look, tone).iter() {
                 outline.draw(canvas, paint);
             }
         }
@@ -292,6 +292,43 @@ impl Artist {
                 border::draw(canvas, shape, border, &paints, pixels);
             }
         }
+    }
+
+    fn icon(&mut self, canvas: &Canvas, node: &Node, icon: &Icon, look: &Look<'_>, tone: Tone) {
+        let (w, h) = (node.rect.w, node.rect.h);
+        let area = SkRect::from_wh(px(w), px(h));
+        let drawing = match self.icons.sketch(icon, self.setter.fonts()) {
+            Sketch::Ready(drawing) => drawing,
+            Sketch::Coming => return,
+            Sketch::Unknown => {
+                let (square, line) = icons::unknown(w, h);
+                let mut pen = Paint::default();
+                pen.set_anti_alias(true)
+                    .set_color4f(sk_color(UNKNOWN), None)
+                    .set_style(PaintStyle::Stroke)
+                    .set_stroke_width(line)
+                    .set_path_effect(PathEffect::dash(&[line * 2.0, line * 1.5], 0.0));
+                tone.apply(&mut pen);
+                canvas.draw_round_rect(square, line * 2.0, line * 2.0, &pen);
+                return;
+            }
+        };
+        let place = drawing.place(w, h);
+        // The fill covers the layer's box, not the square the icon is in.
+        let Some(back) = place.invert() else { return };
+        let (area, _) = back.map_rect(area);
+        canvas.save();
+        canvas.concat(&place);
+        let scale = scale_of(canvas);
+        for paint in self.paints(&node.fills, area, scale, look, tone).iter() {
+            if let Some(back) = &drawing.back {
+                let mut faint = paint.clone();
+                faint.set_alpha_f(faint.alpha_f() * icons::FAINT);
+                canvas.draw_path(back, &faint);
+            }
+            canvas.draw_path(&drawing.front, paint);
+        }
+        canvas.restore();
     }
 
     /// What is inside a layer.
@@ -386,6 +423,10 @@ impl Artist {
                 let frame = TextBox::new(words, node.rect.w, node.rect.h);
                 Some(text.path(words, frame).into())
             }
+            Shape::Icon(icon) => match self.icons.sketch(icon, self.setter.fonts()) {
+                Sketch::Ready(drawing) => Some(drawing.outline(node.rect.w, node.rect.h)),
+                Sketch::Coming | Sketch::Unknown => None,
+            },
             Shape::Group { combine } => {
                 let how = combine.unwrap_or(Combine::Union);
                 combine.map(|_| self.joined(node, how).into())

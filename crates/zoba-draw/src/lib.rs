@@ -13,6 +13,7 @@
 mod border;
 mod export;
 mod fonts;
+mod icons;
 mod look;
 mod measure;
 mod mesh;
@@ -26,6 +27,7 @@ mod text;
 
 pub use export::{CantExport, Format, Shot, encode};
 pub use fonts::{FontSource, Fonts, NoSource, Supply};
+pub use icons::{IconName, find_icons, icon};
 pub use look::{Live, Look};
 pub use picture::{Picture, Pictures};
 pub use scene::{Artist, Stock};

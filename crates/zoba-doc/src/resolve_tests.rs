@@ -639,3 +639,32 @@ fn a_component_can_be_a_use_of_a_variant() {
     );
     assert_eq!(&*got.name, "Delete button");
 }
+
+#[test]
+fn a_layer_without_a_fill_has_the_usual_one() {
+    let doc = design(&[
+        json!({"type": "text", "text": "a"}),
+        json!({"type": "text", "text": "a", "fill": "none"}),
+        json!({"type": "icon", "icon": "x"}),
+        json!({"type": "icon", "icon": "x", "fill": []}),
+        json!({"type": "note", "text": "a"}),
+        json!({"type": "note", "text": "a", "fill": "none"}),
+        json!({"type": "rect"}),
+    ]);
+    let mut resolver = Resolver::new(&doc);
+    let fills: Vec<_> = doc
+        .children(&path(PAGE))
+        .iter()
+        .map(|top| {
+            let node = resolver.resolve(*top).unwrap();
+            match &node.shape {
+                Shape::Text(words) => words.runs[0].style.fills.len(),
+                _ => node.fills.len(),
+            }
+        })
+        .collect();
+    assert_eq!(fills, [1, 0, 1, 0, 1, 0, 0]);
+    // The difference is still there after a trip through a file.
+    let again = Document::from_file(doc.to_file(|_| true));
+    assert_eq!(again, doc);
+}

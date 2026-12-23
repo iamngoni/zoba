@@ -9025,6 +9025,7 @@ dependencies = [
 name = "zoba-draw"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "proptest",
  "rayon",
  "resvg",

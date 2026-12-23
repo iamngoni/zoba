@@ -343,6 +343,26 @@ impl Fonts {
         write(&self.0.picks).entry(key).or_insert(pick).clone()
     }
 
+    /// An icon font drawn with lines of some weight, once it is here.
+    pub(crate) fn symbols(&self, family: &str, weight: f32, is_filled: bool) -> Option<Typeface> {
+        let family = self.family(family);
+        let face = family.faces.first()?;
+        let real = |value: f32| Real::new(f64::from(value));
+        let axes: BTreeMap<Arc<str>, Real> = [
+            ("FILL", real(if is_filled { 1.0 } else { 0.0 })),
+            ("GRAD", real(0.0)),
+            ("opsz", real(24.0)),
+            ("wght", real(weight)),
+        ]
+        .into_iter()
+        .filter_map(|(axis, value)| Some((axis.into(), value?)))
+        .collect();
+        Some(face.cut(&TextStyle {
+            axes: axes.into(),
+            ..TextStyle::default()
+        }))
+    }
+
     fn alias(&self, name: &str) -> Arc<str> {
         let number = self.0.next.fetch_add(1, Ordering::Relaxed);
         format!("{name}#{number}").into()

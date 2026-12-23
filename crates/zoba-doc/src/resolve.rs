@@ -31,6 +31,9 @@ use crate::{
     vars::VarTable,
 };
 
+/// The paper of a sticky note that has no colour of its own.
+const NOTE: Color = Color::rgb(0xFE, 0xE7, 0x9A);
+
 /// Something a design refers to that can't be used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trouble {
@@ -641,7 +644,7 @@ impl<'a> Around<'_, 'a> {
             },
             Kind::Text => Shape::Text(self.text(node)),
             Kind::Icon => {
-                blacken(node, layer);
+                filled(node, layer, Color::BLACK);
                 Shape::Icon(Icon {
                     pack: match layer.get(Key::Pack) {
                         Some(Value::Pack(pack)) => *pack,
@@ -679,12 +682,15 @@ impl<'a> Around<'_, 'a> {
                     _ => [0.0; 2],
                 },
             },
-            Kind::Note => Shape::Note {
-                text: match layer.get(Key::Text) {
-                    Some(Value::Text(text)) => self.words(Key::Text, text),
-                    _ => "".into(),
-                },
-            },
+            Kind::Note => {
+                filled(node, layer, NOTE);
+                Shape::Note {
+                    text: match layer.get(Key::Text) {
+                        Some(Value::Text(text)) => self.words(Key::Text, text),
+                        _ => "".into(),
+                    },
+                }
+            }
             Kind::Use => Shape::Missing("its component isn't here".into()),
             Kind::Other(kind) => {
                 Shape::Missing(format!("this version of Zoba doesn't know `{kind}`").into())
@@ -700,7 +706,7 @@ impl<'a> Around<'_, 'a> {
     }
 
     fn text(&mut self, node: &mut Node) -> Words {
-        blacken(node, &self.part.layer);
+        filled(node, &self.part.layer, Color::BLACK);
         let layer = &self.part.layer;
         let mut style = TextStyle {
             fills: Arc::clone(&node.fills),
@@ -797,11 +803,11 @@ impl<'a> Around<'_, 'a> {
     }
 }
 
-/// Text and icons without a fill are black, so a forgotten one still shows.
-/// One that is there but hidden stays hidden.
-fn blacken(node: &mut Node, layer: &zoba_file::Layer) {
+/// Gives a layer that says nothing about its fill the one such layers have, so
+/// a forgotten one still shows. One that is there but hidden stays hidden.
+fn filled(node: &mut Node, layer: &zoba_file::Layer, color: Color) {
     if layer.get(Key::Fill).is_none() {
-        node.fills = Arc::from([Fill::from(Color::BLACK)]);
+        node.fills = Arc::from([Fill::from(color)]);
     }
 }
 
