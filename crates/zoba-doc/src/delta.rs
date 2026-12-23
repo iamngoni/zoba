@@ -52,15 +52,15 @@ type Pair<T> = Option<(T, T)>;
 /// Everything that differs between two versions of a design.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Delta {
-    header: Pair<Header>,
-    libraries: Pair<Arc<Vec<Library>>>,
-    axes: Pair<Arc<Vec<Axis>>>,
-    vars: Pair<Arc<Vec<Arc<Var>>>>,
-    pages: Pair<Arc<Vec<Page>>>,
-    layers: BTreeMap<Id, Change<Arc<Layer>>>,
-    children: BTreeMap<Path, Change<Arc<[Id]>>>,
-    comments: BTreeMap<Id, Change<Arc<Comment>>>,
-    assets: BTreeMap<AssetId, Change<Arc<Asset>>>,
+    pub(crate) header: Pair<Header>,
+    pub(crate) libraries: Pair<Arc<Vec<Library>>>,
+    pub(crate) axes: Pair<Arc<Vec<Axis>>>,
+    pub(crate) vars: Pair<Arc<Vec<Arc<Var>>>>,
+    pub(crate) pages: Pair<Arc<Vec<Page>>>,
+    pub(crate) layers: BTreeMap<Id, Change<Arc<Layer>>>,
+    pub(crate) children: BTreeMap<Path, Change<Arc<[Id]>>>,
+    pub(crate) comments: BTreeMap<Id, Change<Arc<Comment>>>,
+    pub(crate) assets: BTreeMap<AssetId, Change<Arc<Asset>>>,
 }
 
 /// What to do about removing something that somebody has changed, or put

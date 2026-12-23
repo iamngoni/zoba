@@ -171,6 +171,7 @@ fn read(asset: &Asset, folder: Option<&Path>) -> Option<Image> {
         AssetData::Bytes(bytes) => decode(bytes),
         AssetData::Text(text) => decode(text.as_bytes()),
         AssetData::File(file) => decode(&linked(file, folder?)?),
+        AssetData::Stored(_) => None,
     }
 }
 

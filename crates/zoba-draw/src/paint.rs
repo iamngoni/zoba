@@ -53,7 +53,7 @@ impl Mixer {
         }
         let program = match &source.data {
             AssetData::Text(text) => Program::new(text).ok().map(Rc::new),
-            AssetData::Bytes(_) | AssetData::File(_) => None,
+            AssetData::Bytes(_) | AssetData::File(_) | AssetData::Stored(_) => None,
         };
         self.programs.insert(source.id.clone(), program.clone());
         program

@@ -31,8 +31,8 @@ mod var;
 pub use color::Color;
 pub use comment::{Comment, Reply};
 pub use file::{
-    Asset, AssetData, DEEPEST, File, Header, Library, NotZob, PageLines, Problem, Reading, VERSION,
-    read, write, write_comment, write_layer, write_page, write_var,
+    Asset, AssetData, DEEPEST, File, Header, Library, Line, NotZob, PageLines, Problem, Reading,
+    VERSION, read, write, write_comment, write_layer, write_page, write_var,
 };
 pub use id::{AssetId, Id, IdMaker, Name, Path, Ref};
 pub use json::{Expected, JsonMap};

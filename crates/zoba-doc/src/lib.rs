@@ -22,6 +22,7 @@ mod find;
 mod loose;
 mod names;
 mod node;
+mod record;
 mod resolve;
 mod spec;
 #[cfg(any(test, feature = "testing"))]

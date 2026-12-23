@@ -61,6 +61,9 @@ pub enum AssetData {
     Text(Arc<str>),
     /// A picture kept beside the design, by its path.
     File(Arc<str>),
+    /// A picture whose bytes Zoba keeps elsewhere under this name. Only its
+    /// own history has these, never a design's file.
+    Stored(Arc<str>),
 }
 
 impl std::fmt::Debug for AssetData {
@@ -69,6 +72,7 @@ impl std::fmt::Debug for AssetData {
             Self::Bytes(bytes) => write!(f, "Bytes({})", bytes.len()),
             Self::Text(text) => write!(f, "Text({})", text.len()),
             Self::File(path) => write!(f, "File({path})"),
+            Self::Stored(name) => write!(f, "Stored({name})"),
         }
     }
 }
@@ -136,6 +140,8 @@ impl Asset {
             AssetData::Text(content.into())
         } else if let Some(file) = words("file") {
             AssetData::File(file.into())
+        } else if let Some(name) = words("stored") {
+            AssetData::Stored(name.into())
         } else {
             return Err(Expected::missing("`data`, `text` or `file`"));
         };
@@ -147,7 +153,10 @@ impl Asset {
             mime: words("mime").unwrap_or("application/octet-stream").into(),
             size: side("w").zip(side("h")),
             data,
-            extra: extra(map, &["asset", "mime", "w", "h", "data", "text", "file"]),
+            extra: extra(
+                map,
+                &["asset", "mime", "w", "h", "data", "text", "file", "stored"],
+            ),
         })
     }
 
@@ -165,8 +174,73 @@ impl Asset {
             AssetData::Bytes(bytes) => map.insert("data".into(), json!(BASE64.encode(bytes))),
             AssetData::Text(content) => map.insert("text".into(), json!(**content)),
             AssetData::File(path) => map.insert("file".into(), json!(**path)),
+            AssetData::Stored(name) => map.insert("stored".into(), json!(**name)),
         };
         map
+    }
+}
+
+/// One line of a file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Line {
+    /// The first line.
+    Header(Header),
+    /// Another file it uses.
+    Library(Library),
+    /// An axis.
+    Axis(Axis),
+    /// A variable.
+    Var(Var),
+    /// A page.
+    Page(Page),
+    /// A layer.
+    Layer(Layer),
+    /// A comment.
+    Comment(Comment),
+    /// A picture, script or shader.
+    Asset(Asset),
+    /// A kind this version doesn't know.
+    Unknown(JsonMap),
+}
+
+impl Line {
+    /// Reads a line. `odd` is told about values that don't fit their key,
+    /// which are kept but not used.
+    ///
+    /// # Errors
+    ///
+    /// Says what is missing or can't be understood.
+    pub fn from_json(map: JsonMap, odd: impl FnMut(Expected)) -> Result<Self, Expected> {
+        Ok(match map.keys().next().map_or("", String::as_str) {
+            "zob" => Self::Header(
+                header_from(&map, || {})
+                    .ok_or_else(|| Expected::new("the version of the format", &map["zob"]))?,
+            ),
+            "library" => Self::Library(read_library(&map)?),
+            "axis" => Self::Axis(Axis::from_json(&map)?),
+            "var" => Self::Var(Var::from_json(&map)?),
+            "page" => Self::Page(Page::from_json(&map)?),
+            "layer" => Self::Layer(Layer::from_json(&map, odd)?),
+            "comment" => Self::Comment(Comment::from_json(&map)?),
+            "asset" => Self::Asset(Asset::from_json(&map)?),
+            _ => Self::Unknown(map),
+        })
+    }
+
+    /// The line as JSON.
+    #[must_use]
+    pub fn to_json(&self) -> JsonMap {
+        match self {
+            Self::Header(header) => header.to_json(),
+            Self::Library(library) => library.to_json(),
+            Self::Axis(axis) => axis.to_json(),
+            Self::Var(var) => var.to_json(),
+            Self::Page(page) => page.to_json(),
+            Self::Layer(layer) => layer.to_json(),
+            Self::Comment(comment) => comment.to_json(),
+            Self::Asset(asset) => asset.to_json(),
+            Self::Unknown(map) => map.clone(),
+        }
     }
 }
 
@@ -295,7 +369,11 @@ pub fn read(content: &str) -> Result<Reading, NotZob> {
             }
         };
         if header.is_none() {
-            header = Some(read_header(&map, number, &mut reader).ok_or(NotZob::NoHeader)?);
+            let read = header_from(&map, || {
+                let what = "the design has no proper `id`, so it was given one";
+                reader.problem(number, what);
+            });
+            header = Some(read.ok_or(NotZob::NoHeader)?);
         } else {
             reader.line(number, map);
         }
@@ -304,14 +382,15 @@ pub fn read(content: &str) -> Result<Reading, NotZob> {
     Ok(reader.finish(header))
 }
 
-fn read_header(map: &JsonMap, line: usize, reader: &mut Reader) -> Option<Header> {
+/// Reads the first line. `on_no_id` is told when the design has no proper ID.
+fn header_from(map: &JsonMap, on_no_id: impl FnOnce()) -> Option<Header> {
     let version = map.get("zob")?.as_u64()?;
     let id = map
         .get("id")
         .and_then(Json::as_str)
         .and_then(|id| id.parse().ok());
     if id.is_none() {
-        reader.problem(line, "the design has no proper `id`, so it was given one");
+        on_no_id();
     }
     let name = map.get("name").and_then(Json::as_str).unwrap_or("Untitled");
     Some(Header {
@@ -364,61 +443,53 @@ impl Reader {
 
     fn line(&mut self, number: usize, map: JsonMap) {
         let kind = map.keys().next().map_or("", String::as_str).to_owned();
-        let error = match kind.as_str() {
-            "library" => match read_library(&map) {
-                Ok(library) => return self.libraries.push(library),
-                Err(error) => error,
-            },
-            "axis" => match Axis::from_json(&map) {
-                Ok(axis) if self.axes.iter().any(|known| known.name == axis.name) => {
-                    Expected::new("an axis name of its own", &map["axis"])
-                }
-                Ok(axis) => return self.axes.push(axis),
-                Err(error) => error,
-            },
-            "var" => match Var::from_json(&map) {
-                Ok(var) if self.vars.iter().any(|known| known.name == var.name) => {
-                    Expected::new("a variable name of its own", &map["var"])
-                }
-                Ok(var) => return self.vars.push(var),
-                Err(error) => error,
-            },
-            "page" => match Page::from_json(&map) {
-                Ok(mut page) => {
-                    page.id = self.claim(number, page.id);
-                    return self.pages.push(page);
-                }
-                Err(error) => error,
-            },
-            "layer" => {
-                let mut odd = Vec::new();
-                match Layer::from_json(&map, |error| odd.push(error)) {
-                    Ok(mut layer) => {
-                        layer.id = self.claim(number, layer.id);
-                        for error in odd {
-                            self.problem(number, format!("{error}, so it was kept but not used"));
-                        }
-                        return self.layers.push((number, layer));
-                    }
-                    Err(error) => error,
-                }
+        let name = map.get(&kind).cloned().unwrap_or_default();
+        let mut odd = Vec::new();
+        let error = match Line::from_json(map, |error| odd.push(error)) {
+            Ok(Line::Axis(axis)) if self.axes.iter().any(|known| known.name == axis.name) => {
+                Expected::new("an axis name of its own", &name)
             }
-            "comment" => match Comment::from_json(&map) {
-                Ok(mut comment) => {
-                    comment.id = self.claim(number, comment.id);
-                    return self.comments.push((number, comment));
+            Ok(Line::Var(var)) if self.vars.iter().any(|known| known.name == var.name) => {
+                Expected::new("a variable name of its own", &name)
+            }
+            Ok(line) => {
+                for error in odd {
+                    self.problem(number, format!("{error}, so it was kept but not used"));
                 }
-                Err(error) => error,
-            },
-            "asset" => match Asset::from_json(&map) {
-                // The same content under the same ID, twice, is one asset.
-                Ok(asset) if self.assets.iter().any(|known| known.id == asset.id) => return,
-                Ok(asset) => return self.assets.push(asset),
-                Err(error) => error,
-            },
-            _ => return self.unknown.push(map),
+                return self.keep(number, line);
+            }
+            Err(error) => error,
         };
         self.problem(number, format!("{error}, so this {kind} was left out"));
+    }
+
+    fn keep(&mut self, number: usize, line: Line) {
+        match line {
+            // Only the first line says what the design is.
+            Line::Header(header) => self.unknown.push(header.to_json()),
+            Line::Library(library) => self.libraries.push(library),
+            Line::Axis(axis) => self.axes.push(axis),
+            Line::Var(var) => self.vars.push(var),
+            Line::Page(mut page) => {
+                page.id = self.claim(number, page.id);
+                self.pages.push(page);
+            }
+            Line::Layer(mut layer) => {
+                layer.id = self.claim(number, layer.id);
+                self.layers.push((number, layer));
+            }
+            Line::Comment(mut comment) => {
+                comment.id = self.claim(number, comment.id);
+                self.comments.push((number, comment));
+            }
+            Line::Asset(asset) => {
+                // The same content under the same ID, twice, is one asset.
+                if self.assets.iter().all(|known| known.id != asset.id) {
+                    self.assets.push(asset);
+                }
+            }
+            Line::Unknown(map) => self.unknown.push(map),
+        }
     }
 
     /// Puts every layer under its parent, in line order. Layers whose parent
@@ -590,6 +661,27 @@ fn read_library(map: &JsonMap) -> Result<Library, Expected> {
     })
 }
 
+impl Header {
+    fn to_json(&self) -> JsonMap {
+        let mut map = JsonMap::new();
+        map.insert("zob".into(), json!(self.version));
+        map.insert("id".into(), json!(self.id.as_str()));
+        map.insert("name".into(), json!(*self.name));
+        put_extra(&mut map, self.extra.as_ref());
+        map
+    }
+}
+
+impl Library {
+    fn to_json(&self) -> JsonMap {
+        let mut map = JsonMap::new();
+        map.insert("library".into(), json!(*self.name));
+        map.insert("file".into(), json!(*self.file));
+        put_extra(&mut map, self.extra.as_ref());
+        map
+    }
+}
+
 fn put_line(out: &mut String, map: &JsonMap) {
     // Writing a map of plain JSON to a string can't fail.
     out.push_str(&serde_json::to_string(map).unwrap_or_default());
@@ -600,18 +692,9 @@ fn put_line(out: &mut String, map: &JsonMap) {
 #[must_use]
 pub fn write(file: &File) -> String {
     let mut out = String::new();
-    let mut header = JsonMap::new();
-    header.insert("zob".into(), json!(file.header.version));
-    header.insert("id".into(), json!(file.header.id.as_str()));
-    header.insert("name".into(), json!(*file.header.name));
-    put_extra(&mut header, file.header.extra.as_ref());
-    put_line(&mut out, &header);
+    put_line(&mut out, &file.header.to_json());
     for library in &file.libraries {
-        let mut map = JsonMap::new();
-        map.insert("library".into(), json!(*library.name));
-        map.insert("file".into(), json!(*library.file));
-        put_extra(&mut map, library.extra.as_ref());
-        put_line(&mut out, &map);
+        put_line(&mut out, &library.to_json());
     }
     for axis in &file.axes {
         put_line(&mut out, &axis.to_json());
