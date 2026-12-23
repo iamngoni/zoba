@@ -15,7 +15,7 @@
 
 use proptest::{collection::vec, prelude::*, sample::Index};
 use serde_json::{Value as Json, json};
-use zoba_file::{Id, IdMaker, JsonMap, Key, Kind, Path, Reply};
+use zoba_file::{Asset, Id, IdMaker, JsonMap, Key, Kind, Path, Reply};
 
 use crate::{At, Delta, Document, Draft, EditError, NewComment, Spec, Users, expand};
 
@@ -43,7 +43,16 @@ pub fn blank() -> Document {
 /// A design with these layers on its page.
 #[must_use]
 pub fn design(layers: &[Json]) -> Document {
+    design_with(&[], layers)
+}
+
+/// A design with these assets, and these layers on its page.
+#[must_use]
+pub fn design_with(assets: &[Asset], layers: &[Json]) -> Document {
     let mut draft = Draft::with_ids(&blank(), IdMaker::seeded(1));
+    for asset in assets {
+        draft.add_asset(asset.clone());
+    }
     for layer in layers {
         draft
             .insert_json(&path(PAGE), At::End, layer)

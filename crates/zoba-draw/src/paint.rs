@@ -1,0 +1,293 @@
+//
+//  Zoba
+//  paint.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Turns fills into Skia paints.
+
+use skia_safe::{
+    BlendMode, Blender, Color4f, ColorSpace, CubicResampler, FilterMode, IRect, Image, Matrix,
+    MipmapMode, Paint, PictureRecorder, Point, Rect as SkRect, RoundOut, RuntimeEffect,
+    SamplingOptions, Shader, TileMode,
+    gradient::{Colors, Gradient, Interpolation, interpolation, shaders},
+    image::RequiredProperties,
+};
+use zoba_doc::{Fill, FillKind, GradientStop};
+use zoba_file::{Blend, Fit};
+
+use crate::{
+    look::Look,
+    mesh::Meshes,
+    num::sk_color,
+    picture::{Picture, Pictures},
+};
+
+/// Mixes fills, and keeps what took long to make.
+pub(crate) struct Mixer {
+    pictures: Pictures,
+    meshes: Meshes,
+}
+
+impl Mixer {
+    pub fn new(pictures: Pictures) -> Self {
+        Self {
+            pictures,
+            meshes: Meshes::default(),
+        }
+    }
+
+    /// The paint for a fill that covers `area`. `scale` is how many pixels a
+    /// unit takes. `None` when there is nothing to see.
+    pub fn paint(
+        &mut self,
+        fill: &Fill,
+        area: SkRect,
+        scale: f32,
+        look: &Look<'_>,
+    ) -> Option<Paint> {
+        if fill.opacity <= 0.0 {
+            return None;
+        }
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        match self.kind(&fill.kind, area, scale, look)? {
+            Mix::Color(color) => {
+                paint.set_color4f(color, None);
+            }
+            Mix::Shader(shader) => {
+                paint.set_shader(shader).set_dither(true);
+            }
+        }
+        paint.set_alpha_f(paint.alpha_f() * fill.opacity.min(1.0));
+        blend(&mut paint, fill.blend);
+        Some(paint)
+    }
+
+    /// Whether a picture reaches every corner of its box and has no holes.
+    pub fn fills_its_box(&self, kind: &FillKind, look: &Look<'_>) -> bool {
+        let FillKind::Image { asset, fit, .. } = kind else {
+            return false;
+        };
+        *fit != Fit::Contain
+            && match self.pictures.get(asset, look.folder, look.wait) {
+                Picture::Ready(image) => image.is_opaque(),
+                Picture::Coming | Picture::Broken => true,
+            }
+    }
+
+    fn kind(&mut self, kind: &FillKind, area: SkRect, scale: f32, look: &Look<'_>) -> Option<Mix> {
+        let at = |[x, y]: [f32; 2]| {
+            Point::new(area.left + x * area.width(), area.top + y * area.height())
+        };
+        match kind {
+            FillKind::Solid(color) => (color.a > 0).then(|| Mix::Color(sk_color(*color))),
+            FillKind::Linear { from, to, stops } => {
+                let (from, to) = (at(*from), at(*to));
+                // As in CSS, a line without length shows its last colour.
+                blended(stops, from != to, |stops| {
+                    shaders::linear_gradient((from, to), stops, None)
+                })
+            }
+            FillKind::Radial {
+                at: middle,
+                size,
+                angle,
+                stops,
+            } => {
+                let (x, y) = (size[0] * area.width() / 2.0, size[1] * area.height() / 2.0);
+                let mut matrix = Matrix::translate(at(*middle));
+                matrix.pre_rotate(*angle, None).pre_scale((x, y), None);
+                blended(stops, x > 0.0 && y > 0.0, |stops| {
+                    shaders::radial_gradient(((0.0, 0.0), 1.0), stops, &matrix)
+                })
+            }
+            FillKind::Angular {
+                at: middle,
+                angle,
+                stops,
+            } => {
+                // Skia starts at the right. Designers start at the top.
+                let matrix = Matrix::rotate_deg_pivot(angle - 90.0, at(*middle));
+                blended(stops, true, |stops| {
+                    shaders::sweep_gradient(at(*middle), (0.0, 360.0), stops, &matrix)
+                })
+            }
+            FillKind::Mesh {
+                columns,
+                rows,
+                colors,
+                points,
+            } => {
+                let image = self.meshes.image(*columns, *rows, colors, points, area)?;
+                let to = Matrix::rect_2_rect(SkRect::from(image.bounds()), area, None)?;
+                image
+                    .to_shader(
+                        (TileMode::Clamp, TileMode::Clamp),
+                        SamplingOptions::from(CubicResampler::mitchell()),
+                        &to,
+                    )
+                    .map(Mix::Shader)
+            }
+            FillKind::Image { asset, fit, crop } => {
+                match self.pictures.get(asset, look.folder, look.wait) {
+                    Picture::Ready(image) => {
+                        fitted(&image, *fit, *crop, area, scale).map(Mix::Shader)
+                    }
+                    Picture::Coming => None,
+                    Picture::Broken => Some(Mix::Shader(missing(area))),
+                }
+            }
+            FillKind::Shader { .. } | FillKind::Missing(_) => Some(Mix::Shader(missing(area))),
+        }
+    }
+}
+
+enum Mix {
+    Color(Color4f),
+    Shader(Shader),
+}
+
+/// A gradient through some stops. When there is no room for one, only its last
+/// colour is left.
+fn blended(
+    stops: &[GradientStop],
+    has_room: bool,
+    make: impl FnOnce(&Gradient<'_>) -> Option<Shader>,
+) -> Option<Mix> {
+    let mut stops = stops.to_vec();
+    stops.sort_by(|a, b| a.at.total_cmp(&b.at));
+    let last = stops.last()?;
+    if stops.len() == 1 || !has_room {
+        return Some(Mix::Color(sk_color(last.color)));
+    }
+    let colors: Vec<_> = stops.iter().map(|stop| sk_color(stop.color)).collect();
+    let places: Vec<_> = stops.iter().map(|stop| stop.at.clamp(0.0, 1.0)).collect();
+    // As in CSS, a colour that fades to nothing doesn't go grey on the way.
+    let smooth = Interpolation {
+        in_premul: interpolation::InPremul::Yes,
+        ..Interpolation::default()
+    };
+    let colors = Colors::new(
+        &colors,
+        Some(&places),
+        TileMode::Clamp,
+        ColorSpace::new_srgb(),
+    );
+    make(&Gradient::new(colors, smooth)).map(Mix::Shader)
+}
+
+/// A picture placed in a box.
+fn fitted(image: &Image, fit: Fit, crop: [f32; 4], area: SkRect, scale: f32) -> Option<Shader> {
+    #[expect(clippy::cast_precision_loss, reason = "pictures are far smaller")]
+    let (w, h) = (image.width() as f32, image.height() as f32);
+    let part = SkRect::new(crop[0] * w, crop[1] * h, crop[2] * w, crop[3] * h);
+    if part.is_empty() || area.is_empty() {
+        return None;
+    }
+    let (across, down) = (area.width() / part.width(), area.height() / part.height());
+    let (x, y) = match fit {
+        Fit::Cover => (across.max(down), across.max(down)),
+        Fit::Contain => (across.min(down), across.min(down)),
+        Fit::Stretch => (across, down),
+        Fit::Tile => (1.0, 1.0),
+    };
+    // Only the part is left when what is around it could show.
+    let is_part = part.width() < w || part.height() < h;
+    let (image, part) = match fit {
+        Fit::Contain | Fit::Tile if is_part => {
+            let part: IRect = part.round_out();
+            let cut = image.make_subset(None, part, RequiredProperties::default())?;
+            (cut, SkRect::from_isize(part.size()))
+        }
+        _ => (image.clone(), part),
+    };
+    let left = area.left + (area.width() - part.width() * x) / 2.0;
+    let top = area.top + (area.height() - part.height() * y) / 2.0;
+    let (tile, left, top) = match fit {
+        Fit::Cover | Fit::Stretch => (TileMode::Clamp, left, top),
+        Fit::Contain => (TileMode::Decal, left, top),
+        Fit::Tile => (TileMode::Repeat, area.left, area.top),
+    };
+    let to = Matrix::scale_translate((x, y), (left - part.left * x, top - part.top * y));
+    // The same choices browsers make: smooth when it grows, and from a smaller
+    // copy when it shrinks a lot.
+    let sampling = if x.max(y) * scale > 1.0 {
+        SamplingOptions::from(CubicResampler::mitchell())
+    } else {
+        SamplingOptions::new(FilterMode::Linear, MipmapMode::Nearest)
+    };
+    image.to_shader((tile, tile), sampling, &to)
+}
+
+/// What stands in for something that isn't there: a quiet checkerboard.
+fn missing(area: SkRect) -> Shader {
+    const SIDE: f32 = 8.0;
+    let tile = SkRect::from_wh(SIDE * 2.0, SIDE * 2.0);
+    let mut recorder = PictureRecorder::new();
+    let canvas = recorder.begin_recording(tile, false);
+    canvas.clear(Color4f::new(0.96, 0.96, 0.95, 1.0));
+    let mut dark = Paint::default();
+    dark.set_color4f(Color4f::new(0.87, 0.87, 0.85, 1.0), None);
+    canvas.draw_rect(SkRect::from_wh(SIDE, SIDE), &dark);
+    canvas.draw_rect(SkRect::from_xywh(SIDE, SIDE, SIDE, SIDE), &dark);
+    let at = Matrix::translate((area.left, area.top));
+    recorder.finish_recording_as_picture(None).map_or_else(
+        || skia_safe::shaders::color(skia_safe::Color::LIGHT_GRAY),
+        |picture| {
+            picture.to_shader(
+                (TileMode::Repeat, TileMode::Repeat),
+                FilterMode::Nearest,
+                &at,
+                &tile,
+            )
+        },
+    )
+}
+
+/// Makes a paint mix with what is under it.
+pub(crate) fn blend(paint: &mut Paint, blend: Blend) {
+    let mode = match blend {
+        Blend::Normal => BlendMode::SrcOver,
+        Blend::Darken => BlendMode::Darken,
+        Blend::Multiply => BlendMode::Multiply,
+        Blend::LinearBurn => {
+            paint.set_blender(linear_burn());
+            return;
+        }
+        Blend::ColorBurn => BlendMode::ColorBurn,
+        Blend::Lighten => BlendMode::Lighten,
+        Blend::Screen => BlendMode::Screen,
+        Blend::LinearDodge => BlendMode::Plus,
+        Blend::ColorDodge => BlendMode::ColorDodge,
+        Blend::Overlay => BlendMode::Overlay,
+        Blend::SoftLight => BlendMode::SoftLight,
+        Blend::HardLight => BlendMode::HardLight,
+        Blend::Difference => BlendMode::Difference,
+        Blend::Exclusion => BlendMode::Exclusion,
+        Blend::Hue => BlendMode::Hue,
+        Blend::Saturation => BlendMode::Saturation,
+        Blend::Color => BlendMode::Color,
+        Blend::Luminosity => BlendMode::Luminosity,
+    };
+    paint.set_blend_mode(mode);
+}
+
+/// The one blend mode Skia lacks: both colours added, less one.
+fn linear_burn() -> Option<Blender> {
+    const BURN: &str = "
+        half4 main(half4 top, half4 under) {
+            half3 both = top.rgb * under.a + under.rgb * top.a - top.a * under.a;
+            half3 alone = top.rgb * (1 - under.a) + under.rgb * (1 - top.a);
+            return half4(alone + max(both, half3(0)), top.a + under.a * (1 - top.a));
+        }";
+    RuntimeEffect::make_for_blender(BURN, None)
+        .ok()?
+        .make_blender(skia_safe::Data::new_empty(), None)
+}
+
+#[cfg(test)]
+#[path = "paint_tests.rs"]
+mod tests;

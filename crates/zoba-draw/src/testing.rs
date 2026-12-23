@@ -1,0 +1,113 @@
+//
+//  Zoba
+//  testing.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Turns snippets of JSON into layers that are ready to draw.
+
+#![allow(clippy::unwrap_used, reason = "a helper that breaks fails its test")]
+
+use serde_json::Value as Json;
+use skia_safe::{AlphaType, ColorSpace, ColorType, Image, ImageInfo, image::CachingHint};
+use zoba_doc::{
+    Node, Rect, Resolver,
+    testing::{PAGE, design_with, path},
+};
+use zoba_file::{Asset, Color};
+
+use crate::{Artist, Look, Shot, Stock};
+
+/// Pixels that can be looked at one by one.
+pub(crate) struct Photo {
+    pixels: Vec<u8>,
+    w: usize,
+}
+
+impl Photo {
+    /// Red, green, blue and alpha.
+    pub fn at(&self, x: usize, y: usize) -> [u8; 4] {
+        let at = (y * self.w + x) * 4;
+        self.pixels[at..at + 4].try_into().unwrap()
+    }
+
+    /// Whether a pixel is this colour, give or take a little.
+    pub fn is(&self, (x, y): (usize, usize), color: &str) -> bool {
+        let color: Color = color.parse().unwrap();
+        let near = |(a, b): (u8, u8)| a.abs_diff(b) <= 2;
+        let wanted = [color.r, color.g, color.b, color.a];
+        self.at(x, y).into_iter().zip(wanted).all(near)
+    }
+
+    /// How dark a pixel is, from 0 (white) to 255 (black).
+    pub fn dark(&self, x: usize, y: usize) -> u8 {
+        let [r, g, b, _] = self.at(x, y);
+        255 - r.max(g).max(b)
+    }
+
+    /// The colours in one line across, without repeats.
+    pub fn across(&self, y: usize) -> Vec<[u8; 4]> {
+        let mut line: Vec<_> = (0..self.w).map(|x| self.at(x, y)).collect();
+        line.dedup();
+        line
+    }
+}
+
+pub(crate) fn develop(image: &Image) -> Photo {
+    let info = ImageInfo::new(
+        image.dimensions(),
+        ColorType::RGBA8888,
+        AlphaType::Unpremul,
+        ColorSpace::new_srgb(),
+    );
+    let w = usize::try_from(image.width()).unwrap();
+    let mut pixels = vec![0; w * usize::try_from(image.height()).unwrap() * 4];
+    assert!(image.read_pixels(&info, &mut pixels, w * 4, (0, 0), CachingHint::Allow));
+    Photo { pixels, w }
+}
+
+/// Draws layers on a white square of 100 by 100.
+pub(crate) fn photo(layers: &[Json]) -> Photo {
+    photo_with(layers, 1.0, &Look::default())
+}
+
+/// Draws layers that use some assets.
+pub(crate) fn photo_of(assets: &[Asset], layers: &[Json]) -> Photo {
+    snap(&stage_with(assets, layers), 1.0, &Look::default())
+}
+
+pub(crate) fn photo_with(layers: &[Json], scale: f32, look: &Look<'_>) -> Photo {
+    snap(&stage(layers), scale, look)
+}
+
+fn snap(nodes: &[Node], scale: f32, look: &Look<'_>) -> Photo {
+    let shot = Shot {
+        area: Rect::new(0.0, 0.0, 100.0, 100.0),
+        scale,
+        background: Some(Color::WHITE),
+    };
+    let nodes: Vec<_> = nodes.iter().collect();
+    let mut artist = Artist::new(&Stock::default());
+    develop(&artist.picture(&nodes, &shot, look).unwrap())
+}
+
+/// The layers of a design, placed.
+pub(crate) fn stage(layers: &[Json]) -> Vec<Node> {
+    stage_with(&[], layers)
+}
+
+fn stage_with(assets: &[Asset], layers: &[Json]) -> Vec<Node> {
+    let doc = design_with(assets, layers);
+    let mut artist = Artist::new(&Stock::default());
+    let mut resolver = Resolver::new(&doc);
+    let tops = doc.children(&path(PAGE)).to_vec();
+    tops.iter()
+        .map(|top| {
+            let mut node = resolver.resolve(*top).unwrap();
+            zoba_layout::place(&mut node, &mut artist);
+            node
+        })
+        .collect()
+}

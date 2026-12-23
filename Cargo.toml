@@ -18,11 +18,15 @@ csscolorparser = "0.8"
 fastrand = "2"
 imbl = "7"
 proptest = "1"
+rayon = "1"
+# The version GPUI uses, so it is only built once.
+resvg = "0.49"
 # Keeps the keys Zoba doesn't know in the order they were written.
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 smallvec = "1"
+tempfile = "3"
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 gpui-kit = "=1.1.0"
@@ -49,6 +53,9 @@ module_name_repetitions = "allow"
 # Geometry has pairs such as `x` and `y` everywhere.
 many_single_char_names = "allow"
 similar_names = "allow"
+# Checks read well as they are said: `assert!(warnings.is_empty())`.
+assert_is_empty = "allow"
+manual_assert_eq = "allow"
 
 [profile.dev]
 # Line numbers in panics, without the gigabytes full debug info costs.

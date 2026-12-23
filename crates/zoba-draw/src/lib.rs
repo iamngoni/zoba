@@ -1,0 +1,35 @@
+//
+//  Zoba
+//  lib.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Draws designs with Skia and exports them.
+//!
+//! What goes in is a [`Node`](zoba_doc::Node) that layout has already placed.
+
+mod border;
+mod export;
+mod fonts;
+mod look;
+mod measure;
+mod mesh;
+mod num;
+mod paint;
+mod picture;
+mod scene;
+mod shadow;
+mod shape;
+mod text;
+
+pub use export::{CantExport, Format, Shot, encode};
+pub use fonts::{FontSource, Fonts, NoSource, Supply};
+pub use look::{Live, Look};
+pub use picture::{Picture, Pictures};
+pub use scene::{Artist, Stock};
+pub use text::{Glyphs, Line, SetText, TextCache, Typesetter};
+
+#[cfg(test)]
+mod testing;

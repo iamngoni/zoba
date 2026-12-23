@@ -9022,6 +9022,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoba-draw"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "rayon",
+ "resvg",
+ "serde_json",
+ "skia-safe",
+ "tempfile",
+ "thiserror 2.0.24",
+ "zoba-doc",
+ "zoba-file",
+ "zoba-layout",
+]
+
+[[package]]
 name = "zoba-file"
 version = "0.1.0"
 dependencies = [

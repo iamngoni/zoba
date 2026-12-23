@@ -629,7 +629,9 @@ impl Key {
             | Self::Variants => *kind == Frame,
             Self::Clip => matches!(kind, Frame | Script),
             Self::Radius => matches!(kind, Frame | Rect | Polygon | Web),
-            Self::Fill | Self::Stroke => !matches!(kind, Note | Script),
+            // A note's fill is its paper.
+            Self::Fill => *kind != Script,
+            Self::Stroke => !matches!(kind, Note | Script),
             Self::Effects => *kind != Note,
             _ => true,
         }

@@ -1,0 +1,474 @@
+//
+//  Zoba
+//  fonts.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! The typefaces text is set in.
+//!
+//! A family comes from the first place that has it: Zoba itself (Inter), a
+//! [`FontSource`] such as the Google Fonts cache, or the Mac. Text in a family
+//! nobody has is set in Inter, and [`Fonts::missing`] names it.
+
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{
+        Arc, PoisonError, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
+};
+
+use skia_safe::{
+    Data, Font, FontArguments, FontMgr, FourByteTag, Typeface,
+    font_arguments::{VariationPosition, variation_position::Coordinate},
+    font_style::{Slant, Width},
+};
+use zoba_doc::{FONT, TextStyle};
+use zoba_file::Real;
+
+const INTER: [&[u8]; 2] = [
+    include_bytes!("../assets/Inter.ttf"),
+    include_bytes!("../assets/Inter-Italic.ttf"),
+];
+
+/// From this weight on, text counts as bold and a lighter face is thickened.
+const BOLD: f32 = 600.0;
+
+/// What a source has for a family.
+#[derive(Clone, Debug)]
+pub enum Supply {
+    /// Its font files.
+    Files(Vec<Arc<[u8]>>),
+    /// They are on their way, and will be handed to [`Fonts::add`].
+    Coming,
+    /// It doesn't know the family.
+    Unknown,
+}
+
+/// Somewhere font families come from.
+pub trait FontSource: Send + Sync {
+    /// Asked once for each family a design names. It must not wait for the
+    /// network: it says [`Supply::Coming`] and hands the files over later.
+    fn family(&self, name: &str) -> Supply;
+}
+
+/// No source at all: only Inter and what the Mac has.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoSource;
+
+impl FontSource for NoSource {
+    fn family(&self, _: &str) -> Supply {
+        Supply::Unknown
+    }
+}
+
+/// How far a family has got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum State {
+    Here,
+    Coming,
+    Missing,
+}
+
+/// An axis of a variable font.
+struct Axis {
+    tag: FourByteTag,
+    min: f32,
+    max: f32,
+}
+
+/// One font file, or one style of a font on the Mac.
+struct Face {
+    typeface: Typeface,
+    /// The lightest and heaviest it can be.
+    weight: (f32, f32),
+    italic: bool,
+    axes: Vec<Axis>,
+}
+
+impl Face {
+    fn new(typeface: Typeface) -> Self {
+        let axes: Vec<_> = typeface
+            .variation_design_parameters()
+            .unwrap_or_default()
+            .iter()
+            .filter(|axis| axis.min < axis.max)
+            .map(|axis| Axis {
+                tag: axis.tag,
+                min: axis.min,
+                max: axis.max,
+            })
+            .collect();
+        let style = typeface.font_style();
+        #[expect(clippy::cast_precision_loss, reason = "weights go up to 1000")]
+        let own = *style.weight() as f32;
+        let weight = axes
+            .iter()
+            .find(|axis| axis.tag == Coordinate::wght)
+            .map_or((own, own), |axis| (axis.min, axis.max));
+        Self {
+            weight,
+            italic: style.slant() != Slant::Upright,
+            typeface,
+            axes,
+        }
+    }
+
+    fn read(data: Data) -> Option<Self> {
+        system(|fonts| fonts.new_from_data(data, None)).map(Self::new)
+    }
+
+    /// How badly it suits a weight, by the rules CSS uses. Lower is better.
+    fn misfit(&self, weight: f32) -> (u8, f32) {
+        let (min, max) = self.weight;
+        let (heavier, lighter) = (min - weight, weight - max);
+        if heavier <= 0.0 && lighter <= 0.0 {
+            return (0, 0.0);
+        }
+        let first_heavier = weight > 500.0 || (weight >= 400.0 && min <= 500.0);
+        match (heavier > 0.0, first_heavier) {
+            (true, true) => (1, heavier),
+            (false, false) if weight < 400.0 => (1, lighter),
+            (false, _) => (2, lighter),
+            (true, false) => (3, heavier),
+        }
+    }
+
+    /// This face with a style's weight, slant and axes.
+    fn cut(&self, style: &TextStyle) -> Typeface {
+        let leans = style.italic && !self.italic;
+        let at: Vec<_> = self
+            .axes
+            .iter()
+            .filter_map(|axis| {
+                let asked = style.axes.get(name(axis.tag).as_str());
+                #[expect(clippy::cast_possible_truncation, reason = "axes are small numbers")]
+                let value = match (asked, axis.tag) {
+                    (Some(value), _) => value.get() as f32,
+                    (None, Coordinate::wght) => style.weight,
+                    (None, Coordinate::ital) if leans => 1.0,
+                    (None, Coordinate::slnt) if leans => axis.min,
+                    _ => return None,
+                };
+                Some(Coordinate {
+                    axis: axis.tag,
+                    value: value.clamp(axis.min, axis.max),
+                })
+            })
+            .collect();
+        if at.is_empty() {
+            return self.typeface.clone();
+        }
+        let arguments = FontArguments::new()
+            .set_variation_design_position(VariationPosition { coordinates: &at });
+        self.typeface
+            .clone_with_arguments(&arguments)
+            .unwrap_or_else(|| self.typeface.clone())
+    }
+
+    fn can_lean(&self) -> bool {
+        self.italic
+            || self
+                .axes
+                .iter()
+                .any(|axis| axis.tag == Coordinate::ital || axis.tag == Coordinate::slnt)
+    }
+}
+
+/// An axis tag as people write it, such as `wght`.
+fn name(tag: FourByteTag) -> String {
+    tag.to_be_bytes().map(char::from).iter().collect()
+}
+
+struct Family {
+    name: Arc<str>,
+    faces: Vec<Face>,
+    state: State,
+}
+
+impl Family {
+    fn best(&self, style: &TextStyle) -> Option<&Face> {
+        let suits = |face: &&Face| face.italic == style.italic;
+        let narrow = self.faces.iter().any(|face| suits(&face));
+        self.faces
+            .iter()
+            .filter(|face| !narrow || suits(face))
+            .min_by(|a, b| {
+                let (a, b) = (a.misfit(style.weight), b.misfit(style.weight));
+                a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))
+            })
+    }
+}
+
+/// The exact typeface for a style, and what has to be faked because the family
+/// has no such face.
+#[derive(Clone, Debug)]
+pub(crate) struct Pick {
+    /// What a paragraph calls it.
+    pub alias: Arc<str>,
+    pub typeface: Typeface,
+    pub fake_bold: bool,
+    pub fake_italic: bool,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct PickKey {
+    font: Arc<str>,
+    weight: u32,
+    italic: bool,
+    axes: Arc<BTreeMap<Arc<str>, Real>>,
+}
+
+struct Store {
+    source: Box<dyn FontSource>,
+    families: RwLock<HashMap<String, Arc<Family>>>,
+    picks: RwLock<HashMap<PickKey, Pick>>,
+    version: AtomicU64,
+    /// Numbers the aliases, which are never used twice.
+    next: AtomicU64,
+}
+
+/// Every typeface Zoba can set text in. Clones share the same fonts.
+#[derive(Clone)]
+pub struct Fonts(Arc<Store>);
+
+impl Default for Fonts {
+    fn default() -> Self {
+        Self::new(NoSource)
+    }
+}
+
+impl Fonts {
+    /// Fonts from a source, the Mac, and Zoba itself.
+    #[must_use]
+    pub fn new(source: impl FontSource + 'static) -> Self {
+        let fonts = Self(Arc::new(Store {
+            source: Box::new(source),
+            families: RwLock::default(),
+            picks: RwLock::default(),
+            version: AtomicU64::new(0),
+            next: AtomicU64::new(0),
+        }));
+        let faces = INTER.map(|bytes| Face::read(Data::new_with_owner(bytes)));
+        fonts.keep(FONT, faces.into_iter().flatten().collect(), State::Here);
+        fonts
+    }
+
+    /// Goes up when text may look different from before, because a family
+    /// arrived.
+    #[must_use]
+    pub fn version(&self) -> u64 {
+        self.0.version.load(Ordering::Acquire)
+    }
+
+    /// Adds a family, or replaces it. `false` when none of the files is a font.
+    #[must_use]
+    pub fn add(&self, name: &str, files: &[Arc<[u8]>]) -> bool {
+        let faces = read_faces(files);
+        if faces.is_empty() {
+            return false;
+        }
+        self.keep(name, faces, State::Here);
+        self.changed();
+        true
+    }
+
+    /// Says that a family that was on its way isn't coming.
+    pub fn give_up(&self, name: &str) {
+        let coming = self
+            .known(name)
+            .filter(|family| family.state == State::Coming);
+        if let Some(family) = coming {
+            let faces = from_mac(&family.name);
+            let state = if faces.is_empty() {
+                State::Missing
+            } else {
+                State::Here
+            };
+            self.keep(name, faces, state);
+            self.changed();
+        }
+    }
+
+    /// Families designs asked for that nobody has.
+    #[must_use]
+    pub fn missing(&self) -> Vec<Arc<str>> {
+        self.in_state(State::Missing)
+    }
+
+    /// Families that are still on their way.
+    #[must_use]
+    pub fn coming(&self) -> Vec<Arc<str>> {
+        self.in_state(State::Coming)
+    }
+
+    /// Whether text in this family is set in it, or would be once it arrives.
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
+        names(name).any(|name| self.family(name).state != State::Missing)
+    }
+
+    /// The typeface for a style.
+    pub(crate) fn pick(&self, style: &TextStyle) -> Pick {
+        let key = PickKey {
+            font: style.font.clone(),
+            weight: style.weight.to_bits(),
+            italic: style.italic,
+            axes: style.axes.clone(),
+        };
+        if let Some(pick) = read(&self.0.picks).get(&key) {
+            return pick.clone();
+        }
+        let family = names(&style.font)
+            .map(|name| self.family(name))
+            .find(|family| !family.faces.is_empty())
+            .unwrap_or_else(|| self.family(FONT));
+        let pick = match family.best(style) {
+            Some(face) => Pick {
+                alias: self.alias(&family.name),
+                typeface: face.cut(style),
+                fake_bold: style.weight >= BOLD && face.weight.1 < BOLD,
+                fake_italic: style.italic && !face.can_lean(),
+            },
+            // Only if Inter itself can't be read, which the tests rule out.
+            None => Pick {
+                alias: self.alias("nothing"),
+                typeface: Font::default().typeface(),
+                fake_bold: false,
+                fake_italic: false,
+            },
+        };
+        write(&self.0.picks).entry(key).or_insert(pick).clone()
+    }
+
+    fn alias(&self, name: &str) -> Arc<str> {
+        let number = self.0.next.fetch_add(1, Ordering::Relaxed);
+        format!("{name}#{number}").into()
+    }
+
+    /// A family, looked for in the source and on the Mac the first time.
+    fn family(&self, name: &str) -> Arc<Family> {
+        if let Some(family) = self.known(name) {
+            return family;
+        }
+        let supply = self.0.source.family(name);
+        let (faces, state) = match &supply {
+            Supply::Files(files) => (read_faces(files), State::Here),
+            Supply::Coming => (Vec::new(), State::Coming),
+            Supply::Unknown => (Vec::new(), State::Missing),
+        };
+        if !faces.is_empty() {
+            return self.keep(name, faces, State::Here);
+        }
+        // What the Mac has does until the real family arrives.
+        let faces = from_mac(name);
+        let state = match state {
+            State::Here | State::Missing if faces.is_empty() => State::Missing,
+            State::Coming => State::Coming,
+            State::Here | State::Missing => State::Here,
+        };
+        self.keep(name, faces, state)
+    }
+
+    fn known(&self, name: &str) -> Option<Arc<Family>> {
+        read(&self.0.families).get(&name.to_lowercase()).cloned()
+    }
+
+    fn keep(&self, name: &str, faces: Vec<Face>, state: State) -> Arc<Family> {
+        let family = Arc::new(Family {
+            name: name.into(),
+            faces,
+            state,
+        });
+        write(&self.0.families).insert(name.to_lowercase(), family.clone());
+        family
+    }
+
+    fn changed(&self) {
+        write(&self.0.picks).clear();
+        self.0.version.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn in_state(&self, state: State) -> Vec<Arc<str>> {
+        let families = read(&self.0.families);
+        let mut names: Vec<_> = families
+            .values()
+            .filter(|family| family.state == state)
+            .map(|family| family.name.clone())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+/// The families in a list such as `Geist, sans-serif`, best first.
+fn names(list: &str) -> impl Iterator<Item = &str> {
+    list.split(',')
+        .map(|name| name.trim().trim_matches(['"', '\'']))
+        .filter(|name| !name.is_empty())
+}
+
+fn read_faces(files: &[Arc<[u8]>]) -> Vec<Face> {
+    files
+        .iter()
+        .filter_map(|file| Face::read(Data::new_with_owner(file.clone())))
+        .collect()
+}
+
+/// The Mac's own name for a family. CoreText hides the ones it draws its
+/// windows with, but designs name them all the time.
+fn mac_name(name: &str) -> &str {
+    let lower = name.to_lowercase();
+    match lower.as_str() {
+        "sf pro" | "sf pro text" | "sf pro display" | "san francisco" | "system-ui"
+        | "-apple-system" | "blinkmacsystemfont" | "ui-sans-serif" => ".AppleSystemUIFont",
+        "sf pro rounded" | "sf compact rounded" | "ui-rounded" => ".AppleSystemUIFontRounded",
+        "sf mono" | "ui-monospace" => ".AppleSystemUIFontMonospaced",
+        "new york" | "ui-serif" => ".AppleSystemUIFontSerif",
+        "sans-serif" => "Helvetica",
+        "serif" => "Times",
+        "monospace" => "Menlo",
+        _ => name,
+    }
+}
+
+/// A family installed on the Mac, or nothing.
+fn from_mac(name: &str) -> Vec<Face> {
+    let faces: Vec<_> = system(|fonts| {
+        let mut family = fonts.match_family(mac_name(name));
+        (0..family.count())
+            .filter_map(|at| family.new_typeface(at))
+            .map(Face::new)
+            .collect()
+    });
+    // Condensed and expanded cuts are families of their own to a designer.
+    let is_normal = |face: &Face| face.typeface.font_style().width() == Width::NORMAL;
+    if faces.iter().any(is_normal) {
+        faces.into_iter().filter(is_normal).collect()
+    } else {
+        faces
+    }
+}
+
+/// Runs something with the Mac's fonts. Skia's handle to them can't move
+/// between threads, so each thread has its own.
+pub(crate) fn system<T>(run: impl FnOnce(&FontMgr) -> T) -> T {
+    thread_local!(static FONTS: FontMgr = FontMgr::new());
+    FONTS.with(run)
+}
+
+// A panic elsewhere can't leave these maps half changed, so a poisoned lock is
+// still good to use.
+fn read<T>(lock: &RwLock<T>) -> std::sync::RwLockReadGuard<'_, T> {
+    lock.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn write<T>(lock: &RwLock<T>) -> std::sync::RwLockWriteGuard<'_, T> {
+    lock.write().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(test)]
+#[path = "fonts_tests.rs"]
+mod tests;
