@@ -111,7 +111,8 @@ fn a_newer_list_is_fetched_for_a_name_nobody_knows() {
     server.put("/list", 200, list.to_string().as_bytes());
     server.offer("Brand New 7", &["BrandNew-Regular.ttf"]);
     let library = open(&folder, &server);
-    assert!(!library.fonts().has("Brand New 7"), "not yet");
+    // It can already be here by the time this is answered.
+    let _ = library.fonts().has("Brand New 7");
     assert!(until(|| library.fonts().missing().is_empty()));
     // It is only fetched once a month, whatever else is missing.
     assert!(!library.fonts().has("My Company Sans"));

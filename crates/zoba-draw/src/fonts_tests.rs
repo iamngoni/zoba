@@ -289,8 +289,8 @@ proptest! {
     }
 }
 
-/// Says a family is coming, and hands it over before it has even said so.
-struct Hasty(std::sync::OnceLock<WeakFonts>, bool);
+/// Hands a family over, or gives it up, before it answers whether it has it.
+struct Hasty(std::sync::OnceLock<WeakFonts>, bool, Supply);
 
 impl FontSource for &'static Hasty {
     fn family(&self, name: &str) -> Supply {
@@ -302,15 +302,19 @@ impl FontSource for &'static Hasty {
                 fonts.give_up(name);
             }
         }
-        Supply::Coming
+        self.2.clone()
     }
 }
 
 #[test]
 fn an_answer_can_not_come_too_soon() {
-    for arrives in [true, false] {
-        let source: &'static Hasty =
-            Box::leak(Box::new(Hasty(std::sync::OnceLock::new(), arrives)));
+    for (arrives, answer) in [
+        (true, Supply::Coming),
+        (true, Supply::Unknown),
+        (false, Supply::Coming),
+    ] {
+        let source = Hasty(std::sync::OnceLock::new(), arrives, answer);
+        let source: &'static Hasty = Box::leak(Box::new(source));
         let fonts = Fonts::new(source);
         assert!(source.0.set(fonts.downgrade()).is_ok());
         assert_eq!(fonts.has("Lora"), arrives);
