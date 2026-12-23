@@ -288,3 +288,63 @@ proptest! {
         prop_assert!(best.weight.0 <= f32::from(want) && best.weight.1 >= f32::from(want));
     }
 }
+
+/// Says a family is coming, and hands it over before it has even said so.
+struct Hasty(std::sync::OnceLock<WeakFonts>, bool);
+
+impl FontSource for &'static Hasty {
+    fn family(&self, name: &str) -> Supply {
+        let fonts = self.0.get().and_then(WeakFonts::upgrade);
+        if let Some(fonts) = fonts {
+            if self.1 {
+                assert!(fonts.add(name, &[Arc::from(INTER[0])]));
+            } else {
+                fonts.give_up(name);
+            }
+        }
+        Supply::Coming
+    }
+}
+
+#[test]
+fn an_answer_can_not_come_too_soon() {
+    for arrives in [true, false] {
+        let source: &'static Hasty =
+            Box::leak(Box::new(Hasty(std::sync::OnceLock::new(), arrives)));
+        let fonts = Fonts::new(source);
+        assert!(source.0.set(fonts.downgrade()).is_ok());
+        assert_eq!(fonts.has("Lora"), arrives);
+        assert!(fonts.coming().is_empty() && fonts.wait(Duration::ZERO));
+        assert_eq!(fonts.missing().is_empty(), arrives);
+    }
+}
+
+#[test]
+fn waiting_ends_when_a_family_arrives_or_takes_too_long() {
+    struct Slow;
+    impl FontSource for Slow {
+        fn family(&self, _: &str) -> Supply {
+            Supply::Coming
+        }
+    }
+    let fonts = Fonts::new(Slow);
+    assert!(fonts.wait(Duration::ZERO), "nothing is coming");
+    assert!(fonts.has("Lora"));
+    assert!(!fonts.wait(Duration::from_millis(5)));
+    let other = fonts.clone();
+    let late = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        other.add("Lora", &[Arc::from(INTER[0])])
+    });
+    assert!(fonts.wait(Duration::from_secs(20)));
+    assert!(late.join().unwrap());
+}
+
+#[test]
+fn a_weak_handle_does_not_keep_fonts() {
+    let fonts = Fonts::default();
+    let weak = fonts.downgrade();
+    assert!(weak.upgrade().is_some());
+    drop(fonts);
+    assert!(weak.upgrade().is_none());
+}

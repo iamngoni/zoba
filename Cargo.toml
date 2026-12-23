@@ -10,6 +10,7 @@ license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
 zoba-doc = { path = "crates/zoba-doc" }
+zoba-draw = { path = "crates/zoba-draw" }
 zoba-file = { path = "crates/zoba-file" }
 zoba-layout = { path = "crates/zoba-layout" }
 
@@ -32,6 +33,7 @@ gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 gpui-kit = "=1.1.0"
 thiserror = "2"
+ureq = "3"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-core-foundation = "0.3"

@@ -15,9 +15,10 @@
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{
-        Arc, PoisonError, RwLock,
+        Arc, Condvar, Mutex, PoisonError, RwLock, Weak,
         atomic::{AtomicU64, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use skia_safe::{
@@ -189,6 +190,25 @@ struct Family {
 }
 
 impl Family {
+    fn new(name: &str, faces: Vec<Face>, state: State) -> Arc<Self> {
+        Arc::new(Self {
+            name: name.into(),
+            faces,
+            state,
+        })
+    }
+
+    /// What the Mac has of a family.
+    fn on_mac(name: &str) -> Arc<Self> {
+        let faces = from_mac(name);
+        let state = if faces.is_empty() {
+            State::Missing
+        } else {
+            State::Here
+        };
+        Self::new(name, faces, state)
+    }
+
     fn best(&self, style: &TextStyle) -> Option<&Face> {
         let suits = |face: &&Face| face.italic == style.italic;
         let narrow = self.faces.iter().any(|face| suits(&face));
@@ -225,14 +245,30 @@ struct Store {
     source: Box<dyn FontSource>,
     families: RwLock<HashMap<String, Arc<Family>>>,
     picks: RwLock<HashMap<PickKey, Pick>>,
+    /// Held while the source is asked for a family.
+    asking: Mutex<()>,
     version: AtomicU64,
     /// Numbers the aliases, which are never used twice.
     next: AtomicU64,
+    /// Tells those who wait that a family arrived, or never will.
+    arrival: (Mutex<()>, Condvar),
 }
 
 /// Every typeface Zoba can set text in. Clones share the same fonts.
 #[derive(Clone)]
 pub struct Fonts(Arc<Store>);
+
+/// Fonts that somebody else keeps, for a source that hands families over later.
+#[derive(Clone)]
+pub struct WeakFonts(Weak<Store>);
+
+impl WeakFonts {
+    /// The fonts, unless nobody uses them any more.
+    #[must_use]
+    pub fn upgrade(&self) -> Option<Fonts> {
+        self.0.upgrade().map(Fonts)
+    }
+}
 
 impl Default for Fonts {
     fn default() -> Self {
@@ -248,8 +284,10 @@ impl Fonts {
             source: Box::new(source),
             families: RwLock::default(),
             picks: RwLock::default(),
+            asking: Mutex::default(),
             version: AtomicU64::new(0),
             next: AtomicU64::new(0),
+            arrival: (Mutex::default(), Condvar::default()),
         }));
         let faces = INTER.map(|bytes| Face::read(Data::new_with_owner(bytes)));
         fonts.keep(FONT, faces.into_iter().flatten().collect(), State::Here);
@@ -281,13 +319,8 @@ impl Fonts {
             .known(name)
             .filter(|family| family.state == State::Coming);
         if let Some(family) = coming {
-            let faces = from_mac(&family.name);
-            let state = if faces.is_empty() {
-                State::Missing
-            } else {
-                State::Here
-            };
-            self.keep(name, faces, state);
+            let family = Family::on_mac(&family.name);
+            write(&self.0.families).insert(name.to_lowercase(), family);
             self.changed();
         }
     }
@@ -302,6 +335,31 @@ impl Fonts {
     #[must_use]
     pub fn coming(&self) -> Vec<Arc<str>> {
         self.in_state(State::Coming)
+    }
+
+    /// Waits until no family is on its way. `false` when that takes longer than
+    /// `most`.
+    #[must_use]
+    pub fn wait(&self, most: Duration) -> bool {
+        let until = Instant::now() + most;
+        let (lock, arrival) = &self.0.arrival;
+        let mut waiting = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        while !self.coming().is_empty() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            (waiting, _) = arrival
+                .wait_timeout(waiting, left)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        true
+    }
+
+    /// A handle that doesn't keep the fonts alive.
+    #[must_use]
+    pub fn downgrade(&self) -> WeakFonts {
+        WeakFonts(Arc::downgrade(&self.0))
     }
 
     /// Whether text in this family is set in it, or would be once it arrives.
@@ -373,42 +431,52 @@ impl Fonts {
         if let Some(family) = self.known(name) {
             return family;
         }
-        let supply = self.0.source.family(name);
-        let (faces, state) = match &supply {
-            Supply::Files(files) => (read_faces(files), State::Here),
-            Supply::Coming => (Vec::new(), State::Coming),
-            Supply::Unknown => (Vec::new(), State::Missing),
-        };
-        if !faces.is_empty() {
-            return self.keep(name, faces, State::Here);
+        // One at a time, so nobody sees a family before it is settled.
+        let _asking = self.0.asking.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(family) = self.known(name) {
+            return family;
         }
-        // What the Mac has does until the real family arrives.
-        let faces = from_mac(name);
-        let state = match state {
-            State::Here | State::Missing if faces.is_empty() => State::Missing,
-            State::Coming => State::Coming,
-            State::Here | State::Missing => State::Here,
+        // It counts as on its way before the source is asked, because it can
+        // arrive before the source has even said so.
+        self.keep(name, Vec::new(), State::Coming);
+        let family = match self.0.source.family(name) {
+            // What the Mac has does until the real family arrives.
+            Supply::Coming => Family::new(name, from_mac(name), State::Coming),
+            Supply::Unknown => Family::on_mac(name),
+            Supply::Files(files) => {
+                let faces = read_faces(&files);
+                if faces.is_empty() {
+                    Family::on_mac(name)
+                } else {
+                    Family::new(name, faces, State::Here)
+                }
+            }
         };
-        self.keep(name, faces, state)
+        let mut families = write(&self.0.families);
+        let own = families
+            .entry(name.to_lowercase())
+            .or_insert_with(|| family.clone());
+        if own.state == State::Coming {
+            *own = family;
+        }
+        own.clone()
     }
 
     fn known(&self, name: &str) -> Option<Arc<Family>> {
         read(&self.0.families).get(&name.to_lowercase()).cloned()
     }
 
-    fn keep(&self, name: &str, faces: Vec<Face>, state: State) -> Arc<Family> {
-        let family = Arc::new(Family {
-            name: name.into(),
-            faces,
-            state,
-        });
-        write(&self.0.families).insert(name.to_lowercase(), family.clone());
-        family
+    fn keep(&self, name: &str, faces: Vec<Face>, state: State) {
+        let family = Family::new(name, faces, state);
+        write(&self.0.families).insert(name.to_lowercase(), family);
     }
 
     fn changed(&self) {
         write(&self.0.picks).clear();
         self.0.version.fetch_add(1, Ordering::AcqRel);
+        let (lock, arrival) = &self.0.arrival;
+        drop(lock.lock().unwrap_or_else(PoisonError::into_inner));
+        arrival.notify_all();
     }
 
     fn in_state(&self, state: State) -> Vec<Arc<str>> {

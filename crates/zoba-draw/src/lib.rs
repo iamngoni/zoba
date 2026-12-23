@@ -32,7 +32,7 @@ mod text;
 
 pub use coat::Stir;
 pub use export::{CantExport, Format, Shot, encode};
-pub use fonts::{FontSource, Fonts, NoSource, Supply};
+pub use fonts::{FontSource, Fonts, NoSource, Supply, WeakFonts};
 pub use icons::{IconName, find_icons, icon};
 pub use look::{Live, Look};
 pub use pdf::Page;
