@@ -654,7 +654,7 @@ fn undoing_keeps_what_others_set_since() {
         layer.get(Key::Theme).map(Value::to_json),
         Some(json!({"size": "lg"}))
     );
-    assert_eq!(undone.kept, BTreeSet::new());
+    assert_eq!(undone.kept, []);
     let (clashing, _) = change(
         &mine,
         json!({"set": {"label": "d"}, "theme": {"mode": "light"}}),

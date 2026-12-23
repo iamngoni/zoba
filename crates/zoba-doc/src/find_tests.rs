@@ -41,7 +41,7 @@ fn shop() -> Document {
 fn find(json: &Json) -> String {
     let mut draft = Draft::new(&shop());
     let found = draft
-        .find_all(&json)
+        .find_all(json)
         .unwrap_or_else(|error| panic!("{json}: {error}"));
     found
         .iter()
