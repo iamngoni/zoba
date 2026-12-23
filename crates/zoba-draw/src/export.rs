@@ -11,7 +11,6 @@
 use skia_safe::{
     AlphaType, Canvas, ColorSpace, ColorType, Image, ImageInfo,
     jpeg_encoder::{self, Downsample},
-    png_encoder::{self, FilterFlag},
     surfaces,
     webp_encoder::{self, Compression},
 };
@@ -22,6 +21,7 @@ use zoba_file::Color;
 use crate::{
     look::Look,
     num::{px, sk_color},
+    png,
     scene::Artist,
 };
 
@@ -140,8 +140,13 @@ impl Artist {
         })
     }
 
-    /// A picture of whatever is drawn.
-    pub(crate) fn image(
+    /// A picture of whatever `draw` draws, on a canvas in the space of the
+    /// page.
+    ///
+    /// # Errors
+    ///
+    /// When the picture would have no pixels, or too many.
+    pub fn image(
         &mut self,
         shot: &Shot,
         draw: &mut dyn FnMut(&mut Self, &Canvas),
@@ -177,14 +182,7 @@ impl Artist {
 /// When Skia can't write it.
 pub fn encode(image: &Image, format: Format) -> Result<Vec<u8>, CantExport> {
     let (data, name) = match format {
-        Format::Png => {
-            let mut options = png_encoder::Options::default();
-            // Flat colour is most of a design, so trying harder takes three
-            // times as long to save a tenth.
-            options.filter_flags = FilterFlag::SUB | FilterFlag::UP;
-            options.z_lib_level = 4;
-            (png_encoder::encode_image(None, image, &options), "PNG")
-        }
+        Format::Png => return png::write(image).ok_or(CantExport::Failed("PNG")),
         Format::Jpeg(quality) => {
             let options = jpeg_encoder::Options {
                 quality: u32::from(quality.min(100)),

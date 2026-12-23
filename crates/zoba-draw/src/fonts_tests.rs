@@ -352,3 +352,57 @@ fn a_weak_handle_does_not_keep_fonts() {
     drop(fonts);
     assert!(weak.upgrade().is_none());
 }
+
+/// A source that takes its time to read a font it has.
+struct SlowShelf;
+
+/// Every letter is as wide as every other in it.
+const MONACO: &str = "/System/Library/Fonts/Monaco.ttf";
+
+impl FontSource for SlowShelf {
+    fn family(&self, _: &str) -> Supply {
+        std::thread::sleep(Duration::from_millis(60));
+        Supply::Files(vec![std::fs::read(MONACO).unwrap().into()])
+    }
+}
+
+#[test]
+fn nobody_sets_text_before_a_font_is_read() {
+    let fonts = Fonts::new(SlowShelf);
+    let is_even = |pick: &Pick| (width(pick, "iii") - width(pick, "WWW")).abs() < 0.01;
+    std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..6)
+            .map(|number| {
+                let fonts = &fonts;
+                scope.spawn(move || {
+                    // Not all at the same time.
+                    std::thread::sleep(Duration::from_millis(number * 15));
+                    fonts.pick(&style("Slow", 400.0, false))
+                })
+            })
+            .collect();
+        for thread in threads {
+            assert!(is_even(&thread.join().unwrap()));
+        }
+    });
+    assert!(is_even(&fonts.pick(&style("Slow", 400.0, false))));
+    assert_eq!(fonts.version(), 0, "nothing was set without it");
+    assert!(fonts.coming().is_empty());
+}
+
+#[test]
+fn whoever_sees_a_font_arrive_sees_the_new_version() {
+    let (fonts, _) = shop("Late", Supply::Coming);
+    for round in 0..200_u64 {
+        let name = format!("Late {round}");
+        fonts.keep(Family::new(&name, Vec::new(), State::Coming));
+        std::thread::scope(|scope| {
+            let before = fonts.version();
+            scope.spawn(|| assert!(fonts.add(&name, &inter())));
+            while fonts.is_coming([&*name]) {
+                std::hint::spin_loop();
+            }
+            assert_eq!(fonts.version(), before + 1);
+        });
+    }
+}

@@ -1,0 +1,140 @@
+//
+//  Zoba
+//  fit_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Tests for whether things fit.
+
+use serde_json::{Value as Json, json};
+
+use crate::testing::{screen, wrong};
+
+fn row(id: &str, more: &Json, children: &Json) -> Json {
+    let mut row = json!({
+        "id": id, "type": "frame", "name": "Row", "layout": "row", "w": 100, "h": 40,
+        "children": children,
+    });
+    let row_keys = row.as_object_mut().unwrap();
+    row_keys.extend(more.as_object().unwrap().clone());
+    row
+}
+
+fn tile(id: &str, w: f64) -> Json {
+    json!({"id": id, "type": "rect", "w": w, "h": 20, "fill": "#17231F"})
+}
+
+#[test]
+fn a_row_with_too_much_in_it_is_found() {
+    let full = json!([tile("aaaaaaa2", 60.0), tile("aaaaaaa3", 60.0)]);
+    let found = wrong(&[row("aaaaaaa1", &json!({}), &full)]);
+    assert_eq!(
+        found,
+        [
+            "\"Row\" (`aaaaaaa1`): what is in it needs 120 across, and there is room for 100. It \
+          sticks out on the right"
+        ]
+    );
+    // It may scroll.
+    let found = wrong(&[row("aaaaaaa1", &json!({"clip": true}), &full)]);
+    assert!(found[0].contains("cut off on the right, which is fine if it scrolls"));
+    // And a screen around it may cut it off too.
+    let around = json!({
+        "id": "aaaaaaa0", "type": "frame", "w": 105, "h": 60, "clip": true,
+        "children": [row("aaaaaaa1", &json!({}), &full)],
+    });
+    let found = wrong(&[around]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("which is fine if it scrolls"));
+    // It fits, but the space around it is gone.
+    let found = wrong(&[row(
+        "aaaaaaa1",
+        &json!({"padding": 10}),
+        &json!([tile("aaaaaaa2", 85.0)]),
+    )]);
+    assert!(
+        found[0].contains("5 of its padding on the right is used up"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn what_fits_is_not_mentioned() {
+    let fine = json!([tile("aaaaaaa2", 50.0), tile("aaaaaaa3", 50.0)]);
+    assert!(wrong(&[row("aaaaaaa1", &json!({}), &fine)]).is_empty());
+    // One that sticks out by hand is a badge or an ornament.
+    let badge = json!([tile("aaaaaaa2", 50.0),
+        {"id": "aaaaaaa3", "type": "rect", "place": "free", "x": 90, "y": -10, "w": 20, "h": 20,
+         "fill": "#C0392B"}]);
+    assert!(wrong(&[row("aaaaaaa1", &json!({}), &badge)]).is_empty());
+}
+
+#[test]
+fn rows_with_one_name_are_told_together() {
+    let full = |a: &str, b: &str| json!([tile(a, 60.0), tile(b, 70.0)]);
+    let found = wrong(&[
+        row("aaaaaaa1", &json!({"x": 0}), &full("aaaaaab1", "aaaaaab2")),
+        row(
+            "aaaaaaa2",
+            &json!({"x": 200}),
+            &full("aaaaaab3", "aaaaaab4"),
+        ),
+        row(
+            "aaaaaaa3",
+            &json!({"x": 400}),
+            &full("aaaaaab5", "aaaaaab6"),
+        ),
+    ]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].starts_with("\"Row\" (`aaaaaaa1`) and 2 others: "));
+}
+
+#[test]
+fn something_without_a_size_is_found() {
+    let found = wrong(&[
+        json!({"id": "aaaaaaa1", "type": "rect", "name": "Card", "w": 80, "fill": "#17231F"}),
+        // A line has a border, and one thing may be flat on purpose.
+        json!({"id": "aaaaaaa2", "type": "rect", "w": 80, "h": 0, "stroke": "#17231F"}),
+        json!({"id": "aaaaaaa3", "type": "rect", "w": 80, "h": 0, "fill": "#17231F"}),
+        // Nobody misses an empty frame.
+        json!({"id": "aaaaaaa4", "type": "frame"}),
+    ]);
+    assert_eq!(
+        found,
+        ["\"Card\" (`aaaaaaa1`): it is 80 × 0, so it can't be seen. Give it a width and a height"]
+    );
+    let squeezed = json!([tile("aaaaaaa2", 100.0),
+        {"id": "aaaaaaa3", "type": "rect", "name": "Rest", "w": "fill", "h": 20, "fill": "#17231F"}]);
+    let found = wrong(&[row("aaaaaaa1", &json!({}), &squeezed)]);
+    assert!(found[0].contains("\"Rest\"") && found[0].contains("leave no room for it"));
+}
+
+#[test]
+fn a_layer_outside_its_frame_is_found() {
+    let frame = |clip| {
+        json!({"id": "aaaaaaa1", "type": "frame", "name": "Card", "w": 100, "h": 100, "clip": clip,
+               "children": [{"id": "aaaaaaa2", "type": "rect", "name": "Dot", "x": 120, "y": 10,
+                             "w": 20, "h": 20, "fill": "#17231F"}]})
+    };
+    let found = wrong(&[frame(true)]);
+    assert_eq!(found.len(), 1);
+    assert!(
+        found[0].contains("outside \"Card\" (`aaaaaaa1`), which cuts it off"),
+        "{found:?}"
+    );
+    assert!(wrong(&[frame(false)]).is_empty());
+}
+
+#[test]
+fn screens_on_top_of_each_other_are_found() {
+    let found = wrong(&[screen("screen01", 0.0), screen("screen02", 150.0)]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("(`screen02`): it overlaps \"Home\" (`screen01`) by 50 × 300"));
+    assert!(wrong(&[screen("screen01", 0.0), screen("screen02", 200.0)]).is_empty());
+    // A board with screens on it.
+    let board = json!({"id": "boardddd", "type": "frame", "x": -50, "y": -50, "w": 900, "h": 500,
+                       "fill": "#FFFFFF"});
+    assert!(wrong(&[board, screen("screen01", 0.0)]).is_empty());
+}

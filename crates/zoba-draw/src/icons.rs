@@ -23,7 +23,7 @@ use flate2::read::GzDecoder;
 use skia_safe::{
     Font, Matrix, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, Rect as SkRect,
 };
-use zoba_doc::Icon;
+use zoba_doc::{Icon, Node, Shape};
 use zoba_file::Pack;
 
 use crate::{
@@ -358,6 +358,20 @@ struct Key {
 #[derive(Default)]
 pub(crate) struct Icons {
     drawn: HashMap<Key, Option<Arc<Drawing>>>,
+}
+
+/// The font families a layer asks for by itself, without what is inside it.
+/// Each may be a list, such as `Geist, sans-serif`.
+#[must_use]
+pub fn families(node: &Node) -> Vec<Arc<str>> {
+    match &node.shape {
+        Shape::Text(words) => {
+            let fonts = words.runs.iter().map(|run| Arc::clone(&run.style.font));
+            fonts.collect()
+        }
+        Shape::Icon(icon) => family(icon.pack).map(Arc::from).into_iter().collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// What there is to draw for an icon.

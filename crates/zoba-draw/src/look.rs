@@ -14,7 +14,7 @@ use skia_safe::Image;
 use zoba_doc::Node;
 
 /// The latest picture of a live web page, when there is one.
-pub type Live<'a> = &'a dyn Fn(&Node) -> Option<Image>;
+pub type Live<'a> = &'a (dyn Fn(&Node) -> Option<Image> + Sync);
 
 /// The moment a design is looked at, and the things around it that change what
 /// is drawn.

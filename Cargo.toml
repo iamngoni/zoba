@@ -15,11 +15,13 @@ zoba-fonts = { path = "crates/zoba-fonts" }
 zoba-file = { path = "crates/zoba-file" }
 zoba-layout = { path = "crates/zoba-layout" }
 zoba-pen = { path = "crates/zoba-pen" }
+zoba-script = { path = "crates/zoba-script" }
 
 base64 = "0.22"
 csscolorparser = "0.8"
 fastrand = "2"
-flate2 = "1"
+# Packs screenshots 1.4 times as fast this way as with what it uses by itself.
+flate2 = { version = "1", features = ["zlib-rs"] }
 imagesize = "0.15"
 imbl = "7"
 jiff = "1"

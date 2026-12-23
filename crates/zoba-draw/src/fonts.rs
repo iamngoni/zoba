@@ -68,6 +68,8 @@ impl FontSource for NoSource {
 /// How far a family has got.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum State {
+    /// The source is being asked. Nobody sets text in it yet.
+    Asked,
     Here,
     Coming,
     Missing,
@@ -290,7 +292,11 @@ impl Fonts {
             arrival: (Mutex::default(), Condvar::default()),
         }));
         let faces = INTER.map(|bytes| Face::read(Data::new_with_owner(bytes)));
-        fonts.keep(FONT, faces.into_iter().flatten().collect(), State::Here);
+        fonts.keep(Family::new(
+            FONT,
+            faces.into_iter().flatten().collect(),
+            State::Here,
+        ));
         fonts
     }
 
@@ -308,8 +314,7 @@ impl Fonts {
         if faces.is_empty() {
             return false;
         }
-        self.keep(name, faces, State::Here);
-        self.changed();
+        self.arrive(Family::new(name, faces, State::Here));
         true
     }
 
@@ -317,11 +322,9 @@ impl Fonts {
     pub fn give_up(&self, name: &str) {
         let coming = self
             .known(name)
-            .filter(|family| family.state == State::Coming);
+            .filter(|family| matches!(family.state, State::Asked | State::Coming));
         if let Some(family) = coming {
-            let family = Family::on_mac(&family.name);
-            write(&self.0.families).insert(name.to_lowercase(), family);
-            self.changed();
+            self.arrive(Family::on_mac(&family.name));
         }
     }
 
@@ -334,7 +337,10 @@ impl Fonts {
     /// Families that are still on their way.
     #[must_use]
     pub fn coming(&self) -> Vec<Arc<str>> {
-        self.in_state(State::Coming)
+        let mut names = self.in_state(State::Coming);
+        names.extend(self.in_state(State::Asked));
+        names.sort();
+        names
     }
 
     /// Waits until no family is on its way. `false` when that takes longer than
@@ -354,6 +360,33 @@ impl Fonts {
                 .unwrap_or_else(PoisonError::into_inner);
         }
         true
+    }
+
+    /// Whether text in one of these families may still change, because the
+    /// family is on its way. Each can be a list, such as `Geist, sans-serif`.
+    pub fn is_coming<'a>(&self, lists: impl IntoIterator<Item = &'a str>) -> bool {
+        let is_coming = |name: &str| {
+            let family = self.known(name);
+            family.is_some_and(|family| family.state == State::Coming)
+        };
+        lists.into_iter().any(|list| names(list).any(is_coming))
+    }
+
+    /// Waits until something has changed since `version`, for at most this
+    /// long.
+    pub fn wait_past(&self, version: u64, most: Duration) {
+        let until = Instant::now() + most;
+        let (lock, arrival) = &self.0.arrival;
+        let mut waiting = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        while self.version() == version {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return;
+            }
+            (waiting, _) = arrival
+                .wait_timeout(waiting, left)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
     }
 
     /// A handle that doesn't keep the fonts alive.
@@ -379,6 +412,7 @@ impl Fonts {
         if let Some(pick) = read(&self.0.picks).get(&key) {
             return pick.clone();
         }
+        let version = self.version();
         let family = names(&style.font)
             .map(|name| self.family(name))
             .find(|family| !family.faces.is_empty())
@@ -398,7 +432,12 @@ impl Fonts {
                 fake_italic: false,
             },
         };
-        write(&self.0.picks).entry(key).or_insert(pick).clone()
+        let mut picks = write(&self.0.picks);
+        // A family that arrived in the meantime may have been the better one.
+        if self.version() != version {
+            return pick;
+        }
+        picks.entry(key).or_insert(pick).clone()
     }
 
     /// An icon font drawn with lines of some weight, once it is here.
@@ -428,17 +467,21 @@ impl Fonts {
 
     /// A family, looked for in the source and on the Mac the first time.
     fn family(&self, name: &str) -> Arc<Family> {
-        if let Some(family) = self.known(name) {
+        let settled = || {
+            self.known(name)
+                .filter(|family| family.state != State::Asked)
+        };
+        if let Some(family) = settled() {
             return family;
         }
-        // One at a time, so nobody sees a family before it is settled.
+        // One at a time, so everybody else waits here until it is settled.
         let _asking = self.0.asking.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(family) = self.known(name) {
+        if let Some(family) = settled() {
             return family;
         }
-        // It counts as on its way before the source is asked, because it can
-        // arrive before the source has even said so.
-        self.keep(name, Vec::new(), State::Coming);
+        // It is known before the source is asked, because it can arrive before
+        // the source has even said that it will.
+        self.keep(Family::new(name, Vec::new(), State::Asked));
         let family = match self.0.source.family(name) {
             // What the Mac has does until the real family arrives.
             Supply::Coming => Family::new(name, from_mac(name), State::Coming),
@@ -452,28 +495,43 @@ impl Fonts {
                 }
             }
         };
-        let mut families = write(&self.0.families);
-        let own = families
-            .entry(name.to_lowercase())
-            .or_insert_with(|| family.clone());
-        if own.state == State::Coming {
-            *own = family;
-        }
-        own.clone()
+        let own = {
+            let mut families = write(&self.0.families);
+            let own = families
+                .entry(name.to_lowercase())
+                .or_insert_with(|| family.clone());
+            if own.state == State::Asked {
+                *own = family;
+            }
+            own.clone()
+        };
+        self.tell();
+        own
     }
 
     fn known(&self, name: &str) -> Option<Arc<Family>> {
         read(&self.0.families).get(&name.to_lowercase()).cloned()
     }
 
-    fn keep(&self, name: &str, faces: Vec<Face>, state: State) {
-        let family = Family::new(name, faces, state);
-        write(&self.0.families).insert(name.to_lowercase(), family);
+    fn keep(&self, family: Arc<Family>) {
+        write(&self.0.families).insert(family.name.to_lowercase(), family);
     }
 
-    fn changed(&self) {
-        write(&self.0.picks).clear();
-        self.0.version.fetch_add(1, Ordering::AcqRel);
+    /// Keeps a family that text may have been set without. Whoever sees it
+    /// sees the new version too.
+    fn arrive(&self, family: Arc<Family>) {
+        {
+            let mut families = write(&self.0.families);
+            families.insert(family.name.to_lowercase(), family);
+            let mut picks = write(&self.0.picks);
+            picks.clear();
+            self.0.version.fetch_add(1, Ordering::AcqRel);
+        }
+        self.tell();
+    }
+
+    /// Wakes those who wait.
+    fn tell(&self) {
         let (lock, arrival) = &self.0.arrival;
         drop(lock.lock().unwrap_or_else(PoisonError::into_inner));
         arrival.notify_all();

@@ -23,21 +23,25 @@ mod num;
 mod paint;
 mod pdf;
 mod picture;
+mod png;
 mod scene;
+mod setting;
 mod shader;
 mod shadow;
 mod shape;
 mod stand_in;
 mod text;
+mod touch;
 
 pub use coat::Stir;
 pub use export::{CantExport, Format, Shot, encode};
 pub use fonts::{FontSource, Fonts, NoSource, Supply, WeakFonts};
-pub use icons::{IconName, find_icons, icon};
+pub use icons::{IconName, families, find_icons, icon};
 pub use look::{Live, Look};
 pub use pdf::Page;
 pub use picture::{Picture, Pictures};
 pub use scene::{Artist, Stock};
+pub use setting::{Setting, Stretch};
 pub use shader::{InputKind, ShaderError, ShaderInput, shader_inputs};
 pub use text::{Glyphs, Line, SetText, TextCache, Typesetter};
 

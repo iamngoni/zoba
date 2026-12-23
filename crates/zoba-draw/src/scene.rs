@@ -81,6 +81,12 @@ impl Artist {
         }
     }
 
+    /// The fonts it draws with.
+    #[must_use]
+    pub const fn fonts(&self) -> &Fonts {
+        self.setter.fonts()
+    }
+
     /// Draws a layer and everything in it. The canvas is in the space of its
     /// parent.
     pub fn draw(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {
