@@ -1,0 +1,24 @@
+[package]
+name = "zoba-layout"
+description = "Works out where every layer goes and how big it is"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Text that is easy to measure in your head, for tests of the crates above.
+testing = []
+
+[dependencies]
+zoba-doc.workspace = true
+zoba-file.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+zoba-doc = { workspace = true, features = ["testing"] }
+zoba-file = { workspace = true, features = ["testing"] }

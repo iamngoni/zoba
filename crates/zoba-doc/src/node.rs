@@ -387,6 +387,12 @@ pub enum Fx {
     },
 }
 
+/// The font of text that doesn't name one.
+pub const FONT: &str = "Inter";
+
+/// The size of text that doesn't give one.
+pub const FONT_SIZE: f32 = 16.0;
+
 /// How a stretch of text looks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextStyle {
@@ -416,6 +422,25 @@ pub struct TextStyle {
     pub fills: Arc<[Fill]>,
 }
 
+impl Default for TextStyle {
+    fn default() -> Self {
+        Self {
+            font: FONT.into(),
+            size: FONT_SIZE,
+            weight: 400.0,
+            italic: false,
+            line_height: None,
+            tracking: 0.0,
+            underline: false,
+            strike: false,
+            link: None,
+            features: Arc::from([]),
+            axes: Arc::default(),
+            fills: Arc::from([Fill::from(Color::BLACK)]),
+        }
+    }
+}
+
 /// Words that share a style.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TextRun {
@@ -439,6 +464,20 @@ pub struct Words {
 }
 
 impl Words {
+    /// Words in one style.
+    #[must_use]
+    pub fn plain(text: Arc<str>, style: TextStyle) -> Self {
+        Self {
+            runs: vec![TextRun {
+                text,
+                style: style.into(),
+            }],
+            align: TextAlign::Left,
+            v_align: VAlign::Top,
+            lines: None,
+        }
+    }
+
     /// All of the words together.
     #[must_use]
     pub fn text(&self) -> String {

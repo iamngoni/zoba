@@ -36,8 +36,8 @@ pub use error::{EditError, Why};
 pub use expand::{Part, UseProblem, expand};
 pub use find::{Query, Words as Wanted};
 pub use node::{
-    Border, Column, Columns, Fill, FillKind, Fx, GradientStop, Icon, Layout, Node, Rect, Shape,
-    Sides, Sizing, TextRun, TextStyle, Words,
+    Border, Column, Columns, FONT, FONT_SIZE, Fill, FillKind, Fx, GradientStop, Icon, Layout, Node,
+    Rect, Shape, Sides, Sizing, TextRun, TextStyle, Words,
 };
 pub use resolve::{Resolver, Trouble, TroubleKind, Used};
 pub use spec::Spec;

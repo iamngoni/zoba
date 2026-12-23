@@ -9036,6 +9036,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoba-layout"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde_json",
+ "zoba-doc",
+ "zoba-file",
+]
+
+[[package]]
 name = "zocket"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

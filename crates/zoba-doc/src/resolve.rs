@@ -31,11 +31,6 @@ use crate::{
     vars::VarTable,
 };
 
-/// The font of text that doesn't name one.
-pub(crate) const FONT: &str = "Inter";
-/// The size of text that doesn't give one.
-pub(crate) const FONT_SIZE: f32 = 16.0;
-
 /// Something a design refers to that can't be used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Trouble {
@@ -708,18 +703,8 @@ impl<'a> Around<'_, 'a> {
         blacken(node, &self.part.layer);
         let layer = &self.part.layer;
         let mut style = TextStyle {
-            font: FONT.into(),
-            size: FONT_SIZE,
-            weight: 400.0,
-            italic: false,
-            line_height: None,
-            tracking: 0.0,
-            underline: false,
-            strike: false,
-            link: None,
-            features: Arc::from([]),
-            axes: Arc::default(),
             fills: Arc::clone(&node.fills),
+            ..TextStyle::default()
         };
         let mut case = None;
         for (key, value) in layer.props().iter().filter(|(key, _)| *key != Key::Fill) {
