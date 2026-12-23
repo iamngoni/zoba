@@ -94,7 +94,7 @@ def drawing(svg):
 def words(*groups):
     """Words to find an icon by, without repeats."""
     found = dict.fromkeys(
-        word.strip().lower().replace(",", " ")
+        " ".join(word.lower().replace(",", " ").split())
         for group in groups
         for word in group
         # Lucide and Phosphor also keep notes to themselves here.
