@@ -279,6 +279,11 @@ impl AssetId {
         Self(format!("{slug}-{:02x}{:02x}{:02x}", digest[0], digest[1], digest[2]).into())
     }
 
+    /// The same ID with a number behind it, for when it is taken.
+    pub(crate) fn numbered(&self, number: usize) -> Self {
+        Self(format!("{self}-{number}").into())
+    }
+
     /// The text of the ID.
     #[must_use]
     pub fn as_str(&self) -> &str {

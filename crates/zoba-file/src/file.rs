@@ -123,6 +123,21 @@ impl Asset {
         }
     }
 
+    /// The same asset, with an ID that no different one among `known` has.
+    ///
+    /// An ID holds only the start of its content's hash, so in a very rare
+    /// case something else has it already.
+    #[must_use]
+    pub fn among<'a>(mut self, known: impl Fn(&AssetId) -> Option<&'a Self>) -> Self {
+        let first = self.id.clone();
+        let mut count = 1;
+        while known(&self.id).is_some_and(|there| there.data != self.data) {
+            count += 1;
+            self.id = first.numbered(count);
+        }
+        self
+    }
+
     fn from_json(map: &JsonMap) -> Result<Self, Expected> {
         let id = &map["asset"];
         let words = |key: &str| map.get(key).and_then(Json::as_str);
@@ -306,6 +321,12 @@ pub struct Problem {
     pub line: usize,
     /// What is wrong, and what was done about it.
     pub what: String,
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "line {}: {}", self.line, self.what)
+    }
 }
 
 /// A file, and what was wrong with it.

@@ -23,8 +23,8 @@ use std::{
 
 use imbl::{OrdMap, ordmap::DiffItem};
 use zoba_file::{
-    Asset, AssetId, Axis, Comment, Header, Id, Key, Layer, Library, Name, Overrides, Page, Path,
-    Props, SetValues, Theme, Value, Var,
+    Asset, AssetId, Axis, Comment, Header, Id, JsonMap, Key, Layer, Library, Name, Overrides, Page,
+    Path, Props, SetValues, Theme, Value, Var,
 };
 
 use crate::{Document, Used};
@@ -61,6 +61,8 @@ pub struct Delta {
     pub(crate) children: BTreeMap<Path, Change<Arc<[Id]>>>,
     pub(crate) comments: BTreeMap<Id, Change<Arc<Comment>>>,
     pub(crate) assets: BTreeMap<AssetId, Change<Arc<Asset>>>,
+    /// Lines of kinds this version doesn't know.
+    pub(crate) unknown: Pair<Arc<Vec<JsonMap>>>,
 }
 
 /// What to do about removing something that somebody has changed, or put
@@ -116,23 +118,6 @@ pub struct Applied {
     pub doc: Document,
     /// What stayed as it was, because somebody changed it since.
     pub kept: Vec<Kept>,
-}
-
-/// One thing an edit wrote.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Wrote {
-    /// A key of a layer that was there before.
-    Key(Id, Key),
-    /// A layer's kind or parent.
-    Place(Id),
-    /// A layer that is new.
-    Made(Id),
-    /// A layer that is gone.
-    Removed(Id),
-    /// A variable.
-    Var(Name),
-    /// A page.
-    Page(Id),
 }
 
 /// What a change could make look different.
@@ -232,6 +217,7 @@ impl Delta {
             children: differences(&before.children, &after.children),
             comments: differences(&before.comments, &after.comments),
             assets: differences(&before.assets, &after.assets),
+            unknown: pair(&before.unknown, &after.unknown),
         }
     }
 
@@ -254,6 +240,7 @@ impl Delta {
             children: turned(self.children),
             comments: turned(self.comments),
             assets: turned(self.assets),
+            unknown: swap(self.unknown),
         }
     }
 
@@ -300,6 +287,7 @@ impl Delta {
             children: join_all(self.children, next.children),
             comments: join_all(self.comments, next.comments),
             assets: join_all(self.assets, next.assets),
+            unknown: join(self.unknown, next.unknown),
         }
     }
 
@@ -334,6 +322,12 @@ impl Delta {
             || self.pages.is_some()
     }
 
+    /// Whether it uses other libraries now, or finds them elsewhere.
+    #[must_use]
+    pub const fn changes_libraries(&self) -> bool {
+        self.libraries.is_some()
+    }
+
     /// The variables that differ, by name.
     #[must_use]
     pub fn vars(&self) -> BTreeSet<Name> {
@@ -349,41 +343,6 @@ impl Delta {
             .filter(|name| find(before, name) != find(after, name))
             .cloned()
             .collect()
-    }
-
-    /// Everything the edit wrote, for telling whether somebody else wrote
-    /// the same thing.
-    #[must_use]
-    pub fn wrote(&self) -> Vec<Wrote> {
-        let mut wrote = Vec::new();
-        for (id, change) in &self.layers {
-            match (&change.before, &change.after) {
-                (Some(before), Some(after)) => {
-                    if before.kind != after.kind || before.parent != after.parent {
-                        wrote.push(Wrote::Place(*id));
-                    }
-                    wrote.extend(
-                        changed_keys(before, after)
-                            .into_iter()
-                            .map(|key| Wrote::Key(*id, key)),
-                    );
-                }
-                (None, _) => wrote.push(Wrote::Made(*id)),
-                (_, None) => wrote.push(Wrote::Removed(*id)),
-            }
-        }
-        wrote.extend(self.vars().into_iter().map(Wrote::Var));
-        if let Some((before, after)) = &self.pages {
-            let differs = |page: &&Page| before.contains(page) != after.contains(page);
-            let ids: BTreeSet<Id> = before
-                .iter()
-                .chain(after.iter())
-                .filter(differs)
-                .map(|page| page.id)
-                .collect();
-            wrote.extend(ids.into_iter().map(Wrote::Page));
-        }
-        wrote
     }
 
     /// What may look different now.
@@ -438,7 +397,7 @@ impl Delta {
 }
 
 /// The keys two versions of a layer differ in.
-fn changed_keys(before: &Layer, after: &Layer) -> BTreeSet<Key> {
+pub(crate) fn changed_keys(before: &Layer, after: &Layer) -> BTreeSet<Key> {
     before
         .props()
         .iter()
@@ -468,6 +427,19 @@ impl Work<'_> {
             } else if self.doc.header.name != after.name {
                 self.kept.insert(Kept::Name);
             }
+            if self.doc.header.extra == before.extra {
+                self.doc.header.extra.clone_from(&after.extra);
+            }
+        }
+        if let Some((before, after)) = &self.delta.unknown {
+            let mut lines = (*self.doc.unknown).clone();
+            lines.retain(|line| after.contains(line) || !before.contains(line));
+            for line in after.iter().filter(|line| !before.contains(line)) {
+                if !lines.contains(line) {
+                    lines.push(line.clone());
+                }
+            }
+            self.doc.unknown = lines.into();
         }
         if let Some((before, after)) = &self.delta.libraries {
             let (list, kept) = merge_list(
@@ -846,7 +818,7 @@ fn merge(
 }
 
 /// The three versions as maps, when all that are there are of one kind.
-fn entries<'v, K, V>(
+pub(crate) fn entries<'v, K, V>(
     all: [Option<&'v Value>; 3],
     map: impl Fn(&'v Value) -> Option<&'v BTreeMap<K, V>>,
 ) -> Option<[Option<&'v BTreeMap<K, V>>; 3]> {

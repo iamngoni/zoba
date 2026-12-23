@@ -38,7 +38,7 @@ pub struct Document {
     pub(crate) children: OrdMap<Path, Arc<[Id]>>,
     pub(crate) comments: OrdMap<Id, Arc<Comment>>,
     pub(crate) assets: OrdMap<AssetId, Arc<Asset>>,
-    unknown: Arc<Vec<JsonMap>>,
+    pub(crate) unknown: Arc<Vec<JsonMap>>,
     /// The designs behind `libraries` that are open. Not part of the file.
     linked: Arc<LibraryDocs>,
 }
@@ -223,6 +223,19 @@ impl Document {
                 .map(|asset| (**asset).clone())
                 .collect(),
             unknown: (*self.unknown).clone(),
+        }
+    }
+
+    /// Takes over every asset this design refers to but doesn't have, when
+    /// `other` has it. A file leaves out what nothing uses, so a layer that
+    /// comes back from an old version may miss its picture.
+    pub fn borrow_assets(&mut self, other: &Self) {
+        for id in self.references().assets {
+            if self.asset(&id).is_none()
+                && let Some(asset) = other.asset(&id)
+            {
+                self.assets.insert(id, Arc::clone(asset));
+            }
         }
     }
 

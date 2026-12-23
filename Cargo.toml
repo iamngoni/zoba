@@ -22,12 +22,15 @@ fastrand = "2"
 flate2 = "1"
 imagesize = "0.15"
 imbl = "7"
+jiff = "1"
 proptest = "1"
 rayon = "1"
 # QuickJS, for the scripts designs hold and the ones agents edit with.
 rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 # The version GPUI uses, so it is only built once.
 resvg = "0.49"
+rustix = { version = "1", features = ["fs"] }
+serde = { version = "1", features = ["derive", "rc"] }
 # Keeps the keys Zoba doesn't know in the order they were written.
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"

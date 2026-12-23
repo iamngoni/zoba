@@ -337,3 +337,22 @@ fn has_room_only_where_layers_can_be() {
     assert_ne!(*draft.doc(), doc);
     assert_eq!(doc, doc.clone());
 }
+
+#[test]
+fn takes_over_only_the_assets_it_needs() {
+    let asset = |name: &str| Asset::text(name, "text/javascript", name);
+    let (dots, lines, more) = (asset("dots.js"), asset("lines.js"), asset("more.js"));
+    let script = |id: &str, of: &Asset| json!({"id": id, "type": "script", "asset": of.id.as_str(), "w": 10, "h": 10});
+    let all = crate::testing::design_with(
+        &[dots.clone(), lines.clone(), more],
+        &[script("d0ts0001", &dots), script("l1nes001", &lines)],
+    );
+    let file = all.to_file(|id| *id == lines.id);
+    let mut doc = Document::from_file(file);
+    assert_eq!(doc.assets().count(), 1);
+    doc.borrow_assets(&blank());
+    assert_eq!(doc.assets().count(), 1);
+    doc.borrow_assets(&all);
+    assert_eq!(doc.assets().count(), 2);
+    assert_eq!(doc.asset(&dots.id), all.asset(&dots.id));
+}

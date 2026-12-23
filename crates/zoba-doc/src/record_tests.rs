@@ -214,3 +214,32 @@ proptest! {
         prop_assert_eq!(again(&blank(), &all), doc);
     }
 }
+
+/// What a later version of Zoba writes and this one doesn't know.
+#[test]
+fn carries_what_it_does_not_know() {
+    let read = |more: &str| {
+        let file = zoba_file::read(&format!(
+            "{{\"zob\":1,\"id\":\"d3s1gn01\",\"name\":\"Test\"{more}\n{{\"page\":\"page0001\",\"name\":\"Page\"}}\n"
+        ))
+        .expect("a design");
+        Document::from_file(file.file)
+    };
+    let plain = read("}");
+    let ours = read("}\n{\"motion\":\"ours\"}");
+    let theirs = read(",\"units\":\"mm\"}\n{\"motion\":\"theirs\"}");
+    let delta = Delta::between(&plain, &theirs);
+    assert!(!delta.is_empty());
+    assert_eq!(again(&plain, &delta), theirs);
+    assert_eq!(
+        delta.apply(&plain, crate::Removing::IfUntouched).doc,
+        theirs
+    );
+    // Both keep theirs, and taking one back leaves the other.
+    let both = delta.apply(&ours, crate::Removing::IfUntouched).doc;
+    let expected = read(",\"units\":\"mm\"}\n{\"motion\":\"ours\"}\n{\"motion\":\"theirs\"}");
+    assert_eq!(both, expected);
+    let back = delta.clone().reversed();
+    assert_eq!(back.apply(&both, crate::Removing::IfUntouched).doc, ours);
+    assert!(delta.then(back).is_empty());
+}

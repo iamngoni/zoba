@@ -61,6 +61,10 @@ impl Delta {
             });
             record.insert("order".to_owned(), Json::Object(order.collect()));
         }
+        if let Some((_, all)) = &self.unknown {
+            let all = all.iter().cloned().map(Json::Object).collect();
+            record.insert("unknown".to_owned(), all);
+        }
         record
     }
 }
@@ -177,6 +181,12 @@ impl Document {
                     .map_err(|_| Expected::new("the way to a layer", &json!(parent)).at("order"))?;
                 new.list(&path, ids_in(list)?);
             }
+        }
+        if let Some(all) = record.get("unknown").and_then(Json::as_array) {
+            // A later version may know them, and still has to leave them as
+            // they were here.
+            let all = all.iter().filter_map(Json::as_object).cloned();
+            new.unknown = all.collect::<Vec<JsonMap>>().into();
         }
         Ok(new)
     }

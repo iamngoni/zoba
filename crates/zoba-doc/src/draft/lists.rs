@@ -788,6 +788,7 @@ impl Draft {
     /// Keeps a picture, script or shader in the file. The same content is
     /// only kept once.
     pub fn add_asset(&mut self, asset: Asset) -> AssetId {
+        let asset = asset.among(|id| self.doc.asset(id).map(Arc::as_ref));
         let id = asset.id.clone();
         if self.doc.asset(&id).is_none() {
             self.doc.assets.insert(id.clone(), asset.into());

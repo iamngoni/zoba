@@ -110,8 +110,10 @@ impl<'a> Assets<'a> {
             .and_then(|bytes| asset(from, purpose, bytes));
         let id = match asset {
             Ok(asset) => {
+                let known = |id: &AssetId| self.all.iter().find(|own| own.id == *id);
+                let asset = asset.among(known);
                 let id = asset.id.clone();
-                if self.all.iter().all(|own| own.id != id) {
+                if known(&id).is_none() {
                     self.all.push(asset);
                 }
                 Some(id)

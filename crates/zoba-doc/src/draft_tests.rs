@@ -1454,6 +1454,24 @@ fn renames_and_removes_variables_everywhere() {
 }
 
 #[test]
+fn assets_with_the_same_short_id_stay_apart() {
+    let mut draft = Draft::new(&blank());
+    let asset = |content: &str| Asset {
+        id: "photo-a1b2c3".parse().unwrap(),
+        ..Asset::text("photo.svg", "image/svg+xml", content)
+    };
+    assert_eq!(draft.add_asset(asset("one")).as_str(), "photo-a1b2c3");
+    assert_eq!(draft.add_asset(asset("two")).as_str(), "photo-a1b2c3-2");
+    assert_eq!(draft.add_asset(asset("three")).as_str(), "photo-a1b2c3-3");
+    // The same content is found again, whatever number it got.
+    assert_eq!(draft.add_asset(asset("two")).as_str(), "photo-a1b2c3-2");
+    assert_eq!(draft.doc().assets().count(), 3);
+    for asset in draft.doc().assets() {
+        assert_eq!(draft.doc().asset(&asset.id), Some(asset));
+    }
+}
+
+#[test]
 fn comments_and_assets() {
     let mut draft = draft(&boxes());
     let reply = |text: &str| Reply {

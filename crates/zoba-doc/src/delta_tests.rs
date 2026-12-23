@@ -418,7 +418,7 @@ fn small_edits_join_into_one() {
 }
 
 #[test]
-fn knows_what_an_edit_wrote_and_what_that_can_change() {
+fn knows_what_an_edit_can_make_look_different() {
     let doc = design(&[
         json!({"id": "c0mp0001", "type": "frame", "name": "Card", "component": true, "children": [{"id": "1ns1de01", "type": "text", "fill": "$ink"}]}),
         json!({"id": "use00001", "type": "frame", "children": [{"id": "use10001", "type": "use", "of": "Card"}]}),
@@ -465,43 +465,24 @@ fn knows_what_an_edit_wrote_and_what_that_can_change() {
         [true; 3],
         "a new axis can matter anywhere"
     );
+}
 
-    let (_, delta) = edit(&doc, |draft| {
-        draft
-            .update(&path("0ther001"), &map(&json!({"x": 4})))
-            .expect("a change");
-        draft
-            .move_to(&path("0ther001"), &path("use00001"), At::End)
-            .expect("a move");
-        draft
-            .insert_json(
-                &path(PAGE),
-                At::End,
-                &json!({"id": "new00001", "type": "rect"}),
-            )
-            .expect("a rect");
-        draft
-            .remove(&path("use10001"), Users::Refuse)
-            .expect("a removal");
-        draft
-            .set_vars(&map(&json!({"unused": 5})))
-            .expect("a variable");
-        draft
-            .update(&path(PAGE), &map(&json!({"name": "Home"})))
-            .expect("a page");
+#[test]
+fn knows_which_of_a_designs_own_lines_changed() {
+    let doc = design(&[]);
+    let (_, library) = edit(&doc, |draft| {
+        draft.add_library("kit", "kit.zob").expect("a library");
     });
-    let wrote = delta.wrote();
-    for expected in [
-        Wrote::Key(id("0ther001"), Key::X),
-        Wrote::Place(id("0ther001")),
-        Wrote::Made(id("new00001")),
-        Wrote::Removed(id("use10001")),
-        Wrote::Var("unused".into()),
-        Wrote::Page(id(PAGE)),
-    ] {
-        assert!(wrote.contains(&expected), "{expected:?}");
-    }
-    assert_eq!(wrote.len(), 6);
+    let (_, name) = edit(&doc, |draft| draft.rename("Bills"));
+    let (_, layer) = edit(&doc, |draft| {
+        draft
+            .insert_json(&path(PAGE), At::End, &json!({"type": "rect"}))
+            .expect("a rect");
+    });
+    let changes = |delta: &Delta| (delta.changes_lists(), delta.changes_libraries());
+    assert_eq!(changes(&library), (true, true));
+    assert_eq!(changes(&name), (true, false));
+    assert_eq!(changes(&layer), (false, false));
 }
 
 /// Plays edits one after another, keeping what each changed.
