@@ -21,6 +21,7 @@ mod key;
 mod layer;
 mod paint;
 mod real;
+mod refs;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod text;
@@ -35,13 +36,14 @@ pub use file::{
 };
 pub use id::{AssetId, Id, IdMaker, Name, Path, Ref};
 pub use json::{Expected, JsonMap};
-pub use key::{Key, Value, alias};
+pub use key::{Key, Opaque, SetValues, Value, alias};
 pub use layer::{Kind, Layer, Page, Props};
 pub use paint::{
     Blend, Cap, Effect, EffectKind, Fit, Input, Inputs, Join, MeshPoint, Paint, PaintKind, Paints,
     Stop, Stroke, StrokeAlign,
 };
 pub use real::Real;
+pub use refs::Refs;
 pub use text::{Case, Run, TextAlign, TextValue, VAlign};
 pub use value::{
     Align, Bind, Combine, Corners, Device, Edges, FillRule, Flip, Gap, Justify, LayoutMode,

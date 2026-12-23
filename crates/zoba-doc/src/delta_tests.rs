@@ -1,0 +1,569 @@
+//
+//  Zoba
+//  delta_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+use proptest::prelude::*;
+use serde_json::{Value as Json, json};
+
+use super::*;
+use crate::{
+    At, Draft, Users,
+    testing::{self, PAGE, design, id, map, path},
+};
+
+fn boxes() -> Document {
+    design(&[
+        json!({"id": "a0000001", "type": "frame", "name": "A", "fill": "#FF0000", "children": [{"id": "a1000001", "type": "text", "name": "A1", "text": "one"}]}),
+        json!({"id": "b0000001", "type": "frame", "name": "B"}),
+        json!({"id": "c0000001", "type": "rect", "name": "C"}),
+    ])
+}
+
+fn edit(doc: &Document, change: impl FnOnce(&mut Draft)) -> (Document, Delta) {
+    let mut draft = Draft::new(doc);
+    change(&mut draft);
+    let (after, delta) = draft.finish();
+    after.check().expect("a whole design");
+    (after, delta)
+}
+
+fn update(of: &'static str, json: Json) -> impl FnOnce(&mut Draft) {
+    move |draft| {
+        draft
+            .update(&path(of), &map(&json))
+            .expect("a change that can be made")
+    }
+}
+
+fn undo(delta: Delta, now: &Document, removing: Removing) -> Applied {
+    let applied = delta.reversed().apply(now, removing);
+    applied.doc.check().expect("a whole design");
+    applied
+}
+
+fn get(doc: &Document, of: &str, key: Key) -> Json {
+    doc.layer(id(of))
+        .expect("a layer")
+        .get(key)
+        .map_or(Json::Null, Value::to_json)
+}
+
+fn order(doc: &Document, of: &str) -> Vec<String> {
+    doc.children(&path(of))
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn nothing_changed_is_nothing() {
+    let doc = boxes();
+    assert!(Delta::between(&doc, &doc.clone()).is_empty());
+    let (_, delta) = edit(&doc, update("a0000001", json!({"fill": "#FF0000"})));
+    assert!(delta.is_empty());
+}
+
+#[test]
+fn undo_touches_only_what_the_edit_did() {
+    let doc = boxes();
+    let (doc, mine) = edit(
+        &doc,
+        update("a0000001", json!({"fill": "#00FF00", "x": 10})),
+    );
+    let (doc, _) = edit(&doc, update("a0000001", json!({"name": "Card", "x": 20})));
+    let undone = undo(mine, &doc, Removing::Always);
+    assert_eq!(get(&undone.doc, "a0000001", Key::Fill), json!("#FF0000"));
+    assert_eq!(
+        get(&undone.doc, "a0000001", Key::Name),
+        json!("Card"),
+        "somebody else's change stays"
+    );
+    assert_eq!(
+        get(&undone.doc, "a0000001", Key::X),
+        json!(20),
+        "and so does their change to the same thing"
+    );
+    assert_eq!(undone.kept, [Kept::Key(id("a0000001"), Key::X)]);
+    assert_eq!(undone.kept[0].to_string(), "`x` of layer a0000001");
+}
+
+#[test]
+fn changes_to_different_parts_of_a_use_get_along() {
+    let row = json!({"id": "r0w00001", "type": "frame", "name": "Row", "component": true, "props": {"label": "Label"}, "children": [
+        {"id": "lab00001", "type": "text", "name": "Label", "text": "Rent"}, {"id": "am0unt01", "type": "text", "name": "Amount", "text": "$1"}
+    ]});
+    let doc = design(&[row, json!({"id": "use00001", "type": "use", "of": "Row"})]);
+    let (doc, mine) = edit(
+        &doc,
+        update(
+            "use00001",
+            json!({"set": {"label": "Mine"}, "override": {"Amount": {"fill": "#111111", "text": "$2"}}}),
+        ),
+    );
+    let (doc, _) = edit(
+        &doc,
+        update(
+            "use00001",
+            json!({"override": {"Amount": {"text": "$3", "opacity": 0.5}, "Label": {"fill": "#222222"}}}),
+        ),
+    );
+    let undone = undo(mine, &doc, Removing::Always);
+    assert_eq!(get(&undone.doc, "use00001", Key::Set), Json::Null);
+    assert_eq!(
+        get(&undone.doc, "use00001", Key::Override),
+        json!({"am0unt01": {"text": "$3", "opacity": 0.5}, "lab00001": {"fill": "#222222"}})
+    );
+    assert_eq!(undone.kept, [Kept::Key(id("use00001"), Key::Override)]);
+}
+
+#[test]
+fn removing_what_somebody_built_on() {
+    let (doc, made) = edit(&boxes(), |draft| {
+        draft.insert_json(&path(PAGE), At::Start, &json!({"id": "new00001", "type": "frame", "children": [{"id": "new10001", "type": "text"}]})).expect("a new frame");
+    });
+    let (theirs, _) = edit(&doc, |draft| {
+        draft
+            .insert_json(
+                &path("new00001"),
+                At::End,
+                &json!({"id": "their001", "type": "rect"}),
+            )
+            .expect("a rect in it");
+    });
+    let careful = undo(made.clone(), &theirs, Removing::IfUntouched);
+    assert_eq!(careful.kept, [Kept::Layer(id("new00001"))]);
+    assert_eq!(
+        order(&careful.doc, "new00001"),
+        ["new10001", "their001"],
+        "all of it stays, not half"
+    );
+    let anyway = undo(made, &theirs, Removing::Always);
+    assert_eq!(anyway.kept, []);
+    assert_eq!(anyway.doc, boxes());
+}
+
+#[test]
+fn a_component_in_use_is_not_taken_away() {
+    let (doc, made) = edit(&boxes(), update("b0000001", json!({"component": true})));
+    let (doc, more) = edit(&doc, |draft| {
+        draft
+            .insert_json(
+                &path(PAGE),
+                At::End,
+                &json!({"id": "new00001", "type": "frame", "component": true, "name": "New"}),
+            )
+            .expect("a component");
+    });
+    let (doc, _) = edit(&doc, |draft| {
+        draft
+            .insert_json(
+                &path(PAGE),
+                At::End,
+                &json!({"id": "use00001", "type": "use", "of": "New"}),
+            )
+            .expect("a use");
+    });
+    assert_eq!(
+        undo(more.clone(), &doc, Removing::IfUntouched).kept,
+        [Kept::Layer(id("new00001"))]
+    );
+    assert_eq!(undo(more, &doc, Removing::Always).kept, []);
+    assert_eq!(undo(made, &doc, Removing::Always).kept, []);
+}
+
+#[test]
+fn moves_go_back_where_they_came_from() {
+    let doc = boxes();
+    let (moved, delta) = edit(&doc, |draft| {
+        draft
+            .move_to(&path("a1000001"), &path("b0000001"), At::End)
+            .expect("a move")
+    });
+    assert_eq!(undo(delta.clone(), &moved, Removing::Always).doc, doc);
+    let (again, _) = edit(&moved, |draft| {
+        draft
+            .move_to(&path("a1000001"), &path(PAGE), At::Start)
+            .expect("a move")
+    });
+    let undone = undo(delta, &again, Removing::Always);
+    assert_eq!(
+        undone.kept,
+        [Kept::Layer(id("a1000001"))],
+        "somebody has moved it since"
+    );
+    assert_eq!(undone.doc, again);
+}
+
+#[test]
+fn order_is_kept_as_well_as_it_can_be() {
+    let doc = boxes();
+    let (doc, mine) = edit(&doc, |draft| {
+        draft
+            .move_to(&path("c0000001"), &path(PAGE), At::Start)
+            .expect("a move")
+    });
+    let (doc, _) = edit(&doc, |draft| {
+        draft
+            .insert_json(
+                &path(PAGE),
+                At::After(id("c0000001")),
+                &json!({"id": "new00001", "type": "rect"}),
+            )
+            .expect("a rect");
+    });
+    assert_eq!(
+        order(&doc, PAGE),
+        ["c0000001", "new00001", "a0000001", "b0000001"]
+    );
+    assert_eq!(
+        order(&undo(mine.clone(), &doc, Removing::Always).doc, PAGE),
+        ["a0000001", "b0000001", "c0000001", "new00001"],
+        "the new one stays beside its neighbour"
+    );
+    let (doc, _) = edit(&doc, |draft| {
+        draft
+            .move_to(&path("b0000001"), &path(PAGE), At::Start)
+            .expect("a move")
+    });
+    assert_eq!(
+        order(&undo(mine, &doc, Removing::Always).doc, PAGE),
+        order(&doc, PAGE),
+        "somebody has reordered them since"
+    );
+}
+
+#[test]
+fn a_removed_layer_comes_back_with_everything() {
+    let mut draft = Draft::new(&boxes());
+    let first = zoba_file::Reply {
+        by: "Tariro".into(),
+        agent: false,
+        at: "2026-12-23T10:00:00Z".into(),
+        text: "Due?".into(),
+    };
+    draft
+        .add_comment(crate::NewComment {
+            on: id("a1000001"),
+            x: 1.0,
+            y: 1.0,
+            first,
+        })
+        .expect("a comment");
+    let (doc, _) = draft.finish();
+    let (without, delta) = edit(&doc, |draft| {
+        draft
+            .remove(&path("a0000001"), Users::Refuse)
+            .expect("a removal")
+    });
+    assert_eq!(
+        without.comments().count(),
+        0,
+        "comments go with what they are on"
+    );
+    assert_eq!(undo(delta.clone(), &without, Removing::Always).doc, doc);
+    let (gone, _) = edit(&doc, |draft| {
+        draft
+            .remove(&path("a1000001"), Users::Refuse)
+            .expect("a removal")
+    });
+    let (other, _) = edit(&gone, |draft| {
+        draft
+            .remove(&path("a0000001"), Users::Refuse)
+            .expect("a removal")
+    });
+    let inner = Delta::between(&gone, &doc);
+    let applied = inner.apply(&other, Removing::Always);
+    assert_eq!(
+        applied.kept,
+        [
+            Kept::Layer(id("a1000001")),
+            Kept::Comment(applied_comment(&doc))
+        ],
+        "there is nowhere to put it back"
+    );
+}
+
+fn applied_comment(doc: &Document) -> Id {
+    doc.comments().next().expect("a comment").id
+}
+
+#[test]
+fn pages_variables_and_names_come_back_too() {
+    let doc = boxes();
+    let (after, delta) = edit(&doc, |draft| {
+        draft.rename("Renamed");
+        let page = draft.add_page("Second", None);
+        draft
+            .insert_json(
+                &page.into(),
+                At::End,
+                &json!({"type": "rect", "fill": "$accent"}),
+            )
+            .expect("a rect");
+        draft
+            .set_vars(&map(
+                &json!({"accent": {"light": "#2F9E80", "dark": "#7FD8BE"}, "gap": 8}),
+            ))
+            .expect("variables");
+        draft.add_library("kit", "../kit.zob").expect("a library");
+        draft.add_asset(zoba_file::Asset::text(
+            "rope.js",
+            "text/javascript",
+            "// rope",
+        ));
+    });
+    assert_eq!(after.name(), &"Renamed".into());
+    assert_eq!(after.axes().len(), 1);
+    assert_eq!(undo(delta.clone(), &after, Removing::Always).doc, doc);
+    assert_eq!(undo(delta.clone(), &after, Removing::IfUntouched).doc, doc);
+    // Somebody starts using the variable and the page.
+    let page = after.pages()[1].id;
+    let (used, _) = edit(&after, |draft| {
+        draft
+            .update(&path("c0000001"), &map(&json!({"fill": "$accent"})))
+            .expect("a fill");
+        draft
+            .insert_json(
+                &page.into(),
+                At::End,
+                &json!({"id": "their001", "type": "rect"}),
+            )
+            .expect("a rect");
+        draft.rename("Theirs");
+        draft
+            .set_vars(&map(&json!({"gap": 12})))
+            .expect("a variable");
+    });
+    let careful = undo(delta.clone(), &used, Removing::IfUntouched);
+    assert_eq!(
+        careful.kept,
+        [
+            Kept::Page(page),
+            Kept::Var("accent".into()),
+            Kept::Var("gap".into()),
+            Kept::Name
+        ]
+    );
+    let anyway = undo(delta, &used, Removing::Always);
+    assert_eq!(anyway.doc.pages().len(), 1);
+    assert_eq!(anyway.doc.vars().len(), 0);
+    assert_eq!(anyway.kept, [Kept::Name]);
+}
+
+#[test]
+fn comments_from_both_sides_are_kept() {
+    let reply = |at: &str, text: &str| zoba_file::Reply {
+        by: "A".into(),
+        agent: false,
+        at: at.into(),
+        text: text.into(),
+    };
+    let mut draft = Draft::new(&boxes());
+    let comment = draft
+        .add_comment(crate::NewComment {
+            on: id("c0000001"),
+            x: 0.0,
+            y: 0.0,
+            first: reply("2026-12-23T10:00:00Z", "First"),
+        })
+        .expect("a comment");
+    let (doc, made) = draft.finish();
+    let (doc, mine) = edit(&doc, |draft| {
+        draft
+            .reply(comment, reply("2026-12-23T10:02:00Z", "Mine"))
+            .expect("a reply");
+        draft.resolve(comment, true).expect("resolved");
+        draft.reword(comment, "Reworded").expect("new words");
+    });
+    let (doc, _) = edit(&doc, |draft| {
+        draft
+            .reply(comment, reply("2026-12-23T10:03:00Z", "Theirs"))
+            .expect("a reply");
+        draft.reword(comment, "Theirs too").expect("new words");
+    });
+    let undone = undo(mine, &doc, Removing::Always);
+    let now = undone.doc.comment(comment).expect("the comment");
+    assert_eq!(
+        now.replies
+            .iter()
+            .map(|reply| &*reply.text)
+            .collect::<Vec<_>>(),
+        ["Theirs"]
+    );
+    assert!(!now.resolved);
+    assert_eq!(&*now.first.text, "Theirs too");
+    assert_eq!(undone.kept, [Kept::Comment(comment)]);
+    assert_eq!(
+        undo(made.clone(), &doc, Removing::IfUntouched).kept,
+        [Kept::Comment(comment)]
+    );
+    assert_eq!(undo(made, &doc, Removing::Always).doc.comments().count(), 0);
+}
+
+#[test]
+fn small_edits_join_into_one() {
+    let doc = boxes();
+    let (one, first) = edit(&doc, update("c0000001", json!({"x": 1})));
+    let (two, second) = edit(&one, update("c0000001", json!({"x": 2, "y": 5})));
+    let joined = first.clone().then(second.clone());
+    assert_eq!(joined, Delta::between(&doc, &two));
+    assert_eq!(undo(joined, &two, Removing::Always).doc, doc);
+    let (back, third) = edit(&two, update("c0000001", json!({"x": 0, "y": 0})));
+    assert_eq!(back, doc);
+    assert!(first.then(second).then(third).is_empty());
+}
+
+#[test]
+fn knows_what_an_edit_wrote_and_what_that_can_change() {
+    let doc = design(&[
+        json!({"id": "c0mp0001", "type": "frame", "name": "Card", "component": true, "children": [{"id": "1ns1de01", "type": "text", "fill": "$ink"}]}),
+        json!({"id": "use00001", "type": "frame", "children": [{"id": "use10001", "type": "use", "of": "Card"}]}),
+        json!({"id": "0ther001", "type": "rect"}),
+    ].map(|mut json| { if json["children"][0]["fill"] == "$ink" { json["children"][0]["fill"] = json!("#000000"); } json }));
+    let (doc, _) = edit(&doc, |draft| {
+        draft
+            .set_vars(&map(&json!({"ink": "#17231F", "unused": 4})))
+            .expect("variables");
+        draft
+            .update(&path("1ns1de01"), &map(&json!({"fill": "$ink"})))
+            .expect("a fill");
+    });
+    let used = |of: &str| {
+        let mut resolver = crate::Resolver::new(&doc);
+        resolver.resolve(id(of)).expect("a layer");
+        resolver.used
+    };
+    let matters = |change: Json, of: &'static str| {
+        let (after, delta) = edit(&doc, |draft| {
+            if of.is_empty() {
+                draft.set_vars(&map(&change)).expect("variables")
+            } else {
+                draft.update(&path(of), &map(&change)).expect("a change")
+            }
+        });
+        let touched = delta.touched(&doc, &after);
+        ["c0mp0001", "use00001", "0ther001"].map(|top| touched.matters_to(id(top), &used(top)))
+    };
+    assert_eq!(
+        matters(json!({"text": "Hi"}), "1ns1de01"),
+        [true, true, false],
+        "a component changes its uses"
+    );
+    assert_eq!(matters(json!({"x": 4}), "0ther001"), [false, false, true]);
+    assert_eq!(
+        matters(json!({"ink": "#FFFFFF"}), ""),
+        [true, true, false],
+        "a variable changes what follows it"
+    );
+    assert_eq!(matters(json!({"unused": 5}), ""), [false, false, false]);
+    assert_eq!(
+        matters(json!({"ink": {"light": "#000000", "dark": "#FFFFFF"}}), ""),
+        [true; 3],
+        "a new axis can matter anywhere"
+    );
+
+    let (_, delta) = edit(&doc, |draft| {
+        draft
+            .update(&path("0ther001"), &map(&json!({"x": 4})))
+            .expect("a change");
+        draft
+            .move_to(&path("0ther001"), &path("use00001"), At::End)
+            .expect("a move");
+        draft
+            .insert_json(
+                &path(PAGE),
+                At::End,
+                &json!({"id": "new00001", "type": "rect"}),
+            )
+            .expect("a rect");
+        draft
+            .remove(&path("use10001"), Users::Refuse)
+            .expect("a removal");
+        draft
+            .set_vars(&map(&json!({"unused": 5})))
+            .expect("a variable");
+        draft
+            .update(&path(PAGE), &map(&json!({"name": "Home"})))
+            .expect("a page");
+    });
+    let wrote = delta.wrote();
+    for expected in [
+        Wrote::Key(id("0ther001"), Key::X),
+        Wrote::Place(id("0ther001")),
+        Wrote::Made(id("new00001")),
+        Wrote::Removed(id("use10001")),
+        Wrote::Var("unused".into()),
+        Wrote::Page(id(PAGE)),
+    ] {
+        assert!(wrote.contains(&expected), "{expected:?}");
+    }
+    assert_eq!(wrote.len(), 6);
+}
+
+/// Plays edits one after another, keeping what each changed.
+fn play_all(start: &Document, edits: &[testing::Edit]) -> (Document, Vec<Delta>) {
+    let mut doc = start.clone();
+    let mut done = Vec::new();
+    for (at, edit) in edits.iter().enumerate() {
+        if let Some((next, delta)) = testing::play(&doc, edit, at as u64 + 100) {
+            next.check()
+                .unwrap_or_else(|broken| panic!("{edit:?}: {}", broken.0));
+            assert_eq!(delta.apply(&doc, Removing::Always).doc, next, "{edit:?}");
+            doc = next;
+            done.push(delta);
+        }
+    }
+    (doc, done)
+}
+
+proptest! {
+    #![proptest_config(zoba_file::testing::config(192))]
+
+    #[test]
+    fn undoing_everything_gives_back_the_original(edits in testing::edits(24)) {
+        let start = boxes();
+        let (mut doc, done) = play_all(&start, &edits);
+        let end = doc.clone();
+        let mut undone = Vec::new();
+        for delta in done.into_iter().rev() {
+            let applied = delta.reversed().apply(&doc, Removing::Always);
+            prop_assert_eq!(&applied.kept, &[]);
+            prop_assert!(applied.doc.check().is_ok());
+            undone.push(Delta::between(&doc, &applied.doc));
+            doc = applied.doc;
+        }
+        prop_assert_eq!(&doc, &start);
+        for delta in undone.into_iter().rev() {
+            doc = delta.reversed().apply(&doc, Removing::Always).doc;
+        }
+        prop_assert_eq!(&doc, &end, "and redoing it all gives back the end");
+    }
+
+    #[test]
+    fn undoing_out_of_order_never_breaks_a_design(edits in testing::edits(16), order in proptest::collection::vec(any::<(prop::sample::Index, bool)>(), 1..16)) {
+        let (mut doc, mut done) = play_all(&boxes(), &edits);
+        for (index, always) in order {
+            if done.is_empty() {
+                break;
+            }
+            let delta = done.remove(index.index(done.len())).reversed();
+            let applied = delta.apply(&doc, if always { Removing::Always } else { Removing::IfUntouched });
+            if let Err(broken) = applied.doc.check() {
+                prop_assert!(false, "{}", broken.0);
+            }
+            doc = applied.doc;
+        }
+    }
+
+    #[test]
+    fn saving_and_opening_after_edits_changes_nothing(edits in testing::edits(16)) {
+        let (doc, _) = play_all(&boxes(), &edits);
+        let reading = zoba_file::read(&zoba_file::write(&doc.to_file(|_| true))).expect("a design");
+        prop_assert_eq!(&reading.problems, &[]);
+        prop_assert_eq!(Document::from_file(reading.file), doc);
+    }
+}

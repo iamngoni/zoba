@@ -1,0 +1,856 @@
+//
+//  Zoba
+//  resolve.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Turns layers into nodes: variables become values, uses become the layers
+//! they show, and what can't be found is written down for `check`.
+
+use std::{
+    collections::{BTreeSet, HashMap},
+    rc::Rc,
+    sync::Arc,
+};
+
+use zoba_file::{
+    AssetId, Bind, Case, Color, Effect, EffectKind, Id, Input, Inputs, Key, Kind, LayoutMode, Name,
+    Pack, Paint, PaintKind, Paints, Path, Real, Run, Size, Stop, Stroke, TextAlign, TextValue,
+    Theme, Track, Tracks, VAlign, Value,
+};
+
+use crate::{
+    Document, Part,
+    expand::{UseProblem, expand},
+    node::{
+        Border, Column, Columns, Fill, FillKind, Fx, GradientStop, Icon, Node, Shape, Sides,
+        Sizing, TextRun, TextStyle, Words,
+    },
+    vars::VarTable,
+};
+
+/// The font of text that doesn't name one.
+pub(crate) const FONT: &str = "Inter";
+/// The size of text that doesn't give one.
+pub(crate) const FONT_SIZE: f32 = 16.0;
+
+/// Something a design refers to that can't be used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trouble {
+    /// The layer or part.
+    pub path: Path,
+    /// What is wrong.
+    pub kind: TroubleKind,
+}
+
+/// What is wrong with a reference.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TroubleKind {
+    /// A variable that isn't there, or isn't the type the key takes.
+    Variable {
+        /// Its name.
+        name: Name,
+        /// The key that uses it.
+        key: Key,
+    },
+    /// A picture, script or shader that isn't in the file.
+    Asset(AssetId),
+    /// A use that doesn't show what it should.
+    Use(UseProblem),
+}
+
+/// What a resolved layer was made from, so a change elsewhere is known to
+/// matter to it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Used {
+    /// Variables, by name.
+    pub vars: BTreeSet<Name>,
+    /// Components of this file, by ID.
+    pub components: BTreeSet<Id>,
+    /// Pictures, scripts and shaders.
+    pub assets: BTreeSet<AssetId>,
+    /// Whether anything came from a library.
+    pub libraries: bool,
+}
+
+/// Resolves layers of one design.
+#[derive(Debug)]
+pub struct Resolver<'a> {
+    doc: &'a Document,
+    tables: Vec<(&'a Document, VarTable<'a>)>,
+    /// Full themes that have been worked out, by table and by the theme that
+    /// layers set. The second `Rc` keeps the address in the key alive.
+    themes: HashMap<(usize, *const Theme), (Rc<Theme>, Rc<Theme>)>,
+    /// What couldn't be found.
+    pub troubles: Vec<Trouble>,
+    /// What was used.
+    pub used: Used,
+}
+
+/// What applies to one part: its variables, and the theme around it.
+struct Around<'r, 'a> {
+    resolver: &'r mut Resolver<'a>,
+    part: &'r Part<'a>,
+    set: &'r Rc<Theme>,
+}
+
+impl<'a> Resolver<'a> {
+    /// A resolver for one design.
+    #[must_use]
+    pub fn new(doc: &'a Document) -> Self {
+        Self {
+            doc,
+            tables: vec![(doc, VarTable::new(doc))],
+            themes: HashMap::new(),
+            troubles: Vec::new(),
+            used: Used::default(),
+        }
+    }
+
+    /// Resolves a layer and everything inside it. `None` when it isn't there
+    /// or is hidden.
+    pub fn resolve(&mut self, id: Id) -> Option<Node> {
+        let part = expand(self.doc, id)?;
+        let mut around: Vec<&Theme> = self
+            .doc
+            .above(id)
+            .filter_map(|layer| layer.theme())
+            .collect();
+        around.reverse();
+        let set = around
+            .into_iter()
+            .fold(Theme::default(), |all, theme| all.with(theme));
+        self.part(&part, &Rc::new(set))
+    }
+
+    /// Resolves a part that has already been expanded.
+    pub fn part(&mut self, part: &Part<'a>, set: &Rc<Theme>) -> Option<Node> {
+        let own = part.layer.theme().map(|theme| Rc::new(set.with(theme)));
+        let set = own.as_ref().unwrap_or(set);
+        for problem in &part.problems {
+            self.trouble(part, TroubleKind::Use(problem.clone()));
+        }
+        for shown in &part.shows {
+            if std::ptr::eq(shown.doc, self.doc) {
+                self.used.components.insert(shown.layer.id);
+                self.used
+                    .components
+                    .extend(shown.doc.variant_set(shown.layer).map(|set| set.id));
+            } else {
+                self.used.libraries = true;
+            }
+        }
+        // One that isn't here yet may be added later.
+        if let Some(of) = part
+            .of
+            .as_ref()
+            .filter(|of| part.shows.is_empty() && of.library.is_none())
+        {
+            self.used.components.insert(of.id);
+        }
+        let mut node = Around {
+            resolver: self,
+            part,
+            set,
+        }
+        .node()?;
+        let holds = matches!(node.shape, Shape::Frame | Shape::Group { .. });
+        if holds {
+            node.children = part
+                .children
+                .iter()
+                .filter_map(|child| self.part(child, set))
+                .collect();
+        }
+        Some(node)
+    }
+
+    /// The value of a variable for the file itself, outside any theme.
+    #[must_use]
+    pub fn table(&self) -> &VarTable<'a> {
+        &self.tables[0].1
+    }
+
+    fn trouble(&mut self, part: &Part<'_>, kind: TroubleKind) {
+        self.troubles.push(Trouble {
+            path: part.path.clone(),
+            kind,
+        });
+    }
+
+    fn table_for(&mut self, doc: &'a Document) -> usize {
+        if let Some(index) = self
+            .tables
+            .iter()
+            .position(|(known, _)| std::ptr::eq(*known, doc))
+        {
+            return index;
+        }
+        self.tables.push((doc, VarTable::new(doc)));
+        self.tables.len() - 1
+    }
+
+    fn theme(&mut self, table: usize, set: &Rc<Theme>) -> Rc<Theme> {
+        let key = (table, Rc::as_ptr(set));
+        let tables = &self.tables;
+        let entry = self
+            .themes
+            .entry(key)
+            .or_insert_with(|| (Rc::new(tables[table].1.theme(set)), Rc::clone(set)));
+        Rc::clone(&entry.0)
+    }
+}
+
+impl<'a> Around<'_, 'a> {
+    /// Looks something up in the variables that `key`'s value follows.
+    fn look_up<T>(
+        &mut self,
+        key: Key,
+        name: Option<&Name>,
+        get: impl FnOnce(&VarTable<'a>, &Theme) -> Option<T>,
+    ) -> Option<T> {
+        let doc = self.part.doc_for(key);
+        let table = self.resolver.table_for(doc);
+        let theme = self.resolver.theme(table, self.set);
+        let found = get(&self.resolver.tables[table].1, &theme);
+        if let Some(name) = name {
+            self.resolver.used.vars.insert(name.clone());
+            if name.contains(':') {
+                self.resolver.used.libraries = true;
+            }
+            if found.is_none() {
+                self.resolver.trouble(
+                    self.part,
+                    TroubleKind::Variable {
+                        name: name.clone(),
+                        key,
+                    },
+                );
+            }
+        }
+        found
+    }
+
+    fn number(&mut self, key: Key, bind: &Bind<Real>) -> f64 {
+        match bind {
+            Bind::Is(number) => number.get(),
+            Bind::Var(name) => self
+                .look_up(key, Some(name), |table, theme| table.number(bind, theme))
+                .unwrap_or(0.0),
+        }
+    }
+
+    #[expect(clippy::cast_possible_truncation, reason = "drawing works in f32")]
+    fn number32(&mut self, key: Key, bind: &Bind<Real>) -> f32 {
+        self.number(key, bind) as f32
+    }
+
+    /// An opacity. A variable that can't be found leaves things visible.
+    #[expect(clippy::cast_possible_truncation, reason = "drawing works in f32")]
+    fn opacity(&mut self, key: Key, bind: &Bind<Real>) -> f32 {
+        let found = match bind {
+            Bind::Is(number) => Some(number.get()),
+            Bind::Var(name) => {
+                self.look_up(key, Some(name), |table, theme| table.number(bind, theme))
+            }
+        };
+        found.unwrap_or(1.0).clamp(0.0, 1.0) as f32
+    }
+
+    fn toggle(&mut self, key: Key, bind: &Bind<bool>) -> bool {
+        match bind {
+            Bind::Is(on) => *on,
+            Bind::Var(name) => self
+                .look_up(key, Some(name), |table, theme| table.toggle(bind, theme))
+                .unwrap_or(false),
+        }
+    }
+
+    fn color(&mut self, key: Key, bind: &Bind<Color>) -> Color {
+        match bind {
+            Bind::Is(color) => *color,
+            Bind::Var(name) => self
+                .look_up(key, Some(name), |table, theme| table.color(bind, theme))
+                .unwrap_or(Color::BLACK),
+        }
+    }
+
+    fn name(&mut self, key: Key, bind: &Bind<Arc<str>>) -> Option<Arc<str>> {
+        match bind {
+            Bind::Is(name) => Some(Arc::clone(name)),
+            Bind::Var(name) => {
+                self.look_up(key, Some(name), |table, theme| table.words(name, theme))
+            }
+        }
+    }
+
+    fn words(&mut self, key: Key, text: &TextValue) -> Arc<str> {
+        match text {
+            TextValue::Is(words) => Arc::clone(words),
+            TextValue::Var(name) => self
+                .look_up(key, Some(name), |table, theme| table.words(name, theme))
+                .unwrap_or_else(|| "".into()),
+        }
+    }
+
+    fn asset(&mut self, key: Key, id: &AssetId) -> Option<Arc<zoba_file::Asset>> {
+        self.resolver.used.assets.insert(id.clone());
+        let found = self.part.doc_for(key).asset(id).cloned();
+        if found.is_none() {
+            self.resolver
+                .trouble(self.part, TroubleKind::Asset(id.clone()));
+        }
+        found
+    }
+
+    fn sizing(&mut self, key: Key, size: &Size) -> Sizing {
+        match size {
+            Size::Hug => Sizing::Hug,
+            Size::Fill => Sizing::Fill,
+            Size::Is(bind) => Sizing::Is(self.number(key, bind).max(0.0)),
+        }
+    }
+
+    fn stops(&mut self, key: Key, stops: &[Stop]) -> Vec<GradientStop> {
+        stops
+            .iter()
+            .map(|stop| GradientStop {
+                color: self.color(key, &stop.color),
+                at: self.opacity(key, &stop.at),
+            })
+            .collect()
+    }
+
+    /// The inputs of a script or shader, with variables replaced.
+    fn inputs(&mut self, key: Key, inputs: &Inputs) -> Arc<Inputs> {
+        let mut plain = inputs.clone();
+        for input in plain.values_mut() {
+            if let Input::Var(name) = &*input {
+                let name = name.clone();
+                let found = self.look_up(key, Some(&name), |table, theme| {
+                    match table.value(&name, theme)? {
+                        zoba_file::VarValue::Color(Bind::Is(color)) => {
+                            Some(Input::Text(color.to_string().into()))
+                        }
+                        zoba_file::VarValue::Number(Bind::Is(number)) => {
+                            Some(Input::Number(*number))
+                        }
+                        zoba_file::VarValue::Text(TextValue::Is(words)) => {
+                            Some(Input::Text(words.clone()))
+                        }
+                        zoba_file::VarValue::Toggle(Bind::Is(on)) => Some(Input::Toggle(*on)),
+                        _ => None,
+                    }
+                });
+                *input = found.unwrap_or(Input::Number(Real::ZERO));
+            }
+        }
+        plain.into()
+    }
+
+    fn paint(&mut self, key: Key, paint: &Paint) -> Option<Fill> {
+        if self.toggle(key, &paint.hidden) {
+            return None;
+        }
+        let pair = |point: &[Real; 2]| [point[0].to_f32(), point[1].to_f32()];
+        let kind = match &paint.kind {
+            PaintKind::Solid(color) => FillKind::Solid(self.color(key, color)),
+            PaintKind::Linear { from, to, stops } => FillKind::Linear {
+                from: pair(from),
+                to: pair(to),
+                stops: self.stops(key, stops),
+            },
+            PaintKind::Radial {
+                at,
+                size,
+                angle,
+                stops,
+            } => FillKind::Radial {
+                at: pair(at),
+                size: pair(size),
+                angle: angle.to_f32(),
+                stops: self.stops(key, stops),
+            },
+            PaintKind::Angular { at, angle, stops } => FillKind::Angular {
+                at: pair(at),
+                angle: angle.to_f32(),
+                stops: self.stops(key, stops),
+            },
+            PaintKind::Mesh {
+                columns,
+                rows,
+                colors,
+                points,
+            } => FillKind::Mesh {
+                columns: *columns,
+                rows: *rows,
+                colors: colors.iter().map(|color| self.color(key, color)).collect(),
+                points: points.clone(),
+            },
+            PaintKind::Image { asset, fit, crop } => match self.asset(key, asset) {
+                Some(asset) => FillKind::Image {
+                    asset,
+                    fit: *fit,
+                    crop: crop.map(Real::to_f32),
+                },
+                None => FillKind::Missing(asset.clone()),
+            },
+            PaintKind::Shader { asset, inputs } => match self.asset(key, asset) {
+                Some(asset) => FillKind::Shader {
+                    asset,
+                    inputs: self.inputs(key, inputs),
+                },
+                None => FillKind::Missing(asset.clone()),
+            },
+        };
+        Some(Fill {
+            kind,
+            opacity: self.opacity(key, &paint.opacity),
+            blend: paint.blend,
+        })
+    }
+
+    fn paints(&mut self, key: Key, paints: &Paints) -> Vec<Fill> {
+        paints
+            .0
+            .iter()
+            .filter_map(|paint| self.paint(key, paint))
+            .collect()
+    }
+
+    fn sides(&mut self, key: Key, edges: &zoba_file::Edges) -> Sides {
+        Sides {
+            top: self.number(key, &edges.top),
+            right: self.number(key, &edges.right),
+            bottom: self.number(key, &edges.bottom),
+            left: self.number(key, &edges.left),
+        }
+    }
+
+    fn border(&mut self, stroke: &Stroke) -> Option<Border> {
+        let width = self.sides(Key::Stroke, &stroke.width);
+        let fills = self.paints(Key::Stroke, &stroke.paint);
+        (width.most() > 0.0 && !fills.is_empty()).then(|| Border {
+            fills,
+            width,
+            align: stroke.align,
+            cap: stroke.cap,
+            join: stroke.join,
+            dash: stroke.dash.iter().map(|length| length.to_f32()).collect(),
+        })
+    }
+
+    fn effect(&mut self, effect: &Effect) -> Option<Fx> {
+        const KEY: Key = Key::Effects;
+        if self.toggle(KEY, &effect.hidden) {
+            return None;
+        }
+        Some(match &effect.kind {
+            EffectKind::Shadow {
+                x,
+                y,
+                blur,
+                spread,
+                color,
+                inner,
+                blend,
+            } => Fx::Shadow {
+                x: self.number32(KEY, x),
+                y: self.number32(KEY, y),
+                blur: self.number32(KEY, blur).max(0.0),
+                spread: self.number32(KEY, spread),
+                color: self.color(KEY, color),
+                inner: *inner,
+                blend: *blend,
+            },
+            EffectKind::Blur { radius } => Fx::Blur(self.number32(KEY, radius).max(0.0)),
+            EffectKind::BackdropBlur { radius } => {
+                Fx::BackdropBlur(self.number32(KEY, radius).max(0.0))
+            }
+            EffectKind::Glass {
+                refraction,
+                depth,
+                blur,
+                tint,
+            } => Fx::Glass {
+                refraction: self.number32(KEY, refraction),
+                depth: self.number32(KEY, depth).max(0.0),
+                blur: self.number32(KEY, blur).max(0.0),
+                tint: self.color(KEY, tint),
+            },
+            EffectKind::Shader { asset, inputs } => Fx::Shader {
+                asset: self.asset(KEY, asset)?,
+                inputs: self.inputs(KEY, inputs),
+            },
+        })
+    }
+
+    /// Reads the layer's keys once, each into its place on the node.
+    #[expect(clippy::too_many_lines, reason = "one arm for each key")]
+    fn node(&mut self) -> Option<Node> {
+        let part = self.part;
+        let layer = &part.layer;
+        if let Some(Value::Toggle(hidden)) = layer.get(Key::Hidden)
+            && self.toggle(Key::Hidden, hidden)
+        {
+            return None;
+        }
+        let mut node = Node::new(part.path.clone(), layer.name(), Shape::Frame);
+        node.of.clone_from(&part.of);
+        for (key, value) in layer.props().iter() {
+            match (key, value) {
+                (Key::X, Value::Number(x)) => node.x = self.number(key, x),
+                (Key::Y, Value::Number(y)) => node.y = self.number(key, y),
+                (Key::W, Value::Size(size)) => node.w = self.sizing(key, size),
+                (Key::H, Value::Size(size)) => node.h = self.sizing(key, size),
+                (Key::MinW, Value::Number(least)) => {
+                    node.w_limits.0 = self.number(key, least).max(0.0)
+                }
+                (Key::MaxW, Value::Number(most)) => {
+                    node.w_limits.1 = self.number(key, most).max(0.0)
+                }
+                (Key::MinH, Value::Number(least)) => {
+                    node.h_limits.0 = self.number(key, least).max(0.0)
+                }
+                (Key::MaxH, Value::Number(most)) => {
+                    node.h_limits.1 = self.number(key, most).max(0.0)
+                }
+                (Key::Rotate, Value::Number(degrees)) => {
+                    node.rotate = self.number(key, degrees) % 360.0
+                }
+                (Key::Flip, Value::Flip(flip)) => node.flip = Some(*flip),
+                (Key::Place, _) => node.free = true,
+                (Key::Pin, Value::Pin(pin)) => node.pin = *pin,
+                (Key::Span, Value::Numbers(span)) => node.span = cells(span),
+                (Key::Opacity, Value::Number(opacity)) => node.opacity = self.opacity(key, opacity),
+                (Key::Blend, Value::Blend(blend)) => node.blend = *blend,
+                (Key::Mask, Value::Toggle(on)) => node.mask = self.toggle(key, on),
+                (Key::Clip, Value::Toggle(on)) => node.clip = self.toggle(key, on),
+                (Key::Locked, Value::Toggle(on)) => node.locked = self.toggle(key, on),
+                (Key::Fill, Value::Paints(paints)) => node.fills = self.paints(key, paints).into(),
+                (Key::Stroke, Value::Strokes(strokes)) => {
+                    node.borders = strokes
+                        .iter()
+                        .filter_map(|stroke| self.border(stroke))
+                        .collect()
+                }
+                (Key::Effects, Value::Effects(effects)) => {
+                    node.effects = effects
+                        .iter()
+                        .filter_map(|effect| self.effect(effect))
+                        .collect()
+                }
+                (Key::Radius, Value::Corners(corners)) => {
+                    node.radius = [
+                        &corners.top_left,
+                        &corners.top_right,
+                        &corners.bottom_right,
+                        &corners.bottom_left,
+                    ]
+                    .map(|radius| self.number32(key, radius).max(0.0));
+                }
+                (Key::Layout, Value::Layout(mode)) => node.layout.mode = *mode,
+                (Key::Gap, Value::Gap(gap)) => {
+                    node.layout.row_gap = self.number(key, &gap.row);
+                    node.layout.column_gap = self.number(key, &gap.column);
+                    node.layout.has_gap = true;
+                }
+                (Key::Padding, Value::Edges(edges)) => node.layout.padding = self.sides(key, edges),
+                (Key::Justify, Value::Justify(justify)) => node.layout.justify = *justify,
+                (Key::Align, Value::Align(align)) => node.layout.align = *align,
+                (Key::Wrap, Value::Toggle(on)) => node.layout.wrap = self.toggle(key, on),
+                (Key::Columns, Value::Tracks(tracks)) => node.layout.columns = self.columns(tracks),
+                _ => {}
+            }
+        }
+        node.shape = self.shape(&mut node);
+        Some(node)
+    }
+
+    fn columns(&mut self, tracks: &Tracks) -> Columns {
+        Columns(match tracks {
+            Tracks::Count(count) => vec![Column::Share(1.0); usize::from(*count)],
+            Tracks::List(tracks) => tracks
+                .iter()
+                .map(|track| match track {
+                    Track::Share(share) => Column::Share(share.get()),
+                    Track::Is(width) => Column::Is(self.number(Key::Columns, width).max(0.0)),
+                    Track::Hug => Column::Hug,
+                })
+                .collect(),
+        })
+    }
+
+    fn shape(&mut self, node: &mut Node) -> Shape {
+        let part = self.part;
+        let layer = &part.layer;
+        let literal = |key: Key| match layer.get(key) {
+            Some(Value::Words(words)) => Arc::clone(words),
+            _ => "".into(),
+        };
+        match &layer.kind {
+            Kind::Frame => Shape::Frame,
+            Kind::Group => {
+                // A group is as big as what is in it, wherever it is.
+                (node.w, node.h, node.layout.mode) = (Sizing::Hug, Sizing::Hug, LayoutMode::Free);
+                Shape::Group {
+                    combine: match layer.get(Key::Combine) {
+                        Some(Value::Combine(combine)) => Some(*combine),
+                        _ => None,
+                    },
+                }
+            }
+            Kind::Rect => Shape::Rect,
+            Kind::Ellipse => {
+                let (start, sweep) = match layer.get(Key::Arc) {
+                    Some(Value::Numbers(arc)) if arc.len() == 2 => {
+                        (arc[0].to_f32(), arc[1].to_f32())
+                    }
+                    _ => (0.0, 360.0),
+                };
+                Shape::Ellipse {
+                    start,
+                    sweep,
+                    hole: self.number_at(Key::Hole).unwrap_or(0.0).clamp(0.0, 1.0),
+                }
+            }
+            Kind::Polygon => {
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "clamped first"
+                )]
+                let sides = self
+                    .number_at(Key::Sides)
+                    .unwrap_or(3.0)
+                    .round()
+                    .clamp(3.0, 100.0) as u32;
+                Shape::Polygon { sides }
+            }
+            Kind::Path => Shape::Path {
+                data: literal(Key::Data),
+                view: match layer.get(Key::Box) {
+                    Some(Value::Numbers(view)) if view.len() == 4 => {
+                        Some([0, 1, 2, 3].map(|side| view[side].to_f32()))
+                    }
+                    _ => None,
+                },
+                rule: match layer.get(Key::Rule) {
+                    Some(Value::Rule(rule)) => *rule,
+                    _ => zoba_file::FillRule::Nonzero,
+                },
+            },
+            Kind::Text => Shape::Text(self.text(node)),
+            Kind::Icon => {
+                blacken(node);
+                Shape::Icon(Icon {
+                    pack: match layer.get(Key::Pack) {
+                        Some(Value::Pack(pack)) => *pack,
+                        _ => Pack::Lucide,
+                    },
+                    name: match layer.get(Key::Icon) {
+                        Some(Value::Name(name)) => {
+                            self.name(Key::Icon, name).unwrap_or_else(|| "".into())
+                        }
+                        _ => "".into(),
+                    },
+                    weight: self.number_at(Key::Weight).unwrap_or(400.0),
+                })
+            }
+            Kind::Script => Shape::Script {
+                asset: match layer.get(Key::Asset) {
+                    Some(Value::Asset(asset)) => self.asset(Key::Asset, asset),
+                    _ => None,
+                },
+                inputs: match layer.get(Key::Inputs) {
+                    Some(Value::Inputs(inputs)) => self.inputs(Key::Inputs, inputs),
+                    _ => Arc::default(),
+                },
+                seed: layer.id,
+            },
+            Kind::Web => Shape::Web {
+                url: literal(Key::Url),
+                device: match layer.get(Key::Device) {
+                    Some(Value::Device(device)) => *device,
+                    _ => zoba_file::Device::Desktop,
+                },
+                zoom: self.number_at(Key::Zoom).unwrap_or(1.0).clamp(0.1, 10.0),
+                scroll: match layer.get(Key::Scroll) {
+                    Some(Value::Numbers(at)) if at.len() == 2 => [at[0].to_f32(), at[1].to_f32()],
+                    _ => [0.0; 2],
+                },
+            },
+            Kind::Note => Shape::Note {
+                text: match layer.get(Key::Text) {
+                    Some(Value::Text(text)) => self.words(Key::Text, text),
+                    _ => "".into(),
+                },
+            },
+            Kind::Use => Shape::Missing("its component isn't here".into()),
+            Kind::Other(kind) => {
+                Shape::Missing(format!("this version of Zoba doesn't know `{kind}`").into())
+            }
+        }
+    }
+
+    fn number_at(&mut self, key: Key) -> Option<f32> {
+        match self.part.layer.get(key) {
+            Some(Value::Number(bind)) => Some(self.number32(key, bind)),
+            _ => None,
+        }
+    }
+
+    fn text(&mut self, node: &mut Node) -> Words {
+        blacken(node);
+        let layer = &self.part.layer;
+        let mut style = TextStyle {
+            font: FONT.into(),
+            size: FONT_SIZE,
+            weight: 400.0,
+            italic: false,
+            line_height: None,
+            tracking: 0.0,
+            underline: false,
+            strike: false,
+            link: None,
+            features: Arc::from([]),
+            axes: Arc::default(),
+            fills: Arc::clone(&node.fills),
+        };
+        let mut case = None;
+        for (key, value) in layer.props().iter().filter(|(key, _)| *key != Key::Fill) {
+            self.style(&mut style, &mut case, key, value);
+        }
+        let style = Arc::new(style);
+        let runs = match (layer.get(Key::Runs), layer.get(Key::Text)) {
+            (Some(Value::Runs(runs)), _) => {
+                runs.iter().map(|run| self.run(run, &style, case)).collect()
+            }
+            (_, Some(Value::Text(text))) => vec![TextRun {
+                text: in_case(&self.words(Key::Text, text), case),
+                style,
+            }],
+            _ => vec![TextRun {
+                text: "".into(),
+                style,
+            }],
+        };
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped first"
+        )]
+        let lines = self
+            .number_at(Key::Lines)
+            .map(|lines| lines.round().clamp(1.0, 10_000.0) as usize);
+        let layer = &self.part.layer;
+        Words {
+            runs,
+            align: match layer.get(Key::TextAlign) {
+                Some(Value::TextAlign(align)) => *align,
+                _ => TextAlign::Left,
+            },
+            v_align: match layer.get(Key::VAlign) {
+                Some(Value::VAlign(align)) => *align,
+                _ => VAlign::Top,
+            },
+            lines,
+        }
+    }
+
+    fn run(&mut self, run: &Run, base: &Arc<TextStyle>, case: Option<Case>) -> TextRun {
+        if run.style.is_empty() {
+            return TextRun {
+                text: in_case(&run.text, case),
+                style: Arc::clone(base),
+            };
+        }
+        let mut style = (**base).clone();
+        let mut case = case;
+        for (key, value) in run.style.iter() {
+            self.style(&mut style, &mut case, key, value);
+        }
+        TextRun {
+            text: in_case(&run.text, case),
+            style: style.into(),
+        }
+    }
+
+    fn style(&mut self, style: &mut TextStyle, case: &mut Option<Case>, key: Key, value: &Value) {
+        match (key, value) {
+            (Key::Font, Value::Name(font)) => {
+                if let Some(font) = self.name(key, font) {
+                    style.font = font;
+                }
+            }
+            (Key::FontSize, Value::Number(size)) => {
+                style.size = self.number32(key, size).clamp(0.1, 10_000.0)
+            }
+            (Key::Weight, Value::Number(weight)) => {
+                style.weight = self.number32(key, weight).clamp(1.0, 1000.0)
+            }
+            (Key::Italic, Value::Toggle(on)) => style.italic = self.toggle(key, on),
+            (Key::LineHeight, Value::Number(height)) => {
+                style.line_height = Some(self.number32(key, height)).filter(|height| *height > 0.0)
+            }
+            (Key::Tracking, Value::Number(tracking)) => {
+                style.tracking = self.number32(key, tracking)
+            }
+            (Key::Underline, Value::Toggle(on)) => style.underline = self.toggle(key, on),
+            (Key::Strike, Value::Toggle(on)) => style.strike = self.toggle(key, on),
+            (Key::Link, Value::Words(link)) => style.link = Some(Arc::clone(link)),
+            (Key::Features, Value::Features(features)) => style.features = Arc::clone(features),
+            (Key::Axes, Value::FontAxes(axes)) => style.axes = Arc::clone(axes),
+            (Key::Case, Value::Case(value)) => *case = Some(*value),
+            (Key::Fill, Value::Paints(paints)) => style.fills = self.paints(key, paints).into(),
+            _ => {}
+        }
+    }
+}
+
+/// Text and icons without a fill are black, so a forgotten one still shows.
+fn blacken(node: &mut Node) {
+    if node.fills.is_empty() {
+        node.fills = Arc::from([Fill::from(Color::BLACK)]);
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "whole and from 1 to 200"
+)]
+fn cells(span: &[Real]) -> (usize, usize) {
+    let cell = |at: usize| {
+        span.get(at)
+            .map_or(1, |count| count.get().max(1.0) as usize)
+    };
+    (cell(0), cell(1))
+}
+
+fn in_case(words: &Arc<str>, case: Option<Case>) -> Arc<str> {
+    match case {
+        None => Arc::clone(words),
+        Some(Case::Upper) => words.to_uppercase().into(),
+        Some(Case::Lower) => words.to_lowercase().into(),
+        Some(Case::Title) => {
+            let mut starts = true;
+            let mut titled = String::with_capacity(words.len());
+            for letter in words.chars() {
+                if starts && letter.is_alphanumeric() {
+                    titled.extend(letter.to_uppercase());
+                } else {
+                    titled.push(letter);
+                }
+                starts = !(letter.is_alphanumeric() || letter == '\'' || letter == '’');
+            }
+            titled.into()
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "resolve_tests.rs"]
+mod tests;

@@ -1,0 +1,26 @@
+[package]
+name = "zoba-doc"
+description = "Designs in memory: layers, components, variables and edits"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Random designs, for the property tests of the crates above this one.
+testing = ["zoba-file/testing", "dep:proptest"]
+
+[dependencies]
+imbl.workspace = true
+proptest = { workspace = true, optional = true }
+serde_json.workspace = true
+smallvec.workspace = true
+thiserror.workspace = true
+zoba-file.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+zoba-file = { workspace = true, features = ["testing"] }

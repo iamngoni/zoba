@@ -1,0 +1,1554 @@
+//
+//  Zoba
+//  draft_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+use serde_json::json;
+use zoba_file::{Asset, IdMaker, Real, Reply};
+
+use super::*;
+use crate::testing::{PAGE, blank, design, id, map, path};
+
+fn draft(doc: &Document) -> Draft {
+    Draft::with_ids(doc, IdMaker::seeded(7))
+}
+
+/// The layers in a page, layer or slot, as `name` or `name(inside)`.
+fn tree(doc: &Document, of: &str) -> String {
+    let names: Vec<String> = doc
+        .children(&path(of))
+        .iter()
+        .map(|child| {
+            let inside = tree(doc, child.as_str());
+            let name = doc.layer(*child).expect("a layer").name();
+            if inside.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{name}({inside})")
+            }
+        })
+        .collect();
+    names.join(" ")
+}
+
+fn get(doc: &Document, of: Id, key: Key) -> Json {
+    doc.layer(of)
+        .expect("a layer")
+        .get(key)
+        .map_or(Json::Null, Value::to_json)
+}
+
+fn boxes() -> Document {
+    design(&[
+        json!({"id": "a0000001", "type": "frame", "name": "A", "x": 5, "children": [{"id": "a1000001", "type": "text", "name": "A1"}, {"id": "a2000001", "type": "text", "name": "A2"}]}),
+        json!({"id": "b0000001", "type": "frame", "name": "B", "layout": "row"}),
+        json!({"id": "c0000001", "type": "rect", "name": "C", "fill": "#112233"}),
+    ])
+}
+
+fn row() -> Json {
+    json!({"id": "r0w00001", "type": "frame", "name": "Row", "component": true, "layout": "row", "w": 300, "props": {"label": "Label"}, "children": [
+        {"id": "ic0n0001", "type": "icon", "name": "Icon", "icon": "house"},
+        {"id": "lab00001", "type": "text", "name": "Label", "text": "Rent"},
+        {"id": "sl0t0001", "type": "frame", "name": "Extra", "slot": true},
+    ]})
+}
+
+#[test]
+fn puts_layers_where_they_are_wanted() {
+    let mut draft = draft(&boxes());
+    let mut add = |at, name: &str| {
+        draft
+            .insert_json(&path(PAGE), at, &json!({"type": "rect", "name": name}))
+            .expect("a rect")
+    };
+    let last = add(At::End, "last");
+    add(At::Start, "first");
+    add(At::Index(1), "second");
+    add(At::Before(id("c0000001")), "before C");
+    add(At::After(id("c0000001")), "after C");
+    add(At::Index(99), "far");
+    assert_eq!(
+        tree(draft.doc(), PAGE),
+        "first second A(A1 A2) B before C C after C last far"
+    );
+    assert!(
+        draft
+            .insert_json(&path("b0000001"), At::Before(last), &json!({}))
+            .expect_err("not in there")
+            .what
+            .contains("isn't in frame \"B\"")
+    );
+    let (doc, delta) = draft.finish();
+    doc.check().expect("a whole design");
+    assert_eq!(delta.layers().count(), 6);
+}
+
+#[test]
+fn says_why_a_layer_cannot_go_somewhere() {
+    let doc = design(&[
+        row(),
+        json!({"id": "use00001", "type": "use", "of": "Row"}),
+        json!({"id": "text0001", "type": "text", "name": "Words"}),
+    ]);
+    let mut draft = draft(&doc);
+    let mut refuse = |into: &str| {
+        draft
+            .insert_json(&path(into), At::End, &json!({"type": "rect"}))
+            .expect_err("no room")
+    };
+    let error = refuse("text0001");
+    assert_eq!(error.why, Why::Place);
+    assert_eq!(
+        error.what,
+        "text \"Words\" (text0001) can't hold layers. Put them in a frame"
+    );
+    assert_eq!(refuse("n0where1").why, Why::NotFound);
+    assert!(refuse("use00001").what.contains("isn't a slot"));
+    assert_eq!(
+        refuse("use00001/lab00001").what,
+        "text \"Label\" (use00001/lab00001) is a text, which can't hold layers"
+    );
+    assert!(refuse("use00001/n0where1").what.contains(
+        "Its parts: ic0n0001 icon \"Icon\", lab00001 text \"Label\", sl0t0001 frame \"Extra\""
+    ));
+    assert!(
+        refuse("text0001/n0where1")
+            .what
+            .contains("isn't a use of a component")
+    );
+}
+
+#[test]
+fn nesting_has_a_floor() {
+    let mut spec = Spec::new(Kind::Frame);
+    for _ in 1..DEEPEST {
+        spec = Spec::new(Kind::Frame).containing([spec]);
+    }
+    let mut draft = draft(&blank());
+    let top = draft
+        .insert(&path(PAGE), At::End, &spec)
+        .expect("as deep as it goes");
+    let mut deepest = top;
+    draft.doc().walk_in(top, &mut |layer, _| {
+        deepest = layer.id;
+        true
+    });
+    assert!(
+        draft
+            .insert(&deepest.into(), At::End, &Spec::new(Kind::Rect))
+            .expect_err("too deep")
+            .what
+            .contains("200 deep")
+    );
+    let other = draft
+        .insert(&path(PAGE), At::End, &Spec::new(Kind::Frame))
+        .expect("a frame");
+    assert_eq!(
+        draft
+            .move_to(&top.into(), &other.into(), At::End)
+            .expect_err("too deep")
+            .why,
+        Why::Place
+    );
+    assert!(
+        draft
+            .copy(&top.into(), &other.into(), At::End, &JsonMap::new())
+            .is_err()
+    );
+}
+
+#[test]
+fn keeps_an_id_that_is_free() {
+    let mut draft = draft(&boxes());
+    assert_eq!(
+        draft
+            .insert_json(&path(PAGE), At::End, &json!({"id": "mine0001"}))
+            .expect("a rect"),
+        id("mine0001")
+    );
+    assert_ne!(
+        draft
+            .insert_json(&path(PAGE), At::End, &json!({"id": "mine0001"}))
+            .expect("a rect"),
+        id("mine0001")
+    );
+}
+
+#[test]
+fn finds_layers_by_id_or_name() {
+    let doc = design(&[
+        row(),
+        json!({"id": "use00001", "type": "use", "name": "Rent row", "of": "Row"}),
+        json!({"id": "tw1n0001", "type": "text", "name": "Twin"}),
+        json!({"id": "tw1n0002", "type": "text", "name": "Twin"}),
+    ]);
+    let draft = draft(&doc);
+    assert_eq!(draft.find("use00001"), Ok(path("use00001")));
+    assert_eq!(draft.find("Rent row"), Ok(path("use00001")));
+    assert_eq!(draft.find("Rent row/Label"), Ok(path("use00001/lab00001")));
+    assert_eq!(
+        draft.find("use00001/lab00001"),
+        Ok(path("use00001/lab00001"))
+    );
+    assert_eq!(draft.find("Page 1"), Ok(path(PAGE)));
+    let unclear = draft.find("Twin").expect_err("two of them");
+    assert_eq!(unclear.why, Why::Unclear);
+    assert_eq!(
+        unclear.what,
+        "2 layers are called \"Twin\". Use an ID: tw1n0001 in page \"Page 1\", tw1n0002 in page \"Page 1\""
+    );
+    assert_eq!(
+        draft.find("Rent rwo").expect_err("a slip").what,
+        "there is no layer `Rent rwo`. Did you mean `Rent row`?"
+    );
+}
+
+#[test]
+fn changes_layers_the_way_they_are_written() {
+    let mut draft = draft(&boxes());
+    draft
+        .update(
+            &path("c0000001"),
+            &map(
+                &json!({"fill": null, "width": "120px", "shadow": "0 1px 2px #0003", "colour": 1}),
+            ),
+        )
+        .expect("a change");
+    assert_eq!(get(draft.doc(), id("c0000001"), Key::Fill), Json::Null);
+    assert_eq!(get(draft.doc(), id("c0000001"), Key::W), json!(120));
+    assert_eq!(
+        draft.warnings(),
+        ["rect \"C\" (c0000001): `colour` isn't a key layers have, so it was left out"]
+    );
+    let error = draft
+        .update(&path("c0000001"), &map(&json!({"w": "wide"})))
+        .expect_err("not a size");
+    assert_eq!(
+        error.what,
+        "rect \"C\" (c0000001): `w`: expected a number, \"hug\", \"fill\" or \"$variable\", got \"wide\""
+    );
+    draft
+        .update(&path("a1000001"), &map(&json!({"flex": 1})))
+        .expect("a change");
+    assert_eq!(get(draft.doc(), id("a1000001"), Key::W), json!("fill"));
+    // Words take the place of runs, and the other way round.
+    draft
+        .update(
+            &path("a1000001"),
+            &map(&json!({"text": ["a", {"text": "b", "weight": 700}]})),
+        )
+        .expect("runs");
+    draft
+        .update(&path("a1000001"), &map(&json!({"text": "plain"})))
+        .expect("words");
+    assert_eq!(get(draft.doc(), id("a1000001"), Key::Runs), Json::Null);
+    draft
+        .update(&path("a1000001"), &map(&json!({"runs": ["a"]})))
+        .expect("runs");
+    assert_eq!(get(draft.doc(), id("a1000001"), Key::Text), Json::Null);
+    draft
+        .update(
+            &path("a0000001"),
+            &map(&json!({"children": [{"type": "text", "name": "New"}]})),
+        )
+        .expect("new children");
+    assert_eq!(tree(draft.doc(), "a0000001"), "New");
+    assert!(draft.update(&path("n0where1"), &JsonMap::new()).is_err());
+}
+
+#[test]
+fn a_layer_can_become_another_kind() {
+    let mut draft = draft(&boxes());
+    draft
+        .update(&path("a0000001"), &map(&json!({"type": "group"})))
+        .expect("a group");
+    assert_eq!(
+        draft.doc().layer(id("a0000001")).expect("it").kind,
+        Kind::Group
+    );
+    assert!(
+        draft
+            .update(&path("a0000001"), &map(&json!({"type": "rect"})))
+            .expect_err("it holds layers")
+            .what
+            .contains("can't hold any")
+    );
+    draft
+        .update(
+            &path("c0000001"),
+            &map(&json!({"type": "ellipse", "radius": 4})),
+        )
+        .expect("an ellipse");
+    assert_eq!(draft.warnings().len(), 1, "an ellipse has no corners");
+    draft
+        .update(
+            &path("c0000001"),
+            &map(&json!({"type": "text", "text": "Hi"})),
+        )
+        .expect("a text");
+    assert_eq!(get(draft.doc(), id("c0000001"), Key::Text), json!("Hi"));
+    assert_eq!(
+        get(draft.doc(), id("c0000001"), Key::Fill),
+        json!("#112233")
+    );
+}
+
+#[test]
+fn moves_layers() {
+    let mut draft = draft(&boxes());
+    let page = path(PAGE);
+    draft
+        .move_to(&path("c0000001"), &page, At::Before(id("a0000001")))
+        .expect("a move");
+    assert_eq!(tree(draft.doc(), PAGE), "C A(A1 A2) B");
+    draft
+        .move_to(&path("c0000001"), &page, At::After(id("a0000001")))
+        .expect("a move");
+    assert_eq!(tree(draft.doc(), PAGE), "A(A1 A2) C B");
+    draft
+        .move_to(&path("a0000001"), &page, At::Index(2))
+        .expect("a move");
+    assert_eq!(tree(draft.doc(), PAGE), "C B A(A1 A2)");
+    draft
+        .move_to(&path("a0000001"), &page, At::Before(id("a0000001")))
+        .expect("nothing to do");
+    draft
+        .move_to(&path("c0000001"), &page, At::End)
+        .expect("a move");
+    assert_eq!(tree(draft.doc(), PAGE), "B A(A1 A2) C");
+    draft
+        .move_to(&path("a2000001"), &path("b0000001"), At::End)
+        .expect("a move");
+    draft
+        .move_to(&path("b0000001"), &path("a0000001"), At::Start)
+        .expect("a move");
+    assert_eq!(tree(draft.doc(), PAGE), "A(B(A2) A1) C");
+    assert_eq!(
+        draft
+            .move_to(&path("a0000001"), &path("b0000001"), At::End)
+            .expect_err("into itself")
+            .why,
+        Why::Loop
+    );
+    assert!(draft.move_to(&page, &path("b0000001"), At::End).is_err());
+    draft.doc().check().expect("a whole design");
+}
+
+#[test]
+fn a_component_cannot_go_inside_itself() {
+    let doc = design(&[
+        row(),
+        json!({"id": "l1st0001", "type": "frame", "name": "List", "component": true, "children": [{"id": "1nner001", "type": "use", "of": "Row"}]}),
+        json!({"id": "l00se001", "type": "frame", "name": "Loose", "children": [{"id": "use00001", "type": "use", "of": "List"}]}),
+    ]);
+    let mut draft = draft(&doc);
+    let into_row = path("r0w00001");
+    for json in [
+        json!({"type": "use", "of": "Row"}),
+        json!({"type": "use", "of": "List"}),
+        json!({"type": "frame", "children": [{"type": "use", "of": "List"}]}),
+    ] {
+        assert_eq!(
+            draft
+                .insert_json(&into_row, At::End, &json)
+                .expect_err("a loop")
+                .why,
+            Why::Loop,
+            "{json}"
+        );
+    }
+    // A draft with an error in it is dropped, so start again.
+    let mut draft = Draft::new(&doc);
+    assert_eq!(
+        draft
+            .move_to(&path("l00se001"), &into_row, At::End)
+            .expect_err("a loop")
+            .why,
+        Why::Loop
+    );
+    let mut draft = Draft::new(&doc);
+    assert_eq!(
+        draft
+            .update(&path("1nner001"), &map(&json!({"of": "List"})))
+            .expect_err("a loop")
+            .why,
+        Why::Loop
+    );
+    let mut draft = Draft::new(&doc);
+    draft
+        .insert_json(
+            &path("l1st0001"),
+            At::End,
+            &json!({"type": "use", "of": "Row"}),
+        )
+        .expect("no loop");
+}
+
+#[test]
+fn removes_layers_but_not_components_in_use() {
+    let doc = design(&[
+        row(),
+        json!({"id": "use00001", "type": "use", "of": "Row", "x": 9, "set": {"label": "Water"}}),
+    ]);
+    let mut refused = draft(&doc);
+    let error = refused
+        .remove(&path("r0w00001"), Users::Refuse)
+        .expect_err("in use");
+    assert_eq!(error.why, Why::InUse);
+    assert!(
+        error
+            .what
+            .starts_with("1 layer uses frame \"Row\" (r0w00001), so it wasn't removed."),
+        "{error}"
+    );
+    refused
+        .remove(&path("use00001"), Users::Refuse)
+        .expect("a use can go");
+    refused
+        .remove(&path("r0w00001"), Users::Refuse)
+        .expect("and then its component");
+    assert_eq!(refused.doc().layer_count(), 0);
+
+    let mut detached = draft(&doc);
+    detached
+        .remove(&path("r0w00001"), Users::Detach)
+        .expect("a removal");
+    assert_eq!(tree(detached.doc(), PAGE), "Row(Icon Label Extra)");
+    assert_eq!(
+        detached.doc().layer(id("use00001")).expect("it").kind,
+        Kind::Frame
+    );
+    assert_eq!(get(detached.doc(), id("use00001"), Key::X), json!(9));
+
+    let mut both = draft(&doc);
+    both.remove(&path("r0w00001"), Users::Remove)
+        .expect("a removal");
+    assert_eq!(both.doc().layer_count(), 0);
+    assert!(both.remove(&path("r0w00001"), Users::Remove).is_err());
+}
+
+#[test]
+fn removing_a_part_hides_it_in_that_use() {
+    let doc = design(&[row(), json!({"id": "use00001", "type": "use", "of": "Row"})]);
+    let mut draft = draft(&doc);
+    draft
+        .remove(&path("use00001/ic0n0001"), Users::Refuse)
+        .expect("a part");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override),
+        json!({"ic0n0001": {"hidden": true}})
+    );
+    assert!(
+        draft
+            .remove(&path("use00001/n0where1"), Users::Refuse)
+            .is_err()
+    );
+    assert_eq!(
+        draft
+            .move_to(&path("use00001/ic0n0001"), &path(PAGE), At::End)
+            .expect_err("it is the component's")
+            .why,
+        Why::Place
+    );
+}
+
+#[test]
+fn a_detached_component_leaves_nothing_of_itself_behind() {
+    // The component is swapped in for a part of another one.
+    let doc = design(&[
+        row(),
+        json!({"id": "s1mple01", "type": "frame", "name": "Simple", "component": true}),
+        json!({"id": "l1st0001", "type": "frame", "name": "List", "component": true, "children": [{"id": "1nner001", "type": "use", "name": "Item", "of": "Simple"}]}),
+        json!({"id": "use00001", "type": "use", "of": "List", "override": {"Item": {"of": "Row", "set": {"Label": "Gas"}}}}),
+    ]);
+    let mut draft = draft(&doc);
+    draft
+        .remove(&path("r0w00001"), Users::Detach)
+        .expect("a removal");
+    assert_eq!(tree(draft.doc(), "use00001"), "Item(Icon Label Extra)");
+    assert!(draft.doc().uses_of(id("r0w00001")).is_empty());
+    let label = draft.find("Label").expect("the label");
+    assert_eq!(get(draft.doc(), label.first(), Key::Text), json!("Gas"));
+}
+
+#[test]
+fn replaces_a_layer_and_keeps_its_place() {
+    let mut draft = draft(&boxes());
+    let spec = Spec::read(&json!({"type": "frame", "name": "New", "component": true, "props": {"title": "Title"}, "children": [{"type": "text", "name": "Title"}]}), LayoutMode::Free, &mut Vec::new()).expect("a frame");
+    assert_eq!(
+        draft.replace(&path("a0000001"), &spec).expect("a layer"),
+        id("a0000001")
+    );
+    assert_eq!(tree(draft.doc(), PAGE), "New(Title) B C");
+    assert_eq!(get(draft.doc(), id("a0000001"), Key::X), json!(5));
+    let title = draft.find("Title").expect("the title");
+    assert_eq!(
+        get(draft.doc(), id("a0000001"), Key::Props),
+        json!({"title": {"layer": title.to_string(), "key": "text"}})
+    );
+    draft.doc().check().expect("a whole design");
+    assert!(draft.replace(&path("n0where1"), &spec).is_err());
+}
+
+#[test]
+fn copies_layers() {
+    let doc = design(&[
+        row(),
+        json!({"id": "b0x00001", "type": "frame", "name": "Box", "children": [
+            {"id": "use00001", "type": "use", "name": "Bill", "of": "Row", "set": {"label": "Water"}},
+            {"id": "ch1p0001", "type": "frame", "name": "Chip", "component": true, "children": [{"type": "text", "name": "Tag"}]},
+        ]}),
+    ]);
+    let mut draft = draft(&doc);
+    draft
+        .insert_json(
+            &path("use00001/sl0t0001"),
+            At::End,
+            &json!({"type": "text", "name": "In slot"}),
+        )
+        .expect("a slot");
+    draft
+        .replace(&path("use00001/ic0n0001"), &Spec::new(Kind::Ellipse))
+        .expect("a part");
+    let copy = draft
+        .copy(
+            &path("b0x00001"),
+            &path(PAGE),
+            At::Start,
+            &map(&json!({"name": "Copy", "x": 40})),
+        )
+        .expect("a copy");
+    assert_eq!(
+        tree(draft.doc(), PAGE),
+        "Copy(Bill(ellipse) use) Row(Icon Label Extra) Box(Bill(ellipse) Chip(Tag))"
+    );
+    draft.doc().check().expect("a whole design");
+    let [bill, chip] = draft.doc().children(&copy.into()) else {
+        panic!("two layers")
+    };
+    assert_eq!(tree(draft.doc(), &format!("{bill}/sl0t0001")), "In slot");
+    let stand_in = draft.doc().children(&(*bill).into())[0];
+    assert_eq!(
+        get(draft.doc(), stand_in, Key::Replaces),
+        json!(format!("{bill}/ic0n0001"))
+    );
+    assert_eq!(
+        get(draft.doc(), *chip, Key::Of),
+        json!("ch1p0001"),
+        "there is still one Chip, used twice"
+    );
+    let use_of_row = draft
+        .copy(
+            &path("r0w00001"),
+            &path("b0x00001"),
+            At::End,
+            &map(&json!({"set": {"label": "Gas"}})),
+        )
+        .expect("a use");
+    assert_eq!(draft.doc().layer(use_of_row).expect("it").kind, Kind::Use);
+    assert_eq!(
+        get(draft.doc(), use_of_row, Key::W),
+        Json::Null,
+        "it is as wide as the component is"
+    );
+    let own = draft
+        .copy(
+            &path("r0w00001"),
+            &path(PAGE),
+            At::End,
+            &map(&json!({"component": true, "name": "Row 2"})),
+        )
+        .expect("a component");
+    let label = draft.doc().children(&own.into())[1];
+    assert_eq!(
+        get(draft.doc(), own, Key::Props),
+        json!({"label": {"layer": label.to_string(), "key": "text"}}),
+        "its named parts are its own"
+    );
+    assert!(
+        draft
+            .copy(&path(PAGE), &path("b0x00001"), At::End, &JsonMap::new())
+            .is_err()
+    );
+}
+
+#[test]
+fn copying_a_part_gives_plain_layers() {
+    let doc = design(&[
+        row(),
+        json!({"id": "l1st0001", "type": "frame", "name": "List", "component": true, "children": [{"id": "1nner001", "type": "use", "name": "Item", "of": "Row"}]}),
+        json!({"id": "use00001", "type": "use", "of": "List", "override": {"Item/Label": {"text": "Gas"}}}),
+    ]);
+    let mut draft = draft(&doc);
+    let copy = draft
+        .copy(
+            &path("use00001/1nner001"),
+            &path(PAGE),
+            At::End,
+            &JsonMap::new(),
+        )
+        .expect("a copy");
+    assert_eq!(draft.doc().layer(copy).expect("it").kind, Kind::Frame);
+    assert_eq!(tree(draft.doc(), copy.as_str()), "Icon Label Extra");
+    let label = draft.doc().children(&copy.into())[1];
+    assert_eq!(get(draft.doc(), label, Key::Text), json!("Gas"));
+    assert!(
+        draft
+            .copy(
+                &path("use00001/n0where1"),
+                &path(PAGE),
+                At::End,
+                &JsonMap::new()
+            )
+            .is_err()
+    );
+    draft.doc().check().expect("a whole design");
+}
+
+/// What a layer looks like all the way in: names, kinds and keys, but no IDs.
+fn look(doc: &Document, of: Id) -> String {
+    fn write(node: &crate::Node, out: &mut String) {
+        use std::fmt::Write as _;
+        write!(
+            out,
+            "[{} {:?} {:?} {:?} {:?}",
+            node.name, node.shape, node.w, node.fills, node.layout.mode
+        )
+        .expect("a string takes text");
+        for child in &node.children {
+            write(child, out);
+        }
+        out.push(']');
+    }
+    let mut out = String::new();
+    if let Some(node) = crate::Resolver::new(doc).resolve(of) {
+        write(&node, &mut out);
+    }
+    out
+}
+
+#[test]
+fn detaching_changes_nothing_you_can_see() {
+    let doc = design(&[
+        row(),
+        json!({"id": "l1st0001", "type": "frame", "name": "List", "component": true, "layout": "column", "children": [
+            {"id": "1nner001", "type": "use", "name": "First", "of": "Row", "set": {"label": "Water"}},
+            {"id": "1nner002", "type": "use", "name": "Second", "of": "Row"},
+        ]}),
+        json!({"id": "b1gl1st1", "type": "use", "name": "Big list", "of": "List", "component": true, "gap": 20}),
+        json!({"id": "use00001", "type": "use", "of": "Big list", "fill": "#EEEEEE", "override": {"First/Label": {"fill": "#FF0000"}, "Second": {"set": {"label": "Gas"}, "fill": "#00FF00"}}}),
+    ]);
+    let mut draft = draft(&doc);
+    draft
+        .insert_json(
+            &path("use00001/1nner001/sl0t0001"),
+            At::End,
+            &json!({"type": "text", "name": "Deep"}),
+        )
+        .expect("a slot");
+    draft
+        .replace(
+            &path("use00001/1nner002/ic0n0001"),
+            &Spec::new(Kind::Ellipse),
+        )
+        .expect("a part");
+    let before = look(draft.doc(), id("use00001"));
+    assert!(before.contains("Deep") && before.contains("Ellipse"));
+    draft.detach(&path("use00001")).expect("a detached list");
+    draft.doc().check().expect("a whole design");
+    let layer = draft.doc().layer(id("use00001")).expect("it");
+    assert_eq!(layer.kind, Kind::Frame);
+    assert_eq!(look(draft.doc(), id("use00001")), before);
+    let first = draft.doc().children(&path("use00001"))[0];
+    assert_eq!(
+        draft.doc().layer(first).expect("it").kind,
+        Kind::Use,
+        "what is inside stays a use"
+    );
+    draft.detach(&first.into()).expect("a detached row");
+    assert_eq!(look(draft.doc(), id("use00001")), before);
+    assert!(
+        draft.detach(&first.into()).is_err(),
+        "it isn't a use any more"
+    );
+    assert!(draft.detach(&path("b1gl1st1/1nner001")).is_err());
+}
+
+#[test]
+fn a_part_that_is_replaced_directly_goes_where_the_part_was() {
+    let doc = design(&[row(), json!({"id": "use00001", "type": "use", "of": "Row"})]);
+    let mut draft = draft(&doc);
+    draft
+        .replace(&path("use00001/ic0n0001"), &Spec::new(Kind::Ellipse))
+        .expect("a part");
+    draft
+        .insert_json(
+            &path("use00001/sl0t0001"),
+            At::End,
+            &json!({"type": "text", "name": "Mine"}),
+        )
+        .expect("a slot");
+    let before = look(draft.doc(), id("use00001"));
+    draft.detach(&path("use00001")).expect("detached");
+    assert_eq!(tree(draft.doc(), "use00001"), "ellipse Label Extra(Mine)");
+    assert_eq!(look(draft.doc(), id("use00001")), before);
+}
+
+#[test]
+fn sets_parts_by_name() {
+    let doc = design(&[row(), json!({"id": "use00001", "type": "use", "of": "Row"})]);
+    let mut draft = draft(&doc);
+    let user = path("use00001");
+    draft
+        .update(
+            &user,
+            &map(&json!({"set": {"label": "Water", "Icon": "droplet"}})),
+        )
+        .expect("two parts");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Set),
+        json!({"label": "Water"})
+    );
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override),
+        json!({"ic0n0001": {"icon": "droplet"}}),
+        "a layer's own name works too"
+    );
+    draft
+        .update(
+            &path("use00001/lab00001"),
+            &map(&json!({"text": "Gas", "fontSize": "20px"})),
+        )
+        .expect("a part");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Set),
+        json!({"label": "Gas"}),
+        "a named part is always set by its name"
+    );
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override),
+        json!({"ic0n0001": {"icon": "droplet"}, "lab00001": {"size": 20}})
+    );
+    draft
+        .update(
+            &user,
+            &map(&json!({"override": {"Icon": null, "Label": {"text": null}}})),
+        )
+        .expect("back to how it was");
+    assert_eq!(get(draft.doc(), id("use00001"), Key::Set), Json::Null);
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override),
+        json!({"lab00001": {"size": 20}})
+    );
+    draft
+        .update(&user, &map(&json!({"set": {"label": "Rent"}})))
+        .expect("a part");
+    draft
+        .update(
+            &user,
+            &map(&json!({"set": {"label": null}, "override": null})),
+        )
+        .expect("back to how it was");
+    assert_eq!(
+        (
+            get(draft.doc(), id("use00001"), Key::Set),
+            get(draft.doc(), id("use00001"), Key::Override)
+        ),
+        (Json::Null, Json::Null)
+    );
+
+    let error = draft
+        .update(&user, &map(&json!({"set": {"labl": "x"}})))
+        .expect_err("a slip");
+    assert_eq!(
+        error.what,
+        "use of \"Row\" (use00001): \"Row\" has no part called `labl`. Did you mean `label`? It has: label"
+    );
+    let error = draft
+        .update(&user, &map(&json!({"override": {"Lable": {"text": "x"}}})))
+        .expect_err("a slip");
+    assert!(error.what.contains("Did you mean `Label`?"), "{error}");
+    for wrong in [
+        json!({"set": 4}),
+        json!({"override": 4}),
+        json!({"override": {"Label": 4}}),
+        json!({"set": {"Icon": 4}}),
+        json!({"of": 4}),
+        json!({"of": null}),
+        json!({"variant": "danger"}),
+    ] {
+        assert!(draft.update(&user, &map(&wrong)).is_err(), "{wrong}");
+    }
+    assert!(
+        draft
+            .set(
+                &path("use00001/lab00001"),
+                Key::Component,
+                Some(Value::Toggle(true.into()))
+            )
+            .is_err()
+    );
+    let before = draft.warnings().len();
+    draft
+        .set(
+            &path("use00001/lab00001"),
+            Key::Gap,
+            Key::Gap.read(&json!(4)).ok(),
+        )
+        .expect("nothing happens");
+    assert_eq!(draft.warnings().len(), before + 1);
+}
+
+#[test]
+fn names_parts_of_a_component_in_several_ways() {
+    let doc = design(&[
+        row(),
+        json!({"id": "card0001", "type": "frame", "name": "Card", "component": true, "fill": "#FFFFFF", "children": [
+            {"id": "t1tle001", "type": "text", "name": "Title"}, {"id": "p1cture1", "type": "rect", "name": "Picture"}, {"id": "1nner001", "type": "use", "name": "Bill", "of": "Row"},
+        ]}),
+    ]);
+    let mut draft = draft(&doc);
+    draft.update(&path("card0001"), &map(&json!({"props": {
+        "title": "Title", "colour": "Title.fill", "photo": {"layer": "Picture"}, "size": {"layer": "t1tle001", "key": "fontSize"}, "bill": "Bill/Label", "row": "Bill", "tone": {"layer": "card0001", "key": "fill"}
+    }}))).expect("names");
+    assert_eq!(
+        get(draft.doc(), id("card0001"), Key::Props),
+        json!({
+            "title": {"layer": "t1tle001", "key": "text"}, "colour": {"layer": "t1tle001", "key": "fill"}, "photo": {"layer": "p1cture1", "key": "fill"}, "size": {"layer": "t1tle001", "key": "size"},
+            "bill": {"layer": "1nner001/lab00001", "key": "text"}, "row": {"layer": "1nner001", "key": "of"}, "tone": {"layer": "card0001", "key": "fill"}
+        })
+    );
+    let user = draft.insert_json(&path(PAGE), At::End, &json!({"type": "use", "of": "Card", "set": {"title": "Hi", "bill": "Gas", "tone": "#EEE", "row": "Row", "size": "24px"}})).expect("a use");
+    assert_eq!(
+        get(draft.doc(), user, Key::Set),
+        json!({"bill": "Gas", "row": "r0w00001", "size": 24, "title": "Hi", "tone": "#EEEEEE"})
+    );
+    assert!(look(draft.doc(), user).contains("Gas"));
+    draft
+        .update(
+            &path("card0001"),
+            &map(&json!({"props": {"title": null, "photo": "Title"}})),
+        )
+        .expect("names");
+    assert_eq!(
+        draft
+            .doc()
+            .layer(id("card0001"))
+            .expect("it")
+            .get(Key::Props)
+            .map(|props| props.to_json()["title"].clone()),
+        Some(Json::Null)
+    );
+    for wrong in [
+        json!({"x": "Nope"}),
+        json!({"x": 4}),
+        json!({"x": {"layer": "Title", "key": "nope"}}),
+        json!(4),
+    ] {
+        assert!(
+            draft
+                .update(&path("card0001"), &map(&json!({"props": wrong})))
+                .is_err()
+        );
+    }
+}
+
+fn button() -> Json {
+    json!({"id": "butt0n01", "type": "frame", "name": "Button", "variants": {"tone": ["primary", "danger"], "size": ["md", "lg"]}, "props": {"label": "Label"}, "children": [
+        {"id": "pr1mary1", "type": "frame", "name": "Primary", "component": true, "variant": {"tone": "primary", "size": "md"}, "children": [{"id": "pr1text1", "type": "text", "name": "Label"}, {"id": "pr1sl0t1", "type": "frame", "slot": true, "name": "Slot"}]},
+        {"id": "danger01", "type": "frame", "name": "Danger", "component": true, "variant": {"tone": "danger", "size": "md"}, "children": [{"id": "dantext1", "type": "text", "name": "Label"}, {"id": "dansl0t1", "type": "frame", "slot": true, "name": "Slot"}]},
+    ]})
+}
+
+#[test]
+fn picks_variants_and_carries_changes_over() {
+    let doc = design(&[
+        button(),
+        json!({"id": "use00001", "type": "use", "of": "Button", "set": {"label": "Go"}, "override": {"Label": {"fill": "#FF0000"}}}),
+    ]);
+    let mut draft = draft(&doc);
+    let user = path("use00001");
+    draft
+        .insert_json(
+            &path("use00001/pr1sl0t1"),
+            At::End,
+            &json!({"type": "text", "name": "Mine"}),
+        )
+        .expect("a slot");
+    draft
+        .update(&user, &map(&json!({"variant": "danger"})))
+        .expect("a variant");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Variant),
+        json!({"size": "md", "tone": "danger"})
+    );
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override),
+        json!({"dantext1": {"fill": "#FF0000"}})
+    );
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Set),
+        json!({"label": "Go"})
+    );
+    assert_eq!(tree(draft.doc(), "use00001/dansl0t1"), "Mine");
+    draft
+        .update(&user, &map(&json!({"variant": "tone=primary, size: LG"})))
+        .expect("a variant");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Variant),
+        json!({"size": "lg", "tone": "primary"})
+    );
+    let error = draft
+        .update(&user, &map(&json!({"variant": {"tone": "warning"}})))
+        .expect_err("no such tone");
+    assert!(
+        error.what.contains(
+            "\"Button\" has no variant `warning`. It has tone: primary, danger. size: md, lg"
+        ),
+        "{error}"
+    );
+    assert!(draft.update(&user, &map(&json!({"variant": 4}))).is_err());
+    assert!(
+        draft
+            .update(&user, &map(&json!({"variant": {"tone": 4}})))
+            .is_err()
+    );
+    draft
+        .update(&user, &map(&json!({"variant": null})))
+        .expect("the usual one");
+    assert_eq!(get(draft.doc(), id("use00001"), Key::Variant), Json::Null);
+    // A new variant starts as a copy of another.
+    let copy = draft
+        .copy(
+            &path("danger01"),
+            &path("butt0n01"),
+            At::End,
+            &map(&json!({"name": "Danger large", "variant": {"tone": "danger", "size": "lg"}})),
+        )
+        .expect("a variant");
+    assert!(draft.doc().layer(copy).expect("it").is_component());
+    draft.doc().check().expect("a whole design");
+}
+
+#[test]
+fn swapping_a_component_keeps_what_fits() {
+    let other = json!({"id": "0ther001", "type": "frame", "name": "Other", "component": true, "props": {"title": "Label"}, "children": [{"id": "0lab0001", "type": "text", "name": "Label"}]});
+    let doc = design(&[
+        row(),
+        other,
+        json!({"id": "use00001", "type": "use", "of": "Row", "set": {"label": "Gas"}, "override": {"Label": {"fill": "#FF0000"}, "Icon": {"fill": "#00FF00"}}}),
+    ]);
+    let mut draft = draft(&doc);
+    draft
+        .insert_json(
+            &path("use00001/sl0t0001"),
+            At::End,
+            &json!({"type": "text"}),
+        )
+        .expect("a slot");
+    draft
+        .replace(&path("use00001/ic0n0001"), &Spec::new(Kind::Ellipse))
+        .expect("a part");
+    draft
+        .update(&path("use00001"), &map(&json!({"of": "other"})))
+        .expect("another component");
+    assert_eq!(get(draft.doc(), id("use00001"), Key::Of), json!("0ther001"));
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override),
+        json!({"0lab0001": {"fill": "#FF0000"}})
+    );
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Set),
+        Json::Null,
+        "the new one has no `label`"
+    );
+    assert_eq!(draft.warnings().len(), 1);
+    assert!(
+        draft.warnings()[0].contains("2 of the layers"),
+        "{:?}",
+        draft.warnings()
+    );
+    draft.doc().check().expect("a whole design");
+}
+
+#[test]
+fn changes_uses_inside_uses() {
+    let doc = design(&[
+        row(),
+        button(),
+        json!({"id": "card0001", "type": "frame", "name": "Card", "component": true, "children": [{"id": "1nner001", "type": "use", "name": "Action", "of": "Button"}]}),
+        json!({"id": "use00001", "type": "use", "of": "Card"}),
+    ]);
+    let mut draft = draft(&doc);
+    let inner = path("use00001/1nner001");
+    draft.update(&inner, &map(&json!({"set": {"label": "Go"}, "variant": "danger", "fill": "#123456", "theme": {"mode": "dark"}}))).expect("a nested use");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override)["1nner001"],
+        json!({"fill": "#123456", "variant": {"size": "md", "tone": "danger"}, "theme": {"mode": "dark"}})
+    );
+    draft
+        .update(
+            &inner,
+            &map(&json!({"override": {"Label": {"fill": "#FF0000"}}, "set": {"label": "Stop"}})),
+        )
+        .expect("a nested use");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override)["1nner001/dantext1"],
+        json!({"text": "Stop", "fill": "#FF0000"})
+    );
+    draft
+        .update(&inner, &map(&json!({"override": null})))
+        .expect("back to how it was");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override)["1nner001/dantext1"],
+        Json::Null
+    );
+    draft
+        .update(&inner, &map(&json!({"of": "Row"})))
+        .expect("another component");
+    assert!(look(draft.doc(), id("use00001")).contains("Rent"));
+    assert!(
+        draft
+            .update(&inner, &map(&json!({"props": {"a": "Label"}})))
+            .is_err()
+    );
+    assert!(
+        draft
+            .update(&inner, &map(&json!({"type": "rect"})))
+            .is_err()
+    );
+}
+
+#[test]
+fn names_components_loosely_but_clearly() {
+    let doc = design(&[
+        row(),
+        button(),
+        json!({"id": "tw1n0001", "type": "frame", "name": "Twin", "component": true}),
+        json!({"id": "tw1n0002", "type": "frame", "name": "Twin", "component": true}),
+        json!({"id": "pla1n001", "type": "frame", "name": "Plain"}),
+    ]);
+    let mut draft = draft(&doc);
+    let mut of = |name: &str| {
+        draft
+            .component_named(name)
+            .map(|(of, variant)| (of.to_string(), variant.map(|variant| variant.0.len())))
+    };
+    assert_eq!(of("Row"), Ok(("r0w00001".into(), None)));
+    assert_eq!(of("row"), Ok(("r0w00001".into(), None)));
+    assert_eq!(of("r0w00001"), Ok(("r0w00001".into(), None)));
+    assert_eq!(
+        of("danger01"),
+        Ok(("butt0n01".into(), Some(2))),
+        "a variant is asked for through its set"
+    );
+    assert_eq!(of("Button/danger"), Ok(("butt0n01".into(), Some(2))));
+    assert_eq!(of("Twin").expect_err("two").why, Why::Unclear);
+    assert!(
+        of("pla1n001")
+            .expect_err("no component")
+            .what
+            .contains("component: true")
+    );
+    assert_eq!(
+        of("Rwo").expect_err("a slip").what,
+        "there is no component `Rwo`. Did you mean `Row`?"
+    );
+    assert_eq!(
+        of("Sidebar").expect_err("not here").what,
+        "there is no component `Sidebar`. There is: Button, Row, Twin"
+    );
+    assert!(
+        Draft::new(&blank())
+            .component_named("Row")
+            .expect_err("none")
+            .what
+            .contains("no components yet")
+    );
+}
+
+#[test]
+fn uses_a_library() {
+    let mut kit = Draft::new(&design(&[row(), button()]));
+    kit.set_vars(&map(&json!({"ink": "#000001"})))
+        .expect("a variable");
+    kit.update(&path("lab00001"), &map(&json!({"fill": "$ink"})))
+        .expect("a fill");
+    let picture = kit.add_asset(Asset::text("dots.js", "text/javascript", "// dots"));
+    kit.update(
+        &path("r0w00001"),
+        &map(&json!({"fill": {"paint": "shader", "asset": picture.as_str()}})),
+    )
+    .expect("a fill");
+    let mut doc = blank();
+    doc.link(std::sync::Arc::new(
+        [("kit".into(), std::sync::Arc::new(kit.finish().0))].into(),
+    ));
+    let mut draft = draft(&doc);
+    draft.add_library("kit", "kit.zob").expect("a library");
+    assert_eq!(
+        draft
+            .add_library("kit", "other.zob")
+            .expect_err("taken")
+            .why,
+        Why::Taken
+    );
+    assert!(draft.add_library("a:b", "other.zob").is_err());
+    let user = draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "use", "of": "Row", "set": {"label": "Gas"}}),
+        )
+        .expect("a use");
+    assert_eq!(get(draft.doc(), user, Key::Of), json!("kit:r0w00001"));
+    let named = draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "use", "of": "kit:Button/Danger"}),
+        )
+        .expect("a use");
+    assert_eq!(get(draft.doc(), named, Key::Of), json!("kit:butt0n01"));
+    assert_eq!(
+        draft
+            .remove_library("kit", Users::Refuse)
+            .expect_err("in use")
+            .why,
+        Why::InUse
+    );
+    let before = look(draft.doc(), user);
+    draft.detach(&user.into()).expect("plain layers");
+    assert_eq!(
+        look(draft.doc(), user),
+        before,
+        "its colours and pictures come along"
+    );
+    let label = draft.doc().children(&user.into())[1];
+    assert_eq!(get(draft.doc(), label, Key::Fill), json!("$kit:ink"));
+    assert!(draft.doc().asset(&picture).is_some());
+    let part = draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "use", "of": "kit:Row"}),
+        )
+        .expect("a use");
+    let copied = draft
+        .copy(
+            &format!("{part}/lab00001").parse().expect("a path"),
+            &path(PAGE),
+            At::End,
+            &JsonMap::new(),
+        )
+        .expect("a copy");
+    assert_eq!(get(draft.doc(), copied, Key::Fill), json!("$kit:ink"));
+    draft
+        .remove_library("kit", Users::Detach)
+        .expect("detached");
+    assert!(draft.doc().libraries().is_empty());
+    assert!(draft.remove_library("kit", Users::Detach).is_err());
+    draft.doc().check().expect("a whole design");
+}
+
+#[test]
+fn edits_pages() {
+    let mut draft = draft(&boxes());
+    let second = draft.add_page("Second", None);
+    let first = draft.add_page("First", Some(0));
+    draft
+        .update(
+            &second.into(),
+            &map(&json!({"name": "Renamed", "background": "#EEE", "w": 4})),
+        )
+        .expect("a page");
+    assert_eq!(draft.warnings().len(), 1);
+    draft.move_page(second, 0).expect("a move");
+    let names: Vec<&str> = draft.doc().pages().iter().map(|page| &*page.name).collect();
+    assert_eq!(names, ["Renamed", "First", "Page 1"]);
+    let copy = draft.copy_page(id(PAGE), None).expect("a copy");
+    assert_eq!(&*draft.doc().page(copy).expect("it").name, "Page 1 copy");
+    assert_eq!(tree(draft.doc(), copy.as_str()), "A(A1 A2) B C");
+    let named = draft.copy_page(second, Some("Third")).expect("a copy");
+    assert_eq!(
+        draft
+            .doc()
+            .page(named)
+            .and_then(|page| page.background.clone()),
+        draft
+            .doc()
+            .page(second)
+            .and_then(|page| page.background.clone())
+    );
+    draft
+        .update(&second.into(), &map(&json!({"background": null})))
+        .expect("a page");
+    draft
+        .remove(&copy.into(), Users::Refuse)
+        .expect("a page can go");
+    for page in [second, first, named] {
+        draft
+            .remove_page(page, Users::Refuse)
+            .expect("a page can go");
+    }
+    assert!(
+        draft
+            .remove_page(id(PAGE), Users::Refuse)
+            .expect_err("the last one")
+            .what
+            .contains("at least one page")
+    );
+    for missing in [
+        draft.remove_page(first, Users::Refuse),
+        draft.move_page(first, 0),
+        draft.update_page(first, &JsonMap::new()),
+        draft.copy_page(first, None).map(|_| ()),
+    ] {
+        assert_eq!(missing.expect_err("it is gone").why, Why::NotFound);
+    }
+    assert!(
+        draft
+            .update(&path(PAGE), &map(&json!({"background": "greenish"})))
+            .is_err()
+    );
+    assert!(
+        draft
+            .update(&path(PAGE), &map(&json!({"name": ""})))
+            .is_err()
+    );
+    draft.doc().check().expect("a whole design");
+}
+
+#[test]
+fn sets_variables_the_short_way() {
+    let mut draft = draft(&blank());
+    draft.set_vars(&map(&json!({"$accent": "#2F9E80", "gap": 8, "wide": "120px", "heading": "Fraunces", "on": true, "link": "$accent", "text": {"light": "#17231F", "dark": "#FFFFFF", "about": "Body text"}}))).expect("variables");
+    let line = |draft: &Draft, name: &str| {
+        Json::Object(draft.doc().var(name).expect("a variable").to_json())
+    };
+    assert_eq!(
+        line(&draft, "accent"),
+        json!({"var": "accent", "type": "color", "value": "#2F9E80"})
+    );
+    assert_eq!(line(&draft, "gap")["type"], json!("number"));
+    assert_eq!(line(&draft, "wide")["value"], json!(120));
+    assert_eq!(line(&draft, "heading")["type"], json!("text"));
+    assert_eq!(line(&draft, "on")["type"], json!("toggle"));
+    assert_eq!(
+        line(&draft, "link"),
+        json!({"var": "link", "type": "color", "value": "$accent"})
+    );
+    assert_eq!(
+        line(&draft, "text"),
+        json!({"var": "text", "type": "color", "value": "#17231F", "when": [{"mode": "dark", "value": "#FFFFFF"}], "about": "Body text"})
+    );
+    assert_eq!(draft.doc().axes().len(), 1);
+
+    draft
+        .set_vars(&map(&json!({"text": "#000000"})))
+        .expect("a new base");
+    assert_eq!(
+        line(&draft, "text")["when"][0]["value"],
+        json!("#FFFFFF"),
+        "the dark value stays"
+    );
+    draft
+        .set_vars(&map(&json!({"text": {"dark": "#EEEEEE"}})))
+        .expect("a new dark value");
+    assert_eq!(
+        (
+            line(&draft, "text")["value"].clone(),
+            line(&draft, "text")["when"][0]["value"].clone()
+        ),
+        (json!("#000000"), json!("#EEEEEE"))
+    );
+    draft
+        .set_vars(&map(&json!({"text": {"about": "Words"}})))
+        .expect("a note");
+    assert_eq!(line(&draft, "text")["about"], json!("Words"));
+    draft
+        .set_vars(&map(&json!({"text": {"value": "#111111"}})))
+        .expect("a base");
+    assert_eq!(line(&draft, "text")["when"][0]["value"], json!("#EEEEEE"));
+    draft.set_vars(&map(&json!({"size": {"value": 14, "when": [{"density": "roomy", "value": 16}, {"mode": "dim", "value": 15}]}}))).expect("a variable");
+    let axes: Vec<String> = draft
+        .doc()
+        .axes()
+        .iter()
+        .map(|axis| format!("{} {}", axis.name, axis.values.join(",")))
+        .collect();
+    assert_eq!(axes, ["mode light,dark,dim", "density default,roomy"]);
+
+    let warned = draft.warnings().len();
+    draft
+        .set_vars(&map(&json!({"gap": "wide open"})))
+        .expect("words now");
+    assert_eq!(draft.warnings().len(), warned + 1);
+    for wrong in [
+        json!({"": 4}),
+        json!({"a:b": 4}),
+        json!({"a": [4]}),
+        json!({"a": "$nope"}),
+        json!({"a": {"hot": 4}}),
+        json!({"a": {}}),
+        json!({"a": {"type": "color", "value": "greenish"}}),
+        json!({"nope": null}),
+        json!({"accent": {"light": "red", "dark": 4}}),
+    ] {
+        assert!(draft.set_vars(&map(&wrong)).is_err(), "{wrong}");
+    }
+}
+
+#[test]
+fn sets_axes() {
+    let mut draft = draft(&blank());
+    draft
+        .set_axes(&map(&json!({"brand": ["blue", "red"]})))
+        .expect("an axis");
+    draft
+        .set_vars(&map(
+            &json!({"accent": {"blue": "#0000FF", "red": "#FF0000"}}),
+        ))
+        .expect("a variable");
+    draft
+        .set_axes(&map(&json!({"brand": ["blue", "red", "green"]})))
+        .expect("more values");
+    assert_eq!(draft.doc().axes()[0].values.len(), 3);
+    draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"id": "a0000001", "type": "frame", "theme": "red"}),
+        )
+        .expect("a frame");
+    assert_eq!(
+        get(draft.doc(), id("a0000001"), Key::Theme),
+        json!({"brand": "red"})
+    );
+    let error = draft
+        .update(&path("a0000001"), &map(&json!({"theme": "dark"})))
+        .expect_err("no such theme");
+    assert!(
+        error
+            .what
+            .contains("there is no theme `dark`. There is brand: blue, red, green"),
+        "{error}"
+    );
+    assert!(
+        draft
+            .update(&path("a0000001"), &map(&json!({"theme": 4})))
+            .is_err()
+    );
+    draft.set_axes(&map(&json!({"brand": null}))).expect("gone");
+    assert!(draft.doc().axes().is_empty());
+    assert!(draft.doc().var("accent").expect("it").when.is_empty());
+    assert!(draft.set_axes(&map(&json!({"brand": []}))).is_err());
+    assert!(draft.set_axes(&map(&json!({"brand": ["a", 4]}))).is_err());
+    assert!(
+        draft
+            .update(&path("a0000001"), &map(&json!({"theme": "dark"})))
+            .expect_err("none")
+            .what
+            .contains("no themes yet")
+    );
+}
+
+#[test]
+fn renames_and_removes_variables_everywhere() {
+    let doc = design(&[row()]);
+    let mut draft = draft(&doc);
+    draft
+        .set_vars(&map(
+            &json!({"accent": "#2F9E80", "link": "$accent", "words": "Rent due", "size": 14}),
+        ))
+        .expect("variables");
+    draft
+        .update(&path(PAGE), &map(&json!({"background": "$accent"})))
+        .expect("a page");
+    let user = draft.insert_json(&path(PAGE), At::End, &json!({"type": "use", "of": "Row", "stroke": {"paint": "$accent", "width": "$size"}, "override": {"Label": {"fill": "$accent"}}})).expect("a use");
+    let text = draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "text", "text": {"var": "words"}, "name": "$accent"}),
+        )
+        .expect("a text");
+    draft.rename_var("accent", "$brand").expect("a new name");
+    assert_eq!(
+        get(draft.doc(), user, Key::Override),
+        json!({"lab00001": {"fill": "$brand"}})
+    );
+    assert_eq!(
+        get(draft.doc(), text, Key::Name),
+        json!("$accent"),
+        "a name is only words"
+    );
+    assert_eq!(
+        draft.doc().var("link").expect("it").value.to_json(),
+        json!("$brand")
+    );
+    assert_eq!(
+        draft.doc().pages()[0]
+            .background
+            .as_ref()
+            .and_then(|color| color.variable())
+            .map(|name| &**name),
+        Some("brand")
+    );
+    assert_eq!(
+        draft.rename_var("brand", "link").expect_err("taken").why,
+        Why::Taken
+    );
+    assert_eq!(
+        draft.rename_var("nope", "x").expect_err("not there").why,
+        Why::NotFound
+    );
+    assert!(draft.rename_var("brand", "a:b").is_err());
+    draft.rename_var("brand", "brand").expect("nothing to do");
+
+    draft.move_var("size", 0).expect("a move");
+    assert_eq!(&*draft.doc().vars()[0].name, "size");
+    assert!(draft.move_var("nope", 0).is_err());
+
+    draft
+        .set_vars(&map(&json!({"brand": null, "words": null})))
+        .expect("gone");
+    assert_eq!(
+        get(draft.doc(), user, Key::Stroke),
+        json!({"paint": "#2F9E80", "width": "$size"})
+    );
+    assert_eq!(
+        get(draft.doc(), user, Key::Override),
+        json!({"lab00001": {"fill": "#2F9E80"}})
+    );
+    assert_eq!(get(draft.doc(), text, Key::Text), json!("Rent due"));
+    assert_eq!(
+        draft.doc().var("link").expect("it").value.to_json(),
+        json!("#2F9E80")
+    );
+    assert_eq!(
+        draft.doc().pages()[0]
+            .background
+            .as_ref()
+            .and_then(|color| color.literal())
+            .map(ToString::to_string),
+        Some("#2F9E80".into())
+    );
+    assert_eq!(
+        draft.warnings(),
+        [
+            "1 layer used `$brand`, so it now has its value, \"#2F9E80\"",
+            "1 layer used `$words`, so it now has its value, \"Rent due\""
+        ]
+    );
+}
+
+#[test]
+fn comments_and_assets() {
+    let mut draft = draft(&boxes());
+    let reply = |text: &str| Reply {
+        by: "Claude".into(),
+        agent: true,
+        at: "2026-12-23T10:00:00Z".into(),
+        text: text.into(),
+    };
+    let comment = draft
+        .add_comment(NewComment {
+            on: id("a1000001"),
+            x: 1.0,
+            y: f64::NAN,
+            first: reply("Too small"),
+        })
+        .expect("a comment");
+    draft.reply(comment, reply("Fixed")).expect("a reply");
+    draft.resolve(comment, true).expect("resolved");
+    draft.reword(comment, "Much too small").expect("reworded");
+    let now = draft.doc().comment(comment).expect("it");
+    assert_eq!(
+        (now.replies.len(), now.resolved, &*now.first.text, now.y),
+        (1, true, "Much too small", Real::ZERO)
+    );
+    draft.remove_comment(comment).expect("gone");
+    for missing in [
+        draft.remove_comment(comment),
+        draft.reply(comment, reply("x")),
+        draft.resolve(comment, true),
+        draft
+            .add_comment(NewComment {
+                on: id("n0where1"),
+                x: 0.0,
+                y: 0.0,
+                first: reply("x"),
+            })
+            .map(|_| ()),
+    ] {
+        assert_eq!(missing.expect_err("not there").why, Why::NotFound);
+    }
+
+    let dots = draft.add_asset(Asset::text("dots.js", "text/javascript", "// dots"));
+    assert_eq!(
+        draft.add_asset(Asset::text("dots.js", "text/javascript", "// dots")),
+        dots
+    );
+    let script = draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "script", "asset": dots.as_str()}),
+        )
+        .expect("a script");
+    let (new, count) = draft
+        .swap_asset(
+            &dots,
+            Asset::text("dots.js", "text/javascript", "// more dots"),
+        )
+        .expect("a new version");
+    assert_eq!(
+        (get(draft.doc(), script, Key::Asset), count),
+        (json!(new.as_str()), 1)
+    );
+    assert!(draft.doc().asset(&dots).is_none());
+    assert_eq!(
+        draft
+            .swap_asset(
+                &new,
+                Asset::text("dots.js", "text/javascript", "// more dots")
+            )
+            .expect("the same"),
+        (new.clone(), 0)
+    );
+    assert!(
+        draft
+            .swap_asset(&dots, Asset::text("x", "y", "z"))
+            .expect_err("gone")
+            .what
+            .contains(&format!("There is a `{new}`"))
+    );
+}
+
+#[test]
+fn looks_over_what_changed() {
+    let mut draft = draft(&boxes());
+    draft
+        .set_vars(&map(&json!({"accent": "#2F9E80", "gap": 4})))
+        .expect("variables");
+    draft
+        .update(
+            &path("c0000001"),
+            &map(&json!({"fill": ["$acent", "$gap", {"paint": "image", "asset": "n0ne-1"}]})),
+        )
+        .expect("a fill");
+    draft.review();
+    assert_eq!(
+        draft.warnings(),
+        [
+            "rect \"C\" (c0000001): `fill` uses `$acent`, which isn't there. Did you mean `accent`?",
+            "rect \"C\" (c0000001): `fill` uses `$gap`, which isn't the right type for it",
+            "rect \"C\" (c0000001): the asset `n0ne-1` isn't in the file",
+        ]
+    );
+}

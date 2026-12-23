@@ -176,6 +176,7 @@ pub fn value_for(key: Key) -> BoxedStrategy<Json> {
         Key::Device => word(&["desktop", "tablet", "phone"]).boxed(),
         Key::Scroll => (0..99i32, 0..99i32).prop_map(|(x, y)| json!([x, y])).boxed(),
         Key::Layout => word(&["free", "row", "column", "grid"]).boxed(),
+        Key::Span => (1..5i32, 1..5i32).prop_map(|(columns, rows)| json!([columns, rows])).boxed(),
         Key::Columns => prop_oneof![(1..9i32).prop_map(|count| json!(count)), Just(json!(["1fr", 200, "2.5fr", "hug"]))].boxed(),
         Key::Gap => prop_oneof![number(), (number(), number()).prop_map(|(row, column)| json!([row, column]))].boxed(),
         Key::Padding | Key::Radius => prop_oneof![number(), (number(), number(), number(), number()).prop_map(|(a, b, c, d)| json!([a, b, c, d]))].boxed(),

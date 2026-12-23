@@ -9,11 +9,13 @@ rust-version = "1.100"
 license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
+zoba-doc = { path = "crates/zoba-doc" }
 zoba-file = { path = "crates/zoba-file" }
 
 base64 = "0.22"
 csscolorparser = "0.8"
 fastrand = "2"
+imbl = "7"
 proptest = "1"
 # Keeps the keys Zoba doesn't know in the order they were written.
 serde_json = { version = "1", features = ["preserve_order"] }

@@ -1,0 +1,42 @@
+//
+//  Zoba
+//  lib.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Designs in memory.
+//!
+//! A [`Document`] is a snapshot: copying one is instant, and a copy never
+//! changes when the original does. Edits happen in a [`Draft`], which either
+//! becomes the next snapshot or is thrown away, so nobody sees half an edit.
+
+mod css;
+mod delta;
+mod document;
+mod draft;
+mod error;
+mod expand;
+mod loose;
+mod names;
+mod node;
+mod resolve;
+mod spec;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+mod vars;
+
+pub use css::gradient_line;
+pub use delta::{Applied, Change, Delta, Kept, Removing, Touched, Wrote};
+pub use document::{Broken, Component, Document, LibraryDocs, References};
+pub use draft::{At, Draft, NewComment, Users};
+pub use error::{EditError, Why};
+pub use expand::{Part, UseProblem, expand};
+pub use node::{
+    Border, Column, Columns, Fill, FillKind, Fx, GradientStop, Icon, Layout, Node, Rect, Shape,
+    Sides, Sizing, TextRun, TextStyle, Words,
+};
+pub use resolve::{Resolver, Trouble, TroubleKind, Used};
+pub use spec::Spec;
+pub use vars::VarTable;

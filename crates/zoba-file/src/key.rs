@@ -213,6 +213,24 @@ fn numbers<const N: usize>(json: &Json, wanted: &'static str) -> Result<Value, E
     }
 }
 
+/// Columns covered, or columns and rows.
+fn span(json: &Json) -> Result<Value, Expected> {
+    const WANTED: &str = "a number of columns, or [columns, rows]";
+    let whole = |json: &Json| {
+        json.as_u64()
+            .filter(|count| (1..=200).contains(count))
+            .and_then(|count| i32::try_from(count).ok())
+            .map(Real::from)
+            .ok_or_else(|| Expected::new(WANTED, json))
+    };
+    let (columns, rows) = match json.as_array().map(Vec::as_slice) {
+        None => (whole(json)?, Real::ONE),
+        Some([columns, rows]) => (whole(columns)?, whole(rows)?),
+        Some(_) => return Err(Expected::new(WANTED, json)),
+    };
+    Ok(Value::Numbers([columns, rows].into()))
+}
+
 /// Font weights by the names CSS and type designers use.
 fn weight(json: &Json) -> Result<Value, Expected> {
     let named = json.as_str().and_then(|name| {
@@ -387,6 +405,8 @@ keys! {
     Layout = "layout", |json| LayoutMode::from_json(json).map(Value::Layout);
     /// Grid columns.
     Columns = "columns", |json| Tracks::from_json(json).map(|tracks| Value::Tracks(tracks.into()));
+    /// How many grid columns and rows it covers.
+    Span = "span", span;
     /// The space between children.
     Gap = "gap", |json| Gap::from_json(json).map(|gap| Value::Gap(gap.into()));
     /// The space around them.
@@ -546,7 +566,10 @@ impl Key {
             Self::Arc => {
                 matches!(value, Value::Numbers(arc) if **arc == [Real::ZERO, Real::from(360)])
             }
-            Self::Scroll => matches!(value, Value::Numbers(at) if **at == [Real::ZERO, Real::ZERO]),
+            Self::Scroll => {
+                matches!(value, Value::Numbers(at) if **at == [Real::ZERO, Real::ZERO])
+            }
+            Self::Span => matches!(value, Value::Numbers(span) if **span == [Real::ONE, Real::ONE]),
             Self::Italic
             | Self::Underline
             | Self::Strike
