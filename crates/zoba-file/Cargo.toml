@@ -1,0 +1,27 @@
+[package]
+name = "zoba-file"
+description = "Reads and writes .zob files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Random designs, for the property tests of the crates above this one.
+testing = ["dep:proptest"]
+
+[dependencies]
+base64.workspace = true
+csscolorparser.workspace = true
+fastrand.workspace = true
+proptest = { workspace = true, optional = true }
+serde_json.workspace = true
+sha2.workspace = true
+smallvec.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

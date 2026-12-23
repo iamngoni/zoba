@@ -1,0 +1,50 @@
+//
+//  Zoba
+//  lib.rs
+//
+//  Created by Ngonidzashe Mangudya on 23/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! The `.zob` file format: its values, layers and lines, and how they are
+//! read and written. The contract is the Kanso note "Zoba · File format".
+//!
+//! Text comes in once, here, and leaves as types that can't hold a wrong
+//! value. Nothing in this crate knows about layout, drawing or editing.
+
+mod color;
+mod comment;
+mod file;
+mod id;
+mod json;
+mod key;
+mod layer;
+mod paint;
+mod real;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+mod text;
+mod value;
+mod var;
+
+pub use color::Color;
+pub use comment::{Comment, Reply};
+pub use file::{
+    Asset, AssetData, DEEPEST, File, Header, Library, NotZob, PageLines, Problem, Reading, VERSION,
+    read, write, write_comment, write_layer, write_page, write_var,
+};
+pub use id::{AssetId, Id, IdMaker, Name, Path, Ref};
+pub use json::{Expected, JsonMap};
+pub use key::{Key, Value, alias};
+pub use layer::{Kind, Layer, Page, Props};
+pub use paint::{
+    Blend, Cap, Effect, EffectKind, Fit, Input, Inputs, Join, MeshPoint, Paint, PaintKind, Paints,
+    Stop, Stroke, StrokeAlign,
+};
+pub use real::Real;
+pub use text::{Case, Run, TextAlign, TextValue, VAlign};
+pub use value::{
+    Align, Bind, Combine, Corners, Device, Edges, FillRule, Flip, Gap, Justify, LayoutMode,
+    Overrides, Pack, Pin, PinX, PinY, PropDef, PropDefs, Size, Theme, Track, Tracks, VariantAxes,
+};
+pub use var::{Axis, Var, VarValue};
