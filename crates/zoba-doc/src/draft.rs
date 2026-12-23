@@ -323,7 +323,7 @@ impl Draft {
         let mut later = Vec::new();
         let id = self.make(into, spec, &mut later);
         self.doc.attach(id, into, index);
-        self.finish_later(later)?;
+        self.finish_later(&later)?;
         self.check_loops(id)?;
         Ok(id)
     }
@@ -371,7 +371,7 @@ impl Draft {
 
     /// Reads the keys that had to wait for the whole tree, in an order where
     /// each has what it needs.
-    fn finish_later(&mut self, later: Vec<(Id, Key, Json)>) -> Result<(), EditError> {
+    fn finish_later(&mut self, later: &[(Id, Key, Json)]) -> Result<(), EditError> {
         for key in LATER {
             for (id, _, json) in later.iter().filter(|(_, later, _)| later == key) {
                 self.set_later(*id, *key, Some(json))
@@ -435,24 +435,21 @@ impl Draft {
         if let Some(page) = path.as_id().filter(|id| self.doc.page(*id).is_some()) {
             return self.update_page(page, map);
         }
-        let (kind, now, inside) = match path.as_id() {
-            Some(id) => {
-                let layer = self.layer(id)?.clone();
-                let inside = self.layout_around(&layer);
-                (layer.kind.clone(), layer, inside)
-            }
-            None => {
-                let part = self.part(path)?;
-                (
-                    if part.of.is_some() {
-                        Kind::Use
-                    } else {
-                        part.layer.kind.clone()
-                    },
-                    (*part.layer).clone(),
-                    LayoutMode::Free,
-                )
-            }
+        let (kind, now, inside) = if let Some(id) = path.as_id() {
+            let layer = self.layer(id)?.clone();
+            let inside = self.layout_around(&layer);
+            (layer.kind.clone(), layer, inside)
+        } else {
+            let part = self.part(path)?;
+            (
+                if part.of.is_some() {
+                    Kind::Use
+                } else {
+                    part.layer.kind.clone()
+                },
+                (*part.layer).clone(),
+                LayoutMode::Free,
+            )
         };
         let called = self.called(path);
         let from = self.warnings.len();
@@ -605,15 +602,14 @@ impl Draft {
         self.layer(id)?;
         self.let_go(id, users)?;
         // Letting go can take the layer with it, when it was in one of the uses.
-        if self.doc.layer(id).is_some() {
-            if self
+        if self.doc.layer(id).is_some()
+            && self
                 .doc
                 .cut(id)
                 .iter()
                 .any(|layer| is_component_or_set(layer))
-            {
-                self.named = None;
-            }
+        {
+            self.named = None;
         }
         Ok(())
     }
@@ -800,7 +796,7 @@ impl Draft {
                 *owner = id;
             }
         }
-        self.finish_later(later)?;
+        self.finish_later(&later)?;
         self.check_loops(id)?;
         Ok(id)
     }

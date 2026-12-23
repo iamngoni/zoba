@@ -156,8 +156,7 @@ pub(crate) fn spread(places: &[Option<f64>]) -> Vec<f64> {
 /// `at 50% 0%`, `at top left` and the like, as fractions of the box.
 fn place(words: &[&str]) -> [f64; 2] {
     let mut at = [0.5, 0.5];
-    let mut next = 0;
-    for word in words {
+    for (next, word) in words.iter().enumerate() {
         match *word {
             "left" => at[0] = 0.0,
             "right" => at[0] = 1.0,
@@ -170,7 +169,6 @@ fn place(words: &[&str]) -> [f64; 2] {
                 }
             }
         }
-        next += 1;
     }
     at
 }
@@ -341,6 +339,9 @@ pub(crate) fn border(text: &str) -> Option<Json> {
     for word in split(text, ' ') {
         match word {
             "solid" => {}
+            "thin" => border["width"] = json!(1),
+            "medium" => border["width"] = json!(3),
+            "thick" => border["width"] = json!(5),
             "dashed" => border["dash"] = json!([6, 4]),
             "dotted" => {
                 border["dash"] = json!([0.1, 4]);

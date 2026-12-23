@@ -2,3 +2,5 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 doc-valid-idents = ["GPUI", "SkSL", "GLSL", "OpenType", "WebGL", "WebP", "iCloud", "QuickJS", "JavaScript", "macOS", "NSView", "CAMetalLayer", "WCAG", "SVG", ".."]
+# Long matches over every key read better in one piece.
+too-many-lines-threshold = 180

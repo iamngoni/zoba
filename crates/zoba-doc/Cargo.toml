@@ -16,9 +16,9 @@ testing = ["zoba-file/testing", "dep:proptest"]
 [dependencies]
 imbl.workspace = true
 proptest = { workspace = true, optional = true }
+regex.workspace = true
 serde_json.workspace = true
 smallvec.workspace = true
-thiserror.workspace = true
 zoba-file.workspace = true
 
 [dev-dependencies]

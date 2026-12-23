@@ -18,6 +18,7 @@ mod document;
 mod draft;
 mod error;
 mod expand;
+mod find;
 mod loose;
 mod names;
 mod node;
@@ -33,6 +34,7 @@ pub use document::{Broken, Component, Document, LibraryDocs, References};
 pub use draft::{At, Draft, NewComment, Users};
 pub use error::{EditError, Why};
 pub use expand::{Part, UseProblem, expand};
+pub use find::{Query, Words as Wanted};
 pub use node::{
     Border, Column, Columns, Fill, FillKind, Fx, GradientStop, Icon, Layout, Node, Rect, Shape,
     Sides, Sizing, TextRun, TextStyle, Words,

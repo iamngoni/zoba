@@ -172,7 +172,7 @@ impl Sides {
     /// Whether every side is the same.
     #[must_use]
     pub fn is_even(&self) -> bool {
-        self.top == self.right && self.top == self.bottom && self.top == self.left
+        *self == Self::all(self.top)
     }
 }
 
@@ -412,7 +412,7 @@ pub struct TextStyle {
     pub features: Arc<[Arc<str>]>,
     /// Variable font axes.
     pub axes: Arc<BTreeMap<Arc<str>, zoba_file::Real>>,
-    /// Its paints. Empty means black.
+    /// Its paints. Empty means it can't be seen.
     pub fills: Arc<[Fill]>,
 }
 
@@ -527,6 +527,7 @@ pub enum Shape {
 
 /// A layer, ready to place and draw.
 #[derive(Clone, Debug, PartialEq)]
+#[expect(clippy::struct_excessive_bools, reason = "each is a switch of its own")]
 pub struct Node {
     /// The way to it.
     pub path: Path,

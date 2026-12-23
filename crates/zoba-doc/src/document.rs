@@ -346,13 +346,9 @@ impl Document {
             Some(Value::Words(name)) => Some(Cow::from(&**name)),
             _ => None,
         };
-        name(layer).or_else(|| match (layer.get(Key::Text), layer.get(Key::Runs)) {
-            (Some(Value::Text(TextValue::Is(words))), _) => Some(Cow::from(&**words)),
-            (_, Some(Value::Runs(runs))) => Some(Cow::from(
-                runs.iter().map(|run| &*run.text).collect::<String>(),
-            )),
-            _ => name(self.component(of(layer)?)?.layer),
-        })
+        name(layer)
+            .or_else(|| words_of(layer))
+            .or_else(|| name(self.component(of(layer)?)?.layer))
     }
 
     /// The layers that hold this one, nearest first.
@@ -739,7 +735,10 @@ impl Document {
                 match self.layers.get(id) {
                     None => return broken(format!("{parent} lists {id}, which isn't there")),
                     Some(layer) if layer.parent != *parent => {
-                        return broken(format!("{id} says it is in {}, not {parent}", layer.parent));
+                        return broken(format!(
+                            "{id} says it is in {}, not {parent}",
+                            layer.parent
+                        ));
                     }
                     Some(layer) if layer.id != *id => {
                         return broken(format!("{id} is stored as {}", layer.id));
@@ -779,6 +778,18 @@ impl Document {
         } else {
             Ok(())
         }
+    }
+}
+
+/// The words a layer has, when they aren't a variable's.
+#[must_use]
+pub(crate) fn words_of(layer: &Layer) -> Option<Cow<'_, str>> {
+    match (layer.get(Key::Text), layer.get(Key::Runs)) {
+        (Some(Value::Text(TextValue::Is(words))), _) => Some(Cow::from(&**words)),
+        (_, Some(Value::Runs(runs))) => {
+            Some(runs.iter().map(|run| &*run.text).collect::<String>().into())
+        }
+        _ => None,
     }
 }
 

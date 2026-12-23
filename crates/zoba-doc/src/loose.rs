@@ -160,7 +160,7 @@ pub(crate) fn read(
             "type" | "kind" => {
                 let word = json.as_str().unwrap_or_default();
                 let Some((kind, layout)) = kind_named(word) else {
-                    let known: Vec<&str> = Kind::KNOWN.iter().map(Kind::name).collect();
+                    let known: Vec<&str> = Kind::ALL.iter().map(Kind::name).collect();
                     return Err(
                         Expected::new(format!("one of {}", known.join(", ")), json).at(name)
                     );
@@ -293,7 +293,7 @@ impl Reader<'_> {
             return Ok(());
         }
         // One number for both sides, except where it is the size of letters.
-        if key == Key::FontSize && !matches!(self.kind, Kind::Text | Kind::Use | Kind::Other(_)) {
+        if camel == "size" && !matches!(self.kind, Kind::Text | Kind::Use | Kind::Other(_)) {
             let (w, h) = match json.as_array().map(Vec::as_slice) {
                 Some([w, h]) => (w.clone(), h.clone()),
                 _ => (json.clone(), json.clone()),
@@ -331,7 +331,6 @@ impl Reader<'_> {
 
     /// Takes keys that are only part of a value, or that Zoba says another
     /// way. Gives back whether it was one.
-    #[expect(clippy::too_many_lines, reason = "one arm for each name")]
     fn piece(&mut self, name: &str, json: &Json) -> Result<bool, Expected> {
         let em = self.font_size();
         let length = |json: &Json| tidy_length(json, em);
@@ -346,10 +345,10 @@ impl Reader<'_> {
             "paddingBottom" => sides(&mut self.pieces.padding, &[2]),
             "paddingLeft" | "paddingStart" => sides(&mut self.pieces.padding, &[3]),
             "paddingX" | "paddingHorizontal" | "paddingInline" => {
-                sides(&mut self.pieces.padding, &[1, 3])
+                sides(&mut self.pieces.padding, &[1, 3]);
             }
             "paddingY" | "paddingVertical" | "paddingBlock" => {
-                sides(&mut self.pieces.padding, &[0, 2])
+                sides(&mut self.pieces.padding, &[0, 2]);
             }
             "borderTopLeftRadius" | "topLeftRadius" => sides(&mut self.pieces.radius, &[0]),
             "borderTopRightRadius" | "topRightRadius" => sides(&mut self.pieces.radius, &[1]),
@@ -407,7 +406,7 @@ impl Reader<'_> {
                 match json.as_str().map(str::to_lowercase).as_deref() {
                     Some("absolute" | "fixed" | "free") => self.put(Key::Place, json!("free")),
                     Some("relative" | "static" | "auto") | None => {
-                        self.keys.push((Key::Place, None))
+                        self.keys.push((Key::Place, None));
                     }
                     Some(_) => return Err(Expected::new("\"free\"", json)),
                 }
@@ -425,7 +424,7 @@ impl Reader<'_> {
                         .iter()
                         .any(|name| self.map.contains_key(*name)) =>
                 {
-                    self.put(Key::Layout, json!("row"))
+                    self.put(Key::Layout, json!("row"));
                 }
                 Some("grid") => self.put(Key::Layout, json!("grid")),
                 _ => {}
@@ -583,8 +582,7 @@ impl Reader<'_> {
                 .rev()
                 .find(|(key, _)| *key == Key::Fill)
                 .and_then(|(_, fill)| fill.clone())
-                .map(|fill| listed(&fill))
-                .unwrap_or_default();
+                .map_or_default(|fill| listed(&fill));
             fills.push(paint);
             self.take(Key::Fill, Json::Array(fills));
         } else if let Some(fit) = pieces.fit
@@ -714,6 +712,15 @@ impl Reader<'_> {
                 None => json.clone(),
             },
             Key::W | Key::H => tidy_size(json)?,
+            Key::Pin => tidy_pin(json),
+            Key::Pack => {
+                let pack = |word: &str| {
+                    Pack::from_word(word).or_else(|| Pack::from_word(&word.to_lowercase()))
+                };
+                json.as_str()
+                    .and_then(pack)
+                    .map_or_else(|| json.clone(), |pack| json!(pack.word()))
+            }
             Key::Gap | Key::Padding => tidy_lengths(json, em),
             Key::Radius => tidy_radius(json, em),
             Key::Columns => json
@@ -936,6 +943,47 @@ fn tidy_length(json: &Json, em: f64) -> Json {
     json.as_str()
         .and_then(|words| css::length(words, em))
         .map_or_else(|| json.clone(), |length| json!(length))
+}
+
+/// Both sides, in either order, or together as in `"bottom-right"`.
+fn tidy_pin(json: &Json) -> Json {
+    let words: Vec<String> = match json {
+        Json::String(words) => words
+            .split(['-', ' ', ','])
+            .map(str::to_lowercase)
+            .collect(),
+        Json::Array(words) => words
+            .iter()
+            .filter_map(Json::as_str)
+            .map(str::to_lowercase)
+            .collect(),
+        Json::Object(map) => ["x", "y"]
+            .iter()
+            .filter_map(|side| map.get(*side)?.as_str())
+            .map(str::to_lowercase)
+            .collect(),
+        _ => return json.clone(),
+    };
+    let has = |side: &str| words.iter().any(|word| word == side);
+    let middle = has("center") || has("middle");
+    let side = |first: &'static str, last: &'static str, between: &'static str| {
+        if has(first) {
+            Some(first)
+        } else if has(last) {
+            Some(last)
+        } else {
+            middle.then_some(between)
+        }
+    };
+    let known = ["left", "right", "top", "bottom", "center", "middle"];
+    match (
+        side("left", "right", "center"),
+        side("top", "bottom", "middle"),
+    ) {
+        (None, None) => json.clone(),
+        _ if words.iter().any(|word| !known.contains(&word.as_str())) => json.clone(),
+        (x, y) => json!([x.unwrap_or("left"), y.unwrap_or("top")]),
+    }
 }
 
 /// One length or several, written as a number, a list, `"8px 16px"` or an
@@ -1235,7 +1283,7 @@ fn tidy_fill(json: &Json, size: (f64, f64)) -> Result<Vec<Json>, Expected> {
             paint.extend(first(&["crop"]).map(|crop| ("crop".to_owned(), crop)));
         }
         _ => {
-            paint = map.clone();
+            paint.clone_from(map);
             if !paint.contains_key("paint") {
                 paint.shift_remove("type");
                 paint.shift_insert(0, "paint".into(), json!(kind));

@@ -48,8 +48,8 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kinds this version knows.
-    pub const KNOWN: &[Self] = &[
+    /// Every kind this version knows.
+    pub const ALL: &[Self] = &[
         Self::Frame,
         Self::Group,
         Self::Rect,
@@ -87,7 +87,7 @@ impl Kind {
     /// The kind a name stands for.
     #[must_use]
     pub fn from_name(name: &str) -> Self {
-        Self::KNOWN
+        Self::ALL
             .iter()
             .find(|kind| kind.name() == name)
             .cloned()

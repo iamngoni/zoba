@@ -9015,9 +9015,9 @@ version = "0.1.0"
 dependencies = [
  "imbl",
  "proptest",
+ "regex",
  "serde_json",
  "smallvec",
- "thiserror 2.0.24",
  "zoba-file",
 ]
 

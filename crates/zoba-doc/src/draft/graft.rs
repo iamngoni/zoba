@@ -583,30 +583,26 @@ impl Draft {
                 self.drop_unlisted(&[*child]);
                 continue;
             };
-            match target.as_id() {
-                Some(part) => {
-                    let Some(parent) = self.doc.layer(part).map(|layer| layer.parent.clone())
-                    else {
-                        continue;
-                    };
-                    let at = self
-                        .doc
-                        .children(&parent)
-                        .iter()
-                        .position(|other| *other == part)
-                        .unwrap_or(usize::MAX);
-                    self.doc.cut(part);
-                    self.doc.attach(*child, &parent, at);
-                    self.change(*child, |layer| {
-                        layer.remove(Key::Replaces);
-                    })?;
-                }
-                None => {
-                    self.doc.attach(*child, &target.first().into(), usize::MAX);
-                    self.change(*child, |layer| {
-                        layer.set(Key::Replaces, Value::Path(target.clone()))
-                    })?;
-                }
+            if let Some(part) = target.as_id() {
+                let Some(parent) = self.doc.layer(part).map(|layer| layer.parent.clone()) else {
+                    continue;
+                };
+                let at = self
+                    .doc
+                    .children(&parent)
+                    .iter()
+                    .position(|other| *other == part)
+                    .unwrap_or(usize::MAX);
+                self.doc.cut(part);
+                self.doc.attach(*child, &parent, at);
+                self.change(*child, |layer| {
+                    layer.remove(Key::Replaces);
+                })?;
+            } else {
+                self.doc.attach(*child, &target.first().into(), usize::MAX);
+                self.change(*child, |layer| {
+                    layer.set(Key::Replaces, Value::Path(target.clone()));
+                })?;
             }
         }
         Ok(())

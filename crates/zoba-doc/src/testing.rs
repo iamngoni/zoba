@@ -163,6 +163,10 @@ pub fn edits(most: usize) -> impl Strategy<Value = Vec<Edit>> {
     vec(edit(), 1..=most)
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "edits are matched by reference"
+)]
 fn pick<T: Clone>(all: &[T], index: &Index) -> Option<T> {
     (!all.is_empty()).then(|| all[index.index(all.len())].clone())
 }

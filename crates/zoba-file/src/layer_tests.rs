@@ -133,7 +133,7 @@ fn keeps_kinds_it_does_not_know() {
     assert_eq!(layer.kind, Kind::Other("hologram".into()));
     assert_eq!(layer.to_json()["type"], json!("hologram"));
     assert!(!layer.kind.holds_layers() && Kind::Group.holds_layers());
-    for kind in Kind::KNOWN {
+    for kind in Kind::ALL {
         assert_eq!(Kind::from_name(kind.name()), *kind);
     }
 }

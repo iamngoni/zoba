@@ -470,7 +470,10 @@ fn a_detached_component_leaves_nothing_of_itself_behind() {
         .remove(&path("r0w00001"), Users::Detach)
         .expect("a removal");
     assert_eq!(tree(draft.doc(), "use00001"), "Item(Icon Label Extra)");
-    assert!(draft.doc().uses_of(id("r0w00001")).is_empty());
+    assert_eq!(
+        draft.doc().uses_of(id("r0w00001")),
+        [] as [zoba_file::Id; 0]
+    );
     let label = draft.find("Label").expect("the label");
     assert_eq!(get(draft.doc(), label.first(), Key::Text), json!("Gas"));
 }
@@ -1150,7 +1153,7 @@ fn uses_a_library() {
     draft
         .remove_library("kit", Users::Detach)
         .expect("detached");
-    assert!(draft.doc().libraries().is_empty());
+    assert_eq!(draft.doc().libraries(), []);
     assert!(draft.remove_library("kit", Users::Detach).is_err());
     draft.doc().check().expect("a whole design");
 }
@@ -1344,8 +1347,11 @@ fn sets_axes() {
             .is_err()
     );
     draft.set_axes(&map(&json!({"brand": null}))).expect("gone");
-    assert!(draft.doc().axes().is_empty());
-    assert!(draft.doc().var("accent").expect("it").when.is_empty());
+    assert_eq!(draft.doc().axes(), []);
+    assert_eq!(
+        draft.doc().var("accent").expect("it").when,
+        [] as [(zoba_file::Theme, zoba_file::VarValue); 0]
+    );
     assert!(draft.set_axes(&map(&json!({"brand": []}))).is_err());
     assert!(draft.set_axes(&map(&json!({"brand": ["a", 4]}))).is_err());
     assert!(
@@ -1550,5 +1556,324 @@ fn looks_over_what_changed() {
             "rect \"C\" (c0000001): `fill` uses `$gap`, which isn't the right type for it",
             "rect \"C\" (c0000001): the asset `n0ne-1` isn't in the file",
         ]
+    );
+}
+
+#[test]
+fn finds_parts_by_names_all_the_way_in() {
+    let doc = design(&[
+        row(),
+        json!({"id": "l1st0001", "type": "frame", "name": "List", "component": true, "children": [
+            {"id": "1nner001", "type": "use", "name": "First", "of": "Row"},
+            {"id": "1nner002", "type": "use", "name": "Second", "of": "Row"},
+        ]}),
+        json!({"id": "c0lumn01", "type": "frame", "name": "Column", "component": true, "children": [{"id": "1nner003", "type": "use", "name": "Mine", "of": "List"}]}),
+        json!({"id": "use00001", "type": "use", "name": "Left", "of": "Column"}),
+    ]);
+    let draft = draft(&doc);
+    assert_eq!(
+        draft.find("Left/Second/Label"),
+        Ok(path("use00001/1nner003/1nner002/lab00001"))
+    );
+    assert_eq!(
+        draft.find("Left/Mine/First/Icon"),
+        Ok(path("use00001/1nner003/1nner001/ic0n0001"))
+    );
+    let unclear = draft.find("Left/Label").expect_err("two of them");
+    assert_eq!(unclear.why, Why::Unclear);
+    assert_eq!(
+        unclear.what,
+        "2 parts are called \"Label\". Use an ID: 1nner003/1nner001/lab00001, 1nner003/1nner002/lab00001"
+    );
+    let missing = draft.find("Left/Third/Label").expect_err("no such part");
+    assert!(missing.what.starts_with("use \"Left\" (use00001) has no part `Third/Label`. Did you mean `Label`? Its parts: 1nner003 use \"Mine\""), "{missing}");
+}
+
+#[test]
+fn named_parts_have_to_be_clear() {
+    let twice = json!({"id": "tw1ce001", "type": "frame", "name": "Twice", "component": true, "children": [{"id": "same0001", "type": "text", "name": "Same"}, {"id": "same0002", "type": "text", "name": "Same"}]});
+    let mut draft = draft(&design(&[twice]));
+    let error = draft
+        .update(&path("tw1ce001"), &map(&json!({"props": {"a": "Same"}})))
+        .expect_err("two of them");
+    assert_eq!(
+        (error.why, error.what.as_str()),
+        (
+            Why::Unclear,
+            "frame \"Twice\" (tw1ce001): `a`: 2 layers in the component are called \"Same\". Use an ID: same0001, same0002"
+        )
+    );
+    let user = draft
+        .insert_json(&path(PAGE), At::End, &json!({"type": "use", "of": "Twice"}))
+        .expect("a use");
+    let error = draft
+        .update(&user.into(), &map(&json!({"variant": "danger"})))
+        .expect_err("no variants");
+    assert!(error.what.ends_with("\"Twice\" has no variants"), "{error}");
+}
+
+#[test]
+fn a_library_that_uses_a_library_comes_apart_too() {
+    let base = std::sync::Arc::new(design(&[row()]));
+    let mut kit = blank();
+    kit.link(std::sync::Arc::new([("base".into(), base)].into()));
+    let mut kit = Draft::with_ids(&kit, IdMaker::seeded(9));
+    kit.add_library("base", "base.zob").expect("a library");
+    kit.set_vars(&map(&json!({"ink": "#000001"})))
+        .expect("a variable");
+    kit.insert_json(
+        &path(PAGE),
+        At::End,
+        &json!({"id": "ch1p0001", "type": "frame", "name": "Chip", "component": true}),
+    )
+    .expect("a component");
+    kit.insert_json(&path(PAGE), At::End, &json!({"id": "card0001", "type": "frame", "name": "Card", "component": true, "fill": "$ink", "children": [
+        {"id": "1nner001", "type": "use", "name": "Bill", "of": "base:Row"}, {"id": "1nner002", "type": "use", "name": "Tag", "of": "Chip"},
+    ]})).expect("a component");
+    let mut doc = blank();
+    doc.link(std::sync::Arc::new(
+        [("kit".into(), std::sync::Arc::new(kit.finish().0))].into(),
+    ));
+    let mut draft = Draft::with_ids(&doc, IdMaker::seeded(3));
+    draft.add_library("kit", "kit.zob").expect("a library");
+    let user = draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "use", "of": "Card", "override": {"Bill/Label": {"text": "Gas"}}}),
+        )
+        .expect("a use");
+    let before = look(draft.doc(), user);
+    assert!(before.contains("Gas"));
+    draft.detach(&user.into()).expect("plain layers");
+    assert_eq!(look(draft.doc(), user), before);
+    let [bill, tag] = draft.doc().children(&user.into()) else {
+        panic!("two layers")
+    };
+    assert_eq!(
+        (
+            get(draft.doc(), *bill, Key::Of),
+            get(draft.doc(), *tag, Key::Of)
+        ),
+        (json!("kit:base:r0w00001"), json!("kit:ch1p0001"))
+    );
+    let mut removed = Draft::new(draft.doc());
+    removed
+        .remove_library("kit", Users::Remove)
+        .expect("a removal");
+    assert_eq!(
+        tree(removed.doc(), PAGE),
+        "Card",
+        "the detached layers stay, without what still used the library"
+    );
+    draft
+        .remove_library("kit", Users::Detach)
+        .expect("a removal");
+    assert!(draft.doc().layers().all(|layer| layer.kind != Kind::Use));
+}
+
+#[test]
+fn variables_can_follow_any_type() {
+    let mut draft = draft(&blank());
+    draft
+        .set_vars(&map(
+            &json!({"gap": 8, "on": true, "font": "Inter", "a": "$gap", "b": "$on", "c": "$font"}),
+        ))
+        .expect("variables");
+    let kinds: Vec<&str> = ["a", "b", "c"]
+        .iter()
+        .map(|name| draft.doc().var(name).expect("a variable").value.type_name())
+        .collect();
+    assert_eq!(kinds, ["number", "toggle", "text"]);
+    draft
+        .set_vars(&map(
+            &json!({"gap": {"value": 8, "when": [{"size": "lg", "value": 12}]}}),
+        ))
+        .expect("a variable");
+    draft
+        .set_vars(&map(
+            &json!({"gap": {"value": 8, "when": [{"size": "xl", "value": 16}]}}),
+        ))
+        .expect("a variable");
+    draft
+        .set_vars(&map(
+            &json!({"night": {"value": 8, "when": [{"mode": "dark", "value": 16}]}}),
+        ))
+        .expect("a variable");
+    let axes: Vec<String> = draft
+        .doc()
+        .axes()
+        .iter()
+        .map(|axis| axis.values.join(","))
+        .collect();
+    assert_eq!(axes, ["default,lg,xl", "light,dark"]);
+    // Changing every value changes the type. Changing one can't.
+    draft
+        .set_vars(&map(
+            &json!({"night": {"light": "#FFFFFF", "dark": "#000000"}}),
+        ))
+        .expect("a colour now");
+    assert_eq!(
+        draft.doc().var("night").expect("it").value.type_name(),
+        "color"
+    );
+    let error = draft
+        .set_vars(&map(&json!({"night": {"dark": 4}})))
+        .expect_err("not a colour");
+    assert!(
+        error
+            .what
+            .starts_with("variable `night`: dark: expected a colour"),
+        "{error}"
+    );
+}
+
+#[test]
+fn moves_comments_and_the_design_has_a_name() {
+    let mut draft = draft(&boxes());
+    let first = Reply {
+        by: "Ada".into(),
+        agent: false,
+        at: "2026-12-23T10:00:00Z".into(),
+        text: "Here".into(),
+    };
+    let comment = draft
+        .add_comment(NewComment {
+            on: id("a0000001"),
+            x: 1.0,
+            y: 2.0,
+            first,
+        })
+        .expect("a comment");
+    draft
+        .move_comment(comment, id("b0000001"), 3.0, 4.0)
+        .expect("a move");
+    assert_eq!(
+        draft.doc().comment(comment).map(|comment| comment.on),
+        Some(id("b0000001"))
+    );
+    assert!(
+        draft
+            .move_comment(comment, id("n0where1"), 0.0, 0.0)
+            .is_err()
+    );
+    assert!(
+        draft
+            .move_comment(id("n0where1"), id("b0000001"), 0.0, 0.0)
+            .is_err()
+    );
+    draft
+        .remove(&path("b0000001"), Users::Refuse)
+        .expect("a removal");
+    assert!(
+        draft.doc().comment(comment).is_none(),
+        "it goes with what it was on"
+    );
+    draft.rename("New name");
+    assert_eq!(&**draft.doc().name(), "New name");
+}
+
+#[test]
+fn looks_over_uses_too() {
+    let doc = design(&[
+        row(),
+        json!({"id": "use00001", "type": "use", "of": "Row", "set": {"label": "Gas"}}),
+    ]);
+    let mut draft = draft(&doc);
+    // Names the component no longer has, and too many problems to list.
+    draft
+        .update(&path("r0w00001"), &map(&json!({"props": {"label": null}})))
+        .expect("a change");
+    draft
+        .update(&path("use00001"), &map(&json!({"x": 1})))
+        .expect("a change");
+    let many: Vec<Json> = (0..30)
+        .map(|at| json!({"type": "rect", "name": format!("R{at}"), "fill": "$nope"}))
+        .collect();
+    draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "frame", "children": many}),
+        )
+        .expect("a frame");
+    draft.review();
+    assert_eq!(
+        draft.warnings()[0],
+        "use of \"Row\" (use00001): `label` can't be set: the component has no part with this name"
+    );
+    assert_eq!(
+        draft.warnings().last().map(String::as_str),
+        Some("and 11 more like these")
+    );
+    let (mut doc, _) = draft.finish();
+    doc.cut(id("r0w00001"));
+    let mut draft = Draft::new(&doc);
+    draft
+        .update(&path("use00001"), &map(&json!({"x": 2})))
+        .expect("a change");
+    draft.review();
+    assert_eq!(
+        draft.warnings(),
+        ["use (use00001): its component r0w00001 isn't there"]
+    );
+    assert!(
+        draft
+            .detach(&path("use00001"))
+            .expect_err("nothing to turn it into")
+            .what
+            .contains("isn't here")
+    );
+    assert!(
+        draft
+            .update(&path("use00001"), &map(&json!({"set": {"label": "x"}})))
+            .is_err()
+    );
+    assert!(
+        draft
+            .update(&path("use00001"), &map(&json!({"variant": "x"})))
+            .is_err()
+    );
+}
+
+#[test]
+fn a_part_named_for_the_component_itself() {
+    let doc = design(&[
+        json!({"id": "card0001", "type": "frame", "name": "Card", "component": true, "fill": "#FFFFFF", "props": {"tone": {"layer": "card0001", "key": "fill"}}}),
+        json!({"id": "h0lder01", "type": "frame", "name": "Holder", "component": true, "children": [{"id": "1nner001", "type": "use", "name": "Inner", "of": "Card"}]}),
+        json!({"id": "use00001", "type": "use", "of": "Holder"}),
+        json!({"id": "use00002", "type": "use", "of": "Card"}),
+    ]);
+    let mut draft = draft(&doc);
+    draft
+        .update(
+            &path("use00001/1nner001"),
+            &map(&json!({"set": {"tone": "#EEEEEE"}})),
+        )
+        .expect("a part");
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override),
+        json!({"1nner001": {"fill": "#EEEEEE"}})
+    );
+    draft
+        .update(
+            &path("use00001/1nner001"),
+            &map(&json!({"set": {"tone": null}})),
+        )
+        .expect("back to how it was");
+    draft
+        .update(
+            &path("use00002"),
+            &map(&json!({"set": {"tone": "#EEEEEE"}})),
+        )
+        .expect("a part");
+    draft
+        .update(&path("use00002"), &map(&json!({"set": {"tone": null}})))
+        .expect("back to how it was");
+    assert_eq!(get(draft.doc(), id("use00002"), Key::Set), Json::Null);
+    assert_eq!(
+        draft.find("use00002/card0001"),
+        Ok(path("use00002")),
+        "a component's outermost layer is the use itself"
     );
 }

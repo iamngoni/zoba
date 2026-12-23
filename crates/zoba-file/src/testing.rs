@@ -194,7 +194,7 @@ pub fn value_for(key: Key) -> BoxedStrategy<Json> {
 
 /// A layer of some kind, with a handful of the keys it can have.
 pub fn layer() -> impl Strategy<Value = Layer> {
-    (id(), select(Kind::KNOWN)).prop_flat_map(|(id, kind)| {
+    (id(), select(Kind::ALL)).prop_flat_map(|(id, kind)| {
         let keys: Vec<Key> = Key::ALL
             .iter()
             .copied()

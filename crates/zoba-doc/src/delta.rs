@@ -857,7 +857,7 @@ fn entries<'v, K, V>(
 
 type Merged<V> = (Option<V>, bool);
 
-fn merge_map<K: Ord + Clone, V: Clone>(
+fn merge_map<K: Ord + Clone, V: Clone + PartialEq>(
     before: Option<&BTreeMap<K, V>>,
     after: Option<&BTreeMap<K, V>>,
     now: Option<&BTreeMap<K, V>>,
@@ -872,7 +872,13 @@ fn merge_map<K: Ord + Clone, V: Clone>(
         .collect();
     for key in keys {
         let of = |map: Option<&'_ BTreeMap<K, V>>| map.and_then(|map| map.get(key)).cloned();
-        let (value, clash) = merge(of(before).as_ref(), of(after).as_ref(), of(now).as_ref());
+        let (before, after, now) = (of(before), of(after), of(now));
+        // What the change left alone stays as it is, whatever that is now.
+        let (value, clash) = if before == after {
+            (now, false)
+        } else {
+            merge(before.as_ref(), after.as_ref(), now.as_ref())
+        };
         clashed |= clash;
         if let Some(value) = value {
             all.insert(key.clone(), value);
@@ -895,7 +901,12 @@ fn merge_props(
         .collect();
     for key in keys {
         let of = |props: Option<&Props>| props.and_then(|props| props.get(key)).cloned();
-        let (value, clash) = merge(of(before).as_ref(), of(after).as_ref(), of(now).as_ref());
+        let (before, after, now) = (of(before), of(after), of(now));
+        let (value, clash) = if before == after {
+            (now, false)
+        } else {
+            merge(before.as_ref(), after.as_ref(), now.as_ref())
+        };
         clashed |= clash;
         if let Some(value) = value {
             all.set(key, value);
@@ -916,7 +927,7 @@ fn merge_comment(before: &Comment, after: &Comment, now: &Comment) -> (Comment, 
     };
     if before.resolved != after.resolved {
         field(now.resolved == before.resolved, true, &mut || {
-            comment.resolved = after.resolved
+            comment.resolved = after.resolved;
         });
     }
     if before.first != after.first {

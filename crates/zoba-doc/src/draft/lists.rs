@@ -456,24 +456,21 @@ impl Draft {
                 Arc::make_mut(&mut self.doc.axes).retain(|axis| *axis.name != **name);
                 self.each_var(|var| {
                     var.when
-                        .retain(|(when, _)| !when.0.contains_key(name.as_str()))
+                        .retain(|(when, _)| !when.0.contains_key(name.as_str()));
                 });
                 continue;
             }
-            let words: Option<Vec<Name>> = json
-                .as_array()
-                .map(|values| {
-                    values
-                        .iter()
-                        .map(|value| {
-                            value
-                                .as_str()
-                                .filter(|value| !value.is_empty())
-                                .map(Name::from)
-                        })
-                        .collect::<Option<_>>()
-                })
-                .unwrap_or_default();
+            let words: Option<Vec<Name>> = json.as_array().map_or_default(|values| {
+                values
+                    .iter()
+                    .map(|value| {
+                        value
+                            .as_str()
+                            .filter(|value| !value.is_empty())
+                            .map(Name::from)
+                    })
+                    .collect::<Option<_>>()
+            });
             let values = words.filter(|values| !values.is_empty()).ok_or_else(|| {
                 Expected::new("a list of words, such as [\"light\",\"dark\"]", json).at(name)
             })?;
@@ -759,6 +756,22 @@ impl Draft {
         self.comment(id, |comment| comment.first.text = text.into())
     }
 
+    /// Moves a comment to another place, on the same layer or another one.
+    ///
+    /// # Errors
+    ///
+    /// Says when the comment, or what it should be on, isn't there.
+    pub fn move_comment(&mut self, id: Id, on: Id, x: f64, y: f64) -> Result<(), EditError> {
+        if self.doc.page_of(on).is_none() {
+            return Err(EditError::not_found(format!(
+                "there is no layer or page {on}"
+            )));
+        }
+        self.comment(id, |comment| {
+            (comment.on, comment.x, comment.y) = (on, Real::clamped(x), Real::clamped(y));
+        })
+    }
+
     /// Removes a comment and its answers.
     ///
     /// # Errors
@@ -881,11 +894,13 @@ impl Draft {
     pub fn review(&mut self) {
         let delta = crate::Delta::between(&self.before, &self.doc);
         let mut resolver = crate::Resolver::new(&self.doc);
-        let tops: BTreeSet<Id> = delta
+        let mut tops: Vec<Id> = delta
             .layers()
             .filter(|(_, change)| change.after.is_some())
             .filter_map(|(id, _)| self.doc.top_of(id))
             .collect();
+        tops.sort_by_cached_key(|top| self.doc.place_in_order(*top));
+        tops.dedup();
         let changed: BTreeSet<Id> = delta.layers().map(|(id, _)| id).collect();
         for top in tops {
             resolver.resolve(top);

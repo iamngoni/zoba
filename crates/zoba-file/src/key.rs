@@ -482,7 +482,7 @@ pub fn alias(name: &str) -> Option<&'static str> {
         "maxLines" | "lineClamp" => "lines",
         "textTransform" | "textCase" => "case",
         "fontFeatures" => "features",
-        "geometry" | "pathData" => "d",
+        "geometry" | "pathData" | "svgPath" | "data" => "d",
         "viewBox" => "box",
         "fillRule" => "rule",
         "innerRadius" => "hole",

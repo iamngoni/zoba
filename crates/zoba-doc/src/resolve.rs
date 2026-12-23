@@ -75,6 +75,9 @@ pub struct Used {
     pub libraries: bool,
 }
 
+/// A full theme, and the one that layers set to get it.
+type Full = (Rc<Theme>, Rc<Theme>);
+
 /// Resolves layers of one design.
 #[derive(Debug)]
 pub struct Resolver<'a> {
@@ -82,7 +85,7 @@ pub struct Resolver<'a> {
     tables: Vec<(&'a Document, VarTable<'a>)>,
     /// Full themes that have been worked out, by table and by the theme that
     /// layers set. The second `Rc` keeps the address in the key alive.
-    themes: HashMap<(usize, *const Theme), (Rc<Theme>, Rc<Theme>)>,
+    themes: HashMap<(usize, *const Theme), Full>,
     /// What couldn't be found.
     pub troubles: Vec<Trouble>,
     /// What was used.
@@ -488,7 +491,6 @@ impl<'a> Around<'_, 'a> {
     }
 
     /// Reads the layer's keys once, each into its place on the node.
-    #[expect(clippy::too_many_lines, reason = "one arm for each key")]
     fn node(&mut self) -> Option<Node> {
         let part = self.part;
         let layer = &part.layer;
@@ -506,19 +508,19 @@ impl<'a> Around<'_, 'a> {
                 (Key::W, Value::Size(size)) => node.w = self.sizing(key, size),
                 (Key::H, Value::Size(size)) => node.h = self.sizing(key, size),
                 (Key::MinW, Value::Number(least)) => {
-                    node.w_limits.0 = self.number(key, least).max(0.0)
+                    node.w_limits.0 = self.number(key, least).max(0.0);
                 }
                 (Key::MaxW, Value::Number(most)) => {
-                    node.w_limits.1 = self.number(key, most).max(0.0)
+                    node.w_limits.1 = self.number(key, most).max(0.0);
                 }
                 (Key::MinH, Value::Number(least)) => {
-                    node.h_limits.0 = self.number(key, least).max(0.0)
+                    node.h_limits.0 = self.number(key, least).max(0.0);
                 }
                 (Key::MaxH, Value::Number(most)) => {
-                    node.h_limits.1 = self.number(key, most).max(0.0)
+                    node.h_limits.1 = self.number(key, most).max(0.0);
                 }
                 (Key::Rotate, Value::Number(degrees)) => {
-                    node.rotate = self.number(key, degrees) % 360.0
+                    node.rotate = self.number(key, degrees) % 360.0;
                 }
                 (Key::Flip, Value::Flip(flip)) => node.flip = Some(*flip),
                 (Key::Place, _) => node.free = true,
@@ -534,13 +536,13 @@ impl<'a> Around<'_, 'a> {
                     node.borders = strokes
                         .iter()
                         .filter_map(|stroke| self.border(stroke))
-                        .collect()
+                        .collect();
                 }
                 (Key::Effects, Value::Effects(effects)) => {
                     node.effects = effects
                         .iter()
                         .filter_map(|effect| self.effect(effect))
-                        .collect()
+                        .collect();
                 }
                 (Key::Radius, Value::Corners(corners)) => {
                     node.radius = [
@@ -644,7 +646,7 @@ impl<'a> Around<'_, 'a> {
             },
             Kind::Text => Shape::Text(self.text(node)),
             Kind::Icon => {
-                blacken(node);
+                blacken(node, layer);
                 Shape::Icon(Icon {
                     pack: match layer.get(Key::Pack) {
                         Some(Value::Pack(pack)) => *pack,
@@ -703,7 +705,7 @@ impl<'a> Around<'_, 'a> {
     }
 
     fn text(&mut self, node: &mut Node) -> Words {
-        blacken(node);
+        blacken(node, &self.part.layer);
         let layer = &self.part.layer;
         let mut style = TextStyle {
             font: FONT.into(),
@@ -786,17 +788,17 @@ impl<'a> Around<'_, 'a> {
                 }
             }
             (Key::FontSize, Value::Number(size)) => {
-                style.size = self.number32(key, size).clamp(0.1, 10_000.0)
+                style.size = self.number32(key, size).clamp(0.1, 10_000.0);
             }
             (Key::Weight, Value::Number(weight)) => {
-                style.weight = self.number32(key, weight).clamp(1.0, 1000.0)
+                style.weight = self.number32(key, weight).clamp(1.0, 1000.0);
             }
             (Key::Italic, Value::Toggle(on)) => style.italic = self.toggle(key, on),
             (Key::LineHeight, Value::Number(height)) => {
-                style.line_height = Some(self.number32(key, height)).filter(|height| *height > 0.0)
+                style.line_height = Some(self.number32(key, height)).filter(|height| *height > 0.0);
             }
             (Key::Tracking, Value::Number(tracking)) => {
-                style.tracking = self.number32(key, tracking)
+                style.tracking = self.number32(key, tracking);
             }
             (Key::Underline, Value::Toggle(on)) => style.underline = self.toggle(key, on),
             (Key::Strike, Value::Toggle(on)) => style.strike = self.toggle(key, on),
@@ -811,8 +813,9 @@ impl<'a> Around<'_, 'a> {
 }
 
 /// Text and icons without a fill are black, so a forgotten one still shows.
-fn blacken(node: &mut Node) {
-    if node.fills.is_empty() {
+/// One that is there but hidden stays hidden.
+fn blacken(node: &mut Node, layer: &zoba_file::Layer) {
+    if layer.get(Key::Fill).is_none() {
         node.fills = Arc::from([Fill::from(Color::BLACK)]);
     }
 }

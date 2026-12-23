@@ -228,7 +228,7 @@ fn spreads_colours_that_have_no_place() {
     assert_eq!(spread(&[None, None, None]), [0.0, 0.5, 1.0]);
     assert_eq!(
         spread(&[Some(0.2), None, None, Some(0.8)]),
-        [0.2, 0.4, 0.6000000000000001, 0.8]
+        [0.2, 0.4, 0.600_000_000_000_000_1, 0.8]
     );
     assert_eq!(
         spread(&[Some(0.5), Some(0.2)]),

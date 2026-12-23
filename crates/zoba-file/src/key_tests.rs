@@ -167,7 +167,7 @@ fn knows_which_keys_fit_which_layers() {
         Key::Fill.fits(&Kind::Other("sound".into()))
             && !Key::Component.fits(&Kind::Other("sound".into()))
     );
-    for kind in Kind::KNOWN {
+    for kind in Kind::ALL {
         assert!(
             Key::X.fits(kind) && Key::Hidden.fits(kind),
             "{}",

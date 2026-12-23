@@ -21,7 +21,7 @@ use zoba_file::{
     SetValues, Theme, Value,
 };
 
-use super::{At, Draft, Users, is_component_or_set};
+use super::{Draft, Users, is_component_or_set};
 use crate::{
     Component, EditError, Part, Spec, Why,
     document::{axes_of, of, variant_of},
@@ -78,10 +78,7 @@ impl Draft {
             )));
         }
         whole.find(path).cloned().ok_or_else(|| {
-            let wanted = path
-                .inner()
-                .map(|inner| inner.to_string())
-                .unwrap_or_default();
+            let wanted = path.inner().map_or_default(|inner| inner.to_string());
             EditError::not_found(format!(
                 "{} has no part `{wanted}`. Its parts: {}",
                 self.called(&id.into()),
@@ -118,31 +115,10 @@ impl Draft {
                 return Ok(user.clone());
             }
         }
-        let mut found: Vec<&Part<'_>> = Vec::new();
-        whole.walk(&mut |part| {
-            if part.layer.name() == wanted && part.path != whole.path {
-                found.push(part);
-            }
-        });
+        let found = named_in(&whole, wanted);
         match found.as_slice() {
             [part] => Ok(part.path.clone()),
             [] => {
-                if let Some((holder, rest)) = wanted.split_once('/')
-                    && let Ok(holder) = self.part_named(user, holder)
-                {
-                    let within = whole.find(&holder);
-                    let mut inside: Vec<Path> = Vec::new();
-                    if let Some(within) = within {
-                        within.walk(&mut |part| {
-                            if part.layer.name() == rest.trim() && part.path != within.path {
-                                inside.push(part.path.clone());
-                            }
-                        });
-                    }
-                    if let [path] = inside.as_slice() {
-                        return Ok(path.clone());
-                    }
-                }
                 let mut names: Vec<String> = Vec::new();
                 whole.walk(&mut |part| names.push(part.layer.name().to_owned()));
                 let hint = did_you_mean(wanted, names.iter().map(String::as_str));
@@ -598,7 +574,7 @@ impl Draft {
                 }
             }
             self.change(owner, |layer| {
-                layer.set(Key::Props, Value::PropDefs(props.into()))
+                layer.set(Key::Props, Value::PropDefs(props.into()));
             })?;
         }
         Ok(())
@@ -868,22 +844,17 @@ impl Draft {
                 }
             }
             self.change(id, |layer| {
-                layer.set(Key::Override, Value::Overrides(moved.into()))
+                layer.set(Key::Override, Value::Overrides(moved.into()));
             })?;
         }
         if let (false, Some(Value::Set(set))) = (keep, layer.get(Key::Set)) {
-            let known: BTreeSet<Name> = self
-                .part(&start)?
-                .shows
-                .first()
-                .map(|shown| {
-                    props_of(*shown)
-                        .0
-                        .into_iter()
-                        .map(|(name, _)| name)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let known: BTreeSet<Name> = self.part(&start)?.shows.first().map_or_default(|shown| {
+                props_of(*shown)
+                    .0
+                    .into_iter()
+                    .map(|(name, _)| name)
+                    .collect()
+            });
             let mut set = (**set).clone();
             set.0.retain(|name, _| known.contains(name));
             self.change(id, |layer| layer.set(Key::Set, Value::Set(set.into())))?;
@@ -926,7 +897,7 @@ impl Draft {
             };
             match to(&inner) {
                 Some(moved) if moved != inner => self.change(child, |layer| {
-                    layer.set(Key::Replaces, Value::Path(start.join_all(&moved)))
+                    layer.set(Key::Replaces, Value::Path(start.join_all(&moved)));
                 })?,
                 None if !keep => {
                     lost += 1;
@@ -967,7 +938,7 @@ impl Draft {
                 }
             })?;
         }
-        self.finish_later(later)?;
+        self.finish_later(&later)?;
         self.check_loops(id)?;
         Ok(id)
     }
@@ -998,18 +969,30 @@ impl Draft {
             .layer(id)
             .is_some_and(|layer| is_component_or_set(layer))
     }
+}
 
-    /// Fills a slot, or a frame in this file, with new layers.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::insert`].
-    pub fn fill(&mut self, into: &Path, specs: &[Spec]) -> Result<Vec<Id>, EditError> {
-        specs
-            .iter()
-            .map(|spec| self.insert(into, At::End, spec))
-            .collect()
+/// The parts inside another that go by a name, or by several with slashes
+/// between them, from the outside in.
+fn named_in<'p, 'a>(whole: &'p Part<'a>, wanted: &str) -> Vec<&'p Part<'a>> {
+    let mut found: Vec<&Part<'_>> = Vec::new();
+    whole.walk(&mut |part| {
+        if part.layer.name() == wanted && part.path != whole.path {
+            found.push(part);
+        }
+    });
+    if found.is_empty()
+        && let Some((holder, rest)) = wanted.split_once('/')
+    {
+        for part in named_in(whole, holder.trim())
+            .into_iter()
+            .flat_map(|holder| named_in(holder, rest.trim()))
+        {
+            if !found.iter().any(|known| known.path == part.path) {
+                found.push(part);
+            }
+        }
     }
+    found
 }
 
 /// A hint that more words come after.

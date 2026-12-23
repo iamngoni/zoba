@@ -549,6 +549,51 @@ fn notes_what_it_leaves_out() {
 }
 
 #[test]
+fn takes_pins_in_any_order() {
+    let pin = |json: Json| tidy_pin(&json);
+    assert_eq!(pin(json!("bottom-right")), json!(["right", "bottom"]));
+    assert_eq!(pin(json!("Top Center")), json!(["center", "top"]));
+    assert_eq!(pin(json!(["bottom", "left"])), json!(["left", "bottom"]));
+    assert_eq!(pin(json!("center")), json!(["center", "middle"]));
+    assert_eq!(pin(json!("right")), json!(["right", "top"]));
+    assert_eq!(
+        pin(json!({"x": "right", "y": "center"})),
+        json!(["right", "middle"])
+    );
+    for odd in [json!("corner"), json!("left-ish"), json!(4)] {
+        assert_eq!(pin(odd.clone()), odd, "reading it says what is wrong");
+    }
+}
+
+#[test]
+fn size_means_letters_on_text_and_sides_elsewhere() {
+    means(
+        &Kind::Icon,
+        &json!({"size": 20}),
+        &json!({"w": 20, "h": 20}),
+    );
+    means(&Kind::Text, &json!({"size": 20}), &json!({"size": 20}));
+    means(
+        &Kind::Rect,
+        &json!({"pin": "bottom-right"}),
+        &json!({"pin": ["right", "bottom"]}),
+    );
+    let (keys, notes) = reads(
+        &Kind::Frame,
+        LayoutMode::Free,
+        None,
+        &json!({"fontSize": 20}),
+    );
+    assert_eq!(
+        (keys, notes),
+        (
+            json!({}),
+            vec!["`fontSize` does nothing on a frame, so it was left out".to_owned()]
+        )
+    );
+}
+
+#[test]
 fn says_what_it_cannot_understand() {
     let error = |kind: &Kind, json: Json| {
         let loose = read(
@@ -569,7 +614,7 @@ fn says_what_it_cannot_understand() {
             })
             .map_or_else(
                 |error| error.to_string(),
-                |error| error.map(|error| error.to_string()).unwrap_or_default(),
+                |error| error.map_or_default(|error| error.to_string()),
             )
     };
     assert_eq!(
@@ -676,4 +721,144 @@ proptest::proptest! {
             proptest::prop_assert_eq!(again.get(key), Some(value), "{}", key);
         }
     }
+}
+
+#[test]
+fn takes_every_side_by_name() {
+    let kind = &Kind::Frame;
+    means(
+        kind,
+        &json!({"padding": 8, "paddingEnd": 1, "paddingStart": 2}),
+        &json!({"padding": [8, 1, 8, 2]}),
+    );
+    means(
+        kind,
+        &json!({"paddingInline": "1rem", "paddingBlock": 2}),
+        &json!({"padding": [2, 16]}),
+    );
+    means(
+        kind,
+        &json!({"radius": 8, "topRightRadius": 1, "borderBottomLeftRadius": "2px"}),
+        &json!({"radius": [8, 1, 8, 2]}),
+    );
+    means(
+        kind,
+        &json!({"topLeftRadius": 1, "bottomRightRadius": 3}),
+        &json!({"radius": [1, 0, 3, 0]}),
+    );
+    means(kind, &json!({"rowGap": 4}), &json!({"gap": [4, 0]}));
+    means(
+        kind,
+        &json!({"horizontalGap": 4, "gap": 2}),
+        &json!({"gap": [2, 4]}),
+    );
+    means(
+        kind,
+        &json!({"strokeColor": "#111111", "strokeWeight": 2, "strokeAlign": "OUTSIDE", "strokeLinecap": "round", "strokeJoin": "bevel", "dashPattern": [4, 2]}),
+        &json!({"stroke": {"paint": "#111111", "width": 2, "align": "outside", "cap": "round", "join": "bevel", "dash": [4, 2]}}),
+    );
+    means(
+        kind,
+        &json!({"borderTop": "2px solid #111111", "borderBottom": "none"}),
+        &json!({"stroke": {"paint": "#111111", "width": [2, 0, 0, 0]}}),
+    );
+    means(
+        kind,
+        &json!({"border": "thick solid #111111"}),
+        &json!({"stroke": {"paint": "#111111", "width": 5}}),
+    );
+    means(
+        kind,
+        &json!({"borderLeft": 3, "borderRight": 1, "borderColor": "#222222"}),
+        &json!({"stroke": {"paint": "#222222", "width": [0, 1, 0, 3]}}),
+    );
+    means(
+        kind,
+        &json!({"borderStyle": "dashed", "borderColor": "#222222", "borderWidth": 2}),
+        &json!({"stroke": {"paint": "#222222", "width": 2, "dash": [6, 4]}}),
+    );
+}
+
+#[test]
+fn takes_places_and_switches_in_other_words() {
+    let kind = &Kind::Frame;
+    means(
+        kind,
+        &json!({"position": {"x": 4, "y": "8px"}}),
+        &json!({"x": 4, "y": 8}),
+    );
+    means(kind, &json!({"position": [4, 8]}), &json!({"x": 4, "y": 8}));
+    means(
+        kind,
+        &json!({"position": "absolute", "inset": 0}),
+        &json!({"place": "free", "w": "fill", "h": "fill", "x": 0, "y": 0}),
+    );
+    means(kind, &json!({"visible": false}), &json!({"hidden": true}));
+    means(kind, &json!({"display": "none"}), &json!({"hidden": true}));
+    means(
+        kind,
+        &json!({"display": "flex", "flexDirection": "column"}),
+        &json!({"layout": "column"}),
+    );
+    means(kind, &json!({"display": "flex"}), &json!({"layout": "row"}));
+    means(
+        kind,
+        &json!({"display": "grid", "gridTemplateColumns": "1fr 2fr"}),
+        &json!({"layout": "grid", "columns": ["1fr", "2fr"]}),
+    );
+    means(
+        kind,
+        &json!({"flip": "horizontal", "blend": "MULTIPLY", "alignItems": "min", "justifyContent": "max"}),
+        &json!({"flip": "x", "blend": "multiply", "align": "start", "justify": "end"}),
+    );
+    means(
+        &Kind::Text,
+        &json!({"fontStyle": "italic", "textDecoration": "underline line-through"}),
+        &json!({"italic": true, "underline": true, "strike": true}),
+    );
+    means(
+        &Kind::Icon,
+        &json!({"iconFontName": "home", "iconFont": "Lucide"}),
+        &json!({"icon": "home", "pack": "lucide"}),
+    );
+    means(
+        &Kind::Rect,
+        &json!({"src": "cat-123456", "objectFit": "contain"}),
+        &json!({"fill": {"paint": "image", "asset": "cat-123456", "fit": "contain"}}),
+    );
+    for wrong in [
+        json!({"position": "sticky"}),
+        json!({"visible": "no"}),
+        json!({"borderTop": "1px solid #000 #111"}),
+        json!({"blur": "a lot"}),
+        json!({"text": 4, "runs": 4}),
+    ] {
+        assert!(
+            read(
+                &map(&wrong),
+                kind,
+                Setting {
+                    inside: LayoutMode::Free,
+                    now: None
+                },
+                &mut Vec::new()
+            )
+            .is_err()
+                || wrong["runs"] == 4,
+            "{wrong}"
+        );
+    }
+}
+
+#[test]
+fn says_what_has_no_meaning_here() {
+    let note = |json: Json| {
+        reads(&Kind::Frame, LayoutMode::Free, None, &json)
+            .1
+            .join("; ")
+    };
+    assert!(note(json!({"parent": "x"})).contains("Give the parent as the first argument"));
+    assert!(note(json!({"margin": 4})).contains("Use the `gap` and `padding`"));
+    assert!(note(json!({"alignSelf": "center"})).contains("Wrap the layer in a frame"));
+    assert_eq!(note(json!({"zIndex": 4})), "");
 }
