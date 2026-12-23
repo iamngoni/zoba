@@ -11,6 +11,7 @@
 //! What goes in is a [`Node`](zoba_doc::Node) that layout has already placed.
 
 mod border;
+mod coat;
 mod export;
 mod fonts;
 mod icons;
@@ -21,16 +22,19 @@ mod num;
 mod paint;
 mod picture;
 mod scene;
+mod shader;
 mod shadow;
 mod shape;
 mod text;
 
+pub use coat::Stir;
 pub use export::{CantExport, Format, Shot, encode};
 pub use fonts::{FontSource, Fonts, NoSource, Supply};
 pub use icons::{IconName, find_icons, icon};
 pub use look::{Live, Look};
 pub use picture::{Picture, Pictures};
 pub use scene::{Artist, Stock};
+pub use shader::{InputKind, ShaderError, ShaderInput, shader_inputs};
 pub use text::{Glyphs, Line, SetText, TextCache, Typesetter};
 
 #[cfg(test)]

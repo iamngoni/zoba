@@ -18,7 +18,7 @@ use zoba_doc::{
 };
 use zoba_file::{Asset, Color};
 
-use crate::{Artist, Look, Shot, Stock};
+use crate::{Artist, Look, Shot, Stir, Stock};
 
 /// Pixels that can be looked at one by one.
 pub(crate) struct Photo {
@@ -82,14 +82,25 @@ pub(crate) fn photo_with(layers: &[Json], scale: f32, look: &Look<'_>) -> Photo 
     snap(&stage(layers), scale, look)
 }
 
+/// Draws layers that use some assets, and says what won't stay the same.
+pub(crate) fn photo_and_stir(assets: &[Asset], layers: &[Json], look: &Look<'_>) -> (Photo, Stir) {
+    let nodes = stage_with(assets, layers);
+    let mut artist = Artist::new(&Stock::default());
+    let photo = snap_by(&mut artist, &nodes, 1.0, look);
+    (photo, artist.stirred())
+}
+
 fn snap(nodes: &[Node], scale: f32, look: &Look<'_>) -> Photo {
+    snap_by(&mut Artist::new(&Stock::default()), nodes, scale, look)
+}
+
+fn snap_by(artist: &mut Artist, nodes: &[Node], scale: f32, look: &Look<'_>) -> Photo {
     let shot = Shot {
         area: Rect::new(0.0, 0.0, 100.0, 100.0),
         scale,
         background: Some(Color::WHITE),
     };
     let nodes: Vec<_> = nodes.iter().collect();
-    let mut artist = Artist::new(&Stock::default());
     develop(&artist.picture(&nodes, &shot, look).unwrap())
 }
 

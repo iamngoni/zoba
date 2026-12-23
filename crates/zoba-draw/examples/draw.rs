@@ -11,20 +11,31 @@
 //!
 //! `cargo run -p zoba-draw --example draw -- layers.json out.png [scale] [fonts]`
 //!
-//! `fonts` is a folder with a folder of font files for each family.
+//! `fonts` is a folder with a folder of font files for each family. A layer
+//! that uses a file names it from where the JSON file is, as in
+//! `"asset": "glow.glsl"`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     reason = "a tool for whoever works on Zoba"
 )]
 
-use std::{env, fs, path::PathBuf, sync::Arc, time::Instant};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Instant,
+};
 
+use serde_json::Value as Json;
 use zoba_doc::{
     Resolver,
-    testing::{PAGE, design, path},
+    testing::{PAGE, design_with, path},
 };
-use zoba_draw::{Artist, FontSource, Fonts, Format, Look, Shot, Stock, Supply, encode};
+use zoba_draw::{
+    Artist, FontSource, Fonts, Format, Look, Shot, Stock, Supply, encode, shader_inputs,
+};
+use zoba_file::Asset;
 
 struct Folder(Option<PathBuf>);
 
@@ -42,18 +53,58 @@ impl FontSource for Folder {
     }
 }
 
+/// Puts files in the place of their names.
+fn bring(json: &mut Json, folder: &Path, assets: &mut Vec<Asset>) {
+    match json {
+        Json::Array(all) => {
+            for json in all {
+                bring(json, folder, assets);
+            }
+        }
+        Json::Object(map) => {
+            for json in map.values_mut() {
+                bring(json, folder, assets);
+            }
+        }
+        Json::String(name) if name.contains('.') && !name.contains(' ') => {
+            let Ok(bytes) = fs::read(folder.join(name.as_str())) else {
+                return;
+            };
+            let ending = Path::new(name)
+                .extension()
+                .and_then(|ending| ending.to_str());
+            let asset = if matches!(ending, Some("glsl" | "sksl")) {
+                let text = String::from_utf8(bytes).unwrap();
+                if let Err(error) = shader_inputs(&text) {
+                    println!("{name}: {error}");
+                }
+                Asset::text(name, "text/plain", &text)
+            } else {
+                Asset::picture(name, "image/png", (1, 1), bytes)
+            };
+            asset.id.as_str().clone_into(name);
+            assets.push(asset);
+        }
+        _ => {}
+    }
+}
+
 fn main() {
     let mut args = env::args().skip(1);
-    let from = args.next().expect("a JSON file of layers");
+    let from = PathBuf::from(args.next().expect("a JSON file of layers"));
     let to = args.next().expect("where the picture goes");
     let scale = args
         .next()
         .map_or(1.0, |scale| scale.parse().expect("a number"));
     let fonts = args.next().map(PathBuf::from);
-    let layers: Vec<serde_json::Value> =
-        serde_json::from_str(&fs::read_to_string(from).unwrap()).unwrap();
+    let mut layers: Vec<Json> = serde_json::from_str(&fs::read_to_string(&from).unwrap()).unwrap();
+    let folder = from.parent().unwrap_or(Path::new("."));
+    let mut assets = Vec::new();
+    for layer in &mut layers {
+        bring(layer, folder, &mut assets);
+    }
 
-    let doc = design(&layers);
+    let doc = design_with(&assets, &layers);
     let stock = Stock {
         fonts: Fonts::new(Folder(fonts)),
         ..Stock::default()

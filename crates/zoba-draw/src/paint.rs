@@ -8,6 +8,8 @@
 
 //! Turns fills into Skia paints.
 
+use std::{collections::HashMap, rc::Rc, sync::Arc};
+
 use skia_safe::{
     BlendMode, Blender, Color4f, ColorSpace, CubicResampler, FilterMode, IRect, Image, Matrix,
     MipmapMode, Paint, PictureRecorder, Point, Rect as SkRect, RoundOut, RuntimeEffect,
@@ -16,19 +18,22 @@ use skia_safe::{
     image::RequiredProperties,
 };
 use zoba_doc::{Fill, FillKind, GradientStop};
-use zoba_file::{Blend, Fit};
+use zoba_file::{Asset, AssetData, AssetId, Blend, Fit};
 
 use crate::{
     look::Look,
     mesh::Meshes,
     num::sk_color,
     picture::{Picture, Pictures},
+    shader::{Program, Sheet},
 };
 
 /// Mixes fills, and keeps what took long to make.
 pub(crate) struct Mixer {
     pictures: Pictures,
     meshes: Meshes,
+    /// Shaders that have been read. One that can't run is `None`.
+    programs: HashMap<AssetId, Option<Rc<Program>>>,
 }
 
 impl Mixer {
@@ -36,7 +41,38 @@ impl Mixer {
         Self {
             pictures,
             meshes: Meshes::default(),
+            programs: HashMap::new(),
         }
+    }
+
+    /// A shader that is ready to run, or `None` when something is wrong with
+    /// it.
+    pub fn program(&mut self, source: &Asset) -> Option<Rc<Program>> {
+        if let Some(program) = self.programs.get(&source.id) {
+            return program.clone();
+        }
+        let program = match &source.data {
+            AssetData::Text(text) => Program::new(text).ok().map(Rc::new),
+            AssetData::Bytes(_) | AssetData::File(_) => None,
+        };
+        self.programs.insert(source.id.clone(), program.clone());
+        program
+    }
+
+    /// A picture for a shader to read, in its own pixels.
+    pub fn sheet(&self, pictures: &[Arc<Asset>], id: &str, look: &Look<'_>) -> Option<Sheet> {
+        let asset = pictures.iter().find(|asset| asset.id.as_str() == id)?;
+        let Picture::Ready(image) = self.pictures.get(asset, look.folder, look.wait) else {
+            return None;
+        };
+        let shader = image.to_shader(
+            (TileMode::Clamp, TileMode::Clamp),
+            SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear),
+            None,
+        )?;
+        #[expect(clippy::cast_precision_loss, reason = "pictures are far smaller")]
+        let size = (image.width() as f32, image.height() as f32);
+        Some(Sheet { shader, size })
     }
 
     /// The paint for a fill that covers `area`. `scale` is how many pixels a
@@ -223,7 +259,7 @@ fn fitted(image: &Image, fit: Fit, crop: [f32; 4], area: SkRect, scale: f32) -> 
 }
 
 /// What stands in for something that isn't there: a quiet checkerboard.
-fn missing(area: SkRect) -> Shader {
+pub(crate) fn missing(area: SkRect) -> Shader {
     const SIDE: f32 = 8.0;
     let tile = SkRect::from_wh(SIDE * 2.0, SIDE * 2.0);
     let mut recorder = PictureRecorder::new();

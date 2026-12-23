@@ -300,6 +300,8 @@ pub enum FillKind {
         asset: Arc<Asset>,
         /// What it is given.
         inputs: Arc<Inputs>,
+        /// The pictures its inputs name.
+        pictures: Arc<[Arc<Asset>]>,
     },
     /// A picture or shader that isn't in the file.
     Missing(AssetId),
@@ -384,6 +386,8 @@ pub enum Fx {
         asset: Arc<Asset>,
         /// What it is given.
         inputs: Arc<Inputs>,
+        /// The pictures its inputs name.
+        pictures: Arc<[Arc<Asset>]>,
     },
 }
 

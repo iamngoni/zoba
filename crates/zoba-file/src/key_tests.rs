@@ -161,7 +161,9 @@ fn knows_which_keys_fit_which_layers() {
     assert!(
         Key::Padding.fits(&Kind::Use) && Key::Set.fits(&Kind::Use) && !Key::Set.fits(&Kind::Frame)
     );
-    assert!(Key::Fill.fits(&Kind::Icon) && !Key::Fill.fits(&Kind::Note));
+    assert!(Key::Fill.fits(&Kind::Icon) && !Key::Fill.fits(&Kind::Script));
+    // A note has paper, but no border.
+    assert!(Key::Fill.fits(&Kind::Note) && !Key::Stroke.fits(&Kind::Note));
     assert!(Key::Text.fits(&Kind::Note) && !Key::Runs.fits(&Kind::Note));
     assert!(
         Key::Fill.fits(&Kind::Other("sound".into()))

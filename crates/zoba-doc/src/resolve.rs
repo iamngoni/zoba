@@ -351,6 +351,22 @@ impl<'a> Around<'_, 'a> {
         plain.into()
     }
 
+    /// The pictures that inputs name. Whether an input is a picture is up to
+    /// the shader, so what isn't one is left alone.
+    fn pictures(&mut self, key: Key, inputs: &Inputs) -> Arc<[Arc<zoba_file::Asset>]> {
+        let doc = self.part.doc_for(key);
+        let found: Arc<[_]> = inputs
+            .values()
+            .filter_map(|input| match input {
+                Input::Text(words) => doc.asset(&words.parse().ok()?).cloned(),
+                _ => None,
+            })
+            .collect();
+        let ids = found.iter().map(|asset| asset.id.clone());
+        self.resolver.used.assets.extend(ids);
+        found
+    }
+
     fn paint(&mut self, key: Key, paint: &Paint) -> Option<Fill> {
         if self.toggle(key, &paint.hidden) {
             return None;
@@ -402,6 +418,7 @@ impl<'a> Around<'_, 'a> {
                 Some(asset) => FillKind::Shader {
                     asset,
                     inputs: self.inputs(key, inputs),
+                    pictures: self.pictures(key, inputs),
                 },
                 None => FillKind::Missing(asset.clone()),
             },
@@ -484,6 +501,7 @@ impl<'a> Around<'_, 'a> {
             EffectKind::Shader { asset, inputs } => Fx::Shader {
                 asset: self.asset(KEY, asset)?,
                 inputs: self.inputs(KEY, inputs),
+                pictures: self.pictures(KEY, inputs),
             },
         })
     }

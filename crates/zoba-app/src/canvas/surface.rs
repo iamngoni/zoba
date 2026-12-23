@@ -178,7 +178,7 @@ impl Surface {
             .name("zoba-canvas".into())
             .spawn({
                 let shared = Arc::clone(&shared);
-                move || draw_until_stopped(&shared, metal, painter)
+                move || draw_until_stopped(&shared, &metal, painter)
             })?;
         Ok(Self {
             view,
@@ -227,7 +227,7 @@ impl Drop for Surface {
     }
 }
 
-fn draw_until_stopped(shared: &Shared, metal: Metal, mut painter: impl Painter) {
+fn draw_until_stopped(shared: &Shared, metal: &Metal, mut painter: impl Painter) {
     // SAFETY: Both pointers come from live objects that outlive the context.
     let backend = unsafe {
         mtl::BackendContext::new(
@@ -271,7 +271,7 @@ fn draw_until_stopped(shared: &Shared, metal: Metal, mut painter: impl Painter) 
             drawn_size = Some(viewport);
         }
         // Drawables are autoreleased, and holding on to them stalls the layer.
-        let frame = autoreleasepool(|_| draw_frame(&metal, &mut skia, &mut painter, viewport));
+        let frame = autoreleasepool(|_| draw_frame(metal, &mut skia, &mut painter, viewport));
         match frame {
             Some((next, paint)) => {
                 again = next == Next::Again;
@@ -296,7 +296,7 @@ fn draw_frame(
     // SAFETY: The texture is alive while `drawable` is.
     let texture =
         unsafe { mtl::TextureInfo::new(Retained::as_ptr(&drawable.texture()).cast_mut().cast()) };
-    let size = (viewport.width as i32, viewport.height as i32);
+    let size = (viewport.width.cast_signed(), viewport.height.cast_signed());
     let target = backend_render_targets::make_mtl(size, &texture);
     let mut surface = gpu::surfaces::wrap_backend_render_target(
         skia,
