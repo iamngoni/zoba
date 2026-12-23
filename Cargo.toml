@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/iamngoni/zoba"
+
+[workspace.dependencies]
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+gpui-kit = "=1.1.0"
+thiserror = "2"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-foundation = "0.3"
+objc2-metal = "0.3"
+objc2-quartz-core = "0.3"
+skia-safe = { version = "=0.159.0", default-features = false, features = ["binary-cache", "ganesh", "metal", "textlayout", "pdf", "svg", "webp", "jpeg", "embed-icudtl"] }
+
+[profile.dev]
+# Line numbers in panics, without the gigabytes full debug info costs.
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+# Layout, drawing and text run hot even while developing.
+opt-level = 2
+debug = false
