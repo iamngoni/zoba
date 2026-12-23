@@ -264,6 +264,7 @@ impl Scripts {
             source: ready.key.0.to_string(),
             given: ready.given.clone(),
             fresh: true,
+            shows_last: false,
         };
         let ran = sandbox.run(job, host);
         if !matches!(&ran.result, Err(error) if error.kind == ScriptErrorKind::Engine) {

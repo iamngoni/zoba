@@ -18,7 +18,7 @@ use zoba_file::{
 };
 
 use super::{Draft, Users};
-use crate::{EditError, Why, names::did_you_mean};
+use crate::{EditError, LibraryDocs, Why, names::did_you_mean};
 
 /// A remark to leave on a layer or page.
 #[derive(Clone, Debug)]
@@ -866,6 +866,13 @@ impl Draft {
         Ok(())
     }
 
+    /// Tells it which designs are behind its libraries, so that one that was
+    /// just added can be used at once.
+    pub fn link(&mut self, linked: Arc<LibraryDocs>) {
+        self.doc.link(linked);
+        self.named = None;
+    }
+
     /// Stops using a library.
     ///
     /// # Errors
@@ -907,6 +914,13 @@ impl Draft {
             resolver.resolve(top);
         }
         let mut found: Vec<String> = Vec::new();
+        for (id, change) in delta.layers() {
+            let own = change.after.as_ref().and_then(|layer| layer.theme());
+            let old = change.before.as_ref().and_then(|layer| layer.theme());
+            let trouble = own.filter(|own| Some(*own) != old);
+            let trouble = trouble.and_then(|theme| self.theme_trouble(theme));
+            found.extend(trouble.map(|what| format!("{}: {what}", self.called(&id.into()))));
+        }
         for trouble in resolver.troubles.iter().filter(|trouble| {
             trouble
                 .path

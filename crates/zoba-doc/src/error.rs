@@ -42,7 +42,8 @@ pub struct EditError {
 }
 
 impl EditError {
-    pub(crate) fn new(why: Why, what: impl Into<String>) -> Self {
+    /// Says that something can't be done, and what to do about it.
+    pub fn new(why: Why, what: impl Into<String>) -> Self {
         Self {
             why,
             what: what.into(),

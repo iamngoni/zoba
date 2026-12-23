@@ -21,6 +21,32 @@ fn x(design: &Design) -> serde_json::Value {
 }
 
 #[test]
+fn an_edit_can_be_named_after_what_it_did() {
+    let mac = Mac::new();
+    let design = mac.create("bills.zob");
+    let claude = mac.engine.join("Claude");
+    let mut tries = 0;
+    let done = design.edit_as(&USER, |now| {
+        tries += 1;
+        if tries == 1 {
+            // Somebody else is a little faster.
+            update(&design, claude.author(), "card0001", json!({"x": 7}));
+        }
+        let mut draft = zoba_doc::Draft::new(&now.doc);
+        let keys = zoba_doc::testing::map(&json!({"x": 10 * tries}));
+        draft.update(&zoba_doc::testing::path("card0001"), &keys)?;
+        let what = format!("Moved it to {}", 10 * tries);
+        Ok::<_, zoba_doc::EditError>((draft.finish().0, what.into()))
+    });
+    let made = done.unwrap().made.unwrap();
+    // It is made again on what is there now, and so is its name.
+    assert_eq!((tries, &*made.note.what), (2, "Moved it to 20"));
+    assert_eq!(x(&design), json!(20));
+    let failed = design.edit_as(&USER, |_| Err("no"));
+    assert!(matches!(failed, Err(NotMade::Failed("no"))));
+}
+
+#[test]
 fn saves_two_seconds_after_the_last_change() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");

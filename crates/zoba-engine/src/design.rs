@@ -204,14 +204,29 @@ impl Design {
         what: &str,
         mut make: impl FnMut(&Moment) -> Result<Document, E>,
     ) -> Result<Done, NotMade<E>> {
+        let what: Arc<str> = what.into();
+        self.edit_as(by, |from| Ok((make(from)?, Arc::clone(&what))))
+    }
+
+    /// Makes an edit whose name depends on what it turns out to do. `make`
+    /// gives the design with the change, and what it did in a few words.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::edit`].
+    pub fn edit_as<E>(
+        &self,
+        by: &Author,
+        mut make: impl FnMut(&Moment) -> Result<(Document, Arc<str>), E>,
+    ) -> Result<Done, NotMade<E>> {
         let mut tries = 1;
         loop {
             let from = self.now();
-            let doc = make(&from).map_err(NotMade::Failed)?;
+            let (doc, what) = make(&from).map_err(NotMade::Failed)?;
             let edit = Edit {
                 from,
                 doc,
-                what: what.into(),
+                what,
                 group: None,
             };
             match self.commit(by, &edit) {
@@ -744,8 +759,8 @@ impl Design {
     }
 
     /// Notes who has it open.
-    pub(crate) fn hold(&self, user: &str) {
-        lock(&self.0.desk).users.insert(user.into());
+    pub(crate) fn hold(&self, user: &str) -> bool {
+        lock(&self.0.desk).users.insert(user.into())
     }
 
     /// Notes that somebody doesn't have it open any more.

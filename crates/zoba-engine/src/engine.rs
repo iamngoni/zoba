@@ -209,10 +209,13 @@ impl Engine {
         let path = fs::canonicalize(path).map_err(|error| cannot_read(path, error))?;
         let opening = lock(&self.0.opening);
         let design = self.0.open_at(&path)?;
-        design.hold(by.key());
+        let is_new = design.hold(by.key());
         drop(opening);
-        // From here on, it knows what others change.
-        design.look(by);
+        // From here on, it hears what others change. Somebody who has it open
+        // already hasn't seen anything new by opening it again.
+        if is_new {
+            design.look(by);
+        }
         Ok(design)
     }
 

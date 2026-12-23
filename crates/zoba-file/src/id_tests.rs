@@ -93,6 +93,21 @@ fn names_assets_after_their_content() {
     }
 }
 
+#[test]
+fn the_name_an_asset_was_given_is_in_its_id() {
+    let name = |id: &str| id.parse::<AssetId>().unwrap().name().to_owned();
+    assert_eq!(name("dots-13fb5c"), "dots");
+    assert_eq!(name("bar-chart-13fb5c"), "bar-chart");
+    // Two that would have had the same one.
+    assert_eq!(name("dots-13fb5c-2"), "dots");
+    // A name can look like that too.
+    assert_eq!(name("v-123456-13fb5c-12"), "v-123456");
+    // Those that were made by hand have nothing to take off.
+    assert_eq!(name("dots"), "dots");
+    assert_eq!(name("bar-chart"), "bar-chart");
+    assert_eq!(name("chart-2"), "chart-2");
+}
+
 proptest! {
     #![proptest_config(config(256))]
 

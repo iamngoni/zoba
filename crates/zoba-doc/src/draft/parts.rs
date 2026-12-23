@@ -106,6 +106,10 @@ impl Draft {
             if whole.find(&path).is_some() {
                 return Ok(path);
             }
+            // A layer that is there itself needs no way through a use.
+            if whole.find(&inner).is_some() {
+                return Ok(inner);
+            }
             // The component's own outermost layer is the use itself.
             if whole
                 .shows
@@ -510,7 +514,7 @@ impl Draft {
     }
 
     /// Changes several parts of a use at once.
-    fn set_parts(&mut self, user: &Path, json: &Json) -> Result<(), EditError> {
+    pub(super) fn set_parts(&mut self, user: &Path, json: &Json) -> Result<(), EditError> {
         let map = json.as_object().ok_or_else(|| {
             Expected::new("an object such as {\"Icon\":{\"fill\":\"#C8452F\"}}", json)
         })?;
@@ -765,6 +769,38 @@ impl Draft {
                 };
                 EditError::not_found(format!("there is no theme `{word}`. {known}"))
             })
+    }
+
+    /// What is wrong with a theme, when it names something that isn't there.
+    /// The axes of libraries count, because their components have those.
+    #[must_use]
+    pub fn theme_trouble(&self, theme: &Theme) -> Option<String> {
+        let linked = self.doc.linked().values();
+        let linked = linked.flat_map(|library| library.axes().iter());
+        let axes: Vec<_> = self.doc.axes().iter().chain(linked).collect();
+        theme.0.iter().find_map(|(name, value)| {
+            let own = || axes.iter().filter(|axis| axis.name == *name);
+            if own().any(|axis| axis.values.contains(value)) {
+                return None;
+            }
+            Some(match own().next() {
+                Some(axis) => format!(
+                    "there is no theme `{name}: {value}`. `{name}` is {}",
+                    axis.values.join(" or ")
+                ),
+                None if axes.is_empty() => format!(
+                    "there is no theme `{name}: {value}`. This file has no themes yet. \
+                     `setAxes` adds one"
+                ),
+                None => {
+                    let names: Vec<&str> = axes.iter().map(|axis| &*axis.name).collect();
+                    format!(
+                        "there is no theme `{name}: {value}`. There are themes for {}",
+                        names.join(", ")
+                    )
+                }
+            })
+        })
     }
 
     /// Every part of a use, for [`Self::rekey`].

@@ -289,6 +289,24 @@ impl AssetId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The part that was made from a name, for naming what it becomes.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        let is_digest = |part: &str| part.len() == 6 && part.bytes().all(|b| b.is_ascii_hexdigit());
+        let mut name = self.as_str();
+        // Behind the digest there can be a number.
+        while let Some((start, end)) = name.rsplit_once('-') {
+            if is_digest(end) {
+                return start;
+            }
+            if !end.bytes().all(|b| b.is_ascii_digit()) {
+                break;
+            }
+            name = start;
+        }
+        self.as_str()
+    }
 }
 
 impl FromStr for AssetId {

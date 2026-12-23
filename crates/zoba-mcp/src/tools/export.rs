@@ -1,0 +1,64 @@
+//
+//  Zoba
+//  export.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Lets an agent write layers as files.
+
+use zoba_engine::Design;
+
+use super::{Run, Tool, layers, page_in_sight, version};
+use crate::{
+    Agent, Reply,
+    args::{Answer, Args},
+    camera::Camera,
+    export::{Order, write},
+};
+
+pub(super) const TOOL: Tool = Tool {
+    name: "export",
+    title: "Export layers",
+    about: "\
+Writes layers as files: png, jpeg, webp or pdf. Several layers, or a page with several screens, go \
+in a folder with a file for each, named after the layer. A pdf has a page for each layer instead. \
+Pictures are see-through where the layer is, and twice as big as the layer unless `scale` says \
+otherwise.",
+    takes: r#"{
+  "type": "object",
+  "required": ["file", "layers", "to"],
+  "properties": {
+    "file": {"type": "string", "description": "The design: a path to a .zob file, or the name of one that is open"},
+    "version": {"type": "number", "description": "See an earlier version, from `history`"},
+    "layers": {"type": "array", "items": {"type": "string"}, "description": "Layers or pages, by ID, path or name"},
+    "to": {"type": "string", "description": "The file to write, or the folder when there are several"},
+    "format": {"type": "string", "enum": ["png", "jpeg", "webp", "pdf"], "description": "Not needed when `to` ends with it"},
+    "scale": {"description": "Pixels to a unit: 2 without it. A list such as [1, 2, 3] writes one file for each", "anyOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}}]},
+    "quality": {"type": "number", "description": "For jpeg and webp, from 1 to 100: 90 without it"},
+    "background": {"type": "string", "description": "A colour to put behind it"},
+    "theme": {"description": "The theme to write it in, such as {\"mode\": \"dark\"}", "anyOf": [{"type": "string"}, {"type": "object"}]},
+    "shadows": {"type": "boolean", "description": "Make room for shadows that fall outside the layer"}
+  }
+}"#,
+    only_reads: false,
+    run: Run::OnDesign(run),
+};
+
+fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
+    let doc = version(design, args)?;
+    let layers = layers(&doc, args)?;
+    let order = Order::read(args, |path| agent.place(path))?;
+    let views = agent.desk().views(design);
+    let camera = Camera {
+        views: &views,
+        doc: &doc,
+        around: &agent.desk().surroundings(design),
+        page: page_in_sight(design, &doc),
+    };
+    let written = write(&order.make(&camera, &layers)?)?;
+    let mut reply = Reply::default();
+    reply.list("Written:", written);
+    Ok(reply)
+}

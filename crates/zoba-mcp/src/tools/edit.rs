@@ -1,0 +1,524 @@
+//
+//  Zoba
+//  edit.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Lets an agent change a design with a snippet of JavaScript.
+
+use std::{collections::HashSet, sync::Arc, time::Duration};
+
+use serde_json::Value as Json;
+use zoba_doc::{Delta, Document};
+use zoba_engine::{Design, Done, NotMade, Stopped};
+use zoba_file::{Id, Layer, Path};
+use zoba_script::ScriptErrorKind;
+use zoba_view::{Finding, Views, Weight};
+
+use super::{Run, Tool, count};
+use crate::{
+    Agent, Reply,
+    args::{Answer, Args},
+    desk::{Surroundings, lock},
+    export,
+    news::told,
+    snippet::{Bench, Hands, Work, line_of},
+};
+
+/// The most new layers whose names and IDs are given.
+const NAMED: usize = 70;
+
+/// The most mistakes and warnings that are told at once.
+const TOLD: usize = 10;
+
+/// How long to wait for fonts before looking for mistakes.
+const PATIENCE: Duration = Duration::from_secs(3);
+
+pub(super) const TOOL: Tool = Tool {
+    name: "edit",
+    title: "Change a design",
+    about: include_str!("edit.txt"),
+    takes: r#"{
+  "type": "object",
+  "required": ["file"],
+  "properties": {
+    "file": {"type": "string", "description": "The design: a path to a .zob file, or the name of one that is open"},
+    "code": {"type": "string", "description": "The JavaScript to run"},
+    "what": {"type": "string", "description": "What it does, in a few words the user will see, such as \"Adding the Bills screen\""},
+    "fix": {
+      "type": "object",
+      "description": "Runs a snippet that failed again with small changes, instead of `code`",
+      "required": ["changes"],
+      "properties": {
+        "edit": {"type": "number", "description": "The number the failed snippet was given. The last one without this"},
+        "changes": {"type": "array", "items": {"type": "object", "required": ["find", "replace"], "properties": {"find": {"type": "string"}, "replace": {"type": "string"}, "all": {"type": "boolean"}}}}
+      }
+    },
+    "check": {"type": "boolean", "description": "Whether to look for mistakes afterwards. true without this"}
+  }
+}"#,
+    only_reads: false,
+    run: Run::OnDesign(run),
+};
+
+/// What went wrong in a snippet.
+struct Failed {
+    message: String,
+    line: Option<usize>,
+    log: Vec<String>,
+    /// Whether everything that earlier snippets kept is gone.
+    has_lost_all: bool,
+}
+
+impl From<String> for Failed {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            line: None,
+            log: Vec::new(),
+            has_lost_all: false,
+        }
+    }
+}
+
+/// What came of a snippet that worked.
+struct Ended {
+    from: Document,
+    work: Work,
+    result: Option<Json>,
+    log: Vec<String>,
+    odd: Option<String>,
+}
+
+fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
+    let what = args.text(&["what", "intent", "reason", "description", "title"])?;
+    let is_checked = args.flag(&["check"])?.unwrap_or(true);
+    let bench = agent.bench(design);
+    let mut bench = lock(&bench);
+    let code = code(&bench, args)?;
+    let desk = agent.desk();
+    let around = desk.surroundings(design);
+    let views = desk.views(design);
+    let folder = design.path().parent().map(ToOwned::to_owned);
+    let mut ended = None;
+    let done = design.edit_as(agent.author(), |now| -> Result<_, Failed> {
+        let mut hands = Hands::new(
+            agent,
+            &now.doc,
+            views.branch(),
+            &around,
+            folder.clone().unwrap_or_default(),
+            design.selection(),
+        );
+        let ran = bench.run(&code, &mut hands).map_err(|error| Failed {
+            has_lost_all: true,
+            ..error.to_string().into()
+        })?;
+        let result = ran.result.map_err(|error| Failed {
+            has_lost_all: matches!(
+                error.kind,
+                ScriptErrorKind::Time | ScriptErrorKind::Memory | ScriptErrorKind::Engine
+            ),
+            message: error.message,
+            line: error.line,
+            log: ran.log.clone(),
+        })?;
+        let work = hands.finish()?;
+        let label: Arc<str> = what
+            .as_deref()
+            .map_or_else(|| label(&now.doc, &work), ToOwned::to_owned)
+            .into();
+        let doc = work.doc.clone();
+        // Whoever prints says by that what is worth seeing. And the layers
+        // that were made are listed anyway.
+        let is_worth_it = |result: &Json| ran.log.is_empty() && !is_made(result, &work.delta);
+        let result = result.filter(|result| !ran.is_last || is_worth_it(result));
+        ended = Some(Ended {
+            from: now.doc.clone(),
+            work,
+            result,
+            log: ran.log,
+            odd: ran.odd,
+        });
+        Ok((doc, label))
+    });
+    let (done, ended) = match (done, ended) {
+        (Ok(done), Some(ended)) => (done, ended),
+        (Err(NotMade::Failed(failed)), _) => return Ok(mistake(&mut bench, code, &failed)),
+        (Err(NotMade::Stopped(stopped)), _) => return Ok(refusal(&mut bench, code, &stopped)),
+        (Ok(_), None) => return Err("the snippet didn't run".to_owned()),
+    };
+    bench.keep();
+    drop(bench);
+    let mut reply = Reply::default();
+    said(&ended, &mut reply);
+    changed(&done, &ended, &mut reply);
+    match export::write(&ended.work.files) {
+        Ok(written) => reply.list("Written:", written),
+        Err(error) => reply.say(&format!("Not written: {error}")),
+    }
+    let warnings = &ended.work.warnings;
+    reply.list("Take note:", warnings.iter().take(TOLD));
+    if warnings.len() > TOLD {
+        reply.say(&format!("… and {} more", warnings.len() - TOLD));
+    }
+    if done.made.is_some() {
+        let tops = touched(&views, &ended.from, &done.now.doc, &ended.work.delta);
+        let what = done.made.as_ref().map(|made| Arc::clone(&made.note.what));
+        design.work(agent.author(), tops.clone(), what.as_deref().unwrap_or(""));
+        if is_checked {
+            checked(
+                &views,
+                &around,
+                &ended.from,
+                &done.now.doc,
+                &tops,
+                &mut reply,
+            );
+        }
+    }
+    if let Some(news) = &done.news {
+        reply.list("Changed by others since you last looked:", told(news));
+    }
+    if reply.parts.is_empty() {
+        reply.say("Done. Nothing was changed, printed or returned.");
+    }
+    reply.parts.extend(ended.work.shown.parts);
+    Ok(reply)
+}
+
+/// Whether this is only the ID of a layer that was made, or a list of them.
+fn is_made(result: &Json, delta: &Delta) -> bool {
+    let is_new = |json: &Json| {
+        let id = json.as_str().and_then(|id| id.parse::<Id>().ok());
+        id.is_some_and(|id| {
+            let mut layers = delta.layers();
+            layers.any(|(own, change)| own == id && change.before.is_none())
+        })
+    };
+    match result {
+        Json::Array(all) => !all.is_empty() && all.iter().all(is_new),
+        one => is_new(one),
+    }
+}
+
+/// The snippet to run, or an earlier one with changes.
+fn code(bench: &Bench, args: &mut Args) -> Answer<String> {
+    let fix = args.map(&["fix"])?;
+    // As Pen has it.
+    let number = args.count(&["editId"])?;
+    let edits = args.take(&["edits"]);
+    let code = args.text(&["code", "js", "javascript", "script", "snippet"])?;
+    if let Some(fix) = fix {
+        let mut fix = Args::new(fix);
+        let number = fix.count(&["edit", "editId", "id"])?;
+        let changes = fix.take(&["changes", "edits"]);
+        return bench.mended(number, &changes.unwrap_or(Json::Array(Vec::new())));
+    }
+    if number.is_some() || edits.is_some() {
+        return bench.mended(number, &edits.unwrap_or(Json::Array(Vec::new())));
+    }
+    let code = code.ok_or_else(|| {
+        "`code` is missing: the JavaScript to run, such as \
+         insert({type: \"frame\", name: \"Home\", w: 402, h: 874})"
+            .to_owned()
+    })?;
+    // Some agents write code the way they do in a chat.
+    let bare = code.trim();
+    let bare = bare.strip_prefix("```").and_then(|rest| {
+        let (_, rest) = rest.split_once('\n')?;
+        rest.trim_end().strip_suffix("```")
+    });
+    Ok(bare.map_or_else(|| code.clone(), ToOwned::to_owned))
+}
+
+/// What a snippet does, when the agent doesn't say.
+fn label(before: &Document, work: &Work) -> String {
+    let tally = Tally::of(before, &work.doc, &work.delta);
+    let first = tally.made.first().map(|id| (&work.doc, *id));
+    let first = first.or_else(|| tally.changed.first().map(|id| (&work.doc, *id)));
+    let first = first.or_else(|| tally.removed.first().map(|id| (before, *id)));
+    let verb = if !tally.made.is_empty() {
+        "Made"
+    } else if !tally.changed.is_empty() {
+        "Changed"
+    } else if !tally.removed.is_empty() {
+        "Removed"
+    } else {
+        return "Changed the design".to_owned();
+    };
+    let name = first.and_then(|(doc, id)| {
+        let layer = doc.layer(id)?;
+        doc.title(layer)
+            .map(|title| title.chars().take(40).collect::<String>())
+    });
+    let all = tally.made.len() + tally.changed.len() + tally.removed.len();
+    match (name, all) {
+        (Some(name), 1) => format!("{verb} \"{name}\""),
+        (Some(name), all) => format!("{verb} \"{name}\" and {} more", all - 1),
+        (None, all) => format!("{verb} {}", count(all, "layer")),
+    }
+}
+
+/// What was made, changed and removed, without what is in something that was
+/// made or removed.
+#[derive(Debug, Default)]
+struct Tally {
+    made: Vec<Id>,
+    changed: Vec<Id>,
+    removed: Vec<Id>,
+    /// How many layers were made, with everything in them.
+    all_made: usize,
+    all_removed: usize,
+}
+
+impl Tally {
+    fn of(before: &Document, after: &Document, delta: &Delta) -> Self {
+        let mut tally = Self::default();
+        let is_inside = |doc: &Document, other: &Document, layer: &Layer| {
+            let parent = layer.parent.first();
+            doc.layer(parent).is_some() && other.layer(parent).is_none()
+        };
+        for (id, change) in delta.layers() {
+            match (&change.before, &change.after) {
+                (None, Some(layer)) => {
+                    tally.all_made += 1;
+                    if !is_inside(after, before, layer) {
+                        tally.made.push(id);
+                    }
+                }
+                (Some(layer), None) => {
+                    tally.all_removed += 1;
+                    if !is_inside(before, after, layer) {
+                        tally.removed.push(id);
+                    }
+                }
+                _ => tally.changed.push(id),
+            }
+        }
+        // The order they are drawn in says more than that of their IDs.
+        let mut order = Vec::new();
+        for page in after.pages() {
+            after.walk(&page.id.into(), &mut |layer, _| {
+                order.push(layer.id);
+                true
+            });
+        }
+        let in_order = |ids: &[Id]| -> Vec<Id> {
+            let wanted: HashSet<Id> = ids.iter().copied().collect();
+            let there = order.iter().filter(|id| wanted.contains(id));
+            there.copied().collect()
+        };
+        tally.made = in_order(&tally.made);
+        tally.changed = in_order(&tally.changed);
+        tally
+    }
+}
+
+/// What the snippet printed and returned.
+fn said(ended: &Ended, reply: &mut Reply) {
+    for line in &ended.log {
+        reply.say(line);
+    }
+    match &ended.result {
+        None | Some(Json::Null) => {}
+        Some(Json::String(text)) => reply.say(text),
+        Some(result) => reply.say(&result.to_string()),
+    }
+    if let Some(odd) = &ended.odd {
+        reply.say(&format!("Take note: in what it returned, {odd}"));
+    }
+}
+
+/// What is different now.
+fn changed(done: &Done, ended: &Ended, reply: &mut Reply) {
+    let Some(made) = &done.made else { return };
+    let after = &ended.work.doc;
+    let tally = Tally::of(&ended.from, after, &ended.work.delta);
+    let mut parts = Vec::new();
+    if tally.all_made > 0 {
+        parts.push(format!("made {}", count(tally.all_made, "layer")));
+    }
+    if !tally.changed.is_empty() {
+        parts.push(format!("changed {}", tally.changed.len()));
+    }
+    if tally.all_removed > 0 {
+        parts.push(format!("removed {}", tally.all_removed));
+    }
+    let what = if parts.is_empty() {
+        "Done".to_owned()
+    } else {
+        let line = parts.join(", ");
+        let mut letters = line.chars();
+        let first = letters.next().map(|first| first.to_uppercase().to_string());
+        format!("{}{}", first.unwrap_or_default(), letters.as_str())
+    };
+    reply.say(&format!("{what}. This is version {}.", made.note.revision));
+    let mut left = NAMED;
+    for id in &tally.made {
+        if left == 0 {
+            reply.say("… and more. `read` lists them");
+            break;
+        }
+        reply.say(&format!("- {}", named(after, *id, &mut left)));
+    }
+}
+
+/// A new layer with the ones in it that have names, so that an agent can find
+/// them again.
+fn named(doc: &Document, id: Id, left: &mut usize) -> String {
+    let parent = doc.layer(id).map(|layer| doc.called(&layer.parent));
+    let parent = parent.map_or_default(|parent| format!(" in {parent}"));
+    *left = left.saturating_sub(1);
+    let mut inside = Vec::new();
+    let mut lost = 0;
+    doc.walk_in(id, &mut |layer, _| {
+        if layer.get(zoba_file::Key::Name).is_some() {
+            if *left > 0 {
+                inside.push(format!("{} {}", layer.name(), layer.id));
+                *left -= 1;
+            } else {
+                lost += 1;
+            }
+        }
+        true
+    });
+    if lost > 0 {
+        inside.push(format!("and {lost} more"));
+    }
+    let line = format!("{}{parent}", doc.called(&id.into()));
+    if inside.is_empty() {
+        line
+    } else {
+        format!("{line}: {}", inside.join(", "))
+    }
+}
+
+/// The layers on pages that may look different now.
+fn touched(views: &Views, before: &Document, after: &Document, delta: &Delta) -> Vec<Id> {
+    let touched = delta.touched(before, after);
+    let is_shared = touched.everything
+        || !touched.vars.is_empty()
+        || !touched.assets.is_empty()
+        || touched.layers.iter().any(|id| {
+            let own = |doc: &Document| doc.layer(*id).is_some_and(|layer| layer.is_component());
+            own(before) || own(after)
+        });
+    let pages = after.pages().iter();
+    let tops = pages.flat_map(|page| after.children(&page.id.into()));
+    if !is_shared {
+        return tops
+            .filter(|id| touched.tops.contains(id))
+            .copied()
+            .collect();
+    }
+    let tops: Vec<Id> = tops.copied().collect();
+    let laid = views.of(after).tops(&tops);
+    let matters = laid.iter().filter(|top| {
+        let id = top.node.path.first();
+        touched.matters_to(id, &top.used)
+    });
+    matters.map(|top| top.node.path.first()).collect()
+}
+
+/// Looks for mistakes that weren't there before.
+fn checked(
+    views: &Views,
+    around: &Surroundings,
+    before: &Document,
+    after: &Document,
+    tops: &[Id],
+    reply: &mut Reply,
+) {
+    let look = around.look();
+    // The old version first, so that the new one is what is remembered.
+    let known = views.branch().of(before).check(tops, &look);
+    let view = views.settled(after, tops, PATIENCE);
+    let found = view.check(tops, &look);
+    let fresh: Vec<Finding> = found
+        .into_iter()
+        .filter_map(|mut finding| {
+            let same = known
+                .iter()
+                .filter(|known| known.problem == finding.problem);
+            let old: Vec<&Path> = same
+                .flat_map(|known| &known.places)
+                .map(|spot| &spot.path)
+                .collect();
+            let had_places = !finding.places.is_empty();
+            finding.places.retain(|spot| !old.contains(&&spot.path));
+            let is_new = if had_places {
+                !finding.places.is_empty()
+            } else {
+                !known.contains(&finding)
+            };
+            is_new.then_some(finding)
+        })
+        .collect();
+    let (sure, maybe): (Vec<&Finding>, Vec<&Finding>) = fresh
+        .iter()
+        .partition(|finding| finding.weight() != Weight::Maybe);
+    reply.list("This looks wrong now:", sure.iter().take(TOLD));
+    if sure.len() > TOLD {
+        reply.say(&format!(
+            "… and {} more. `check` lists them all",
+            sure.len() - TOLD
+        ));
+    }
+    if !maybe.is_empty() {
+        reply.say(&format!(
+            "{} may be wrong too. `check` says what",
+            count(maybe.len(), "other thing")
+        ));
+    }
+}
+
+/// Says why a snippet didn't work, and how to try again.
+fn mistake(bench: &mut Bench, code: String, failed: &Failed) -> Reply {
+    let mut reply = Reply::error(match failed.line {
+        Some(line) => format!("Line {line}: {}", failed.message),
+        None => failed.message.clone(),
+    });
+    let line = failed.line.and_then(|line| line_of(&code, line));
+    reply.say(&line.unwrap_or_default());
+    let number = bench.failed(code);
+    reply.say(&format!(
+        "Nothing was changed. To run it again with a small change, use \
+         `fix: {{edit: {number}, changes: [{{find, replace}}]}}` instead of `code`."
+    ));
+    if failed.has_lost_all {
+        reply.say("What earlier snippets kept in globals is gone too.");
+    }
+    reply.list("It printed:", &failed.log);
+    reply
+}
+
+/// Says whose work a snippet would have undone.
+fn refusal(bench: &mut Bench, code: String, stopped: &Stopped) -> Reply {
+    let mut reply = match stopped {
+        Stopped::Stale => Reply::error(
+            "Nothing was changed, because others kept changing the same things meanwhile.",
+        ),
+        Stopped::Refused(refused) => {
+            let mut reply = Reply::error("Nothing was changed, because it would undo this:");
+            for clash in refused.clashes.iter().take(TOLD) {
+                reply.say(&format!("- {clash}"));
+            }
+            if refused.clashes.len() > TOLD {
+                reply.say(&format!("… and {} more", refused.clashes.len() - TOLD));
+            }
+            if let Some(news) = &refused.news {
+                reply.list("Changed by others since you last looked:", told(news));
+            }
+            reply
+        }
+    };
+    let number = bench.failed(code);
+    reply.say(&format!(
+        "Look at what is there now. If your change still makes sense, \
+         `fix: {{edit: {number}, changes: []}}` runs it again as it is."
+    ));
+    reply
+}

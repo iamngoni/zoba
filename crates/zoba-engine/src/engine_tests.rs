@@ -139,6 +139,28 @@ fn agents_have_names_of_their_own() {
 }
 
 #[test]
+fn opening_a_design_again_is_not_a_look_at_it() {
+    let mac = Mac::new();
+    let design = mac.create("bills.zob");
+    let (claude, codex) = (mac.engine.join("Claude"), mac.engine.join("Codex"));
+    let open = |who: &Author| mac.engine.open(&design.path(), who).unwrap();
+    open(claude.author());
+    open(codex.author());
+    update(&design, codex.author(), "card0001", json!({"x": 10}));
+    // Every tool an agent uses opens the design, and that shouldn't hide what
+    // others did.
+    open(claude.author());
+    let news = design.look(claude.author()).unwrap();
+    assert_eq!(news.changes.len(), 1);
+    assert!(design.look(claude.author()).is_none());
+    // After it was closed there is nothing to compare with.
+    update(&design, codex.author(), "card0001", json!({"x": 20}));
+    mac.engine.close(&design, claude.author()).unwrap();
+    open(claude.author());
+    assert!(design.look(claude.author()).is_none());
+}
+
+#[test]
 fn a_design_stays_open_until_the_last_one_leaves() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");

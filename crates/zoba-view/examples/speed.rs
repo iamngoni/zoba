@@ -66,8 +66,17 @@ fn main() {
         .iter()
         .flat_map(|page| doc.children(&page.id.into()).to_vec())
         .collect();
-    // The fonts come first, so they don't count.
-    drop(Views::new(&studio).settled(&doc, &tops, Duration::from_mins(3)));
+    // Right after a start there is nothing yet: no artists and no fonts.
+    let views = Views::new(&studio);
+    timed("lay out one screen, cold", || {
+        drop(views.of(&doc).tops(&tops[..1]));
+    });
+    timed("lay out all of it, cold", || {
+        drop(views.of(&doc).tops(&tops));
+    });
+    timed("wait for its fonts", || {
+        drop(views.settled(&doc, &tops, Duration::from_mins(3)));
+    });
 
     // As if it had just been started, but with its fonts.
     let views = Views::new(&studio);

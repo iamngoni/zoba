@@ -13,6 +13,7 @@
 //! From a view come pictures, where everything is, and what looks wrong.
 
 mod affine;
+mod arrange;
 mod check;
 mod hit;
 mod laid;
@@ -22,6 +23,7 @@ mod studio;
 mod view;
 
 pub use affine::Affine;
+pub use arrange::{Axis, LineUp};
 pub use check::{Edge, Finding, Line, Problem, Spot, Weight};
 pub use laid::{Laid, Placed};
 pub use shot::{Behind, NoPicture, Subject, Taken, Wish};

@@ -54,7 +54,8 @@ pub(super) fn look(
     found: &mut Vec<Finding>,
 ) {
     let is_judged = |sight: &&Sight<'_>| {
-        !sight.is_changed && sight.seen.w > 1.0 && sight.seen.h > 1.0 && sight.way.is_upright()
+        let line = sight.in_place();
+        !sight.is_changed && line.w > 1.0 && line.h > 1.0 && sight.way.is_upright()
     };
     let sights: Vec<&Sight<'_>> = walk.sights.iter().filter(is_judged).collect();
     let areas = sights.iter().map(|sight| sight.seen);
@@ -129,7 +130,8 @@ fn judge(sight: &Sight<'_>, ground: &Ground) -> Option<Problem> {
     let enough = if size >= DISPLAY { LOST } else { needs };
     let mut worst: Option<(f64, Color, Color)> = None;
     let (mut low, mut seen) = (0, 0);
-    let places = (0..PLACES).map(|place| part(&sight.seen, place));
+    let line = sight.in_place();
+    let places = (0..PLACES).map(|place| part(&line, place));
     for place in places {
         if sight.over.iter().any(|(over, _)| over.overlaps(&place)) {
             continue;
@@ -166,12 +168,13 @@ fn part(line: &Rect, place: u8) -> Rect {
     Rect::new(line.x + w * f64::from(place), line.y, w, line.h)
 }
 
+/// A colour that lets more through.
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "between 0 and 255"
 )]
-fn faded(color: Color, solid: f32) -> Color {
+pub(super) fn faded(color: Color, solid: f32) -> Color {
     color.with_alpha((f32::from(color.a) * solid.clamp(0.0, 1.0)).round() as u8)
 }
 
@@ -238,10 +241,16 @@ impl Ground {
             clippy::cast_sign_loss,
             reason = "clamped to the picture first, which is never that big"
         )]
-        let pixel = |at: f64, size: usize| (at * self.scale).clamp(0.0, size as f64 - 1.0) as usize;
-        let (x, y) = (part.x - self.area.x, part.y - self.area.y);
-        let across = pixel(x, self.size.0)..=pixel(x + part.w, self.size.0);
-        let down = pixel(y, self.size.1)..=pixel(y + part.h, self.size.1);
+        let pixels = |start: f64, long: f64, size: usize| {
+            let most = size as f64 - 1.0;
+            let first = (start * self.scale).clamp(0.0, most) as usize;
+            // The one it ends in, which isn't the one after it when it ends
+            // where that begins.
+            let last = ((start + long) * self.scale).ceil() - 1.0;
+            first..=(last.clamp(0.0, most) as usize).max(first)
+        };
+        let across = pixels(part.x - self.area.x, part.w, self.size.0);
+        let down = pixels(part.y - self.area.y, part.h, self.size.1);
         let mut sums = [0_u64; 3];
         let mut count = 0;
         for y in down {

@@ -580,6 +580,44 @@ fn copies_layers() {
 }
 
 #[test]
+fn a_copy_can_be_different_inside() {
+    let doc = design(&[
+        row(),
+        json!({"id": "b0x00001", "type": "frame", "name": "Box", "children": [
+            {"id": "use00001", "type": "use", "name": "Bill", "of": "Row"},
+            {"id": "t1tle001", "type": "text", "name": "Title", "text": "Bills"},
+        ]}),
+    ]);
+    for (key, title, bill) in [
+        ("override", "Title", "Bill/Label"),
+        ("descendants", "t1tle001", "use00001/lab00001"),
+    ] {
+        let mut draft = draft(&doc);
+        let changes = json!({"name": "Copy", key: {
+            title: {"text": "Rent"},
+            bill: {"text": "Gas"},
+        }});
+        let copy = draft.copy(&path("b0x00001"), &path(PAGE), At::End, &map(&changes));
+        let copy = copy.expect("a copy");
+        let [use_id, title_id] = draft.doc().children(&copy.into()) else {
+            panic!("two layers")
+        };
+        assert_eq!(get(draft.doc(), *title_id, Key::Text), json!("Rent"));
+        let label = Path::from(*use_id).join(id("lab00001"));
+        let part = draft.part(&label).expect("the label");
+        assert_eq!(part.layer.to_json()["text"], json!("Gas"));
+        // The one that was copied is as it was.
+        assert_eq!(get(draft.doc(), id("t1tle001"), Key::Text), json!("Bills"));
+        assert!(draft.warnings().is_empty(), "{:?}", draft.warnings());
+    }
+    let mut draft = draft(&doc);
+    let changes = map(&json!({"override": {"Nope": {"text": "Gas"}}}));
+    let wrong = draft.copy(&path("b0x00001"), &path(PAGE), At::End, &changes);
+    let wrong = wrong.expect_err("nothing is called that").to_string();
+    assert!(wrong.contains("has no part `Nope`"), "{wrong}");
+}
+
+#[test]
 fn copying_a_part_gives_plain_layers() {
     let doc = design(&[
         row(),
@@ -1894,4 +1932,70 @@ fn a_part_named_for_the_component_itself() {
         Ok(path("use00002")),
         "a component's outermost layer is the use itself"
     );
+}
+
+#[test]
+fn a_theme_that_is_not_there_is_mentioned() {
+    let mut draft = Draft::new(&design(&[
+        json!({"id": "card0001", "type": "frame", "name": "Card"}),
+    ]));
+    let card = path("card0001");
+    let warned = |draft: &mut Draft, theme: Json| {
+        draft.forget_warnings();
+        draft.update(&card, &map(&json!({"theme": theme}))).unwrap();
+        draft.review();
+        draft.warnings().to_vec()
+    };
+    assert_eq!(
+        warned(&mut draft, json!({"mode": "dark"})),
+        [
+            "frame \"Card\" (card0001): there is no theme `mode: dark`. This file has no themes \
+             yet. `setAxes` adds one"
+        ]
+    );
+    draft
+        .set_axes(&map(&json!({"mode": ["light", "dark"]})))
+        .unwrap();
+    assert!(warned(&mut draft, json!({"mode": "light"})).is_empty());
+    let odd = warned(&mut draft, json!({"mode": "dusk"}));
+    assert_eq!(
+        odd,
+        ["frame \"Card\" (card0001): there is no theme `mode: dusk`. `mode` is light or dark"]
+    );
+    let odd = warned(&mut draft, json!({"size": "big"}));
+    assert_eq!(
+        odd,
+        ["frame \"Card\" (card0001): there is no theme `size: big`. There are themes for mode"]
+    );
+}
+
+#[test]
+fn a_layer_described_in_json_takes_the_place_of_another() {
+    let row = json!({
+        "id": "row00001", "type": "frame", "name": "Row", "layout": "row", "w": 200, "children": [
+            {"id": "rent0001", "type": "text", "name": "Rent", "text": "Rent"},
+            {"id": "gas00001", "type": "text", "name": "Gas", "text": "Gas"},
+        ],
+    });
+    let mut draft = Draft::new(&design(&[row]));
+    // In a row `grow` means to fill, which only makes sense in there.
+    let new = json!({"type": "frame", "name": "Rent row", "flexGrow": 1, "children": [{"type": "text", "text": "R7,500"}]});
+    let id = draft.replace_json(&path("rent0001"), &new).unwrap();
+    assert_eq!(id.to_string(), "rent0001");
+    let doc = draft.doc();
+    let children = doc.children(&path("row00001"));
+    assert_eq!(
+        children,
+        ["rent0001", "gas00001"].map(|id| id.parse().unwrap())
+    );
+    let made = doc.layer(id).unwrap().to_json();
+    assert_eq!(
+        (&made["name"], &made["w"]),
+        (&json!("Rent row"), &json!("fill"))
+    );
+    assert_eq!(doc.children(&id.into()).len(), 1);
+    let wrong = draft.replace_json(&path("gas00001"), &json!({"type": "sofa"}));
+    assert!(wrong.is_err());
+    let gone = draft.replace_json(&path("gone0001"), &json!({"type": "rect"}));
+    assert!(gone.is_err());
 }

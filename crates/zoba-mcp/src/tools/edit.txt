@@ -1,0 +1,27 @@
+Reads and changes a design with JavaScript. All of a snippet's changes are made together, as one step for undo, and none are when it fails. The answer has what it printed and returned, the IDs of what it made, and anything that looks wrong now.
+
+A target is a layer's ID, its name when only one layer has it, "useId/partId" or "Bill/Label" for a part of a component that is used, or a layer that find gave. Most functions take a list of targets too.
+
+insert(parent, layer, at?) → id. Without a parent it goes on the page the user sees. at: 0, "start", "end", {before: target} or {after: target}
+update(target, changes) · replace(target, layer) → id · move(target, parent, at?) · remove(target)
+copy(target, parent?, changes?, at?) → id. changes.override changes what is inside, by name: {override: {Title: {text: "Gas"}}}. Copying a component makes a use of it
+find(query) → the one layer that fits · findAll(query) → a list. query: "Name", /pattern/i or {type, name, text, of, var, in, …any key}
+get(target, {depth, inside, values}) → the layer with its children · box(target) → {x, y, w, h, pageX, pageY}
+walk(target?, (layer, at) => …, {inside, values}) → what the function returned. at: {depth, index, page, parent, box, skip()}
+pages() · currentPage() · addPage(name) → id · copyPage · movePage · removePage · selection()
+variables() · setVariables({ink: "#17231F", surface: {light: "#FFF", dark: "#111"}, gap: 16}) · renameVariable(from, to) · axes() · setAxes({mode: ["light", "dark"]})
+wrap(targets, frame?) → id, puts a frame around layers where they are · unwrap(target) · align(targets, "left"|"center"|"right"|"top"|"middle"|"bottom") · spaceOut(targets, "x"|"y", gap?) · detach(use)
+emptySpace({w, h, near?, side?, gap?}) → {x, y} · screenshot(targets, {size: "detail"}) · exportTo(targets, "png", "folder/")
+writeAsset("dots.js", text) → id · readAsset(id) · editAsset(id, [{find, replace}]) → id · addPicture(path) → id
+useLibrary("kit", "../kit.zob"), then of: "kit:Button"
+print(…) shows values. When nothing is printed, so does the last line, such as find("Total"). A global without const, such as ids = {}, is still there in the next snippet.
+
+Layers are {type, name, …}: frame, group, rect, ellipse, polygon, path, text, icon, use, script, web or note, with what is in them in `children`. Names from CSS, Figma and Pen are understood too.
+Place and size: x, y, w, h. A size is a number, "hug" or "fill". minW, maxW, rotate, place: "free", pin: ["right", "top"]
+Frames: layout: "row"|"column"|"grid", gap, padding: 16 or [24, 20], justify: "start"|"center"|"end"|"between", align: "start"|"center"|"end"|"stretch", wrap, columns: 3 or ["1fr", 200], clip
+Look: fill: "#17231F", "$ink", {paint: "linear", angle: 180, stops: [["#FFF", 0], ["#000", 1]]} or {paint: "image", asset: id, fit: "cover"}, or a list. stroke: {paint: "$line", width: 1}. radius: 12. effects: [{effect: "shadow", y: 4, blur: 16, color: "#0002"}]. opacity, blend
+Text: text, font: "Inter", size, weight, lineHeight: 1.4, tracking, textAlign, lines: 2, case: "upper", runs: [{text: "Due "}, {text: "Friday", weight: 700}]
+Icons: {type: "icon", pack: "lucide", icon: "house", w: 20, h: 20, fill: "$ink"}
+Components: component: true and props: {label: "Title"} on a frame. Then {type: "use", of: "Button", set: {label: "Pay"}}. variants: {tone: ["primary", "quiet"]} on a frame that holds one of each
+
+A screen without x and y goes next to the others. Give layers names, use layouts instead of x and y inside screens, and variables for colours that come back.

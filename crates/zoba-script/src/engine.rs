@@ -199,6 +199,7 @@ impl<'a> Engine<'a> {
                         result: Err(error),
                         log: Vec::new(),
                         odd: None,
+                        is_last: false,
                     };
                 }
             },
@@ -220,7 +221,8 @@ impl<'a> Engine<'a> {
 
     fn play(&self, ctx: &Ctx<'_>, loaded: &Loaded, job: &Job) -> Ran {
         let (mut stage, mut odd) = (Stage::Reading, None);
-        let result = evaluate(ctx, loaded, job, &mut stage, &mut odd)
+        let mut is_last = false;
+        let result = evaluate(ctx, loaded, job, &mut stage, &mut odd, &mut is_last)
             .map_err(|error| self.explain(ctx, error, &job.file, stage))
             .and_then(|text| {
                 text.map(|text| serde_json::from_str(&text).map_err(ScriptError::engine))
@@ -232,7 +234,12 @@ impl<'a> Engine<'a> {
             ctx.catch();
             Vec::new()
         });
-        Ran { result, log, odd }
+        Ran {
+            result,
+            log,
+            odd,
+            is_last,
+        }
     }
 
     /// Puts what went wrong in words.
@@ -317,6 +324,7 @@ fn evaluate(
     job: &Job,
     stage: &mut Stage,
     odd: &mut Option<String>,
+    is_last: &mut bool,
 ) -> Result<Option<String>, Error> {
     if !loaded.has_locale.get()
         && ["toLocale", "Intl"]
@@ -329,11 +337,33 @@ fn evaluate(
     let given = ctx.json_parse(job.given.to_string())?;
     let prepare = loaded.prepare.clone().restore(ctx)?;
     prepare.call::<_, ()>((given,))?;
-    // On the first line, so that lines are counted from where they start.
-    let source = format!("(async function () {{{}\n}})", job.source);
-    let script: Function<'_> = ctx.eval_with_options(source, named(&job.file))?;
+    let compile = |source: &str| -> Result<Function<'_>, Error> {
+        // On the first line, so that lines are counted from where they start.
+        let source = format!("(async function () {{{source}\n}})");
+        ctx.eval_with_options(source, named(&job.file))
+    };
+    let mut script = None;
+    if job.shows_last {
+        // Whether something is an expression is best left to who knows.
+        script = last_returned(&job.source).into_iter().find_map(|source| {
+            let made = compile(&source).ok();
+            if made.is_none() {
+                ctx.catch();
+            }
+            made
+        });
+    }
+    let script = match script {
+        Some(script) => script,
+        None => compile(&job.source)?,
+    };
     *stage = Stage::Running;
-    let result: Value<'_> = script.call::<_, MaybePromise<'_>>(())?.finish()?;
+    let called = script.call::<_, MaybePromise<'_>>(());
+    let result = called.and_then(|called| called.finish::<Value<'_>>());
+    let globals = ctx.globals();
+    *is_last = globals.contains_key(LAST)?;
+    globals.remove(LAST)?;
+    let result = result?;
     let text = ctx.json_stringify(result.clone())?;
     let text = text.map(|text| text.to_string()).transpose()?;
     if text.as_ref().is_some_and(|text| text.contains("null")) {
@@ -342,6 +372,70 @@ fn evaluate(
         *odd = Some(found).filter(|found| !found.is_empty());
     }
     Ok(text)
+}
+
+/// How many places are tried as the start of the last statement.
+const TRIES: usize = 3;
+
+/// The global that is there once the last statement was reached. No script
+/// calls anything of its own this.
+const LAST: &str = "the last statement";
+
+/// The source with its last statement returned, for each place where that may
+/// start, the likeliest first. Those that make no sense don't compile: what is
+/// added has to fit between statements, and not in a string or a comment.
+fn last_returned(source: &str) -> Vec<String> {
+    let source = source.trim_end_matches(|letter: char| letter == ';' || letter.is_whitespace());
+    let mut starts = vec![0];
+    let mut depth = 0_i32;
+    let mut letters = source.char_indices().peekable();
+    while let Some((at, letter)) = letters.next() {
+        match letter {
+            '"' | '\'' | '`' => {
+                while let Some((_, inner)) = letters.next() {
+                    if inner == '\\' {
+                        letters.next();
+                    } else if inner == letter {
+                        break;
+                    }
+                }
+            }
+            '/' if letters.next_if(|(_, next)| *next == '/').is_some() => {
+                while letters.next_if(|(_, next)| *next != '\n').is_some() {}
+            }
+            '/' if letters.next_if(|(_, next)| *next == '*').is_some() => {
+                let mut last = ' ';
+                for (_, inner) in letters.by_ref() {
+                    if last == '*' && inner == '/' {
+                        break;
+                    }
+                    last = inner;
+                }
+            }
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' => depth -= 1,
+            '}' => {
+                depth -= 1;
+                // It may go on, as in `{…}.name` or `() => {…}` in a list.
+                let next = source[at + 1..].trim_start().chars().next();
+                let goes_on = next.is_none_or(|next| "([`.,?:+-*/%<>=&|^)]}".contains(next));
+                if depth == 0 && !goes_on {
+                    starts.push(at + 1);
+                }
+            }
+            ';' if depth == 0 => starts.push(at + 1),
+            _ => {}
+        }
+    }
+    let starts = starts.into_iter().rev().take(TRIES);
+    starts
+        .filter(|at| !source[*at..].trim().is_empty())
+        .map(|at| {
+            let (before, last) = source.split_at(at);
+            let end = if at == 0 { "" } else { ";" };
+            format!("{before}{end}return (globalThis[{LAST:?}] = 1, ({last}\n))")
+        })
+        .collect()
 }
 
 /// What was written to the console.

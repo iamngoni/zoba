@@ -173,7 +173,15 @@ pub(crate) fn read(
                 }
                 loose.kind = Some(kind);
             }
-            "id" => loose.id = json.as_str().and_then(|id| id.parse().ok()),
+            "id" => {
+                loose.id = json.as_str().and_then(|id| id.parse().ok());
+                if loose.id.is_none() && setting.now.is_none() && !json.is_null() {
+                    reader.note(format!(
+                        "an ID is 8 letters and digits, so it can't be {json}. The layer got \
+                         another, and its `name` finds it too"
+                    ));
+                }
+            }
             "children" | "layers" if json.is_array() => {
                 loose.children = json.as_array().cloned();
             }

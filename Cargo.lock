@@ -9183,6 +9183,7 @@ dependencies = [
  "base64 0.22.1",
  "csscolorparser",
  "fastrand",
+ "imagesize",
  "proptest",
  "serde_json",
  "sha2",
@@ -9215,10 +9216,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoba-mcp"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "jiff 1.1.1",
+ "proptest",
+ "serde_json",
+ "skia-safe",
+ "tempfile",
+ "thiserror 2.0.24",
+ "zoba-doc",
+ "zoba-draw",
+ "zoba-engine",
+ "zoba-file",
+ "zoba-pen",
+ "zoba-script",
+ "zoba-view",
+]
+
+[[package]]
 name = "zoba-pen"
 version = "0.1.0"
 dependencies = [
- "imagesize",
  "proptest",
  "serde_json",
  "tempfile",

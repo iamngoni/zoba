@@ -76,6 +76,10 @@ pub struct Job {
     pub given: Json,
     /// Whether to forget what earlier scripts left behind.
     pub fresh: bool,
+    /// Whether what its last statement comes to is the result, when that is
+    /// an expression and nothing is returned before it. So `find("Home")`
+    /// alone gives what it finds.
+    pub shows_last: bool,
 }
 
 /// How a run went.
@@ -87,6 +91,9 @@ pub struct Ran {
     pub log: Vec<String>,
     /// Where in the result a number isn't one, such as `[3].x is NaN`.
     pub odd: Option<String>,
+    /// Whether nothing was returned on purpose, and the result is only what
+    /// the last statement came to.
+    pub is_last: bool,
 }
 
 pub(crate) enum Order {
@@ -160,6 +167,7 @@ impl Sandbox {
                         result: Err(ScriptError::engine("it stopped")),
                         log: Vec::new(),
                         odd: None,
+                        is_last: false,
                     };
                 }
             }

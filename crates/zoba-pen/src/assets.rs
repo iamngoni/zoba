@@ -9,12 +9,7 @@
 //! Brings in the pictures, scripts and shaders a design names, so the new
 //! file holds everything it needs.
 
-use std::{
-    collections::HashMap,
-    fs, io,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{collections::HashMap, fs, io, path::PathBuf};
 
 use zoba_file::{Asset, AssetId};
 
@@ -143,39 +138,8 @@ fn asset(from: &str, purpose: Use, bytes: Vec<u8>) -> Result<Asset, String> {
     match purpose {
         Use::Script => Ok(Asset::text(name, "text/javascript", &text(bytes)?)),
         Use::Shader => Ok(Asset::text(name, "x-shader/x-fragment", &text(bytes)?)),
-        Use::Picture => picture(name, bytes),
+        Use::Picture => Asset::from_picture(name, bytes).map_err(|error| error.to_string()),
     }
-}
-
-fn picture(name: &str, bytes: Vec<u8>) -> Result<Asset, String> {
-    let is_svg = Path::new(name)
-        .extension()
-        .is_some_and(|ending| ending.eq_ignore_ascii_case("svg"));
-    let start = String::from_utf8_lossy(&bytes[..bytes.len().min(1000)]).into_owned();
-    if is_svg || start.contains("<svg") {
-        let text = String::from_utf8(bytes).map_err(|_| "it isn't text".to_owned())?;
-        return Ok(Asset::text(name, "image/svg+xml", &text));
-    }
-    let kind = imagesize::image_type(&bytes).map_err(|_| "it isn't a picture".to_owned())?;
-    let mime = match kind {
-        imagesize::ImageType::Png => "image/png",
-        imagesize::ImageType::Jpeg => "image/jpeg",
-        imagesize::ImageType::Webp => "image/webp",
-        imagesize::ImageType::Gif => "image/gif",
-        imagesize::ImageType::Bmp => "image/bmp",
-        imagesize::ImageType::Ico => "image/x-icon",
-        imagesize::ImageType::Tiff => "image/tiff",
-        _ => return Err("it is a kind of picture Zoba can't read".to_owned()),
-    };
-    let size = imagesize::blob_size(&bytes).map_err(|error| error.to_string())?;
-    let side = |side: usize| u32::try_from(side).map_err(|_| "it is far too large".to_owned());
-    let bytes: Arc<[u8]> = bytes.into();
-    Ok(Asset::picture(
-        name,
-        mime,
-        (side(size.width)?, side(size.height)?),
-        bytes,
-    ))
 }
 
 #[cfg(test)]

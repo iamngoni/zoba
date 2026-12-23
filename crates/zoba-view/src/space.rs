@@ -41,13 +41,17 @@ pub struct Room {
     /// What it should be next to. Without this, it is whatever was put on the
     /// page last.
     pub near: Option<Path>,
+    /// Layers that aren't in the way, because they are what is moving there.
+    pub moving: Vec<Id>,
 }
 
 impl View {
     /// Where on a page there is room for something, with nothing else in it.
     #[must_use]
     pub fn room(&self, page: Id, room: &Room) -> (f64, f64) {
-        let tops = self.page(page);
+        let mut tops = self.page(page);
+        let is_moving = |path: &Path| room.moving.contains(&path.first());
+        tops.retain(|top| !is_moving(&top.node.path));
         let near = room.near.as_ref().and_then(|path| {
             let holder = self.holder(path)?;
             Some(holder.find(path)?.bounds())

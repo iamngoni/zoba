@@ -17,6 +17,7 @@ testing = ["dep:proptest"]
 base64.workspace = true
 csscolorparser.workspace = true
 fastrand.workspace = true
+imagesize.workspace = true
 proptest = { workspace = true, optional = true }
 serde_json.workspace = true
 sha2.workspace = true

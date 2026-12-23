@@ -52,6 +52,20 @@ pub struct Library {
     pub extra: Option<Arc<JsonMap>>,
 }
 
+/// Why a file can't be a picture in a design.
+#[derive(Clone, Copy, Debug, Error, PartialEq, Eq)]
+pub enum NotAPicture {
+    /// It is damaged, or something else.
+    #[error("it isn't a picture")]
+    Unknown,
+    /// It is a drawing that can't be read.
+    #[error("it isn't text")]
+    NotText,
+    /// Nothing here knows how to read it.
+    #[error("it is a kind of picture Zoba can't read")]
+    Unreadable,
+}
+
 /// What an asset is made of.
 #[derive(Clone, PartialEq, Eq)]
 pub enum AssetData {
@@ -121,6 +135,37 @@ impl Asset {
             data: AssetData::Bytes(content),
             extra: None,
         }
+    }
+
+    /// Reads the file of a picture. An SVG is kept as text.
+    ///
+    /// # Errors
+    ///
+    /// Says why it can't be a picture here.
+    pub fn from_picture(name: &str, content: Vec<u8>) -> Result<Self, NotAPicture> {
+        let is_svg = std::path::Path::new(name)
+            .extension()
+            .is_some_and(|ending| ending.eq_ignore_ascii_case("svg"));
+        let start = String::from_utf8_lossy(&content[..content.len().min(1000)]).into_owned();
+        if is_svg || start.contains("<svg") {
+            let text = String::from_utf8(content).map_err(|_| NotAPicture::NotText)?;
+            return Ok(Self::text(name, "image/svg+xml", &text));
+        }
+        let kind = imagesize::image_type(&content).map_err(|_| NotAPicture::Unknown)?;
+        let mime = match kind {
+            imagesize::ImageType::Png => "image/png",
+            imagesize::ImageType::Jpeg => "image/jpeg",
+            imagesize::ImageType::Webp => "image/webp",
+            imagesize::ImageType::Gif => "image/gif",
+            imagesize::ImageType::Bmp => "image/bmp",
+            imagesize::ImageType::Ico => "image/x-icon",
+            imagesize::ImageType::Tiff => "image/tiff",
+            _ => return Err(NotAPicture::Unreadable),
+        };
+        let size = imagesize::blob_size(&content).map_err(|_| NotAPicture::Unknown)?;
+        let side = |side: usize| u32::try_from(side).map_err(|_| NotAPicture::Unknown);
+        let size = (side(size.width)?, side(size.height)?);
+        Ok(Self::picture(name, mime, size, content))
     }
 
     /// The same asset, with an ID that no different one among `known` has.

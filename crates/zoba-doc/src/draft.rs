@@ -25,9 +25,8 @@ use zoba_file::{
 use crate::{
     Delta, Document, EditError, Spec, Why,
     document::{axes_of, of},
-    expand::expand,
     loose::{self, Setting},
-    names::{a, did_you_mean, titled},
+    names::{a, did_you_mean},
     spec::LATER,
 };
 
@@ -199,38 +198,9 @@ impl Draft {
     }
 
     /// A page or layer, in words.
-    pub(crate) fn called(&self, path: &Path) -> String {
-        let id = path.first();
-        if let Some(page) = self.doc.page(id) {
-            return format!("page \"{}\"", page.name);
-        }
-        let Some(layer) = self.doc.layer(id) else {
-            return path.to_string();
-        };
-        if path.as_id().is_none()
-            && let Some(whole) = expand(&self.doc, id)
-            && let Some(part) = whole.find(path)
-        {
-            let kind = if part.of.is_some() {
-                "use"
-            } else {
-                part.layer.kind.name()
-            };
-            return format!(
-                "{} ({path})",
-                titled(kind, &self.doc.title(&part.layer).unwrap_or_default())
-            );
-        }
-        // A use without a name of its own goes by its component's.
-        let kind = if layer.kind == Kind::Use && layer.get(Key::Name).is_none() {
-            "use of"
-        } else {
-            layer.kind.name()
-        };
-        match self.doc.title(layer) {
-            Some(title) => format!("{} ({path})", titled(kind, &title)),
-            None => format!("{} ({path})", layer.kind.name()),
-        }
+    #[must_use]
+    pub fn called(&self, path: &Path) -> String {
+        self.doc.called(path)
     }
 
     fn layer(&self, id: Id) -> Result<&Layer, EditError> {
@@ -735,6 +705,21 @@ impl Draft {
             })?;
         }
         self.check_loops(id)
+    }
+
+    /// Puts what an agent described in a layer's place, as [`Self::replace`]
+    /// does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::replace`], and when the description can't be understood.
+    pub fn replace_json(&mut self, path: &Path, json: &Json) -> Result<Id, EditError> {
+        let inside = match path.as_id() {
+            Some(id) => self.layout_around(self.layer(id)?),
+            None => LayoutMode::Free,
+        };
+        let spec = Spec::read(json, inside, &mut self.warnings)?;
+        self.replace(path, &spec)
     }
 
     /// Puts something else in a layer's place. A layer keeps its ID, so

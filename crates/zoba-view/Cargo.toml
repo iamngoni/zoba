@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 rayon.workspace = true
+serde_json.workspace = true
 skia-safe.workspace = true
 thiserror.workspace = true
 zoba-doc.workspace = true
@@ -22,6 +23,5 @@ zoba-script.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-serde_json.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }

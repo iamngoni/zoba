@@ -13,11 +13,11 @@
 //! walk knows where it is on the page, what cuts it off, what is drawn over
 //! it, and how solid it is.
 
-use zoba_doc::{Fill, FillKind, Fx, Node, Rect, Shape, Words};
+use zoba_doc::{Fill, FillKind, Fx, Node, Rect, Shape, Sides, Words};
 use zoba_draw::{Artist, Setting};
 use zoba_file::{Blend, Color, Combine};
 
-use super::{Edge, Finding, fit};
+use super::{Edge, Finding, contrast::faded, fit};
 use crate::{
     Affine, Laid,
     laid::{Placed, children},
@@ -28,6 +28,9 @@ const FAINT: f32 = 0.05;
 
 /// How tall capitals are, for a letter size of one.
 const CAPITALS: f64 = 0.72;
+
+/// How far something may go past an edge before anybody sees it.
+const SLACK: f64 = 1.0;
 
 /// Some words in one line that share a style, and what can be seen of them.
 #[derive(Clone, Debug)]
@@ -60,6 +63,17 @@ pub(super) struct Sight<'a> {
     pub covered_by: Option<Covering<'a>>,
     /// Where they go past the edge of a frame.
     pub out: Option<Out<'a>>,
+    /// The frame they run out of, when there is one.
+    room: Option<Rect>,
+}
+
+impl Sight<'_> {
+    /// What can be seen of them where they are meant to be. Words that run out
+    /// of a card are wrong for that, and not for their colour.
+    pub fn in_place(&self) -> Rect {
+        let room = self.room.as_ref();
+        room.map_or(self.seen, |room| shared(&self.seen, room))
+    }
 }
 
 /// A layer that covers words.
@@ -95,8 +109,29 @@ pub(super) struct Text<'a> {
 pub(super) struct Walk<'a> {
     pub sights: Vec<Sight<'a>>,
     pub texts: Vec<Text<'a>>,
-    /// The frames around the layer it is at that nothing gets out of.
-    frames: Vec<(&'a Node, Rect, bool)>,
+    /// The frames around the layer it is at, the outermost first.
+    fences: Vec<Fence<'a>>,
+}
+
+/// A frame around the layer the walk is at.
+#[derive(Clone, Copy, Debug)]
+struct Fence<'a> {
+    of: &'a Node,
+    area: Rect,
+    kind: FenceKind,
+    /// Its colour, when that is all there is to it.
+    color: Option<Color>,
+}
+
+/// What the edge of a frame means for what goes past it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FenceKind {
+    /// It is cut off.
+    Cuts,
+    /// It is outside the screen, though it can be seen.
+    Ends,
+    /// It sticks out, and everybody can see that it does.
+    Shows,
 }
 
 /// What the layers around a layer mean for it.
@@ -109,6 +144,8 @@ struct Around<'a> {
     /// Whether a layer it is in is too full, across and down. What sticks out
     /// then has been said already.
     is_full: [bool; 2],
+    /// The frame that is too full, when what sticks out of it can be seen.
+    room: Option<Rect>,
     /// Whether a layer it is in has no size.
     is_lost: bool,
 }
@@ -130,6 +167,7 @@ impl<'a> Walk<'a> {
             is_changed: false,
             script: None,
             is_full: [false; 2],
+            room: None,
             is_lost: false,
         };
         walk.enter(laid.placed(), around, artist, found);
@@ -177,19 +215,18 @@ impl<'a> Walk<'a> {
         if matches!(node.shape, Shape::Group { combine: Some(how) } if how != Combine::Union) {
             return;
         }
+        let known = self.fences.len();
+        self.fences.extend(self.fence(placed, area));
         for full in fit::too_full(node) {
             around.is_full[usize::from(!full.side.is_across())] = true;
+            let all = placed.way.around(&full.all);
+            let is_cut = self.is_cut(&all, full.side);
+            if !is_cut {
+                around.room = Some(around.room.map_or(area, |room| shared(&room, &area)));
+            }
             if around.script.is_none() && !around.is_lost {
-                let all = placed.way.around(&full.all);
-                let is_cut = node.clip || self.is_cut(&all, full.side);
                 found.push(Finding::new(node, full.problem(is_cut)));
             }
-        }
-        let known = self.frames.len();
-        // A screen doesn't have to cut anything off to be a screen.
-        let is_screen = placed.parent.is_none() && matches!(node.shape, Shape::Frame);
-        if node.clip || is_screen {
-            self.frames.push((node, area, node.clip));
         }
         for child in children(placed) {
             if node.clip
@@ -201,10 +238,46 @@ impl<'a> Walk<'a> {
             }
             self.enter(child, around, artist, found);
             if child.node.mask {
-                self.frames.push((child.node, child.bounds(), true));
+                self.fences.push(Fence {
+                    of: child.node,
+                    area: child.bounds(),
+                    kind: FenceKind::Cuts,
+                    color: None,
+                });
             }
         }
-        self.frames.truncate(known);
+        self.fences.truncate(known);
+    }
+
+    /// What the edge of a layer means for what is in it, if anything.
+    fn fence(&self, placed: Placed<'a>, area: Rect) -> Option<Fence<'a>> {
+        let node = placed.node;
+        let color = plain(node);
+        // A section in the colour of the screen has no edge to be seen.
+        let around = self.fences.iter().rev().find(|fence| is_painted(fence.of));
+        let is_same = color.is_some() && color == around.and_then(|around| around.color);
+        let kind = if node.clip {
+            FenceKind::Cuts
+        } else if placed.parent.is_none() && matches!(node.shape, Shape::Frame) {
+            // It doesn't have to cut anything off to be a screen.
+            FenceKind::Ends
+        } else if is_painted(node) && !is_same {
+            FenceKind::Shows
+        } else {
+            return None;
+        };
+        Some(Fence {
+            of: node,
+            area,
+            kind,
+            color,
+        })
+    }
+
+    /// The frames that nothing gets out of.
+    fn cuts(&self) -> impl Iterator<Item = &Rect> {
+        let cuts = self.fences.iter().filter(|f| f.kind == FenceKind::Cuts);
+        cuts.map(|fence| &fence.area)
     }
 
     /// Notes what a layer does to the words drawn before it.
@@ -217,8 +290,7 @@ impl<'a> Walk<'a> {
         if around.opacity < 0.999 || around.is_changed {
             cover = Cover::Changes;
         }
-        let cuts = self.frames.iter().filter(|(_, _, is_cut)| *is_cut);
-        let area = cuts.fold(*area, |area, (_, frame, _)| shared(&area, frame));
+        let area = self.cuts().fold(*area, |area, cut| shared(&area, cut));
         let is_same = |a: Option<&Node>, b: Option<&Node>| match (a, b) {
             (Some(a), Some(b)) => std::ptr::eq(a, b),
             _ => false,
@@ -262,7 +334,7 @@ impl<'a> Walk<'a> {
             let letters = Rect::new(stretch.place.x, top, stretch.place.w, height);
             let area = placed.way.around(&letters);
             let out = self.out(&area, around.is_full);
-            let cuts = self.frames.iter().filter(|(_, _, is_cut)| *is_cut);
+            let seen = self.cuts().fold(area, |seen, cut| shared(&seen, cut));
             self.sights.push(Sight {
                 node,
                 owner,
@@ -271,12 +343,13 @@ impl<'a> Walk<'a> {
                 way: placed.way,
                 letters,
                 over: Vec::new(),
-                seen: cuts.fold(area, |seen, (_, frame, _)| shared(&seen, frame)),
+                seen,
                 opacity: around.opacity,
                 is_changed: around.is_changed,
                 parent: placed.parent,
                 covered_by: None,
                 out,
+                room: around.room,
             });
         }
         self.texts.push(Text {
@@ -287,41 +360,97 @@ impl<'a> Walk<'a> {
         });
     }
 
-    /// Whether a frame around it cuts something off at one side.
+    /// Whether what goes past one side of a frame is cut off before anybody
+    /// sees that it doesn't fit. A row that is wider than the screen may well
+    /// scroll, but when it sticks out of a card first, that looks wrong.
     fn is_cut(&self, all: &Rect, side: Edge) -> bool {
-        let mut frames = self.frames.iter().filter(|(_, _, is_cut)| *is_cut);
-        frames.any(|(_, frame, _)| match side {
-            Edge::Left => all.x < frame.x,
-            Edge::Right => all.right() > frame.right(),
-            Edge::Top => all.y < frame.y,
-            Edge::Bottom => all.bottom() > frame.bottom(),
-        })
+        // How far in the innermost edge is that it is seen to go past.
+        let mut most: Option<f64> = None;
+        for fence in self.fences.iter().rev() {
+            let past = past(all, &fence.area, side);
+            if past <= SLACK {
+                continue;
+            }
+            match fence.kind {
+                FenceKind::Cuts => return most.is_none_or(|most| most <= past + SLACK),
+                FenceKind::Shows if has_edge(fence.of, side) => {
+                    most = Some(most.map_or(past, |most| most.max(past)));
+                }
+                FenceKind::Shows | FenceKind::Ends => {}
+            }
+        }
+        false
     }
 
     /// The edge these words go furthest past, unless it has been said already
     /// that what they are in is too full.
     fn out(&self, area: &Rect, is_full: [bool; 2]) -> Option<Out<'a>> {
         let mut out: Option<Out<'a>> = None;
-        for (of, frame, is_cut) in &self.frames {
-            let sides = [
-                (Edge::Left, frame.x - area.x),
-                (Edge::Right, area.right() - frame.right()),
-                (Edge::Top, frame.y - area.y),
-                (Edge::Bottom, area.bottom() - frame.bottom()),
-            ];
-            for (edge, by) in sides {
+        let fences = self.fences.iter();
+        for fence in fences.filter(|fence| fence.kind != FenceKind::Shows) {
+            for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+                let by = past(area, &fence.area, edge);
                 let is_said = is_full[usize::from(!edge.is_across())];
-                if by > 1.0 && !is_said && out.is_none_or(|out| by > out.by) {
+                if by > SLACK && !is_said && out.is_none_or(|out| by > out.by) {
                     out = Some(Out {
-                        of,
+                        of: fence.of,
                         edge,
                         by,
-                        is_cut: *is_cut,
+                        is_cut: fence.kind == FenceKind::Cuts,
                     });
                 }
             }
         }
         out
+    }
+}
+
+/// How far a box goes past one side of another.
+fn past(inner: &Rect, outer: &Rect, side: Edge) -> f64 {
+    match side {
+        Edge::Left => outer.x - inner.x,
+        Edge::Right => inner.right() - outer.right(),
+        Edge::Top => outer.y - inner.y,
+        Edge::Bottom => inner.bottom() - outer.bottom(),
+    }
+}
+
+/// Whether a layer has paint of its own, which shows where its edges are.
+fn is_painted(node: &Node) -> bool {
+    has_paint(&node.fills) || has_line(node, |width| width.most() > 0.0)
+}
+
+/// Whether one edge of a painted layer can be seen.
+fn has_edge(node: &Node, side: Edge) -> bool {
+    has_paint(&node.fills)
+        || has_line(node, |width| {
+            let width = match side {
+                Edge::Left => width.left,
+                Edge::Right => width.right,
+                Edge::Top => width.top,
+                Edge::Bottom => width.bottom,
+            };
+            width > 0.0
+        })
+}
+
+fn has_paint(fills: &[Fill]) -> bool {
+    fills.iter().any(|fill| paint(fill) != Cover::Nothing)
+}
+
+fn has_line(node: &Node, is_there: impl Fn(&Sides) -> bool) -> bool {
+    let mut borders = node.borders.iter();
+    borders.any(|border| is_there(&border.width) && has_paint(&border.fills))
+}
+
+/// The colour of a layer that is nothing but one colour.
+fn plain(node: &Node) -> Option<Color> {
+    match &node.fills[..] {
+        [fill] if node.borders.is_empty() && node.effects.is_empty() => match fill.kind {
+            FillKind::Solid(color) => Some(faded(color, fill.opacity)),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

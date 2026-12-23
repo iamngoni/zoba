@@ -20,6 +20,8 @@ use zoba_file::{
     Page, PageLines, Path, Ref, Refs, TextValue, Theme, Value, Var, VariantAxes,
 };
 
+use crate::{expand::expand, names::titled};
+
 /// The designs a file uses components and variables from, by the name it
 /// gives each.
 pub type LibraryDocs = BTreeMap<Name, Arc<Document>>;
@@ -391,6 +393,43 @@ impl Document {
         name(layer)
             .or_else(|| words_of(layer))
             .or_else(|| name(self.component(of(layer)?)?.layer))
+    }
+
+    /// A page, a layer or a part of a use in words, with where it is, such as
+    /// `frame "Bills" (k3Pw9xQa)`.
+    #[must_use]
+    pub fn called(&self, path: &Path) -> String {
+        let id = path.first();
+        if let Some(page) = self.page(id) {
+            return format!("page \"{}\"", page.name);
+        }
+        let Some(layer) = self.layer(id) else {
+            return path.to_string();
+        };
+        if path.as_id().is_none()
+            && let Some(whole) = expand(self, id)
+            && let Some(part) = whole.find(path)
+        {
+            let kind = if part.of.is_some() {
+                "use"
+            } else {
+                part.layer.kind.name()
+            };
+            return format!(
+                "{} ({path})",
+                titled(kind, &self.title(&part.layer).unwrap_or_default())
+            );
+        }
+        // A use without a name of its own goes by its component's.
+        let kind = if layer.kind == Kind::Use && layer.get(Key::Name).is_none() {
+            "use of"
+        } else {
+            layer.kind.name()
+        };
+        match self.title(layer) {
+            Some(title) => format!("{} ({path})", titled(kind, &title)),
+            None => format!("{} ({path})", layer.kind.name()),
+        }
     }
 
     /// The layers that hold this one, nearest first.

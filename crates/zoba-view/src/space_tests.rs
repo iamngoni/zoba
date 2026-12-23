@@ -26,6 +26,7 @@ fn room(side: Side, near: Option<&str>) -> Room {
         gap: 40.0,
         side,
         near: near.map(path),
+        moving: Vec::new(),
     }
 }
 
@@ -49,6 +50,17 @@ fn a_new_screen_goes_after_the_last_one() {
     assert_eq!(at(Side::Above, Some("screen02")), (240.0, -340.0));
     // One that isn't there is as good as none.
     assert_eq!(at(Side::Right, Some("n0ne0001")), (480.0, 0.0));
+}
+
+#[test]
+fn a_layer_isnt_in_its_own_way() {
+    let view = view(&[
+        frame("screen01", [0, 0, 200, 300]),
+        frame("screen02", [0, 0, 200, 300]),
+    ]);
+    let mut room = room(Side::Right, None);
+    room.moving = vec!["screen02".parse().unwrap()];
+    assert_eq!(view.room(page(), &room), (240.0, 0.0));
 }
 
 #[test]

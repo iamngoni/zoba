@@ -268,6 +268,88 @@ fn a_file_without_pages_gets_one() {
     );
 }
 
+/// The start of a picture file, which is all it takes to know its size.
+fn picture(kind: &str) -> Vec<u8> {
+    let mut file = match kind {
+        "png" => b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x03\0\0\0\x02\x08\x06\0\0\0".to_vec(),
+        "gif" => b"GIF89a\x03\0\x02\0\0\0\0".to_vec(),
+        "bmp" => {
+            let mut file = b"BM".to_vec();
+            file.extend([0; 12]);
+            file.extend([40, 0, 0, 0, 3, 0, 0, 0, 2, 0, 0, 0]);
+            file
+        }
+        "ico" => b"\0\0\x01\0\x01\0\x03\x02\0\0\0\0\0\0\0\0\0\0\0\0\0\0".to_vec(),
+        "jpeg" => {
+            b"\xff\xd8\xff\xc0\0\x11\x08\0\x02\0\x03\x03\x01\x22\0\x02\x11\x01\x03\x11\x01".to_vec()
+        }
+        "webp" => {
+            let mut file = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\0\0\0\0".to_vec();
+            file.extend([2, 0, 0, 1, 0, 0]);
+            file
+        }
+        "tiff" => {
+            // Two entries: how wide, and how high.
+            let mut file = b"II*\0\x08\0\0\0\x02\0".to_vec();
+            file.extend([0, 1, 3, 0, 1, 0, 0, 0, 3, 0, 0, 0]);
+            file.extend([1, 1, 3, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
+            file
+        }
+        other => panic!("{other} isn't here"),
+    };
+    file.extend([0; 32]);
+    file
+}
+
+#[test]
+fn a_picture_is_known_by_its_content() {
+    for (kind, mime) in [
+        ("png", "image/png"),
+        ("gif", "image/gif"),
+        ("bmp", "image/bmp"),
+        ("ico", "image/x-icon"),
+        ("jpeg", "image/jpeg"),
+        ("webp", "image/webp"),
+        ("tiff", "image/tiff"),
+    ] {
+        // Whatever the file is called.
+        let asset = Asset::from_picture("Photo of it.dat", picture(kind));
+        let asset = asset.unwrap_or_else(|error| panic!("{kind}: {error}"));
+        assert_eq!((&*asset.mime, asset.size), (mime, Some((3, 2))), "{kind}");
+        assert_eq!(asset.id.name(), "photo-of-it", "{kind}");
+        assert!(matches!(asset.data, AssetData::Bytes(_)));
+    }
+}
+
+#[test]
+fn a_drawing_is_kept_as_text() {
+    for (name, content) in [
+        ("logo.SVG", "<svg/>"),
+        ("logo", "<?xml version=\"1.0\"?>\n<svg width=\"3\"/>"),
+    ] {
+        let asset = Asset::from_picture(name, content.into()).unwrap();
+        assert_eq!(&*asset.mime, "image/svg+xml");
+        assert_eq!(asset.data, AssetData::Text(content.into()));
+    }
+}
+
+#[test]
+fn what_is_not_a_picture_is_refused() {
+    let why = |name: &str, content: &[u8]| Asset::from_picture(name, content.to_vec()).unwrap_err();
+    assert_eq!(
+        why("notes.txt", b"Rent is due on Friday"),
+        NotAPicture::Unknown
+    );
+    assert_eq!(why("empty.png", b""), NotAPicture::Unknown);
+    assert_eq!(why("logo.svg", b"\xff\xfe<svg/>"), NotAPicture::NotText);
+    // Photoshop's files are known, but not read.
+    let mut photoshop = b"8BPS\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x02\0\0\0\x03".to_vec();
+    photoshop.extend([0; 32]);
+    assert_eq!(why("photo.psd", &photoshop), NotAPicture::Unreadable);
+    // One that is cut off before its size.
+    assert_eq!(why("half.png", &picture("png")[..12]), NotAPicture::Unknown);
+}
+
 proptest! {
     #![proptest_config(config(200))]
 

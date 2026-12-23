@@ -30,6 +30,7 @@ fn job(source: &str) -> Job {
         source: source.to_owned(),
         given: Json::Null,
         fresh: true,
+        shows_last: false,
     }
 }
 
@@ -297,6 +298,123 @@ fn waiting_for_an_answer_takes_no_time() {
     assert_eq!(ran.result, Ok(Some(json!("slept"))));
 }
 
+/// What the last statement of a script comes to, when it shows that.
+fn last(source: &str) -> Option<Json> {
+    let mut sandbox = sandbox();
+    let job = Job {
+        shows_last: true,
+        fresh: false,
+        ..job(source)
+    };
+    let ran = sandbox.run(job, &mut ());
+    let result = ran
+        .result
+        .unwrap_or_else(|error| panic!("{source}: {error}"));
+    assert!(ran.is_last || result.is_none(), "{source}");
+    // Nothing is left of how it is done.
+    let left = sandbox.run(job_that_lists_globals(), &mut ());
+    assert_eq!(left.result, Ok(Some(json!([]))), "{source}");
+    result
+}
+
+fn job_that_lists_globals() -> Job {
+    Job {
+        fresh: false,
+        ..job("return Object.getOwnPropertyNames(globalThis).filter((name) => name.includes(' '))")
+    }
+}
+
+#[test]
+fn the_last_statement_can_be_the_result() {
+    for (source, value) in [
+        ("1 + 1", json!(2)),
+        ("1 + 1;\n\n", json!(2)),
+        ("// a sum\n1 + 1 // two", json!(2)),
+        ("const a = 2; a * 3", json!(6)),
+        ("const a = 2;\na * 3;", json!(6)),
+        (
+            "let a = 0;\nfor (const n of [1, 2]) { a += n; }\na",
+            json!(3),
+        ),
+        (
+            "const f = (n) => { const m = n; return m * 2; };\nf(4)",
+            json!(8),
+        ),
+        (
+            "[1, 2].map((n) => {\n  const m = n;\n  return m + 1;\n})",
+            json!([2, 3]),
+        ),
+        ("({a: 1})", json!({"a": 1})),
+        (
+            "const a = 1;\n({\n  a,\n  b: 'x; y',\n})",
+            json!({"a": 1, "b": "x; y"}),
+        ),
+        ("'it\\'s; fine'", json!("it's; fine")),
+        ("/* one; two */ `a;b`", json!("a;b")),
+        ("await Promise.resolve(7)", json!(7)),
+        ("a = 5", json!(5)),
+        ("if (false) return 1; 'late'", json!("late")),
+    ] {
+        assert_eq!(last(source), Some(value), "{source}");
+    }
+    for source in [
+        "",
+        "  // nothing",
+        "const a = 1",
+        "for (const n of [1, 2]) n",
+        "for (let n = 0; n < 2; n++) n;",
+        "if (true) { 1 } else { 2 }",
+        "try { 1; } catch (e) { 2; }",
+        "while (false) 1",
+        "undefined",
+        "() => 1",
+        "function a() { return 1; }",
+    ] {
+        assert_eq!(last(source), None, "{source}");
+    }
+}
+
+#[test]
+fn what_is_returned_on_purpose_is_told_apart() {
+    let mut sandbox = sandbox();
+    let mut ran = |source: &str, shows_last: bool| {
+        let job = Job {
+            shows_last,
+            ..job(source)
+        };
+        let ran = sandbox.run(job, &mut ());
+        (ran.result.unwrap(), ran.is_last)
+    };
+    assert_eq!(ran("return 1", true), (Some(json!(1)), false));
+    assert_eq!(ran("if (true) return 1; 2", true), (Some(json!(1)), false));
+    assert_eq!(ran("if (false) return 1; 2", true), (Some(json!(2)), true));
+    assert_eq!(ran("1; 2", false), (None, false));
+}
+
+#[test]
+fn mistakes_are_told_the_same_way_with_the_last_statement_shown() {
+    for source in [
+        "const a = 1;\na.b.c",
+        "const a = 1;\n\nb",
+        "let a = ;\n1",
+        "1;\n2 +",
+        "(1;\n2)",
+        "f(1; 2)",
+        // This calls the function, however much it looks like two lines.
+        "const f = function () { return 1; }\n[f()].length",
+    ] {
+        let run = |shows_last: bool| {
+            let job = Job {
+                shows_last,
+                ..job(source)
+            };
+            sandbox().run(job, &mut ()).result
+        };
+        assert!(run(true).is_err(), "{source}");
+        assert_eq!(run(true), run(false), "{source}");
+    }
+}
+
 #[test]
 fn keeps_what_is_left_behind_only_when_asked() {
     let mut sandbox = sandbox();
@@ -427,6 +545,36 @@ proptest! {
         }
         let next = sandbox.run(job("return typeof given"), &mut ());
         prop_assert_eq!(next.result, Ok(Some(json!("object"))));
+    }
+
+    /// Showing the last statement changes nothing about what a script does,
+    /// however its statements are written after each other.
+    #[test]
+    fn the_last_statement_changes_nothing_else(
+        parts in prop::collection::vec(prop::sample::select(&[
+            "n += 1;", "n *= 2\n", "if (n > 2) { n -= 1; }", "for (let i = 0; i < 2; i++) n += i;",
+            "print('a; b', n);", "print(`${n}; }`)\n", "// c; d {\n", "/* e; ( */", "{ const n2 = n; n = n2 + 3; }",
+            "[1, 2].forEach((v) => { n += v; });", "function f() { return n; }", "n = f2(n);", "n\n", "({n});",
+            "try { n.a.b; } catch (error) { n = 1; }", "if (n > 40) return n;", "'x\\'; y';",
+        ][..]), 0..9),
+        gap in prop::sample::select(&["", " ", "\n"][..]),
+    ) {
+        let start = "n = 1; const f2 = (v) => { const w = v + 1; return w; };";
+        let source = format!("{start}{}", parts.join(gap));
+        let ran = |shows_last: bool| {
+            let mut sandbox = sandbox();
+            let first = Job { fresh: false, shows_last, ..job(&source) };
+            let ran = sandbox.run(first, &mut ());
+            let after = sandbox.run(Job { fresh: false, ..job("return n") }, &mut ());
+            (ran, after.result)
+        };
+        let ((plain, n), (shown, n2)) = (ran(false), ran(true));
+        prop_assert_eq!(&plain.log, &shown.log, "{}", source);
+        prop_assert_eq!(n, n2, "{}", source);
+        prop_assert_eq!(plain.result.is_ok(), shown.result.is_ok(), "{}", source);
+        if !shown.is_last {
+            prop_assert_eq!(plain.result, shown.result, "{}", source);
+        }
     }
 
     /// Any data comes back as it went in.

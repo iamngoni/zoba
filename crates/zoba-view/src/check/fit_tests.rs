@@ -60,6 +60,52 @@ fn a_row_with_too_much_in_it_is_found() {
     );
 }
 
+/// What is said about a row that is wider than the screen it is in.
+fn in_a_screen(around: &Json, row_more: &Json) -> String {
+    let full = json!([tile("aaaaaaa2", 200.0), tile("aaaaaaa3", 200.0)]);
+    let mut card = json!({
+        "id": "aaaaaaa4", "type": "frame", "name": "Card", "x": 20, "y": 20, "w": 260, "h": 80,
+        "children": [row("aaaaaaa1", &json!({"w": 240}), &full)],
+    });
+    let keys = card.as_object_mut().unwrap();
+    keys.extend(around.as_object().unwrap().clone());
+    let inner = card["children"][0].as_object_mut().unwrap();
+    inner.extend(row_more.as_object().unwrap().clone());
+    let found = wrong(&[json!({
+        "id": "aaaaaaa0", "type": "frame", "name": "Home", "w": 300, "h": 200, "clip": true,
+        "fill": "#F4F6F5", "children": [card],
+    })]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    found[0].clone()
+}
+
+#[test]
+fn a_row_that_scrolls_is_not_a_card_that_is_too_small() {
+    let scrolls = |text: &str| text.contains("which is fine if it scrolls");
+    let sticks_out = |text: &str| text.contains("It sticks out on the right");
+    let none = json!({});
+    // Nobody sees where a row without paint ends, only where the screen does.
+    assert!(scrolls(&in_a_screen(&none, &none)));
+    let white = json!({"fill": "#FFFFFF"});
+    assert!(sticks_out(&in_a_screen(&none, &white)));
+    // The card around it has an edge that everybody sees.
+    assert!(sticks_out(&in_a_screen(&white, &none)));
+    let line = json!({"stroke": {"paint": "#D0D9D3", "width": 1}});
+    assert!(sticks_out(&in_a_screen(&line, &none)));
+    // In the colour of the screen there is nothing to see.
+    let same = json!({"fill": "#F4F6F5"});
+    assert!(scrolls(&in_a_screen(&same, &none)));
+    // Neither does a line below it show how wide it is.
+    let below = json!({"stroke": {"paint": "#D0D9D3", "width": [0, 0, 1, 0]}});
+    assert!(scrolls(&in_a_screen(&below, &none)));
+    // A bar as wide as the screen ends where the screen does.
+    let wide = json!({"fill": "#FFFFFF", "x": 0, "w": 300});
+    assert!(scrolls(&in_a_screen(&wide, &none)));
+    // What the card cuts off by itself may scroll in it.
+    let clips = json!({"fill": "#FFFFFF", "clip": true});
+    assert!(scrolls(&in_a_screen(&clips, &none)));
+}
+
 #[test]
 fn what_fits_is_not_mentioned() {
     let fine = json!([tile("aaaaaaa2", 50.0), tile("aaaaaaa3", 50.0)]);

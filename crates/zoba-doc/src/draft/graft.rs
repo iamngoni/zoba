@@ -10,7 +10,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use serde_json::json;
+use serde_json::{Value as Json, json};
 use zoba_file::{
     Asset, AssetId, Id, JsonMap, Key, Kind, Layer, Name, Overrides, Path, PropDef, PropDefs, Ref,
     Refs, Value,
@@ -71,10 +71,35 @@ impl Refs for Bring<'_> {
     }
 }
 
+/// Takes what is to be different inside a copy out of its changes. IDs of what
+/// was copied become those of the copies.
+fn take_overrides(changes: &mut JsonMap, ids: &HashMap<Id, Id>) -> Option<Json> {
+    let name = changes
+        .keys()
+        .find(|name| *name == "override" || zoba_file::alias(name) == Some("override"))?
+        .clone();
+    let inside = changes.shift_remove(&name)?;
+    let Json::Object(inside) = inside else {
+        return Some(inside);
+    };
+    let renamed = inside.into_iter().map(|(name, keys)| {
+        let path = name.parse::<Path>().ok();
+        let new = path.and_then(|path| {
+            let first = Path::from(*ids.get(&path.first())?);
+            let rest = path.steps()[1..].iter();
+            Some(rest.fold(first, |path, step| path.join(*step)))
+        });
+        (new.map_or(name, |path| path.to_string()), keys)
+    });
+    Some(Json::Object(renamed.collect()))
+}
+
 impl Draft {
     /// Copies a layer with everything in it. Copying a component makes a use
     /// of it, unless `changes` says `component: true`. Copying a part of a
-    /// use gives plain layers that look like it.
+    /// use gives plain layers that look like it. `override` in `changes` is
+    /// for the layers inside, by their name or by the ID of the one that was
+    /// copied.
     ///
     /// # Errors
     ///
@@ -89,6 +114,7 @@ impl Draft {
         self.can_hold(into)?;
         let index = self.index(into, at)?;
         let mut changes = changes.clone();
+        let mut inside = None;
         let id = match from.as_id() {
             Some(id) if self.doc.page(id).is_some() => {
                 return Err(EditError::new(
@@ -131,14 +157,12 @@ impl Draft {
                         self.named = None;
                     }
                     let home = self.doc.clone();
-                    self.graft(
-                        &home,
-                        &home,
-                        &layer,
-                        None,
-                        if keeps { Nested::Keep } else { Nested::Uses },
-                    )?
-                    .0
+                    let nested = if keeps { Nested::Keep } else { Nested::Uses };
+                    let (id, ids) = self.graft(&home, &home, &layer, None, nested)?;
+                    if layer.kind != Kind::Use {
+                        inside = take_overrides(&mut changes, &ids);
+                    }
+                    id
                 }
             }
             None => {
@@ -149,6 +173,7 @@ impl Draft {
                     self.part(from)?;
                     return Err(EditError::not_found(format!("{from} isn't there")));
                 };
+                inside = take_overrides(&mut changes, &HashMap::new());
                 self.flatten(&home, part, into)
             }
         };
@@ -159,6 +184,9 @@ impl Draft {
         })?;
         if !changes.is_empty() {
             self.update(&id.into(), &changes)?;
+        }
+        if let Some(inside) = inside {
+            self.set_parts(&id.into(), &inside)?;
         }
         self.check_loops(id)?;
         Ok(id)

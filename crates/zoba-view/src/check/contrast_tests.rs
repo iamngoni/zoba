@@ -60,6 +60,35 @@ fn big_letters_need_less() {
 }
 
 #[test]
+fn words_that_run_out_of_a_card_are_too_long_and_not_too_pale() {
+    let found = |words: &str, ink: &str| {
+        wrong(&[json!({
+            "id": "aaaaaaa0", "type": "frame", "name": "Home", "w": 300, "h": 200,
+            "fill": "#93B5A3", "clip": true, "children": [{
+                "id": "aaaaaaa1", "type": "frame", "name": "Card", "x": 20, "y": 20, "w": 160,
+                "layout": "row", "padding": 12, "fill": "#1E4B3C", "children": [{
+                    "id": "aaaaaaa2", "type": "text", "name": "Total", "text": words, "size": 20,
+                    "lines": 1, "w": "hug", "fill": ink,
+                }],
+            }],
+        })])
+    };
+    let long = "A very long amount that does not fit";
+    let all = found(long, "#FFFFFF");
+    assert_eq!(all.len(), 1, "{all:?}");
+    assert!(all[0].starts_with("\"Card\""), "{all:?}");
+    assert!(all[0].ends_with("It sticks out on the right"), "{all:?}");
+    // The part that is in the card can still be too pale.
+    let pale = found(long, "#2E5D4D");
+    assert_eq!(pale.len(), 2, "{pale:?}");
+    assert!(
+        pale.iter().any(|one| one.contains("#2E5D4D on #1E4B3C")),
+        "{pale:?}"
+    );
+    assert!(found("R849", "#FFFFFF").is_empty());
+}
+
+#[test]
 fn how_solid_the_layers_are_counts() {
     let half = on(
         &json!("#FFFFFF"),

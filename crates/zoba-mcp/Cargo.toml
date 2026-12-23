@@ -1,0 +1,30 @@
+[package]
+name = "zoba-mcp"
+description = "What agents can do with designs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+jiff.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zoba-doc.workspace = true
+zoba-draw.workspace = true
+zoba-engine.workspace = true
+zoba-file.workspace = true
+zoba-pen.workspace = true
+zoba-script.workspace = true
+zoba-view.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+skia-safe.workspace = true
+tempfile.workspace = true
+zoba-doc = { workspace = true, features = ["testing"] }
+zoba-file = { workspace = true, features = ["testing"] }
