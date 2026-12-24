@@ -9,8 +9,8 @@
 //! Draws shadows.
 
 use skia_safe::{
-    BlurStyle, Canvas, ClipOp, MaskFilter, Paint, PaintJoin, PaintStyle, PathBuilder, PathFillType,
-    PathOp, RRect, Rect as SkRect, image_filters,
+    BlurStyle, Canvas, ClipOp, MaskFilter, Paint, PaintJoin, PaintStyle, Path, PathBuilder,
+    PathFillType, PathOp, RRect, Rect as SkRect, image_filters,
 };
 use zoba_doc::{Fx, Sides};
 
@@ -24,7 +24,7 @@ use crate::{
 const FADE: f32 = 3.0;
 
 /// CSS counts a shadow's softness across the whole fade. Skia wants half.
-fn sigma(blur: f32) -> f32 {
+pub(crate) fn sigma(blur: f32) -> f32 {
     blur.max(0.0) / 2.0
 }
 
@@ -72,9 +72,16 @@ pub(crate) fn inner(canvas: &Canvas, outline: &Outline, effect: &Fx) {
         return;
     };
     let Some(paint) = soft(effect) else { return };
-    // Everything around the hole casts the shadow. It has to reach far enough
-    // that its own outer edge never shows.
-    let away = sigma(*blur) * FADE + x.abs() + y.abs() + spread.abs() + 1.0;
+    canvas.save();
+    outline.clip(canvas, ClipOp::Intersect);
+    canvas.draw_path(&around_hole(outline, (*x, *y), *blur, *spread), &paint);
+    canvas.restore();
+}
+
+/// Everything around an outline, which casts the shadow inside it. It reaches
+/// far enough that its own outer edge never shows.
+pub(crate) fn around_hole(outline: &Outline, shift: (f32, f32), blur: f32, spread: f32) -> Path {
+    let away = sigma(blur) * FADE + shift.0.abs() + shift.1.abs() + spread.abs() + 1.0;
     let mut around = PathBuilder::new();
     around.add_rect(
         outline.bounds().with_outset((away * 2.0, away * 2.0)),
@@ -83,12 +90,9 @@ pub(crate) fn inner(canvas: &Canvas, outline: &Outline, effect: &Fx) {
     );
     let hole = resized(outline, -spread).path();
     let hole = hole.with_fill_type(PathFillType::Winding);
-    around.add_path_with_offset(&hole, (*x, *y), None);
+    around.add_path_with_offset(&hole, shift, None);
     around.set_fill_type(PathFillType::EvenOdd);
-    canvas.save();
-    outline.clip(canvas, ClipOp::Intersect);
-    canvas.draw_path(&around.detach(), &paint);
-    canvas.restore();
+    around.detach()
 }
 
 /// The paint for a sheet that leaves only the shadow of what is drawn on it.
@@ -154,7 +158,7 @@ fn soft(effect: &Fx) -> Option<Paint> {
 }
 
 /// An outline made bigger or smaller all round.
-fn resized(outline: &Outline, by: f32) -> Outline {
+pub(crate) fn resized(outline: &Outline, by: f32) -> Outline {
     if by == 0.0 {
         return outline.clone();
     }

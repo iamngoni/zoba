@@ -365,7 +365,7 @@ fn features_are_understood_however_they_are_written() {
         ("tnum=x", None),
         ("", None),
     ] {
-        assert_eq!(feature(text), wanted, "{text}");
+        assert_eq!(font_feature(text), wanted, "{text}");
     }
 }
 

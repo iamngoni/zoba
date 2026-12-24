@@ -79,6 +79,29 @@ pub struct Glyphs {
     blob: Option<TextBlob>,
 }
 
+impl Glyphs {
+    /// Whether they are pictures without an outline, as emoji are.
+    pub(crate) fn are_pictures(&self) -> bool {
+        let mut bounds = vec![SkRect::default(); self.ids.len()];
+        self.font.get_bounds(&self.ids, &mut bounds, None);
+        // A space has no outline either, and nothing to see.
+        let mut seen = self.ids.iter().zip(&bounds);
+        seen.any(|(id, bounds)| !bounds.is_empty() && self.font.get_path(*id).is_none())
+    }
+
+    /// How far they reach, before alignment.
+    pub(crate) fn bounds(&self) -> SkRect {
+        self.blob.as_ref().map_or_default(|blob| *blob.bounds())
+    }
+
+    /// Draws them in one paint.
+    pub(crate) fn draw(&self, canvas: &Canvas, shift: Vector, paint: &Paint) {
+        if let Some(blob) = &self.blob {
+            canvas.draw_text_blob(blob, shift, paint);
+        }
+    }
+}
+
 /// Text that has been set. Lines start at the left: alignment is added when it
 /// is drawn, so one setting serves them all.
 #[derive(Debug, Default)]
@@ -181,8 +204,22 @@ impl SetText {
     /// The outlines of all its glyphs, as one path. Emoji have none.
     #[must_use]
     pub(crate) fn path(&self, words: &Words, frame: TextBox) -> Path {
+        self.path_where(words, frame, |_| true)
+    }
+
+    /// The outlines of the glyphs of one of the words' runs.
+    pub(crate) fn path_of(&self, words: &Words, frame: TextBox, run: usize) -> Path {
+        self.path_where(words, frame, |glyphs| glyphs.run == run)
+    }
+
+    fn path_where(
+        &self,
+        words: &Words,
+        frame: TextBox,
+        is_wanted: impl Fn(&Glyphs) -> bool,
+    ) -> Path {
         let mut path = PathBuilder::new();
-        for glyphs in &self.glyphs {
+        for glyphs in self.glyphs.iter().filter(|glyphs| is_wanted(glyphs)) {
             let shift = self.shift(glyphs.line, frame);
             for (id, at) in glyphs.ids.iter().zip(&glyphs.at) {
                 if let Some(outline) = glyphs.font.get_path(*id) {
@@ -502,7 +539,7 @@ impl Typesetter {
                 .set_height(whole_lines(style.size, lines))
                 .set_half_leading(true);
         }
-        for (feature, value) in style.features.iter().filter_map(|text| feature(text)) {
+        for (feature, value) in style.features.iter().filter_map(|text| font_feature(text)) {
             out.add_font_feature(feature, value);
         }
         // The colour carries the run's number, so glyphs can be told apart
@@ -546,7 +583,8 @@ fn run_color(run: usize) -> Color {
 
 /// An OpenType feature as people write it: `tnum`, `ss01=2`, `liga=0` or
 /// `-liga`.
-fn feature(text: &str) -> Option<(&str, i32)> {
+#[must_use]
+pub fn font_feature(text: &str) -> Option<(&str, i32)> {
     let text = text.trim().trim_matches(['"', '\'']);
     let (name, value) = match text.split_once(['=', ' ']) {
         Some((name, "on")) => (name, 1),

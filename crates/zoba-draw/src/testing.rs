@@ -11,14 +11,16 @@
 #![allow(clippy::unwrap_used, reason = "a helper that breaks fails its test")]
 
 use serde_json::Value as Json;
-use skia_safe::{AlphaType, ColorSpace, ColorType, Image, ImageInfo, image::CachingHint};
+use skia_safe::{
+    AlphaType, ColorSpace, ColorType, Data, Image, ImageInfo, image::CachingHint, images,
+};
 use zoba_doc::{
     Node, Rect, Resolver,
     testing::{PAGE, design_with, path},
 };
 use zoba_file::{Asset, Color};
 
-use crate::{Artist, Look, Shot, Stir, Stock};
+use crate::{Artist, Format, Look, Shot, Stir, Stock, encode};
 
 /// Pixels that can be looked at one by one.
 pub(crate) struct Photo {
@@ -30,6 +32,24 @@ impl Photo {
     /// Pixels of four bytes each: red, green, blue and alpha.
     pub fn new(pixels: Vec<u8>, w: usize) -> Self {
         Self { pixels, w }
+    }
+
+    /// Leaves it in the folder `ZOBA_SHOTS` names, if any, to be looked at.
+    pub fn leave(&self, name: &str) {
+        let Some(folder) = std::env::var_os("ZOBA_SHOTS") else {
+            return;
+        };
+        let side = |length: usize| i32::try_from(length).unwrap();
+        let info = ImageInfo::new(
+            (side(self.w), side(self.pixels.len() / self.w / 4)),
+            ColorType::RGBA8888,
+            AlphaType::Unpremul,
+            ColorSpace::new_srgb(),
+        );
+        let pixels = Data::new_copy(&self.pixels);
+        let image = images::raster_from_data(&info, pixels, self.w * 4).unwrap();
+        let png = encode(&image, Format::Png).unwrap();
+        std::fs::write(std::path::Path::new(&folder).join(name), png).unwrap();
     }
 
     /// Red, green, blue and alpha.

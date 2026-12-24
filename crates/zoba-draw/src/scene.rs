@@ -165,7 +165,7 @@ impl Artist {
     }
 
     /// How far a layer draws in its own space.
-    fn extent(&mut self, node: &Node, with_children: bool) -> SkRect {
+    pub(crate) fn extent(&mut self, node: &Node, with_children: bool) -> SkRect {
         let mut extent = SkRect::from_wh(px(node.rect.w), px(node.rect.h));
         match &node.shape {
             Shape::Text(words) => {
@@ -200,7 +200,8 @@ impl Artist {
         extent
     }
 
-    fn layer(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {
+    /// Draws a layer on a canvas in its own space.
+    pub(crate) fn layer(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {
         let back = self.is_on_paper.then(|| self.backs.get(node)).flatten();
         if let Some(back) = back.cloned() {
             canvas.save();
@@ -346,6 +347,11 @@ impl Artist {
             if let Some(filter) = filter {
                 let mut paint = Paint::default();
                 paint.set_alpha_f(node.opacity.min(1.0));
+                if node.opacity >= 1.0 {
+                    // It takes the place of what was there, which would show
+                    // through wherever that can be seen through.
+                    paint.set_blend_mode(BlendMode::Src);
+                }
                 change_behind(canvas, &outline, &filter, &paint);
             }
         }
@@ -555,7 +561,7 @@ impl Artist {
     }
 
     /// What is inside a layer.
-    fn content(
+    pub(crate) fn content(
         &mut self,
         canvas: &Canvas,
         node: &Node,
@@ -660,7 +666,8 @@ impl Artist {
         }
     }
 
-    fn cuts(&mut self, mask: &Node, look: &Look<'_>) -> bool {
+    /// Whether a mask cuts along its edge.
+    pub(crate) fn cuts(&mut self, mask: &Node, look: &Look<'_>) -> bool {
         let is_whole = mask.opacity >= 1.0 && mask.effects.is_empty();
         let has_shape = !matches!(
             mask.shape,
@@ -723,7 +730,7 @@ impl Artist {
     }
 
     /// How well a layer's own paint hides what is behind it.
-    fn cover(&mut self, node: &Node, look: &Look<'_>) -> Cover {
+    pub(crate) fn cover(&mut self, node: &Node, look: &Look<'_>) -> Cover {
         let mut cover = Cover::Uneven;
         for fill in node.fills.iter() {
             let is_whole = fill.opacity >= 1.0 && fill.blend == Blend::Normal;
@@ -752,7 +759,7 @@ impl Artist {
 
 /// How well a layer hides what is behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Cover {
+pub(crate) enum Cover {
     /// Completely.
     Solid,
     /// All of it a little, so it still has the shape of its outline.

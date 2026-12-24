@@ -9676,6 +9676,7 @@ dependencies = [
 name = "zoba-draw"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "flate2",
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -9849,6 +9850,7 @@ version = "0.1.0"
 dependencies = [
  "proptest",
  "rayon",
+ "resvg",
  "serde_json",
  "skia-safe",
  "thiserror 2.0.24",

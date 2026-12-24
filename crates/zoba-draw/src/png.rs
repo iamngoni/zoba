@@ -86,6 +86,40 @@ pub(crate) fn write(image: &Image) -> Option<Vec<u8>> {
     Some(file)
 }
 
+/// How much of what is behind a picture it hides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hides {
+    /// Nothing. There is nothing in it.
+    Nothing,
+    Some,
+    Everything,
+}
+
+/// How much of what is behind it a picture hides. One that can't be read is
+/// taken to hide some.
+pub(crate) fn hides(image: &Image) -> Hides {
+    if image.is_opaque() {
+        return Hides::Everything;
+    }
+    let Some(rows) = Rows::read(image, 0, image.height()) else {
+        return Hides::Some;
+    };
+    if rows.is_solid() {
+        return Hides::Everything;
+    }
+    let is_clear = rows
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .all(|pixel| pixel[3] == 0);
+    if is_clear {
+        Hides::Nothing
+    } else {
+        Hides::Some
+    }
+}
+
 /// Some rows of a picture, and the one before them.
 struct Rows {
     /// Red, green, blue and how solid, for every pixel.

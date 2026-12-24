@@ -192,8 +192,10 @@ impl Artist {
         if let Shape::Text(words) = &node.shape {
             // Paper can't show a shader in the shape of letters.
             let mut fills = words.runs.iter().flat_map(|run| run.style.fills.iter());
-            is_whole = fills.any(|fill| matches!(fill.kind, FillKind::Shader { .. }));
+            is_whole = fills
+                .any(|fill| matches!(fill.kind, FillKind::Shader { .. }) || is_unknown(fill.blend));
         }
+        is_whole |= is_unknown(node.blend);
         let borders = node.borders.iter().flat_map(|border| border.fills.iter());
         for fill in node.fills.iter().chain(borders) {
             is_whole |= self.fill_reads(fill);
@@ -207,7 +209,8 @@ impl Artist {
                 }
                 Fx::BackdropBlur(radius) => changes |= *radius > 0.0,
                 Fx::Glass { .. } => changes = true,
-                Fx::Blur(_) | Fx::Shadow { .. } => {}
+                Fx::Shadow { blend, .. } => is_whole |= is_unknown(*blend),
+                Fx::Blur(_) => {}
             }
         }
         if is_whole || changes {
@@ -229,6 +232,9 @@ impl Artist {
     }
 
     fn fill_reads(&mut self, fill: &Fill) -> bool {
+        if is_unknown(fill.blend) {
+            return true;
+        }
         match &fill.kind {
             FillKind::Shader { asset, inputs, .. } => {
                 let program = self.mixer.program(asset);
@@ -266,6 +272,11 @@ impl Artist {
             }
         }
     }
+}
+
+/// Whether files have no word for a way to mix.
+const fn is_unknown(blend: Blend) -> bool {
+    matches!(blend, Blend::LinearBurn | Blend::LinearDodge)
 }
 
 /// Whether a layer and what is in it are drawn on a sheet of their own first.

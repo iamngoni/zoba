@@ -8,12 +8,12 @@
 
 //! Pictures of what is in a design.
 
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use skia_safe::{Canvas, Image};
 use thiserror::Error;
-use zoba_doc::{Rect, VarTable};
-use zoba_draw::{Artist, CantExport, Look, Page, Shot};
+use zoba_doc::{Node, Rect, VarTable};
+use zoba_draw::{Artist, CantExport, Letters, Look, Page, Shot};
 use zoba_file::{Color, Id, Path};
 
 use crate::{Affine, Laid, View};
@@ -128,6 +128,20 @@ impl Piece {
         canvas.concat(&self.way().matrix());
         artist.draw(canvas, node, look);
         canvas.restore();
+    }
+
+    /// The layer as if it were on the page itself, looking the way it does.
+    fn on_page(&self) -> Cow<'_, Node> {
+        let placed = self.path.as_ref().and_then(|path| self.laid.find(path));
+        let Some(placed) = placed.filter(|placed| placed.parent.is_some()) else {
+            return Cow::Borrowed(placed.map_or(&self.laid.node, |placed| placed.node));
+        };
+        let mut node = placed.node.clone();
+        let (w, h) = (node.rect.w, node.rect.h);
+        let (x, y) = placed.way.apply(w / 2.0, h / 2.0);
+        (node.rotate, node.flip) = placed.way.turned(node.flip);
+        node.rect = Rect::new(x - w / 2.0, y - h / 2.0, w, h);
+        Cow::Owned(node)
     }
 
     /// Where it is on the page, with everything that is drawn of it or only
@@ -274,6 +288,38 @@ impl View {
                 area,
                 scale: shot.scale,
             })
+        })
+    }
+
+    /// Writes layers as an SVG, in the places they have on the page. A wish's
+    /// scale is of no use here.
+    ///
+    /// # Errors
+    ///
+    /// When a layer isn't there, or there are none.
+    pub fn svg(
+        &self,
+        layers: &[Path],
+        wish: &Wish,
+        letters: Letters,
+        look: &Look<'_>,
+    ) -> Result<String, NoPicture> {
+        let subject = Subject::Alone(layers.to_vec());
+        drop(self.tops(&self.needs(&subject)));
+        self.studio().draw(|artist| {
+            let (pieces, area, page) = self.pieces(artist, &subject, wish.with_shadows)?;
+            let nodes: Vec<Cow<'_, Node>> = pieces.iter().map(Piece::on_page).collect();
+            let nodes: Vec<&Node> = nodes.iter().map(|node| &**node).collect();
+            let page = Page {
+                nodes: &nodes,
+                area: area.grown(wish.margin),
+                background: match wish.behind {
+                    Behind::Page => page,
+                    Behind::Nothing => None,
+                    Behind::Color(color) => Some(color),
+                },
+            };
+            Ok(artist.svg(&page, letters, look)?)
         })
     }
 

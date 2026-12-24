@@ -23,5 +23,6 @@ zoba-script.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+resvg.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }

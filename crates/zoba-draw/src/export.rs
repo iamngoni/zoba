@@ -217,7 +217,7 @@ pub fn encode(image: &Image, format: Format) -> Result<Vec<u8>, CantExport> {
 }
 
 /// The same picture on white, for files that can't be see-through.
-fn on_white(image: &Image) -> Image {
+pub(crate) fn on_white(image: &Image) -> Image {
     if image.is_opaque() {
         return image.clone();
     }

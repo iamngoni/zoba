@@ -39,6 +39,7 @@ mod shader;
 mod shadow;
 mod shape;
 mod stand_in;
+mod svg;
 mod text;
 mod touch;
 mod typing;
@@ -56,7 +57,8 @@ pub use picture::{Picture, Pictures};
 pub use scene::{Artist, Stock};
 pub use setting::{Setting, Stretch};
 pub use shader::{InputKind, ShaderError, ShaderInput, shader_inputs};
-pub use text::{Glyphs, Line, SetText, TextCache, Typesetter};
+pub use svg::Letters;
+pub use text::{Glyphs, Line, SetText, TextCache, Typesetter, font_feature};
 pub use typing::Caret;
 
 #[cfg(test)]

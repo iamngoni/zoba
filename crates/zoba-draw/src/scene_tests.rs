@@ -18,7 +18,10 @@ use proptest::prelude::*;
 use serde_json::{Value as Json, json};
 
 use super::*;
-use crate::testing::{photo, photo_with, stage};
+use crate::{
+    Shot,
+    testing::{develop, photo, photo_with, stage},
+};
 
 fn rect(x: f64, y: f64, w: f64, h: f64, fill: &str) -> Json {
     json!({"type": "rect", "x": x, "y": y, "w": w, "h": h, "fill": fill})
@@ -258,6 +261,28 @@ fn a_backdrop_blur_softens_only_what_is_behind_it() {
     let edge = photo.dark(50, 50);
     assert!((90..166).contains(&edge), "{edge}");
     assert!(photo.dark(22, 50) > 250 && photo.dark(78, 50) < 5);
+}
+
+#[test]
+fn a_backdrop_blur_takes_the_place_of_what_it_blurs() {
+    let nodes = stage(&[
+        rect(0.0, 0.0, 50.0, 100.0, "#000000"),
+        json!({"type": "rect", "x": 20, "y": 20, "w": 60, "h": 60,
+            "effects": [{"effect": "backdrop-blur", "radius": 5}]}),
+    ]);
+    // Without a background, what is sharp would show through.
+    let shot = Shot {
+        area: Rect::new(0.0, 0.0, 100.0, 100.0),
+        scale: 1.0,
+        background: None,
+    };
+    let nodes: Vec<&Node> = nodes.iter().collect();
+    let mut artist = Artist::new(&Stock::default());
+    let photo = develop(&artist.picture(&nodes, &shot, &Look::default()).unwrap());
+    let solid = |x: usize| photo.at(x, 50)[3];
+    assert!((90..166).contains(&solid(50)), "{}", solid(50));
+    assert!((150..250).contains(&solid(46)), "{}", solid(46));
+    assert_eq!((solid(10), solid(90)), (255, 0));
 }
 
 /// What two solid colours make, worked out from the definitions CSS uses.

@@ -13,6 +13,7 @@
 //! threads, and [`Pictures::version`] goes up when one is ready.
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fs,
     path::{Component, Path},
@@ -167,12 +168,17 @@ impl Pictures {
 }
 
 fn read(asset: &Asset, folder: Option<&Path>) -> Option<Image> {
-    match &asset.data {
-        AssetData::Bytes(bytes) => decode(bytes),
-        AssetData::Text(text) => decode(text.as_bytes()),
-        AssetData::File(file) => decode(&linked(file, folder?)?),
-        AssetData::Stored(_) => None,
-    }
+    decode(&bytes_of(asset, folder)?)
+}
+
+/// The file of a picture, from a design in `folder`.
+pub(crate) fn bytes_of<'a>(asset: &'a Asset, folder: Option<&Path>) -> Option<Cow<'a, [u8]>> {
+    Some(match &asset.data {
+        AssetData::Bytes(bytes) => Cow::Borrowed(bytes),
+        AssetData::Text(text) => Cow::Borrowed(text.as_bytes()),
+        AssetData::File(file) => Cow::Owned(linked(file, folder?)?),
+        AssetData::Stored(_) => return None,
+    })
 }
 
 /// The bytes of a picture beside a design. The link has to stay in the
@@ -226,7 +232,7 @@ fn smaller(image: &Image) -> Option<Image> {
     image.make_scaled(&info, SamplingOptions::from(CubicResampler::mitchell()))
 }
 
-fn looks_like_svg(bytes: &[u8]) -> bool {
+pub(crate) fn looks_like_svg(bytes: &[u8]) -> bool {
     let start = &bytes[..bytes.len().min(1024)];
     let text = String::from_utf8_lossy(start);
     let text = text.trim_start_matches('\u{feff}').trim_start();

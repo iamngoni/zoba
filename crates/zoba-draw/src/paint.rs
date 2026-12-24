@@ -48,7 +48,8 @@ impl Mixer {
         }
     }
 
-    fn picture(&mut self, asset: &Asset, look: &Look<'_>) -> Picture {
+    /// A picture, when it has been read.
+    pub fn picture(&mut self, asset: &Asset, look: &Look<'_>) -> Picture {
         let picture = self.pictures.get(asset, look.folder, look.wait);
         self.coming |= matches!(picture, Picture::Coming);
         picture
@@ -236,42 +237,79 @@ fn blended(
     make(&Gradient::new(colors, smooth)).map(Mix::Shader)
 }
 
-/// A picture placed in a box.
-fn fitted(image: &Image, fit: Fit, crop: [f32; 4], area: SkRect, scale: f32) -> Option<Shader> {
-    #[expect(clippy::cast_precision_loss, reason = "pictures are far smaller")]
-    let (w, h) = (image.width() as f32, image.height() as f32);
+/// Where a picture goes in a box.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Placed {
+    /// The part of the picture that is used, in its own pixels.
+    pub part: SkRect,
+    /// How many units a pixel takes, across and down.
+    scale: (f32, f32),
+    area: SkRect,
+    /// Whether it starts at the top left and is repeated.
+    is_tile: bool,
+}
+
+impl Placed {
+    /// From the pixels of the picture to the box.
+    pub fn way(&self) -> Matrix {
+        let (part, area, (x, y)) = (self.part, self.area, self.scale);
+        let (left, top) = if self.is_tile {
+            (area.left, area.top)
+        } else {
+            (
+                area.left + (area.width() - part.width() * x) / 2.0,
+                area.top + (area.height() - part.height() * y) / 2.0,
+            )
+        };
+        Matrix::scale_translate((x, y), (left - part.left * x, top - part.top * y))
+    }
+}
+
+/// Where a picture of some size goes in a box.
+pub(crate) fn placed((w, h): (f32, f32), fit: Fit, crop: [f32; 4], area: SkRect) -> Option<Placed> {
     let part = SkRect::new(crop[0] * w, crop[1] * h, crop[2] * w, crop[3] * h);
     if part.is_empty() || area.is_empty() {
         return None;
     }
     let (across, down) = (area.width() / part.width(), area.height() / part.height());
-    let (x, y) = match fit {
+    let scale = match fit {
         Fit::Cover => (across.max(down), across.max(down)),
         Fit::Contain => (across.min(down), across.min(down)),
         Fit::Stretch => (across, down),
         Fit::Tile => (1.0, 1.0),
     };
+    Some(Placed {
+        part,
+        scale,
+        area,
+        is_tile: fit == Fit::Tile,
+    })
+}
+
+/// A picture placed in a box.
+fn fitted(image: &Image, fit: Fit, crop: [f32; 4], area: SkRect, scale: f32) -> Option<Shader> {
+    #[expect(clippy::cast_precision_loss, reason = "pictures are far smaller")]
+    let (w, h) = (image.width() as f32, image.height() as f32);
+    let mut placed = placed((w, h), fit, crop, area)?;
     // Only the part is left when what is around it could show.
-    let is_part = part.width() < w || part.height() < h;
-    let (image, part) = match fit {
+    let is_part = placed.part.width() < w || placed.part.height() < h;
+    let image = match fit {
         Fit::Contain | Fit::Tile if is_part => {
-            let part: IRect = part.round_out();
-            let cut = image.make_subset(None, part, RequiredProperties::default())?;
-            (cut, SkRect::from_isize(part.size()))
+            let part: IRect = placed.part.round_out();
+            placed.part = SkRect::from_isize(part.size());
+            image.make_subset(None, part, RequiredProperties::default())?
         }
-        _ => (image.clone(), part),
+        _ => image.clone(),
     };
-    let left = area.left + (area.width() - part.width() * x) / 2.0;
-    let top = area.top + (area.height() - part.height() * y) / 2.0;
-    let (tile, left, top) = match fit {
-        Fit::Cover | Fit::Stretch => (TileMode::Clamp, left, top),
-        Fit::Contain => (TileMode::Decal, left, top),
-        Fit::Tile => (TileMode::Repeat, area.left, area.top),
+    let tile = match fit {
+        Fit::Cover | Fit::Stretch => TileMode::Clamp,
+        Fit::Contain => TileMode::Decal,
+        Fit::Tile => TileMode::Repeat,
     };
-    let to = Matrix::scale_translate((x, y), (left - part.left * x, top - part.top * y));
+    let to = placed.way();
     // The same choices browsers make: smooth when it grows, and from a smaller
     // copy when it shrinks a lot.
-    let sampling = if x.max(y) * scale > 1.0 {
+    let sampling = if placed.scale.0.max(placed.scale.1) * scale > 1.0 {
         SamplingOptions::from(CubicResampler::mitchell())
     } else {
         SamplingOptions::new(FilterMode::Linear, MipmapMode::Nearest)
@@ -280,7 +318,7 @@ fn fitted(image: &Image, fit: Fit, crop: [f32; 4], area: SkRect, scale: f32) -> 
 }
 
 /// From a square to the layer. A line has no height to stretch over.
-fn over(area: SkRect) -> Matrix {
+pub(crate) fn over(area: SkRect) -> Matrix {
     let mut matrix = Matrix::translate((area.left, area.top));
     matrix.pre_scale((area.width().max(1e-3), area.height().max(1e-3)), None);
     matrix
@@ -288,7 +326,7 @@ fn over(area: SkRect) -> Matrix {
 
 /// Where a gradient that goes round `middle` is worked out, and how wide and
 /// tall the layer is there.
-fn around([x, y]: [f32; 2], stretch: bool, area: SkRect) -> (Matrix, f32, f32) {
+pub(crate) fn around([x, y]: [f32; 2], stretch: bool, area: SkRect) -> (Matrix, f32, f32) {
     let mut matrix = over(area);
     matrix.pre_translate((x, y));
     if stretch {

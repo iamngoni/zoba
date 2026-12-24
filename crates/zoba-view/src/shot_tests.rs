@@ -175,6 +175,126 @@ fn what_is_not_there_cannot_be_drawn() {
     assert_eq!(error, NoPicture::CantExport(CantExport::Empty));
 }
 
+/// An SVG as a reader other than Zoba sees it, compared with the picture of
+/// the same layers: how many of every thousand pixels are clearly another
+/// colour.
+fn apart(view: &View, layers: &[&str], wish: &Wish) -> (String, usize) {
+    use resvg::{tiny_skia, usvg};
+    let svg = view
+        .svg(&paths(layers), wish, Letters::Outlines, &Look::default())
+        .unwrap();
+    let exact = Look {
+        snap: false,
+        ..Look::default()
+    };
+    let subject = Subject::Alone(paths(layers));
+    let taken = view.picture(&subject, wish, &exact).unwrap();
+    let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).unwrap();
+    let size = (taken.image.width(), taken.image.height());
+    let size = (size.0.unsigned_abs(), size.1.unsigned_abs());
+    let mut read = tiny_skia::Pixmap::new(size.0, size.1).unwrap();
+    let scale = tiny_skia::Transform::from_scale(taken.scale, taken.scale);
+    resvg::render(&tree, scale, &mut read.as_mut());
+    let drawn = taken.image.peek_pixels().unwrap();
+    let mut off = 0;
+    // A picture is as many whole pixels as it needs, so the last may be more
+    // than there is.
+    for y in 0..size.1 - 1 {
+        for x in 0..size.0 - 1 {
+            let place = (x.cast_signed(), y.cast_signed());
+            let (one, other) = (
+                drawn.get_color(place),
+                read.pixel(x, y).unwrap().demultiply(),
+            );
+            let one = [one.r(), one.g(), one.b(), one.a()];
+            let other = [other.red(), other.green(), other.blue(), other.alpha()];
+            // What can't be seen at all has no colour.
+            let is_clear = one[3] < 12 && other[3] < 12;
+            let is_off = one.iter().zip(other).any(|(a, b)| a.abs_diff(b) > 30);
+            off += usize::from(is_off && !is_clear);
+        }
+    }
+    (svg, off * 1_000 / (size.0 * size.1) as usize)
+}
+
+#[test]
+fn an_svg_shows_what_a_picture_of_the_layers_shows() {
+    let mirrored = json!({"id": "m1rr0r01", "type": "frame", "x": 200, "w": 80, "h": 60,
+        "rotate": 30, "flip": "x", "fill": "#17231F", "children": [
+        {"id": "ha1f0001", "type": "ellipse", "x": 10, "y": 10, "w": 40, "h": 20, "arc": [0, 90],
+         "rotate": 20, "fill": "#FFCC00"},
+        {"id": "c0rner01", "type": "rect", "x": 60, "y": 40, "w": 30, "h": 30, "radius": [12, 0, 0, 0],
+         "fill": "#3A6FD0"},
+    ]});
+    let view = view(&[screen("screen01", 400.0), turned(), mirrored]);
+    let clear = Wish {
+        behind: Behind::Nothing,
+        ..Wish::default()
+    };
+    let blue = Wish {
+        behind: Behind::Color(Color::rgb(0, 0, 255)),
+        margin: 6.0,
+        ..Wish::default()
+    };
+    for layers in [
+        &["screen01"][..],
+        &["turn0001"],
+        // Layers in frames that are turned and mirrored.
+        &["l1ght001"],
+        &["ha1f0001"],
+        &["c0rner01"],
+        // Several, where they are on the page.
+        &["l1ght001", "0ver0001"],
+        &["ha1f0001", "c0rner01", "l1ght001"],
+    ] {
+        for wish in [clear, blue] {
+            let (svg, off) = apart(&view, layers, &wish);
+            assert!(off <= 12, "{layers:?} {off} of 1000 pixels are off:\n{svg}");
+        }
+    }
+}
+
+#[test]
+fn an_svg_is_as_big_as_was_asked() {
+    let view = view(&[json!({
+        "id": "home0001", "type": "frame", "x": 500, "w": 200, "h": 200, "children": [
+            {"id": "card0001", "type": "rect", "x": 50, "y": 50, "w": 20, "h": 20, "fill": "#FFFFFF",
+             "effects": [{"effect": "shadow", "y": 10, "blur": 4, "color": "#000000"}]},
+        ],
+    })]);
+    let size = |wish: Wish| {
+        let svg = view.svg(
+            &paths(&["card0001"]),
+            &wish,
+            Letters::Words,
+            &Look::default(),
+        );
+        let svg = svg.unwrap();
+        let start = svg.find("viewBox=").unwrap();
+        svg[start..].split('"').nth(1).unwrap().to_owned()
+    };
+    assert_eq!(size(Wish::default()), "0 0 20 20");
+    let margin = Wish {
+        margin: 5.0,
+        ..Wish::default()
+    };
+    assert_eq!(size(margin), "0 0 30 30");
+    let shadows = Wish {
+        with_shadows: true,
+        ..Wish::default()
+    };
+    assert_ne!(size(shadows), "0 0 20 20");
+    let gone = view.svg(
+        &paths(&["card0001", "n0ne0001"]),
+        &Wish::default(),
+        Letters::Words,
+        &Look::default(),
+    );
+    assert_eq!(gone.unwrap_err(), NoPicture::NotThere(path("n0ne0001")));
+    let none = view.svg(&[], &Wish::default(), Letters::Words, &Look::default());
+    assert_eq!(none.unwrap_err(), NoPicture::Blank);
+}
+
 #[test]
 fn a_pdf_has_a_page_for_each_layer() {
     let view = view(&[screen("screen01", 0.0), turned()]);

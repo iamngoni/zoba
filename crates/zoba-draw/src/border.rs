@@ -303,15 +303,20 @@ pub(crate) fn pen(paint: &Paint, line: &Path, border: &Border, width: f32, fit: 
             Join::Round => PaintJoin::Round,
             Join::Bevel => PaintJoin::Bevel,
         });
-    if !border.dash.is_empty() {
-        let length = ContourMeasureIter::new(line, false, None)
-            .map(|part| part.length())
-            .sum();
-        if let Some((dashes, phase)) = dashes(&border.dash, length, fit) {
-            pen.set_path_effect(PathEffect::dash(&dashes, phase));
-        }
+    if let Some((dashes, phase)) = dashes_along(line, border, fit) {
+        pen.set_path_effect(PathEffect::dash(&dashes, phase));
     }
     pen
+}
+
+/// The dashes and gaps of a border along a line, and how far into them it
+/// starts, unless it is solid.
+pub(crate) fn dashes_along(line: &Path, border: &Border, fit: bool) -> Option<(Vec<f32>, f32)> {
+    if border.dash.is_empty() {
+        return None;
+    }
+    let parts = ContourMeasureIter::new(line, false, None);
+    dashes(&border.dash, parts.map(|part| part.length()).sum(), fit)
 }
 
 /// The dashes and gaps for a line, and how far into them it starts. There are
