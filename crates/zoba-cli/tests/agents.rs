@@ -1,0 +1,256 @@
+//
+//  Zoba
+//  agents.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Uses the `zoba` command the way agents and people do: every agent is a
+//! program of its own, and so is the Zoba they work with.
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::needless_pass_by_value,
+    reason = "a test that breaks should fail, and what it says should be easy to read"
+)]
+
+use std::{
+    fs,
+    io::{BufRead as _, BufReader, Write as _},
+    path::{Path, PathBuf},
+    process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+use serde_json::{Value as Json, json};
+use tempfile::TempDir;
+use zoba_engine::Places;
+use zoba_mcp::Door;
+
+/// A Mac with a home folder and a project. Zoba is stopped when it is gone.
+struct Mac {
+    kept: TempDir,
+}
+
+impl Mac {
+    fn new() -> Self {
+        let kept = tempfile::tempdir().unwrap();
+        fs::create_dir(kept.path().join("project")).unwrap();
+        Self { kept }
+    }
+
+    fn home(&self) -> PathBuf {
+        self.kept.path().join("home")
+    }
+
+    fn project(&self) -> PathBuf {
+        self.kept.path().canonicalize().unwrap().join("project")
+    }
+
+    fn places(&self) -> Places {
+        Places::in_home(&self.home())
+    }
+
+    /// The `zoba` command, typed in the project's folder.
+    fn zoba(&self, args: &[&str]) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_zoba"));
+        command
+            .args(args)
+            .current_dir(self.project())
+            .env("ZOBA_HOME", self.home())
+            .env_remove("CLAUDE_PROJECT_DIR");
+        command
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        self.zoba(args).stdin(Stdio::null()).output().unwrap()
+    }
+
+    /// What a command prints when all is well.
+    fn told(&self, args: &[&str]) -> String {
+        let done = self.run(args);
+        let why = String::from_utf8_lossy(&done.stderr).into_owned();
+        assert!(done.status.success(), "{args:?}: {why}");
+        String::from_utf8(done.stdout).unwrap()
+    }
+
+    /// The Zoba that works for the agents here, by its number.
+    fn server(&self) -> Option<String> {
+        let socket = Command::new("/usr/sbin/lsof")
+            .arg("-t")
+            .arg(self.places().data.join("running"))
+            .output()
+            .unwrap();
+        let number = String::from_utf8(socket.stdout).unwrap();
+        number.lines().next().map(str::to_owned)
+    }
+}
+
+impl Drop for Mac {
+    fn drop(&mut self) {
+        let _ = Door::ask_to_stop(&self.places());
+        let since = Instant::now();
+        while self.server().is_some() && since.elapsed() < Duration::from_secs(10) {
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// An agent, which has started `zoba mcp`.
+struct Agent {
+    child: Child,
+    to: Option<ChildStdin>,
+    from: BufReader<ChildStdout>,
+    asked: u64,
+}
+
+impl Agent {
+    fn start(mac: &Mac, name: &str) -> Self {
+        let mut child = mac
+            .zoba(&["mcp"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut agent = Self {
+            to: child.stdin.take(),
+            from: BufReader::new(child.stdout.take().unwrap()),
+            child,
+            asked: 0,
+        };
+        let client = json!({"name": name, "version": "1.0"});
+        let welcome = agent.ask(
+            "initialize",
+            json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": client}),
+        );
+        assert_eq!(welcome["serverInfo"]["name"], "zoba");
+        agent.say(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+        agent
+    }
+
+    fn say(&mut self, line: Json) {
+        writeln!(self.to.as_mut().unwrap(), "{line}").unwrap();
+    }
+
+    fn ask(&mut self, method: &str, params: Json) -> Json {
+        self.asked += 1;
+        self.say(json!({"jsonrpc": "2.0", "id": self.asked, "method": method, "params": params}));
+        let mut line = String::new();
+        self.from.read_line(&mut line).unwrap();
+        let answer: Json = serde_json::from_str(&line).expect("an answer");
+        assert_eq!(answer["id"], json!(self.asked));
+        answer["result"].clone()
+    }
+
+    /// What a tool says when all is well.
+    fn told(&mut self, tool: &str, args: Json) -> String {
+        let answer = self.ask("tools/call", json!({"name": tool, "arguments": args}));
+        let parts = answer["content"].as_array().unwrap();
+        let texts = parts.iter().filter_map(|part| part["text"].as_str());
+        let text = texts.collect::<Vec<_>>().join("\n");
+        assert_eq!(answer["isError"], false, "{text}");
+        text
+    }
+
+    /// Goes away the way agents do.
+    fn leave(mut self) {
+        self.to = None;
+        assert!(self.child.wait().unwrap().success());
+    }
+}
+
+fn is_there(path: &Path) -> bool {
+    path.exists()
+}
+
+#[test]
+fn agents_share_a_zoba_and_go_on_when_it_is_killed() {
+    let mac = Mac::new();
+    let mut claude = Agent::start(&mac, "claude-code");
+    let tools = claude.ask("tools/list", json!({}));
+    assert!(tools["tools"].as_array().unwrap().len() > 5);
+    assert!(!is_there(&mac.places().data), "nothing was asked for yet");
+
+    claude.told("files", json!({"action": "new", "file": "home.zob"}));
+    let first = mac.server().expect("a Zoba without a window");
+    let code = "insert({type: 'frame', name: 'Home', w: 200, h: 100, fill: '#FFFFFF'})";
+    claude.told("edit", json!({"file": "home.zob", "code": code}));
+    let mut codex = Agent::start(&mac, "codex-mcp-client");
+    let seen = codex.told("read", json!({"file": "home.zob"}));
+    assert!(seen.contains("frame \"Home\""), "{seen}");
+    assert_eq!(mac.server(), Some(first.clone()), "both use the same one");
+    let code = "insert('Home', {type: 'text', name: 'Hello', text: 'Hello'})";
+    codex.told("edit", json!({"file": "home.zob", "code": code}));
+
+    // It is killed before it could save.
+    let killed = Command::new("/bin/kill").args(["-9", &first]).status();
+    assert!(killed.unwrap().success());
+    let seen = claude.told("read", json!({"file": "home.zob", "layers": ["Home"]}));
+    assert!(seen.contains("\"Hello\""), "{seen}");
+    let second = mac.server().expect("another Zoba");
+    assert_ne!(second, first);
+    let who = codex.told("history", json!({"file": "home.zob"}));
+    assert!(who.contains("Codex: "), "{who}");
+    assert!(who.contains("Claude: "), "{who}");
+    claude.leave();
+    codex.leave();
+}
+
+#[test]
+fn people_can_do_it_all_from_the_command_line() {
+    let mac = Mac::new();
+    let at = |name: &str| mac.project().join(name);
+    mac.told(&["new", "designs/home", "--name", "Bills"]);
+    fs::write(
+        at("make.js"),
+        "insert({type: 'frame', name: 'Home', w: 60, h: 40, fill: '#1E4B3C'})",
+    )
+    .unwrap();
+    let made = mac.told(&["edit", "designs/home.zob", "make.js"]);
+    assert!(made.starts_with("Made 1 layer."), "{made}");
+    let read = mac.told(&["read", "designs/home.zob"]);
+    assert!(read.starts_with("\"Bills\" in "), "{read}");
+    mac.told(&["screenshot", "designs/home.zob", "Home", "-o", "home.png"]);
+    assert!(fs::read(at("home.png")).unwrap().starts_with(b"\x89PNG"));
+    mac.told(&[
+        "export",
+        "designs/home.zob",
+        "Home",
+        "-t",
+        "out/",
+        "--format",
+        "webp",
+        "--scale",
+        "1,2",
+    ]);
+    assert!(is_there(&at("out/Home.webp")) && is_there(&at("out/Home@2x.webp")));
+    let checked = mac.told(&["check", "designs/home.zob"]);
+    assert!(checked.starts_with("Nothing looks wrong"), "{checked}");
+    let tools = mac.told(&["tool"]);
+    assert!(tools.contains("screenshot: Take a picture"), "{tools}");
+
+    // What goes wrong is said where scripts look for it.
+    let refused = mac.run(&["read", "gone.zob"]);
+    assert!(!refused.status.success());
+    let why = String::from_utf8(refused.stderr).unwrap();
+    assert!(why.starts_with("zoba: there is no design at"), "{why}");
+    let refused = mac.run(&["merge", "a", "b", "c"]);
+    assert!(!refused.status.success());
+
+    // One more isn't needed, and says so.
+    let running = mac.told(&["serve"]);
+    assert_eq!(running, "Zoba is running already\n");
+    // It ends well when it is asked to.
+    let server = mac.server().unwrap();
+    let asked = Command::new("/bin/kill").args(["-TERM", &server]).status();
+    assert!(asked.unwrap().success());
+    let since = Instant::now();
+    while mac.server().is_some() {
+        assert!(since.elapsed() < Duration::from_secs(20), "it goes on");
+        thread::sleep(Duration::from_millis(20));
+    }
+    let log = fs::read_to_string(mac.places().data.join("serve.log")).unwrap();
+    assert!(log.ends_with("Stopped\n"), "{log}");
+}

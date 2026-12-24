@@ -73,6 +73,24 @@ fn numbers_and_switches_may_be_written_as_text() {
 }
 
 #[test]
+fn lists_and_objects_may_be_written_as_text() {
+    let mut given = args(&json!({
+        "ids": "[\"rent0001\", {\"id\": \"card0001\"}]", "theme": " {\"mode\": \"dark\"}",
+        "name": "[draft]", "text": "{", "list": [1],
+    }));
+    assert_eq!(
+        given.list(&["ids"]),
+        Ok(vec!["rent0001".to_owned(), "card0001".to_owned()])
+    );
+    assert_eq!(given.take_whole(&["theme"]), Some(json!({"mode": "dark"})));
+    // Names can start like that too.
+    assert_eq!(given.list(&["name"]), Ok(vec!["[draft]".to_owned()]));
+    assert_eq!(given.take_whole(&["text"]), Some(json!("{")));
+    assert_eq!(given.take_whole(&["list"]), Some(json!([1])));
+    assert_eq!(given.take_whole(&["gone"]), None);
+}
+
+#[test]
 fn one_layer_is_a_list_too() {
     let mut given = args(&json!({
         "one": "Bill", "read": {"id": "card0001", "name": "Card"}, "many": ["Bill", {"id": "x"}],
@@ -98,7 +116,10 @@ fn objects_may_be_written_as_text() {
     let there = Ok(Some(map(&json!({"w": 1}))));
     assert_eq!(given.map(&["a"]), there);
     assert_eq!(given.map(&["b"]), there);
-    assert_eq!(given.map(&["c"]).unwrap_err(), "`c` takes an object");
+    assert_eq!(
+        given.map(&["c"]).unwrap_err(),
+        "`c` takes an object, not `\"wide\"`"
+    );
     assert_eq!(
         given.map(&["d"]).unwrap_err(),
         "`d` takes an object, not `1`"

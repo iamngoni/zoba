@@ -49,6 +49,7 @@ impl Mac {
         let places = Places {
             data: folder.path().join("Zoba"),
             backups: Some(folder.path().join("iCloud/Zoba Backups")),
+            designs: folder.path().join("designs"),
         };
         let engine = Engine::start(places, clock.clone()).unwrap();
         let heard: Arc<Mutex<Vec<String>>> = Arc::default();

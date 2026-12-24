@@ -1,0 +1,31 @@
+[package]
+name = "zoba-cli"
+description = "Designs that people and agents work on together"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "zoba"
+path = "src/main.rs"
+
+[dependencies]
+base64.workspace = true
+clap.workspace = true
+serde_json.workspace = true
+signal-hook.workspace = true
+thiserror.workspace = true
+zoba-doc.workspace = true
+zoba-engine.workspace = true
+zoba-file.workspace = true
+zoba-mcp.workspace = true
+zoba-view.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+zoba-doc = { workspace = true, features = ["testing"] }

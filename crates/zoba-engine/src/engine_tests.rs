@@ -90,7 +90,7 @@ fn only_one_zoba_runs() {
     let clock = mac.clock.clone();
     let blocked = Places {
         data: mac.at("file/Zoba"),
-        backups: None,
+        ..places.clone()
     };
     fs::write(mac.at("file"), "").unwrap();
     let failed = Engine::start(blocked, clock.clone());
@@ -473,10 +473,7 @@ fn three_agents_and_the_user_in_one_design_lose_nothing() {
 #[test]
 fn everything_happens_by_itself_on_a_real_clock() {
     let folder = tempfile::tempdir().unwrap();
-    let places = Places {
-        data: folder.path().join("Zoba"),
-        backups: None,
-    };
+    let places = Places::in_home(folder.path());
     let engine = Engine::start(places, Clock::default()).unwrap();
     let at = folder.path().join("bills.zob");
     let design = engine.create(&at, None, &USER).unwrap();

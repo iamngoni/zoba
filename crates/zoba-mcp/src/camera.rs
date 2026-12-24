@@ -110,7 +110,7 @@ impl Ask {
             area: area.map(|area| read_area(&area)).transpose()?,
             is_alone: args.flag(&["alone", "isolated"])?.unwrap_or(false),
             is_together: args.flag(&["together"])?.unwrap_or(false),
-            theme: args.take(&["theme"]),
+            theme: args.take_whole(&["theme"]),
         })
     }
 }

@@ -60,7 +60,7 @@ something out from many layers, use `walk` in `edit` instead of reading them all
 fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
     let doc = super::version(design, args)?;
     let paths = layers(&doc, args)?;
-    let found = args.take(&["find", "query", "search"]);
+    let found = args.take_whole(&["find", "query", "search"]);
     let show = Show {
         depth: args.count(&["depth"])?,
         inside: args.flag(&["inside", "resolveInstances"])?.unwrap_or(false),

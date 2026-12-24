@@ -511,11 +511,20 @@ fn what_looks_wrong_is_told_once() {
 }
 
 #[test]
-fn what_may_be_wrong_is_only_counted() {
+fn what_may_be_meant_is_told_apart() {
     let (_office, _, agent) = office(&[screen()]);
-    let said = agent.run("update('Card', {clip: true, h: 40})");
+    // The list goes on below the end of the screen, which may scroll.
+    let said = agent.run("update('Home', {h: 90})");
+    let doubt = "\nThis may be wrong, or meant that way:\n- ";
+    assert!(said.contains(doubt), "{said}");
+    assert!(!said.contains("looks wrong"), "{said}");
+    let said = agent.run(
+        "for (let i = 0; i < 9; i++) insert({type: 'frame', name: `S${i}`, w: 200, h: 40, clip: true, fill: '#FFFFFF',
+           layout: 'column', children: [{type: 'text', name: `T${i}`, text: 'One', size: 40}]})",
+    );
+    assert_eq!(said.matches("\n- \"").count(), 3, "{said}");
     assert!(
-        said.contains(" may be wrong too. `check` says what"),
+        said.contains("\n… and 6 more like that. `check` lists them all"),
         "{said}"
     );
 }
@@ -623,6 +632,48 @@ fn a_check_finds_what_is_wrong() {
     assert!(!card.contains("$odd"), "{card}");
     let rent = check(json!(["Fibre"]));
     assert!(!rent.contains("Heading"), "{rent}");
+}
+
+#[test]
+fn a_check_looks_at_every_theme() {
+    let (_office, _, agent) = office(&[]);
+    agent.run(
+        "setAxes({mode: ['light', 'dark'], density: ['cosy', 'loose']});
+         setVariables({ink: {light: '#111111', dark: '#FFFFFF'}, paper: '#FFFFFF'});
+         insert({type: 'frame', name: 'Home', w: 200, h: 90, fill: '$paper', layout: 'column', padding: 20, children: [
+           {type: 'text', name: 'Hello', text: 'Hello', fill: '$ink'}]})",
+    );
+    let check = |theme: Json| agent.told("check", json!({"file": HOME, "theme": theme}));
+    let said = check(json!(null));
+    assert!(
+        said.contains("Only in mode dark (1):\n- \"Hello\""),
+        "{said}"
+    );
+    assert!(said.contains("#FFFFFF on #FFFFFF"), "{said}");
+    // It can be asked about one theme too.
+    let dark = check(json!({"mode": "dark"}));
+    assert!(dark.contains("Probably wrong (1):\n- \"Hello\""), "{dark}");
+    let light = check(json!("light"));
+    assert!(light.starts_with("Nothing looks wrong"), "{light}");
+    let why = agent.refused("check", json!({"file": HOME, "theme": "blue"}));
+    assert!(why.contains("blue"), "{why}");
+    agent.run("setVariables({paper: {light: '#FFFFFF', dark: '#111111'}})");
+    let said = check(json!(null));
+    assert!(
+        said.starts_with("Nothing looks wrong in 1 layer, also in mode dark."),
+        "{said}"
+    );
+    agent.told("edit", json!({"file": HOME, "check": false, "code": "
+        for (let i = 0; i < 20; i++) {
+          setVariables({['dim' + i]: {light: '#111111', dark: '#2222' + (i + 34).toString(16)}});
+          insert({type: 'frame', name: `S${i}`, w: 200, h: 60, fill: '$paper', layout: 'column', padding: 20,
+            children: [{type: 'text', text: 'Hello ' + i, fill: '$dim' + i}]});
+        }"}));
+    let said = check(json!(null));
+    assert!(
+        said.contains("… and 5 more. Give `theme` to see them all"),
+        "{said}"
+    );
 }
 
 #[test]

@@ -34,6 +34,15 @@ impl Args {
         found.filter(|value| !value.is_null())
     }
 
+    /// Takes a list or an object. Some programs write those as text.
+    pub fn take_whole(&mut self, names: &[&str]) -> Option<Json> {
+        let value = self.take(names)?;
+        let text = value.as_str().map(str::trim_start);
+        let text = text.filter(|text| text.starts_with(['[', '{']));
+        let whole = text.and_then(|text| serde_json::from_str(text).ok());
+        Some(whole.unwrap_or(value))
+    }
+
     pub fn text(&mut self, names: &[&str]) -> Answer<Option<String>> {
         match self.take(names) {
             None => Ok(None),
@@ -104,7 +113,7 @@ impl Args {
                 short(other)
             )),
         };
-        match self.take(names) {
+        match self.take_whole(names) {
             None => Ok(Vec::new()),
             Some(Json::Array(all)) => all.iter().map(one).collect(),
             Some(value) => Ok(vec![one(&value)?]),
@@ -112,13 +121,9 @@ impl Args {
     }
 
     pub fn map(&mut self, names: &[&str]) -> Answer<Option<JsonMap>> {
-        match self.take(names) {
+        match self.take_whole(names) {
             None => Ok(None),
             Some(Json::Object(map)) => Ok(Some(map)),
-            // Some programs write objects as text.
-            Some(Json::String(text)) => serde_json::from_str(&text)
-                .map(Some)
-                .map_err(|_| format!("`{}` takes an object", names[0])),
             Some(other) => Err(format!(
                 "`{}` takes an object, not {}",
                 names[0],

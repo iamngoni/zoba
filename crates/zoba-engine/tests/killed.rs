@@ -75,6 +75,7 @@ fn work(folder: &Path) -> ! {
     let places = Places {
         data: folder.join("Zoba"),
         backups: None,
+        designs: folder.to_owned(),
     };
     let clock = given(TODAY).map_or_else(Clock::default, |day: i64| {
         Clock::stopped_at(NOON + day * A_DAY)

@@ -8,9 +8,11 @@
 
 //! Tells an agent what looks wrong.
 
+use serde_json::{Value as Json, json};
+use zoba_doc::Document;
 use zoba_engine::Design;
-use zoba_file::Path;
-use zoba_view::Weight;
+use zoba_file::{Name, Path};
+use zoba_view::{Finding, Weight};
 
 use super::{Run, Tool, count, layers, tops};
 use crate::{
@@ -22,6 +24,12 @@ use crate::{
 /// The most mistakes that are listed of each kind.
 const MOST: usize = 40;
 
+/// The most mistakes that are listed for each other theme.
+const MOST_IN_THEME: usize = 15;
+
+/// The most other themes that are looked at.
+const THEMES: usize = 4;
+
 pub(super) const TOOL: Tool = Tool {
     name: "check",
     title: "Look for mistakes",
@@ -29,14 +37,16 @@ pub(super) const TOOL: Tool = Tool {
 Looks for what is wrong: text that is cut off, sticks out or runs into other text, words that can \
 hardly be read, layers outside their frame or without a size, things that are almost lined up, \
 missing components, variables, pictures and fonts, and scripts that fail. Without `layers` it looks \
-at the whole design. `edit` does this for what it changed by itself. What is under \"Maybe\" can be \
-meant that way, so look at a picture before you change it.",
+at the whole design, and in every theme it has, such as dark mode. `edit` does this for what it \
+changed by itself, in the usual theme. What is under \"Maybe\" can be meant that way, so look at a \
+picture before you change it.",
     takes: r#"{
   "type": "object",
   "required": ["file"],
   "properties": {
     "file": {"type": "string", "description": "The design: a path to a .zob file, or the name of one that is open"},
-    "layers": {"type": "array", "items": {"type": "string"}, "description": "Screens or pages to look at, by ID or name"}
+    "layers": {"type": "array", "items": {"type": "string"}, "description": "Screens or pages to look at, by ID or name"},
+    "theme": {"description": "Look only in this theme, such as {\"mode\": \"dark\"}", "anyOf": [{"type": "string"}, {"type": "object"}]}
   }
 }"#,
     only_reads: true,
@@ -58,31 +68,52 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
         around: &around,
         page: doc.id(),
     };
-    let view = camera.settled(&layers, None)?;
     let tops = tops(&doc, &layers);
-    let mut found = view.check(&tops, &around.look());
     // A layer inside a screen only wants to hear about itself.
     let inside: Vec<&Path> = layers
         .iter()
         .filter(|path| !path.as_id().is_some_and(|id| tops.contains(&id)))
         .filter(|path| doc.page(path.first()).is_none())
         .collect();
-    if !inside.is_empty() && inside.len() == layers.len() {
-        found.retain(|finding| {
-            finding.places.iter().any(|spot| {
+    let is_about = |finding: &Finding| {
+        inside.is_empty()
+            || inside.len() < layers.len()
+            || finding.places.iter().any(|spot| {
                 inside.iter().any(|path| {
                     spot.path.starts_with(path) || doc.is_inside(spot.path.first(), path.first())
                 })
             })
-        });
-    }
+    };
+    let look_in = |theme: Option<&Json>| -> Answer<Vec<Finding>> {
+        let view = camera.settled(&layers, theme)?;
+        let mut found = view.check(&tops, &around.look());
+        found.retain(is_about);
+        Ok(found)
+    };
+    let theme = args.take_whole(&["theme"]);
+    let view = camera.settled(&layers, None)?;
+    let mut found = look_in(theme.as_ref())?;
     if is_all {
         found.extend(view.leftovers());
     }
+    let mut elsewhere = Vec::new();
+    if theme.is_none() {
+        for (name, theme) in other_themes(&doc) {
+            let mut own = look_in(Some(&theme))?;
+            own.retain(|finding| finding.weight() != Weight::Maybe && !found.contains(finding));
+            elsewhere.push((name, own));
+        }
+    }
     let mut reply = Reply::default();
-    if found.is_empty() {
+    if found.is_empty() && elsewhere.iter().all(|(_, own)| own.is_empty()) {
+        let themes: Vec<_> = elsewhere.iter().map(|(name, _)| name.as_str()).collect();
+        let themes = if themes.is_empty() {
+            String::new()
+        } else {
+            format!(", also in {}", themes.join(" and "))
+        };
         reply.say(&format!(
-            "Nothing looks wrong in {}. A picture still shows more than this can see.",
+            "Nothing looks wrong in {}{themes}. A picture still shows more than this can see.",
             count(tops.len(), "layer")
         ));
         return Ok(reply);
@@ -110,5 +141,37 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
             ));
         }
     }
+    for (name, own) in elsewhere.iter().filter(|(_, own)| !own.is_empty()) {
+        reply.list(
+            &format!("Only in {name} ({}):", own.len()),
+            own.iter().take(MOST_IN_THEME),
+        );
+        if own.len() > MOST_IN_THEME {
+            reply.say(&format!(
+                "… and {} more. Give `theme` to see them all",
+                own.len() - MOST_IN_THEME
+            ));
+        }
+    }
     Ok(reply)
+}
+
+/// The themes a design has besides the usual one, each with its name for
+/// people. Only those that change something.
+fn other_themes(doc: &Document) -> Vec<(String, Json)> {
+    let matters = |axis: &Name, value: &Name| {
+        let mut themes = doc.vars().iter().flat_map(|var| &var.when);
+        themes.any(|(theme, _)| theme.0.get(axis) == Some(value))
+    };
+    let axes = doc.axes().iter().flat_map(|axis| {
+        let others = axis.values.iter().skip(1);
+        others.map(|value| (&axis.name, value))
+    });
+    axes.filter(|(axis, value)| matters(axis, value))
+        .take(THEMES)
+        .map(|(axis, value)| {
+            let theme = json!({axis.to_string(): value.to_string()});
+            (format!("{axis} {value}"), theme)
+        })
+        .collect()
 }

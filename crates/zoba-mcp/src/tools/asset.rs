@@ -52,7 +52,7 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
     let id = args.text(&["id", "asset", "assetId"])?;
     let name = args.text(&["name"])?;
     let text = args.text(&["text", "content", "code"])?;
-    let changes = args.take(&["changes", "edits"]);
+    let changes = args.take_whole(&["changes", "edits"]);
     let from = args.text(&["from", "path", "picture"])?;
     // What was given says what is wanted.
     let action = action

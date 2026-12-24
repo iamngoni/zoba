@@ -142,18 +142,17 @@ fn list(agent: &Agent) -> Reply {
     });
     reply.list("Open:", lines);
     let is_open = |path: &FilePath| open.iter().any(|design| design.path() == path);
-    if let Some(project) = agent.project() {
-        let found = designs_in(project);
-        let lines = found.iter().filter(|path| !is_open(path)).map(|path| {
-            let name = path.strip_prefix(project).unwrap_or(path).display();
-            if path.extension().is_some_and(|ending| ending == "pen") {
-                format!("{name}, made with Pen. `import` makes a .zob of it")
-            } else {
-                name.to_string()
-            }
-        });
-        reply.list(&format!("In {}:", project.display()), lines);
-    }
+    let folder = agent.folder();
+    let found = designs_in(folder);
+    let lines = found.iter().filter(|path| !is_open(path)).map(|path| {
+        let name = path.strip_prefix(folder).unwrap_or(path).display();
+        if path.extension().is_some_and(|ending| ending == "pen") {
+            format!("{name}, made with Pen. `import` makes a .zob of it")
+        } else {
+            name.to_string()
+        }
+    });
+    reply.list(&format!("In {}:", folder.display()), lines);
     let recent = engine.recent().into_iter();
     let recent = recent.filter(|known| !is_open(&known.path)).take(15);
     reply.list(

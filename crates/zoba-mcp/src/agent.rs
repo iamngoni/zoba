@@ -30,7 +30,7 @@ use crate::{
 pub struct Agent {
     desk: Desk,
     session: Session,
-    /// The folder it works in, which paths are relative to.
+    /// The folder of the project it works in, if it does.
     project: Option<PathBuf>,
     /// Where its snippets run, one for each design, so that values they keep
     /// don't get mixed up.
@@ -45,7 +45,7 @@ impl fmt::Debug for Agent {
 
 impl Agent {
     /// Lets an agent in. `name` is what people see, such as "Claude", and
-    /// `project` is the folder it works in.
+    /// `project` is the folder it works in, which paths are relative to.
     #[must_use]
     pub fn new(desk: &Desk, name: &str, project: Option<PathBuf>) -> Self {
         Self {
@@ -68,9 +68,11 @@ impl Agent {
         &self.desk
     }
 
-    /// The folder it works in.
-    pub(crate) fn project(&self) -> Option<&Path> {
-        self.project.as_deref()
+    /// The folder it works in. One that works in no project has the place
+    /// where designs go that belong to none.
+    pub(crate) fn folder(&self) -> &Path {
+        let own = self.project.as_ref();
+        own.unwrap_or_else(|| &self.desk.engine().places().designs)
     }
 
     /// Uses a tool. This can take a while, so it shouldn't be called on a
@@ -163,15 +165,12 @@ impl Agent {
     /// Where a path an agent gave leads.
     pub(crate) fn place(&self, path: &str) -> PathBuf {
         let path = path.trim().trim_start_matches("file://");
-        let home = || std::env::home_dir().unwrap_or_default();
         let path = match path.strip_prefix("~/") {
-            Some(rest) => home().join(rest),
+            Some(rest) => std::env::home_dir().unwrap_or_default().join(rest),
             None => PathBuf::from(path),
         };
-        match &self.project {
-            Some(project) if path.is_relative() => project.join(path),
-            _ => path,
-        }
+        // One that is absolute stays as it is.
+        self.folder().join(path)
     }
 
     /// Where its snippets for a design run.

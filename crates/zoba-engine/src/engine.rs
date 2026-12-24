@@ -284,6 +284,12 @@ impl Engine {
         self.0.sweep();
     }
 
+    /// Where it keeps things.
+    #[must_use]
+    pub fn places(&self) -> &Places {
+        &self.0.places
+    }
+
     /// The designs somebody has open, in the order they were opened. Those
     /// that are only open as a library aren't among them.
     #[must_use]

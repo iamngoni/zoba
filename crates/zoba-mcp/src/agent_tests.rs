@@ -50,7 +50,9 @@ fn a_design_is_found_however_it_is_named() {
     same(&elsewhere, "project/home.zob");
     let nowhere = Agent::new(&office.desk, "Codex", None);
     same(&nowhere, "home");
-    assert_eq!(nowhere.place("a/b.zob"), PathBuf::from("a/b.zob"));
+    // Without a project there is a folder for designs that have none.
+    let documents = folder.join("home/Documents/Zoba");
+    assert_eq!(nowhere.place("a/b.zob"), documents.join("a/b.zob"));
     let home = std::env::home_dir().unwrap();
     assert_eq!(agent.place("~/b.zob"), home.join("b.zob"));
     assert_eq!(elsewhere.place("a.zob"), folder.join("a.zob"));

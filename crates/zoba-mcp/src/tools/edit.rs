@@ -33,6 +33,9 @@ const NAMED: usize = 70;
 /// The most mistakes and warnings that are told at once.
 const TOLD: usize = 10;
 
+/// The most things that are told that may be meant the way they are.
+const DOUBTED: usize = 3;
+
 /// How long to wait for fonts before looking for mistakes.
 const PATIENCE: Duration = Duration::from_secs(3);
 
@@ -209,12 +212,12 @@ fn code(bench: &Bench, args: &mut Args) -> Answer<String> {
     let fix = args.map(&["fix"])?;
     // As Pen has it.
     let number = args.count(&["editId"])?;
-    let edits = args.take(&["edits"]);
+    let edits = args.take_whole(&["edits"]);
     let code = args.text(&["code", "js", "javascript", "script", "snippet"])?;
     if let Some(fix) = fix {
         let mut fix = Args::new(fix);
         let number = fix.count(&["edit", "editId", "id"])?;
-        let changes = fix.take(&["changes", "edits"]);
+        let changes = fix.take_whole(&["changes", "edits"]);
         return bench.mended(number, &changes.unwrap_or(Json::Array(Vec::new())));
     }
     if number.is_some() || edits.is_some() {
@@ -467,10 +470,14 @@ fn checked(
             sure.len() - TOLD
         ));
     }
-    if !maybe.is_empty() {
+    reply.list(
+        "This may be wrong, or meant that way:",
+        maybe.iter().take(DOUBTED),
+    );
+    if maybe.len() > DOUBTED {
         reply.say(&format!(
-            "{} may be wrong too. `check` says what",
-            count(maybe.len(), "other thing")
+            "… and {} more like that. `check` lists them all",
+            maybe.len() - DOUBTED
         ));
     }
 }

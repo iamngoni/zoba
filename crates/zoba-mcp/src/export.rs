@@ -141,7 +141,7 @@ impl Order {
                 })
                 .transpose()?,
             with_shadows: args.flag(&["shadows"])?.unwrap_or(false),
-            theme: args.take(&["theme"]),
+            theme: args.take_whole(&["theme"]),
         })
     }
 
@@ -282,7 +282,7 @@ fn scales(args: &mut Args) -> Answer<Vec<f32>> {
             .filter(|scale| *scale > 0.0 && *scale <= 16.0)
             .ok_or_else(|| format!("`scale` takes a number up to 16, not {}", short(value)))
     };
-    match args.take(&["scale", "scales"]) {
+    match args.take_whole(&["scale", "scales"]) {
         None => Ok(vec![2.0]),
         Some(Json::Array(all)) if !all.is_empty() => all.iter().map(one).collect(),
         Some(value) => Ok(vec![one(&value)?]),

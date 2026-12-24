@@ -18,6 +18,8 @@ pub struct Places {
     /// Where copies of changed designs go. They are only made while the
     /// folder this is in exists, so none are when iCloud Drive is off.
     pub backups: Option<PathBuf>,
+    /// Where designs go that belong to no project.
+    pub designs: PathBuf,
 }
 
 impl Places {
@@ -28,6 +30,7 @@ impl Places {
         Self {
             data: library.join("Application Support/Zoba"),
             backups: Some(library.join("Mobile Documents/com~apple~CloudDocs/Zoba Backups")),
+            designs: home.join("Documents/Zoba"),
         }
     }
 
@@ -35,6 +38,12 @@ impl Places {
     #[must_use]
     pub fn of_user() -> Option<Self> {
         std::env::home_dir().map(|home| Self::in_home(&home))
+    }
+
+    /// Where fonts are that were downloaded.
+    #[must_use]
+    pub fn fonts(&self) -> PathBuf {
+        self.data.join("Fonts")
     }
 
     /// Where the history of every design is.
