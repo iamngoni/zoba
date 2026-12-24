@@ -1,0 +1,49 @@
+title: Posters, prints and social pictures
+about: One picture that has to work in a second: sizes, order, small print, series, and what a printer needs
+also: print, flyer, social, social-media, banner, cover, thumbnail, invitation, card
+words: poster, flyer, leaflet, banner, social media, instagram, facebook post, story, thumbnail, album cover, book cover, business card, invitation, postcard, certificate, brochure, billboard, packaging, label, sticker, t-shirt, whatsapp status, og image, menu card
+with: composition, type
+---
+## Sizes
+
+| | Frame |
+|---|---|
+| Square post | 1080 × 1080 |
+| Tall post | 1080 × 1350 |
+| Story, status, reel | 1080 × 1920, words between 250 from the top and 340 from the bottom |
+| Link preview | 1200 × 630 |
+| Video thumbnail | 1280 × 720, nothing in the lower right corner |
+| A4, A3 poster | 595 × 842, 842 × 1191 |
+| Business card | 255 × 156, which is 90 × 55 mm |
+
+For print a unit is a point, 1/72 inch, and a pdf keeps text and shapes sharp at any size. Let grounds and pictures run 9 units (3 mm) over the edge on all sides: make the frame that much larger, and draw where it will be cut. Nothing important within 14 of the cut. Thin lines from 0.5, text from 6.5, white text on colour from 8. Photographs need 2 to 3 pixels to a unit at the size they have.
+
+## Three distances
+
+1. **From across the street, or while scrolling:** one picture and one to four words. Everything else could be missing.
+2. **From three steps:** what, when, where. In that order, as one block, at a quarter to a third of the main size.
+3. **From close by:** the rest, at a fortieth to a fiftieth of the height, in one tidy block. Times in a column, names of sponsors in one line, one colour.
+
+If somebody gave you fifteen facts, sort them into these three. Don't make them all middle sized.
+
+## Order of the work
+
+Choose the picture and the word. Make them so large that they touch the edges or each other. Then find the place that stays calm and put the second distance there. Last the small block, on one of the lines you have. See `composition` for ways in which words and pictures touch.
+
+## Series
+
+Events, menus and posts come back every week. Decide what always stays (one font, the place of the date, the mark's corner, the treatment of the picture) and what changes (ground colour, picture, word). Make it a component with props for the word, the date and the picture, and show three filled in.
+
+```js
+template = insert({ type: "frame", name: "Post", component: true, props: { word: "Word", when: "When" }, w: 1080, h: 1350, clip: true, fill: "#1746A2", children: [
+  { type: "text", name: "Word", text: "JAZZ", font: "League Gothic", size: 528, lineHeight: 0.82, x: 48, y: 60, fill: "#FFF4CC" },
+  { type: "text", name: "When", text: "Friday 8 January\n19:00, Book Café", font: "Work Sans", size: 44, weight: 700, lineHeight: 1.2, x: 56, y: 1190, fill: "#F7C614" },
+] });
+insert({ type: "use", of: "Post", name: "Post, poetry", set: { word: "POEMS", when: "Friday 15 January\n19:00, Book Café" }, fill: "#B8130B" });
+```
+
+## Things on things
+
+A label is wrapped around something: draw it flat at its real size, with the part one sees from the front in the middle. A shirt has one print of 30 cm at most and few colours. A menu is read by candlelight: 11 at least, and prices right after the dish, not in a column at the far side.
+
+A QR code needs 60 units in print, a quiet white edge of four of its squares, and words that say where it leads.

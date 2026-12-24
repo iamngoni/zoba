@@ -13,7 +13,7 @@ use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 use serde_json::{Value as Json, json};
 use zoba_draw::{InputKind, shader_inputs};
-use zoba_file::{Asset, AssetData, AssetId, Input};
+use zoba_file::{Asset, AssetData, AssetId, Input, Name};
 use zoba_hand::name_of;
 use zoba_script::{Header, ScriptInputKind};
 
@@ -39,6 +39,8 @@ struct Given {
     kind: GivenKind,
     /// What it is when nobody says.
     usual: Json,
+    /// The variable that says so, in a design that has it.
+    follows: Option<Name>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,6 +105,7 @@ fn of_shader(source: &str) -> Vec<Given> {
             InputKind::Picture => GivenKind::Picture,
         },
         usual: usual(input.default.as_ref()),
+        follows: None,
         name: input.name,
     });
     own.collect()
@@ -150,7 +153,11 @@ fn of_script(source: &str) -> Vec<Given> {
                     GivenKind::Choice(own.collect())
                 }
             },
-            usual: usual(input.default.as_ref()),
+            usual: usual(input.fallback.as_ref().or(input.default.as_ref())),
+            follows: match input.default {
+                Some(Input::Var(name)) => Some(name),
+                _ => None,
+            },
             name: input.name,
         }
     });
@@ -262,27 +269,28 @@ pub(super) fn cells(chosen: &Chosen, asset: &str, way: &Way, is_shader: bool) ->
     let own = takes.iter().map(|given| {
         let way = way.named(Arc::clone(&given.name));
         let topic = chosen.topic(way, Arc::clone(&given.label), Arc::clone(&given.about));
+        let followed = given.follows.as_ref();
+        let followed = followed.and_then(|name| chosen.follow(chosen.first(), name));
+        let usual = followed.unwrap_or_else(|| given.usual.clone());
         let mut cell = match &given.kind {
             GivenKind::Number { least, most, step } => topic.number(Number {
-                usual: given.usual.as_f64().unwrap_or_default(),
+                usual: usual.as_f64().unwrap_or_default(),
                 least: *least,
                 most: *most,
                 step: *step,
                 ..Number::default()
             }),
-            GivenKind::Numbers(shape) => {
-                topic.numbers(*shape, Number::default(), given.usual.clone())
-            }
-            GivenKind::Toggle => topic.switch(given.usual.as_bool().unwrap_or_default()),
+            GivenKind::Numbers(shape) => topic.numbers(*shape, Number::default(), usual),
+            GivenKind::Toggle => topic.switch(usual.as_bool().unwrap_or_default()),
             GivenKind::Color => {
-                let own = given.usual.as_str().and_then(|own| own.parse().ok());
+                let own = usual.as_str().and_then(|own| own.parse().ok());
                 topic.color(own.unwrap_or(zoba_file::Color::BLACK))
             }
-            GivenKind::Text => topic.words(given.usual.as_str().unwrap_or_default()),
+            GivenKind::Text => topic.words(usual.as_str().unwrap_or_default()),
             GivenKind::Choice(words) => {
-                topic.pick(given.usual.as_str().unwrap_or_default(), Rc::clone(words))
+                topic.pick(usual.as_str().unwrap_or_default(), Rc::clone(words))
             }
-            GivenKind::Picture => listed(topic, &given.usual, pictures),
+            GivenKind::Picture => listed(topic, &usual, pictures),
             GivenKind::Component => component(topic),
         };
         // Their names can be long.

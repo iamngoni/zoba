@@ -1,0 +1,66 @@
+title: Charts
+about: Which chart answers which question, drawing them so that they are true and easy to read, and which script draws them
+also: chart, graphs, data-visualisation, data-viz, diagrams, plots
+words: chart, charts, graph, graphs, data visualisation, data visualization, statistics, analytics, plot, infographic, metrics, kpi
+with: scripts, colour, tables
+---
+Write the sentence the chart should prove. It becomes the title, and it says which chart to take.
+
+| The question | Take |
+|---|---|
+| How does it change over time? | A line. Bars when each period stands for itself, such as sales in a month |
+| Which is most? | Bars lying down, sorted, with the names in front |
+| What is it made of? | One bar in parts. A ring only for two to four parts |
+| How are two things connected? | Points |
+| How is it spread? | Columns of how many, or a strip of points |
+| Is it better than before, or than planned? | Two points for each row with a line between them |
+| When does it happen? | A calendar or a grid of hours, coloured |
+| What is it now? | The number, large, with a small line of how it got there |
+
+If there are three numbers, write the three numbers.
+
+## True
+
+- Bars start at zero. A line may start elsewhere, and then the axis says so.
+- Time runs evenly: a missing month leaves a gap.
+- Areas, not widths, stand for amounts in circles and pictures.
+- Parts add up to the whole that is written there. Work the positions out from the data in the snippet. Never draw them by eye.
+- Say what it is, in which unit, from when and from where.
+
+## Easy to read
+
+- Names go on the lines and bars themselves, in their colour. A legend makes people look back and forth.
+- Three to five lines to measure by, thin and pale, with round numbers: 0, 50, 100. No frame around it, no dark axis, no lines both ways.
+- Write numbers on bars when there are fewer than eight, and then leave the axis out.
+- One thing in the accent, the rest grey. Colour each bar differently only when the colours mean the same elsewhere.
+- Say what happened, where it happened: a thin line to the point and "New prices" beside it.
+- Numbers in tables and on axes use `features: ["tnum"]`.
+
+## Drawing them
+
+Simple bars are frames in a row, with heights worked out. They stay editable:
+
+```js
+const sold = { Mon: 42, Tue: 38, Wed: 57, Thu: 61, Fri: 96, Sat: 120 };
+const most = Math.max(...Object.values(sold));
+chart = insert({ type: "frame", name: "Loaves", layout: "column", w: 480, gap: 24, padding: 32, fill: "#FFFFFF", children: [
+  { type: "text", name: "Title", text: "Half of the week’s bread is sold on Friday and Saturday", size: 20, weight: 600, w: "fill", lineHeight: 1.25 },
+  { type: "frame", name: "Bars", layout: "row", w: "fill", h: 220, gap: 12, align: "end", children: Object.entries(sold).map(([day, count]) => ({
+    type: "frame", name: day, layout: "column", w: "fill", gap: 6, align: "center", children: [
+      { type: "text", text: String(count), size: 13, features: ["tnum"] },
+      { type: "rect", name: "Bar", w: "fill", h: Math.round((count / most) * 170), radius: [3, 3, 0, 0], fill: count > 90 ? "#C8371B" : "#D8CFC0" },
+      { type: "text", text: day, size: 13, fill: "#66503F" },
+    ],
+  })) },
+] });
+```
+
+For lines, areas, rings, points and small lines in tables take a ready-made script (see `scripts`): it works out scales and labels, and new numbers go in through `inputs`:
+
+```js
+insert(chart, { type: "script", name: "Four weeks", asset: "zoba:lines", w: 416, h: 200, inputs: { values: [310, 342, 355, 414], labels: "Week 1, Week 2, Week 3, Week 4", color: "#C8371B" } });
+```
+
+## Dashboards
+
+Start with what somebody decides there. One chart is large, the others small and on the same time axis. A figure at the top has a name, a number, how it compares and with what: "Orders 1,204, 8% more than last week". A row of six boxes with six numbers is a table that lost its order.

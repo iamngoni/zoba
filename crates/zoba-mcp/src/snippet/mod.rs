@@ -9,6 +9,8 @@
 //! Runs the JavaScript that agents read and change designs with.
 
 mod host;
+mod ready;
+mod sizes;
 
 use std::{collections::VecDeque, time::Duration};
 
@@ -16,6 +18,7 @@ use serde_json::{Value as Json, json};
 use zoba_script::{Job, Limits, Ran, Sandbox, ScriptError};
 
 pub(crate) use host::{Hands, Work, edited, mime_of, read_picture, text_of};
+pub(crate) use ready::{color, look, ready};
 
 use crate::args::Answer;
 

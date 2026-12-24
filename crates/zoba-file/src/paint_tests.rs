@@ -130,10 +130,12 @@ fn explains_what_is_wrong_with_a_paint() {
 
 #[test]
 fn keeps_every_kind_of_input() {
-    let inputs = json!({"count": 4, "on": true, "tone": "#2F9E80", "at": [0.5, 1], "ink": "$ink", "price": {"text": "$5"}});
+    let inputs = json!({"count": 4, "on": true, "tone": "#2F9E80", "at": [0.5, 1], "ink": "$ink", "word": {"text": "$five"}, "price": "$1,840", "step": {"var": "4"}});
     let read = inputs_from_json(&inputs).unwrap();
-    assert_eq!(read["price"], Input::Text("$5".into()));
+    assert_eq!(read["price"], Input::Text("$1,840".into()));
+    assert_eq!(read["word"], Input::Text("$five".into()));
     assert_eq!(read["ink"], Input::Var("ink".into()));
+    assert_eq!(read["step"], Input::Var("4".into()));
     let mut written = inputs_to_json(&read);
     let mut wanted = inputs;
     written.sort_all_objects();

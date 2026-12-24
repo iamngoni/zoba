@@ -1,0 +1,38 @@
+title: Workbench
+about: Tools for work all day: small type, tight rows, colour only where something is chosen
+suits: dashboard, admin, crm, internal tool, erp, inventory, back office, project management, support desk, editor, saas, web app, analytics
+feels: dense, quiet, fast, precise, neutral
+display: IBM Plex Sans 600
+text: IBM Plex Sans 400
+label: IBM Plex Sans 500
+mono: IBM Plex Mono 400
+radius: 4 6 8
+border: 1
+ground: #F4F5F6 #131518
+surface: #FFFFFF #1B1E22
+sunken: #ECEEF0 #24282D
+line: #DCE0E4 #30353B
+ink: #1A1D21 #E7EAED
+ink-soft: #535B64 #A7AFB8
+ink-faint: #7D8690 #7A838D
+accent: #1F5FD6 #6EA1FF
+on-accent: #FFFFFF #06122B
+second: #7A4FD1 #B79BFF
+good: #1B7A46 #5FC28A
+warn: #8F5800 #E9AE52
+bad: #B3292E #F28B85
+---
+Idea: people spend their day in this, so it gets out of the way. The work fills the window, the frame around it is quiet, and everything is one click or one key away.
+
+Type: IBM Plex Sans at 13 for rows and fields, 12 for labels, 15 to 18 in 600 for the title of what is open. Nothing is larger than 24. Figures in columns use features ["tnum"], codes and paths Plex Mono at 12.
+
+Colour: greys do the work of telling areas apart: ground for the frame, surface for the work, sunken for fields. Blue means chosen, focused or go. Violet is the second line in a chart. States are a small dot and a word.
+
+Space: rows of 32 to 36, bars of 44, side panels of 240 to 300. 8 between things that belong together, 16 between groups. Lines separate areas, boxes don't sit inside boxes.
+
+Pictures: what people put in: files, avatars, products, all in small squares with radius 4. No decoration.
+Prompt: product on a plain light grey background, even studio light, straight on, no shadow, no text
+
+Signature: the selected row and the panel beside it show the same thing at two depths. The keys for commands stand beside them, faint.
+
+Not: hero numbers in giant cards, a greeting that takes a third of the screen, coloured icons in coloured circles, empty space for its own sake.

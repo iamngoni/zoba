@@ -1,0 +1,92 @@
+title: Shaders
+about: Grounds, textures, photo treatments, glass, materials and effects that are ready to use, when to take one, and how to write your own
+also: goodies, shader, glsl, sksl, effects, textures, materials
+words: shader, shaders, texture, gradient, grain, glass, metal, gold, chrome, neon, halftone, duotone, dither, holographic, water, glow, glsl
+with: colour
+---
+A shader works out the colour of every point. In Zoba it is a fill, the paint of a border, or an effect over a finished layer. It stays sharp at any size, takes the design's variables, and can move.
+
+## Taking a ready-made one
+
+The names are at the end of this guide. `zoba:` in front of one brings it into the design the first time it is used:
+
+```js
+cover = insert({ type: "frame", name: "Cover", w: 1200, h: 720, layout: "column", justify: "end", padding: 64, clip: true,
+  fill: { paint: "shader", asset: "zoba:dawn", inputs: { night: "#0E2433", glow: "#C8562F", core: "#F0A35E", angle: 180 } },
+  effects: [{ effect: "shader", asset: "zoba:grain", inputs: { amount: 0.3 } }],
+  children: [
+    { type: "text", name: "Title", text: "Lights out at ten", font: "Archivo Black", size: 120, lineHeight: 0.95, w: "fill",
+      fill: { paint: "shader", asset: "zoba:pressed", inputs: { color: "#F5D9B8" } } },
+  ] });
+```
+
+Where each kind goes:
+
+- **Grounds and textures** are a fill of a frame.
+- **Photo treatments** are a second fill, over the photograph: `fill: [{paint: "image", asset: photo, fit: "cover"}, {paint: "shader", asset: "zoba:duotone"}]`. Later fills are on top, and they read what is under them.
+- **Glass and water** are the only fill of a layer that lies over something else. They bend what is behind it.
+- **Materials** are a fill of large letters, of shapes and of buttons. They follow the edge, so they want thick shapes: 40 points and more.
+- **Effects** go in `effects` of a frame and change everything in it.
+
+Give a shader the design's own colours: `inputs: {color: "$accent"}`. What it doesn't say stays as it is.
+
+## When
+
+One shader on a page is a decision, four are noise. It has to say something the subject says: wood for a carpenter, print dots for a paper, phosphor for an old game. Under text it has to be so quiet that nobody notices it there. Text on glass needs enough of the glass's own colour behind it: look at it over the lightest and the darkest place.
+
+A plain colour, a border and good type carry most of a design. If the shader were taken away and nobody missed it, leave it away.
+
+## Writing your own
+
+GLSL, as for the web. `gl_FragCoord` counts in the layer's own units and starts at the bottom left. A value with a note behind it becomes something that can be set, here and in the window:
+
+```glsl
+precision highp float;
+uniform vec2 u_resolution;
+uniform float u_time;
+uniform vec3 color;  // @color @default #F2542D @label The stripes
+uniform vec3 ground; // @color @default #FFF3E2 @label Between them
+uniform float wide;  // @range 2, 80 @default 18 @label How wide a stripe is
+uniform float speed; // @range 0, 2 @default 0 @label How fast they move
+
+void main() {
+    float at = (gl_FragCoord.x + gl_FragCoord.y) / wide + u_time * speed;
+    float soft = 1.0 / wide;
+    float on = smoothstep(0.5 - soft, 0.5 + soft, abs(fract(at) - 0.5) * 2.0);
+    gl_FragColor = vec4(mix(ground, color, on), 1.0);
+}
+```
+
+```js
+stripes = writeAsset("stripes.glsl", `
+precision highp float;
+uniform vec2 u_resolution;
+uniform vec3 color; // @color @default #F2542D
+void main() {
+    vec2 at = gl_FragCoord.xy / u_resolution;
+    gl_FragColor = vec4(color * (0.4 + 0.6 * at.y), 1.0);
+}`);
+insert({ type: "rect", name: "Awning", w: 600, h: 120, fill: { paint: "shader", asset: stripes, inputs: { color: "#1F7A5C" } } });
+```
+
+What it can ask for:
+
+| Written | It is |
+|---|---|
+| `uniform vec2 u_resolution;` | The layer's width and height |
+| `uniform float u_time;` | Seconds. A shader that uses it moves on the canvas. A picture of it is taken at 0, so it has to look right there |
+| `uniform vec2 u_mouse;` | Where the pointer is |
+| `uniform sampler2D a; // @content` | The layer as it is under this fill, or the finished layer in an effect |
+| `uniform sampler2D a; // @backdrop` | What is behind the layer, inside the frame it is on |
+| `uniform sampler2D a; // @sdf` | How far inside the shape a point is (`.r`, in units, less than 0 outside) and which way that grows (`.gb`) |
+| `uniform sampler2D a;` | A picture of the design: give its ID in `inputs` |
+
+Read pictures with `texture2D(a, gl_FragCoord.xy / u_resolution)`. They are premultiplied, and so is what comes out: `vec4(color * alpha, alpha)`.
+
+Good to know:
+
+- Work in units, not in parts of the layer, for anything that has a size: grain, lines, dots. Then it looks the same on a card and on a cover.
+- Make edges soft over one unit: `smoothstep(edge - 0.5, edge + 0.5, distance)`.
+- Mix colours as light, or the middle turns muddy: `sqrt(mix(a * a, b * b, part))`.
+- Loops count up to a fixed number. Sixty steps for each point are a lot, a few hundred are slow.
+- The quickest way to a new one is to change one that is close. `readAsset("zoba:paper")` shows its text, and `editAsset("zoba:paper", [{find: "0.5", replace: "0.8"}])` makes a copy with that changed and gives its ID.

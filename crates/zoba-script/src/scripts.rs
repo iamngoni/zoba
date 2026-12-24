@@ -486,7 +486,8 @@ impl<'a> Scripted<'a> {
         let mut notes = Vec::new();
         for (index, json) in layers.iter().enumerate() {
             let before = draft.doc().clone();
-            if let Err(error) = draft.insert_json(&page.into(), At::End, json) {
+            let mut outline = |data: &str| self.ruler.outline(data);
+            if let Err(error) = draft.insert_drawn(&page.into(), At::End, json, &mut outline) {
                 // A draft that failed may have half of the layer in it.
                 let ids = IdMaker::seeded(ids.wrapping_add(index as u64 + 1));
                 draft = Draft::with_ids(&before, ids);
@@ -601,7 +602,7 @@ impl Host for Answers<'_, '_> {
 }
 
 /// Lists the layers in what a script returned, however they are nested.
-/// Nothing, as in `isWide && {…}`, is left out.
+/// Nothing, as in `isWide && {…}` or `name && {…}`, is left out.
 fn spread(returned: Json, layers: &mut Vec<Json>) -> Result<(), ScriptError> {
     match returned {
         Json::Array(all) => all.into_iter().try_for_each(|json| spread(json, layers)),
@@ -610,6 +611,8 @@ fn spread(returned: Json, layers: &mut Vec<Json>) -> Result<(), ScriptError> {
             Ok(())
         }
         Json::Null | Json::Bool(_) => Ok(()),
+        Json::String(words) if words.is_empty() => Ok(()),
+        Json::Number(count) if count.as_f64() == Some(0.0) => Ok(()),
         other => {
             let what = format!("It has to return a list of layers, but {other} is in there");
             Err(ScriptError::new(ScriptErrorKind::Layers, what))

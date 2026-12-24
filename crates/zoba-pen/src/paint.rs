@@ -9,7 +9,7 @@
 //! Fills, borders and effects.
 
 use serde_json::{Value as Json, json};
-use zoba_file::{Blend, Fit, JsonMap, Key};
+use zoba_file::{Blend, Fit, JsonMap, Key, is_amount};
 
 use crate::{
     assets::Use,
@@ -196,7 +196,13 @@ impl Making<'_, '_> {
         let mut made = JsonMap::new();
         for (name, json) in inputs {
             let json = match json.as_str() {
-                Some(_) if self.world.variable(self.raw.file, json).is_some() => json.clone(),
+                Some(text) if self.world.variable(self.raw.file, json).is_some() => {
+                    if is_amount(text) {
+                        json!({"var": text.trim_start_matches('$')})
+                    } else {
+                        json.clone()
+                    }
+                }
                 Some(text)
                     if for_shader
                         && !text.starts_with(['#', '$'])

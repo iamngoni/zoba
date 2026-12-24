@@ -1,0 +1,39 @@
+title: Orchard
+about: Things that grow: leaf green, apricot, soft heavy serif, a lot of light
+suits: organic, wellness, farm, garden, tea, juice, natural, sustainable, baby, soap, plants, florist, honey, yoga
+feels: soft, fresh, kind, natural, sunny
+display: Fraunces 600
+text: Figtree 400
+label: Figtree 600
+mono: Red Hat Mono 400
+radius: 12 24 40
+border: 1
+shadows: none
+ground: #F7F8EF #161D11
+surface: #FFFFFF #1F2818
+sunken: #E9EFD9 #2B3622
+line: #D8E0C5 #3A472D
+ink: #23301C #F1F5E4
+ink-soft: #55644A #B9C6A5
+ink-faint: #7E8C70 #8B9978
+accent: #3E6B22 #A5D36C
+on-accent: #FFFFFF #142206
+second: #E0662F #F5945F
+good: #3A6E1F #A0CF69
+warn: #8A5700 #ECB255
+bad: #A92B2B #F0908A
+---
+Idea: a morning in the garden. The thing itself is in front, the leaf it came from is behind it, and the words are short because the taste isn't in them.
+
+Type: Fraunces in 600 with axes {"SOFT": 100, "WONK": 1} for titles of 44 to 96, line height 1. Figtree at 17 for reading. What is in it and where it is from is a small table, not a paragraph.
+
+Colour: leaf green on a green white. Apricot is fruit: a cut-out, a price dot, the sun in a drawing. Two different greens beside each other want something white between them.
+
+Space: large round corners and large round fields of colour behind the product. 24 to 40 between things. Sections change their ground from pale to white to sunken.
+
+Pictures: the product cut out and standing on the ground colour with a soft shadow, next to the plant, fruit or leaf it is made of, both in the same light. People with earth on their hands.
+Prompt: a single ripe apricot cut in half with its leaf, bright soft daylight, pale green background, crisp texture, light shadow, no text
+
+Signature: seasons: a ring or strip of twelve months that shows when each thing is ripe.
+
+Not: brown paper and string, a leaf in every icon, "100% natural" as a seal, green gradients.

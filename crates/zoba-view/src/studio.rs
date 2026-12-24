@@ -26,8 +26,10 @@ use rayon::{
     ThreadPool, ThreadPoolBuildError, ThreadPoolBuilder,
     iter::{IntoParallelRefIterator, ParallelIterator},
 };
+use zoba_doc::Rect;
 use zoba_draw::{Artist, Stock, learn_numbers};
 use zoba_fonts::Library;
+use zoba_layout::Measure as _;
 use zoba_script::Scripts;
 
 /// Layers can be nested deeply, and each level of them takes some.
@@ -112,6 +114,12 @@ impl Studio {
     #[must_use]
     pub fn library(&self) -> Option<&Library> {
         self.0.library.as_ref()
+    }
+
+    /// The box around the data of an SVG path. `None` when it draws nothing.
+    #[must_use]
+    pub fn outline(&self, data: &str) -> Option<Rect> {
+        self.draw(|artist| artist.outline(data))
     }
 
     /// Does something with an artist, on one of the studio's threads.

@@ -140,6 +140,59 @@ const BROUGHT: [&str; 11] = [
     "blend",
 ];
 
+/// Functions both have. GLSL lets a value take the name of one, Skia doesn't.
+const SHARED: [&str; 49] = [
+    "radians",
+    "degrees",
+    "sin",
+    "cos",
+    "tan",
+    "asin",
+    "acos",
+    "atan",
+    "pow",
+    "exp",
+    "log",
+    "exp2",
+    "log2",
+    "sqrt",
+    "inversesqrt",
+    "abs",
+    "sign",
+    "floor",
+    "ceil",
+    "fract",
+    "mod",
+    "min",
+    "max",
+    "clamp",
+    "mix",
+    "step",
+    "smoothstep",
+    "length",
+    "distance",
+    "dot",
+    "cross",
+    "normalize",
+    "faceforward",
+    "reflect",
+    "refract",
+    "matrixCompMult",
+    "lessThan",
+    "lessThanEqual",
+    "greaterThan",
+    "greaterThanEqual",
+    "equal",
+    "notEqual",
+    "any",
+    "all",
+    "not",
+    "determinant",
+    "transpose",
+    "outerProduct",
+    "asinh",
+];
+
 /// Newer functions Skia keeps from shaders like these, and what they work out
 /// to for a value `x`.
 const LATER: [(&str, &str); 6] = [
@@ -489,13 +542,20 @@ impl Shader {
     }
 }
 
-/// A name that means nothing to Skia.
+/// What a value is called, so that it means nothing else to Skia.
 fn safe(name: &str) -> String {
-    if TAKEN.contains(&name) {
+    if means_something(name) || SHARED.contains(&name) {
         format!("{name}_z")
     } else {
         name.to_owned()
     }
+}
+
+/// Whether Skia knows the name and GLSL doesn't.
+fn means_something(name: &str) -> bool {
+    TAKEN.contains(&name)
+        || BROUGHT.contains(&name)
+        || LATER.iter().any(|(later, _)| *later == name)
 }
 
 /// The translation as it is written. Lines never go back.
@@ -865,10 +925,7 @@ impl<'a> Writer<'a> {
 
     /// What a function is called in the translation.
     fn called(name: &str, pictures: &[Arc<str>]) -> String {
-        let mut called = if TAKEN.contains(&name)
-            || BROUGHT.contains(&name)
-            || LATER.iter().any(|(later, _)| *later == name)
-        {
+        let mut called = if means_something(name) {
             format!("{name}_z")
         } else {
             name.to_owned()

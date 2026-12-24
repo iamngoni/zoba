@@ -1,0 +1,39 @@
+title: Transit
+about: Finding the way: road-sign letters, thick lines in colours, black and yellow
+suits: transport, bus, train, airport, parking, navigation, timetable, logistics, city, wayfinding, shuttle, route, fleet, courier
+feels: clear, quick, sturdy, public, bold
+display: Overpass 800
+text: Overpass 400
+label: Overpass 700
+mono: Overpass Mono 500
+radius: 4 8 12
+border: 2
+shadows: none
+ground: #FFFFFF #111417
+surface: #FFFFFF #1B1F23
+sunken: #F0F1F2 #272C31
+line: #D5D9DD #3B4248
+ink: #111417 #FFFFFF
+ink-soft: #4A5057 #BEC4CA
+ink-faint: #727981 #8D949B
+accent: #0B5CAD #FFCB05
+on-accent: #FFFFFF #111417
+second: #FFCB05 #5FA8F0
+good: #12703F #67CC8F
+warn: #855200 #FFCB05
+bad: #B9201C #FF8C80
+---
+Idea: read while running for it. Where it goes, when it leaves, from which platform, in that order and that size, and it can be read from ten metres.
+
+Type: Overpass, drawn after road signs, in 800 from 32 to 120 for destinations, times and platforms. 17 for the rest. Times use features ["tnum"]. No capitals for names of places, because the shape of a word is read faster.
+
+Colour: one colour for each line, with its number in a disc or a square of that colour, wherever it is mentioned. In the dark it is yellow on black, like a board at night. Late is red and says by how much.
+
+Space: rows of 64 to 88, one for each departure: disc, destination, time, platform. On a map lines are 8 to 12 thick, bend only at 45 degrees with round joins, and stops are evenly spaced.
+
+Pictures: none in the tool. Pictograms, all of one weight, white on black. On a website the vehicle, the road, the driver.
+Prompt: city bus stop at dusk, headlights, people waiting, wet road, wide view, clear signs without readable text
+
+Signature: the line itself: it starts beside the title, passes each stop down the page and ends at the button.
+
+Not: isometric cities, a map pin with a face, thin type, colours that differ by a shade.

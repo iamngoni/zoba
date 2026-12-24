@@ -1,0 +1,52 @@
+title: Websites and landing pages
+about: Pages that sell or explain something: the first screen, what goes on the page and in what order, sections that don't all look the same, and the phone
+also: landing-page, landing, marketing-site, homepage, web-page, site
+words: website, web site, landing page, homepage, home page, marketing site, web page, online shop, store page, product page, pricing page, microsite
+with: start, composition, words, responsive
+---
+One frame, 1440 wide and as high as it needs to be, with the content between 1120 and 1280 wide. Then the same page for a phone at 402. Name them after the page: "Home, desktop" and "Home, phone".
+
+## What it has to answer
+
+In the first five seconds: what is this, is it for me, what do I do next. Further down: how does it work, can I trust it, what does it cost, what if it goes wrong. Write the answers first. Sections are answers, and one that answers nothing goes.
+
+Good order depends on what is sold:
+
+- **A product one can hold:** the thing, close up; what it is made of; it in use; sizes and price; delivery; those who have it.
+- **Software:** a working piece of it with real data; the job before and after; the two or three things that make the difference, each shown; price; questions people really ask.
+- **A place:** what one sees on arriving; what is on now; how to get there; prices and times; book.
+- **A service by people:** the people, with names; what they did for whom, with the figures; how it goes, step by step; what it costs; how to reach somebody.
+- **An event:** when and where, largest; who comes; the programme; the ticket.
+- **A cause:** one person or place; what the money did; what the next amount does; give.
+
+## The first screen
+
+- The bar: 72 to 88 high, the mark at the left, three to five links, one button. Nothing that isn't there.
+- One headline of at most ten words, 64 to 120 large, and one or two sentences under it that a stranger understands.
+- One main button that says what happens, and at most one quiet link beside it.
+- The thing itself takes at least half of the area. Let the next section show at the lower edge, so people know there is more.
+- One hard fact near the button: the price, the delivery time, the number of open seats.
+
+## Sections
+
+Give each a build of its own that comes from what is in it: a wide picture with one line, a table, a diagram with names on it, two columns of text, a list as large as a headline, a map, one quote as large as the page. Change the ground every two or three sections, and let one of them be very quiet.
+
+96 to 160 between sections, and 48 to 64 between a section's title and what is in it. Titles say the point: "Paid out on Friday, every Friday", not "Payouts".
+
+What makes people believe: names with faces and places, real figures with their date, a photograph of the workshop, the text of the guarantee, the address. A row of grey logos and five stars convince nobody. Never invent a customer.
+
+Prices: what one gets, for how long, what comes on top. If there are plans, show how they differ and not everything they have in common, and say who each is for.
+
+The end of the page is an opening too: the same thing as at the start, now that they know it, with the button. The footer holds what people look for there: address, hours, phone, delivery, returns, legal.
+
+## Look like something
+
+Take the idea from the start (see the guide `start`) and use it as part of the page that works: the route is also the timetable, the ingredients list is also the filter. Pictures are one set: the same light, the same distance, the same treatment.
+
+## The phone
+
+Not the desktop page squeezed. One column with 20 at the sides, headline 40 to 48, sections 64 to 80 apart, buttons across the width. Rows of three become a list or a strip that runs past the edge. Tables become rows with their label. The bar has the mark, one button and a menu. See `responsive`.
+
+## When it exists already
+
+Open the site, or read its pages, before you redesign it. Keep what the business is known for: its mark, its words, its prices, its best photographs, its people. Change how it is ordered and how it looks. Put a picture of the old page beside the new one so the user can compare.

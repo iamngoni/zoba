@@ -1,0 +1,54 @@
+title: Phone apps
+about: Screens for iOS and Android: sizes, safe areas, bars, touch, lists and sheets, and showing a flow
+also: mobile-app, mobile, ios, android, iphone
+words: mobile app, phone app, ios, android, iphone, app screen, app screens, mobile, flutter app, tablet app
+with: start, components, words
+---
+A frame for each screen: 402 × 874 for an iPhone, 412 × 915 for Android. Only the screen, without a phone around it. A screen that scrolls gets its full height.
+
+## The edges
+
+| | iPhone | Android |
+|---|---|---|
+| Status bar (time, battery) | 62 high | 24 to 52 |
+| Home bar at the bottom | 34 | 24 |
+| Title bar | 44, or 96 with a large title | 64 |
+| Tab bar above the home bar | 49 | 64 to 80 |
+| Sides | 16 to 20 | 16 |
+| Smallest target | 44 × 44 | 48 × 48 |
+
+Pictures and grounds run under the bars, words and buttons don't. Draw the status bar as one component with the time and three icons. Leave it out only when the user wants pure layouts.
+
+## Reach
+
+The thumb reaches the lower half easily. The main action sits there: a button across the width, 50 to 56 high, 16 above the home bar. What is dangerous or rare goes to the top.
+
+One main action for each screen. Going back is at the top left on iOS, and a swipe on both.
+
+## Moving around
+
+Three to five tabs for places of equal weight, with an icon and a word each. Not for actions. Deeper screens slide in and have a title and a way back. A short task on top of what one was doing is a sheet: rounded at the top, a small handle, as high as it needs to be, the screen behind it darker.
+
+A hidden menu hides. If there are more than five places, one of them is "More", or two should be one.
+
+## Content
+
+- 17 for reading on iOS, 16 on Android, 13 the smallest. Large titles 28 to 34.
+- Lists rather than cards when things are alike: rows of 56 to 72 with a line below that starts where the text starts.
+- Cards when things differ, or have a picture. 12 to 16 between them.
+- Numbers people came for are as large as a headline and stand in the upper third.
+- Fields are 48 to 56 high. Draw the keyboard on the screens where people type: it takes the lower 336 on an iPhone, and what matters has to be above it. Choose the right one: figures for amounts.
+
+## Both systems
+
+If it is one app for both, design one look of its own and let these differ: the status bar, the way back, switches, dialogs, date pickers, the share sheet. Don't put an Android button in the corner of an iPhone, or an iOS title on Android.
+
+## A flow
+
+Set the screens of one task side by side, 80 apart, in the order they are met, each with the state the one before led to: the amount that was typed is on the next screen. Include the end ("Paid. Tariro gets a message") and one thing that goes wrong. Name them "Pay 1, Who", "Pay 2, How much".
+
+Then other states on a row below: empty, offline, first time. In places with weak networks, show what works without one: "Saved on this phone. Sends when you are back online".
+
+## Tablets
+
+834 × 1194, or on its side 1194 × 834. Two things beside each other that were two screens on the phone: the list at 320 to 380 and the detail. The tabs become a bar at the side.

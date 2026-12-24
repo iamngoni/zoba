@@ -1,0 +1,86 @@
+title: Layers and their keys
+about: Every kind of layer, every key and what it takes, paints and effects, and how a .zob file is written
+also: schema, zob, file-format, pen-schema, keys, reference
+words:
+with: drawing
+---
+`edit` takes layers as objects with these keys. Names from CSS, Figma and Pen are understood too (`width`, `borderRadius: "8px"`, `flexDirection`), but these are the ones the design keeps.
+
+## Every layer
+
+`type`, `name`, `x`, `y`, `w`, `h` (a number, "hug" or "fill"), `minW`, `maxW`, `minH`, `maxH`, `rotate` (degrees clockwise about the middle), `flip` ("x", "y", "xy"), `place` ("flow" or "free"), `pin` (["left" | "right" | "center", "top" | "bottom" | "middle"]), `span` (columns, or [columns, rows]), `opacity` (0 to 1), `blend`, `mask`, `hidden`, `locked`, `theme` ({mode: "dark"}), `about` (a note for agents, never shown).
+
+`blend` is normal, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, linear-dodge, linear-burn, hard-light, soft-light, difference, exclusion, hue, saturation, color or luminosity.
+
+`mask: true` makes a layer hide what is outside its shape, for the layers after it beside it.
+
+## Kinds
+
+| `type` | Its own keys |
+|---|---|
+| `frame` | `layout`, `columns`, `gap`, `padding`, `justify`, `align`, `wrap`, `clip`, `component`, `props`, `variants`, `variant`, `slot` |
+| `group` | `combine`: "union", "subtract", "intersect" or "exclude" makes one shape of its layers, with the group's own fill |
+| `rect` | none |
+| `ellipse` | `arc` [start, sweep] in degrees, `hole` 0 to 1 |
+| `polygon` | `sides` |
+| `path` | `d`, `box` [x, y, w, h] in the path's own units, `rule` ("nonzero" or "evenodd") |
+| `text` | `text` or `runs`, `font`, `size`, `weight`, `italic`, `lineHeight`, `tracking`, `textAlign`, `vAlign`, `underline`, `strike`, `link`, `lines`, `case`, `features`, `axes` |
+| `icon` | `pack`, `icon`, `weight` |
+| `use` | `of`, `variant`, `set`, `override` |
+| `script` | `asset`, `inputs` |
+| `web` | `url`, `device` ("desktop", "tablet", "tablet-landscape", "phone", "phone-landscape"), `zoom`, `scroll` [x, y] |
+| `note` | `text`; its `fill` is the paper |
+
+What draws can have `fill`, `stroke`, `radius` and `effects`. Text and icons without a `fill` are black. An empty list, `fill: []`, is no fill.
+
+- A group is as big as what is in it. Given `w` or `h`, it stretches that, and borders and letters stay as they are. A box with a size of its own is a frame.
+- A path without `x` and `y` stands where its `d` says, measured from the corner of what it is in.
+- `inputs` in an `update` keeps everything it doesn't name, and `null` goes back to what the script or shader says itself.
+- In `inputs`, "$accent" follows the variable and "$1,840" is an amount.
+
+## Paints
+
+`fill` is one paint or a list, and the last one lies on top. Each may have `opacity`, `blend` and `hidden`.
+
+```js
+insert({ type: "frame", name: "Paints", layout: "row", gap: 16, padding: 16, children: [
+  "#2F9E80",
+  { paint: "linear", angle: 180, stops: [["#2F9E80", 0], ["#17231F", 1]] },
+  { paint: "linear", from: [0, 0], to: [1, 1], stops: [["#F2A65A", 0], ["#C8371B", 1]] },
+  { paint: "radial", at: [0.5, 0], size: [1.6, 1.6], stops: [["#DFF2EC", 0], ["#2F9E80", 1]] },
+  { paint: "angular", at: [0.5, 0.5], angle: 0, stops: [["#2F9E80", 0], ["#D3B04A", 0.5], ["#2F9E80", 1]] },
+  { paint: "mesh", columns: 2, rows: 2, colors: ["#2F9E80", "#DFF2EC", "#17231F", "#D3B04A"] },
+].map((fill, n) => ({ type: "rect", name: `Paint ${n + 1}`, w: 120, h: 120, radius: 12, fill })) });
+```
+
+Places run from 0 to 1 across the layer. A picture is `{paint: "image", asset: id, fit: "cover" | "contain" | "stretch" | "tile", crop: [left, top, right, bottom]}`, a shader `{paint: "shader", asset: id, inputs: {…}}`. CSS gradients in words work too: `fill: "linear-gradient(135deg, #F2A65A, #C8371B)"`.
+
+## Borders, corners, effects
+
+- `stroke: {paint: "$line", width: 1, align: "inside" | "center" | "outside", dash: [6, 4], cap: "butt" | "round" | "square", join: "miter" | "round" | "bevel"}`. `width: [0, 0, 1, 0]` is only a line below. A bare colour is 1 inside. A list makes several borders.
+- `radius: 12` or [top left, top right, bottom right, bottom left].
+- `effects` is a list:
+
+```js
+insert({ type: "frame", name: "Raised", w: 240, h: 120, radius: 16, fill: "#FFFFFF", effects: [
+  { effect: "shadow", y: 1, blur: 2, color: "#16211B1F" },
+  { effect: "shadow", y: 12, blur: 32, spread: -8, color: "#16211B2E" },
+] });
+```
+
+  Also `{effect: "shadow", inner: true, …}`, `{effect: "blur", radius: 8}`, `{effect: "backdrop-blur", radius: 20}`, `{effect: "glass", refraction, depth, blur, tint}` and `{effect: "shader", asset, inputs}`.
+
+## The file
+
+A `.zob` file has one JSON object on each line: a header, then libraries, axes, variables, and each page with its layers, parents before what is in them. Then comments, and pictures, scripts and shaders at the end. A layer's line has its ID under `layer` and its parent under `in`. The order of lines is the order of layers: later is on top, or further along a layout.
+
+```json
+{"zob":1,"id":"k7q2mx4a","name":"Dueo mobile"}
+{"axis":"mode","values":["light","dark"]}
+{"var":"surface","type":"color","value":"#FFFFFF","when":[{"mode":"dark","value":"#17231F"}]}
+{"page":"p1scrn00","name":"Screens"}
+{"layer":"h0me1234","in":"p1scrn00","type":"frame","name":"Home","w":402,"h":874,"layout":"column","fill":"$surface"}
+{"layer":"t1tle567","in":"h0me1234","type":"text","name":"Heading","text":"Hi Tariro","size":32,"weight":700}
+```
+
+It is made for git: saving writes the same design the same way, and one changed layer is one changed line. Use the tools to read and change it, never a text editor: Zoba has it open.

@@ -1,0 +1,121 @@
+title: Drawing with edit
+about: How snippets work, with examples: making a screen, layouts, text, changing many things, and what to do when something fails
+also: execute, edit, snippets, how-to-draw, getting-started, instructions
+words:
+with: layout, format
+---
+`edit` runs JavaScript on one design. All of a snippet's changes happen together as one step, or none of them do. Work in pieces: variables, then components, then one screen or section at a time, and look at each.
+
+## A screen
+
+A layer can hold everything in it, so one `insert` can make a whole section. Give layers names: they are how you and the user find them again.
+
+```js
+setAxes({ mode: ["light", "dark"] });
+setVariables({
+  ground: { light: "#F5F7F3", dark: "#0E1512" },
+  surface: { light: "#FFFFFF", dark: "#151E1A" },
+  ink: { light: "#16211B", dark: "#E8EFEA" },
+  "ink-soft": { light: "#4B5A51", dark: "#A9B8AF" },
+  line: { light: "#D6DDD4", dark: "#2A3730" },
+  accent: { light: "#14573D", dark: "#5FC391" },
+});
+home = insert({
+  type: "frame", name: "Home", w: 402, h: 874, layout: "column", clip: true, fill: "$ground",
+  children: [
+    { type: "frame", name: "Top", layout: "column", w: "fill", gap: 4, padding: [72, 20, 20], children: [
+      { type: "text", name: "Date", text: "Thursday 24 December", font: "Public Sans", size: 14, fill: "$ink-soft" },
+      { type: "text", name: "Balance", text: "$1,284.50", font: "Newsreader", size: 44, weight: 500, tracking: "-0.01em", fill: "$ink" },
+    ] },
+    { type: "frame", name: "Bills", layout: "column", w: "fill", padding: [0, 20] },
+  ],
+});
+```
+
+Without a brand to follow, `useStyle("ledger", {accent: "#1746A2"})` sets the variables of a whole look at once, for light and dark. The tool `style` shows what there is.
+
+A variable such as `home` made without `const` is still there in the next snippet, so IDs don't have to be copied around.
+
+## Many of the same
+
+Rows, cards and columns come from data. Make them with a loop, or as a component when they appear more than twice (see the guide `components`).
+
+```js
+const bills = [["Rent", "Due Friday", "$450.00"], ["School fees", "Due 31 December", "$120.00"], ["Wi-Fi", "Paid", "$55.00"]];
+const list = find({ name: "Bills", in: home });
+for (const [name, when, amount] of bills) {
+  insert(list, {
+    type: "frame", name, layout: "row", w: "fill", h: 64, gap: 12, align: "center",
+    stroke: { paint: "$line", width: [0, 0, 1, 0] },
+    children: [
+      { type: "frame", name: "Words", layout: "column", w: "fill", gap: 2, children: [
+        { type: "text", name: "Name", text: name, font: "Public Sans", size: 16, weight: 600, fill: "$ink" },
+        { type: "text", name: "When", text: when, font: "Public Sans", size: 13, fill: "$ink-soft" },
+      ] },
+      { type: "text", name: "Amount", text: amount, font: "Public Sans", size: 16, features: ["tnum"], fill: "$ink" },
+    ],
+  });
+}
+screenshot(home);
+```
+
+`screenshot` shows you the picture at the end of the same call. Look at it before you go on.
+
+## Finding and changing
+
+```js
+const amounts = findAll({ name: "Amount", in: home });
+update(amounts, { weight: 600 });
+update(findAll({ type: "text", size: 13, in: home }), (layer) => ({ size: layer.size + 1 }));
+const paid = find({ text: "Paid", in: home });
+update(paid, { fill: "$accent" });
+print(box(paid), findAll({ var: "ink-soft" }).length);
+```
+
+- `find` gives one layer and says so when several fit. `findAll` gives a list, perhaps an empty one.
+- `text` finds words that are shown, `var` what uses a variable, `of` the uses of a component. Any other key finds layers that have that value.
+- `get(layer, {depth: 2})` shows what is inside. `walk(layer, (own, at) => …)` goes through everything, with its box and its depth.
+- `update` changes only the keys you give. `null` takes one away.
+- To try another version of a screen, `copy(home, {name: "Home, quieter"})` and change the copy. It lands beside the original.
+
+## Moving things around
+
+```js
+const rows = get(find({ name: "Bills", in: home })).children;
+move(rows[2], 0);
+const card = wrap([rows[0], rows[1]], { name: "Due", layout: "column", w: "fill", fill: "$surface", radius: 12, padding: [0, 16] });
+update(findAll({ name: /^(Rent|School fees)$/, in: card }), { h: 60 });
+print(get(card, { depth: 1 }).children.length);
+```
+
+`wrap` puts a frame around layers without moving them on the screen, `unwrap` takes one away. `align` and `spaceOut` are for layers that are placed freely.
+
+`scale(layer, 0.5)` makes a layer half as large with everything in it: letters, borders, corners, gaps and shadows. `scale(layer, {w: 64})` makes it that wide. Use it for logos, drawings and thumbnails of screens. `update` with `w` and `h` only gives something more or less room.
+
+## Words
+
+- Text without `w` is as wide as its words. Give a paragraph `w: "fill"` or a width, and it breaks into lines and grows downwards.
+- `lineHeight` is a multiple: 1.05 for a headline, 1.5 for reading. `tracking` takes "-0.02em" or pixels.
+- `lines: 2` ends the text with "…" after two lines. `case: "upper"` leaves the words themselves alone.
+- Several styles in one text: `runs: [{text: "Due "}, {text: "Friday", weight: 700}]`.
+- Any Google font works by its name, and so does any font on this Mac.
+- Text is never a variable by accident: "$450.00" stays a price. Text that follows a variable is `{var: "greeting"}`.
+
+## Pictures, icons and drawings
+
+- `addPicture("photos/table.jpg")` gives an asset's ID for `{paint: "image", asset: id}`.
+- Icons: `{type: "icon", icon: "house"}` from Lucide, or `pack: "phosphor"`, `"feather"`, `"material-rounded"`. A name that isn't there gets suggestions.
+- Your own drawing: `{type: "path", d: "M0 12 L24 12", box: [0, 0, 24, 24], w: 24, h: 24, stroke: {paint: "$ink", width: 2, cap: "round"}}`.
+- Ready-made shaders and scripts go in by name: `{paint: "shader", asset: "zoba:paper"}` and `{type: "script", asset: "zoba:contours", w: 600, h: 300}`. The guides `shaders` and `scripts` list them.
+
+## Looking
+
+After each step, look at the whole screen. Then look close up at what is small: `screenshot(card, {size: "detail"})`. `edit` tells you what looks wrong to it, such as text that is cut off or layers outside their frame. Mend that before you go on, or know why it is meant.
+
+`screenshot([a, b], {together: true})` shows several as they stand on the page, and `{theme: {mode: "dark"}}` shows another theme.
+
+## When something fails
+
+Nothing of a failed snippet happened, and the message has the line. Don't send it all again: use `fix` with the words to change. `print` shows what you have in your hands.
+
+A snippet may work for 10 seconds and has no network, files or timers. If a design is large, name the screen you work in with `in: screen`, so that `find` doesn't have to choose among namesakes.

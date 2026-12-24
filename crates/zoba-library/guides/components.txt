@@ -1,0 +1,81 @@
+title: Components
+about: Making something once and using it everywhere: parts that change, variants, slots, and components from other designs
+also: component, instances, variants, slots, design-system, library, symbols, props
+words: component, design system, component library, ui kit, variants
+with: themes
+---
+Make a component as soon as something is there three times, or will be on several screens: a button, a row, a card, a bar. A change to it reaches every use.
+
+Look first at what the design has: `findAll({component: true})` lists its components, and `libraries()` the designs it borrows from. Use those before you make new ones.
+
+## One component
+
+`component: true` makes a frame reusable. `props` names what changes from one use to the next: a word for the name of a layer inside whose main value it sets.
+
+```js
+button = insert({
+  type: "frame", name: "Button", component: true, props: { label: "Label" },
+  layout: "row", h: 48, padding: [0, 20], gap: 8, align: "center", justify: "center", radius: 10, fill: "#14573D",
+  children: [{ type: "text", name: "Label", text: "Continue", size: 16, weight: 600, fill: "#FFFFFF" }],
+});
+form = insert({ type: "frame", name: "Form", w: 402, layout: "column", gap: 12, padding: 20, fill: "#FFFFFF" });
+insert(form, { type: "use", of: "Button", w: "fill", set: { label: "Pay $450.00" } });
+```
+
+A prop can also name one key of a layer: `props: {paid: {layer: "Tick", key: "hidden"}}`.
+
+What isn't a prop can still differ. `override` changes parts by name or path, for this use alone:
+
+```js
+later = insert(form, { type: "use", of: "Button", w: "fill", set: { label: "Not now" }, override: { Label: { fill: "#14573D" } } });
+update(later, { fill: "#EBEFE8" });
+```
+
+A key on the use itself, such as `fill` or `w`, changes the component's outer frame for this use. `null` goes back to what the component says.
+
+If you override the same thing in many uses, it should be a prop or a variant.
+
+## Variants
+
+A frame with `variants` holds one component for each kind. Each says which it is.
+
+```js
+tag = insert({
+  type: "frame", name: "Tag", variants: { tone: ["good", "late"] }, layout: "row", gap: 16, padding: 16,
+  children: [["good", "#E3F2E9", "#1F7A4D", "Paid"], ["late", "#F8E6E3", "#A8322A", "Late"]].map(([tone, fill, ink, text]) => ({
+    type: "frame", name: `Tag ${tone}`, component: true, variant: { tone }, props: { label: "Label" },
+    layout: "row", padding: [4, 10], radius: 99, fill,
+    children: [{ type: "text", name: "Label", text, size: 13, weight: 600, fill: ink }],
+  })),
+});
+insert(form, { type: "use", of: "Tag", variant: { tone: "late" }, set: { label: "3 days late" } });
+```
+
+Changing the kind later keeps what the use says: `update(use, {variant: {tone: "good"}})`.
+
+## Slots
+
+A frame inside a component with `slot: true` is filled anew in each use. Insert into it by its path.
+
+```js
+insert({
+  type: "frame", name: "Card", component: true, props: { title: "Title" },
+  layout: "column", w: 320, gap: 12, padding: 20, radius: 12, fill: "#FFFFFF", stroke: { paint: "#D6DDD4", width: 1 },
+  children: [
+    { type: "text", name: "Title", text: "Title", size: 18, weight: 600 },
+    { type: "frame", name: "Body", slot: true, layout: "column", w: "fill", gap: 8 },
+  ],
+});
+card = insert(form, { type: "use", of: "Card", w: "fill", set: { title: "This week" } });
+insert(`${card}/Body`, { type: "text", text: "Two bills, $570.00", size: 15 });
+```
+
+## From another design
+
+`useLibrary("kit", "../kit/kit.zob")` borrows the components and variables of another design. Then `of: "kit:Button"` and `fill: "$kit:accent"`. What changes there changes here. To cut the link for one use and get plain layers: `detach(use)`.
+
+## Where they live
+
+Put components on a page of their own called "Components", or above the screens, in rows by kind with room between. Name them the way people say them: "Bill row", not "Frame 12". Say in `about` what one is for when its name isn't enough: agents read that.
+
+Taking a component away while it is in use is refused, unless you say what should happen: `remove(button, {uses: "detach"})` leaves plain layers behind.

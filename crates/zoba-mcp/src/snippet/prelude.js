@@ -198,9 +198,16 @@
     host("setAxes", map);
   };
 
+  const useStyle = (name, options = {}) => host("useStyle", name, options);
+
   const detach = (targets) => {
     each(targets, (target) => {
       host("detach", key(target, "detach"));
+    });
+  };
+  const scale = (targets, by) => {
+    each(targets, (target) => {
+      host("scale", key(target, "scale"), by);
     });
   };
   const wrap = (targets, layer = {}) => host("wrap", keys(targets, "wrap"), layer);
@@ -258,8 +265,8 @@
   Object.assign(globalThis, {
     insert, update, replace, move, remove, copy, get, find, findAll, box, walk,
     pages, currentPage, selection, addPage, copyPage, movePage, removePage,
-    variables, setVariables, renameVariable, axes, setAxes,
-    detach, wrap, unwrap, align, spaceOut, emptySpace, screenshot, exportTo,
+    variables, setVariables, renameVariable, axes, setAxes, useStyle,
+    detach, scale, wrap, unwrap, align, spaceOut, emptySpace, screenshot, exportTo,
     assets, readAsset, writeAsset, editAsset, addPicture,
     libraries, useLibrary, removeLibrary, renameDesign,
     // The names that agents know from Pen.

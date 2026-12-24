@@ -300,7 +300,7 @@ fn a_script_keeps_what_it_is_given() {
     );
     assert_eq!(
         layer["inputs"],
-        json!({"count": 4, "label": {"text": "$5"}, "tint": "#FF0000"})
+        json!({"count": 4, "label": "$5", "tint": "#FF0000"})
     );
     assert!(layer["asset"].as_str().unwrap().starts_with("bars"));
     assert_eq!(

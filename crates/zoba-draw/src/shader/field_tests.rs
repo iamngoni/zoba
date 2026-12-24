@@ -88,6 +88,41 @@ fn any_other_shape_is_measured_too() {
 }
 
 #[test]
+fn directions_turn_smoothly_along_a_curve() {
+    let at = read(&Fields::default().around(&circle().into(), area()).unwrap());
+    let (mut sum, mut worst, mut count) = (0.0, 0.0_f32, 0.0);
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let to_middle = |n: usize| 49.5 - f32::from(u8::try_from(n).unwrap());
+            let (right, down) = (to_middle(x), to_middle(y));
+            let far = right.hypot(down);
+            if (8.0..45.0).contains(&far) {
+                let [_, x, y, _] = at(x, y);
+                let off = (x - right / far).hypot(y + down / far);
+                (sum, worst, count) = (sum + off, worst.max(off), count + 1.0);
+            }
+        }
+    }
+    let usual = sum / count;
+    assert!(usual < 0.017 && worst < 0.06, "{usual}, at most {worst}");
+}
+
+#[test]
+fn where_two_slopes_meet_they_turn_over_a_few_pixels() {
+    let square = Outline::Box(rounded(100.0, 100.0, [0.0; 4]));
+    let drawn = Outline::from(square.path());
+    for shape in [square, drawn] {
+        let at = read(&Fields::default().around(&shape, area()).unwrap());
+        for y in 5..20 {
+            let steps: Vec<_> = (y - 4..=y + 4).map(|x| at(x, y)[1]).collect();
+            assert!(near(steps[0], 1.0) && near(steps[8], 0.0), "{steps:?}");
+            let most = steps.windows(2).map(|two| (two[1] - two[0]).abs());
+            assert!(most.fold(0.0, f32::max) < 0.67, "{steps:?}");
+        }
+    }
+}
+
+#[test]
 fn an_uneven_corner_is_measured_as_a_shape() {
     let oval = Outline::Box(RRect::new_oval(SkRect::from_wh(100.0, 40.0)));
     let at = read(&Fields::default().around(&oval, area()).unwrap());

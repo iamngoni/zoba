@@ -1,0 +1,39 @@
+title: Concrete
+about: Raw and direct: black borders, plain fonts, link blue and highlighter yellow
+suits: zine, manifesto, tech collective, indie, record label, art school, open source, experimental, forum, archive
+feels: raw, blunt, honest, loud, unpolished
+display: Archivo Black 400
+text: Arimo 400
+label: Arimo 700
+mono: Courier Prime 400
+radius: 0 0 0
+border: 2
+shadows: none
+ground: #FFFFFF #000000
+surface: #FFFFFF #0D0D0D
+sunken: #EDEDED #1E1E1E
+line: #000000 #FFFFFF
+ink: #000000 #FFFFFF
+ink-soft: #3D3D3D #C9C9C9
+ink-faint: #757575 #8F8F8F
+accent: #0000EE #FFFF00
+on-accent: #FFFFFF #000000
+second: #FFFF00 #6FA8FF
+good: #006B2D #5EE08E
+warn: #7A5200 #FFC454
+bad: #C00000 #FF8A80
+---
+Idea: how things look when nobody has dressed them. A page is a list, a link is blue, a box is a box, and saying it plainly is the style.
+
+Type: Archivo Black for names, as large as fits, line height 0.9. Arimo at 16 for everything else, and Courier Prime for dates, sizes and prices. Links are underlined. No capitals for effect: the borders are loud enough.
+
+Colour: black lines on white. Yellow is a marker pen, behind words and never as a button. Link blue says what can be pressed. Nothing has a tint or a shadow.
+
+Space: boxes touch and share a border of 2 px. Inside there are 12 to 16. The page is as wide as the window, and lists run down it in columns like a phone book.
+
+Pictures: as they came: scans, screenshots, pictures with a flash. Black and white with hard contrast, or a coarse dither.
+Prompt: direct flash photograph, hard shadow on a white wall, ordinary object, slightly tilted, 1990s snapshot, no text
+
+Signature: a table where the page could have been cards: every row a border, the hovered or chosen row solid yellow.
+
+Not: rotated stickers everywhere, a hard offset shadow under each box, joke warnings, more than one loud colour on a screen.

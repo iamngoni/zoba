@@ -1,0 +1,39 @@
+title: Chalk
+about: Workshops and explaining: drawn arrows, a brush hand, a board to think on
+suits: workshop, course, lesson, tutorial, explainer, whiteboard, brainstorm, sketch, training, lecture, community, facilitator
+feels: informal, human, curious, lively, handmade
+display: Caveat Brush 400
+text: Lexend 400
+label: Lexend 500
+mono: Kode Mono 400
+radius: 6 12 18
+border: 2
+shadows: none
+ground: #FBFCFC #1F2B28
+surface: #FFFFFF #27352F
+sunken: #EEF2F3 #31423B
+line: #CBD4D8 #4C6058
+ink: #1D2730 #F4F1E6
+ink-soft: #4C5963 #C6CDC0
+ink-faint: #76838D #97A398
+accent: #1B66C9 #F7D774
+on-accent: #FFFFFF #2A2106
+second: #D8432F #F2A0A0
+good: #1D7547 #9BD6A6
+warn: #8B5600 #F5C16A
+bad: #B8301F #F5A096
+---
+Idea: somebody is explaining, and draws while they talk. It is quick, there are arrows, and the important word has a ring around it.
+
+Type: Caveat Brush at 28 to 72 for titles and for remarks beside drawings, never for paragraphs. Lexend at 17 with a line height of 1.6 for what is read.
+
+Colour: in the light it is a whiteboard with a blue and a red marker, in the dark a blackboard with yellow and pink chalk. One colour is for the thing, the other for what is said about it.
+
+Space: loose but not messy: drawings sit on a grid even when their lines don't. Boxes are drawn with lines that miss each other by a little at the corners. 48 between ideas.
+
+Pictures: drawings in the same marker, made as paths: a house, a person, a cloud, each from under ten lines. Photographs are pinned on with a caption by hand.
+Prompt: simple marker drawing on a whiteboard, a few confident blue lines with one red accent, plain white background, no shading, no text
+
+Signature: arrows that curve and end near what they mean without touching it, with three or four words at their tail.
+
+Not: a wooden frame around the board, chalk dust everywhere, a hand holding a pen, handwriting for buttons.

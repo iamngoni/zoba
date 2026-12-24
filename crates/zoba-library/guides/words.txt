@@ -1,0 +1,49 @@
+title: Words
+about: Writing headlines, buttons, errors and empty screens so that people understand them at once
+also: copy, copywriting, ux-writing, microcopy, content
+words: copy, wording, headline, text, microcopy, tone
+with: start
+---
+Words are most of what people see. Write them before you set them, and say them aloud: if nobody would say it, change it.
+
+## Headlines
+
+Say what it is or what one gets, in the words of the people it is for. A number, a place or a thing beats an adjective.
+
+| Instead of | |
+|---|---|
+| Elevate your financial journey | Know on Monday what Friday costs |
+| Seamless logistics solutions | Harare to Bulawayo overnight, from $4 a parcel |
+| Empowering communities | 212 families share this borehole |
+| Our features | What happens after you order |
+
+Leave out: seamless, effortless, elevate, empower, unlock, unleash, revolutionise, cutting-edge, next-level, journey, solutions, and any sentence of the form "It's not just X, it's Y".
+
+## Buttons and links
+
+A verb and what it does it to: "Pay $450.00", "Send to Tariro", "Keep both". The same words on the button, the title of what opens and the message afterwards. "Submit", "OK" and "Click here" say nothing. The way back is "Cancel" or "Not now", never something that makes people feel bad.
+
+## When something went wrong
+
+What happened, and what to do now. No blame, no codes in front, no "Oops".
+
+"We couldn't reach EcoCash. Your money hasn't moved. Try again in a minute." The button says "Try again".
+
+Beside a field: what is needed, not what is invalid. "Use a number with 10 digits, such as 077 123 4567".
+
+## Empty screens
+
+Say what will be here, and give the one thing that fills it. "No bills yet. Add the first one, and we remind you two days before it is due." An empty search says what was searched and how to look wider.
+
+## Small things
+
+- Sentence case: a capital at the start and for names.
+- Figures as figures: 3 days, 20 km, $1,200. Dates people can picture: "Friday 8 January", "yesterday at 18:20".
+- No full stop after a title, a label or a button. One after a sentence.
+- The same thing always has the same name. If it is a "bill" in the list, it isn't a "payment item" in the form.
+- A label says what is asked, the hint below what helps: "Account number" and "On the back of your card". Text inside the field disappears when one needs it.
+- Shorter by half, then look again. Take out what the picture shows already.
+
+## Languages
+
+Leave a third more room: Shona, Ndebele, Portuguese and German run longer than English. Don't build sentences out of pieces, and don't put words into pictures.

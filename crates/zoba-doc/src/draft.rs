@@ -27,6 +27,7 @@ use crate::{
     document::{axes_of, of},
     loose::{self, Setting},
     names::{a, did_you_mean},
+    node::Rect,
     spec::LATER,
 };
 
@@ -155,16 +156,20 @@ impl Draft {
             [] => {}
             _ => {
                 named.sort_by_cached_key(|layer| self.doc.place_in_order(layer.id));
-                let list: Vec<String> = named
-                    .iter()
-                    .take(8)
-                    .map(|layer| format!("{} in {}", layer.id, self.called(&layer.parent)))
+                let page = self.page_named(wanted);
+                let and_page = if page.is_some() { " and a page" } else { "" };
+                let page = page.map(|id| format!("{id} for the page"));
+                let own =
+                    |layer: &&Layer| format!("{} in {}", layer.id, self.called(&layer.parent));
+                let list: Vec<String> = page
+                    .into_iter()
+                    .chain(named.iter().take(8).map(own))
                     .collect();
                 let more = if named.len() > 8 { ", and more" } else { "" };
                 return Err(EditError::new(
                     Why::Unclear,
                     format!(
-                        "{} layers are called \"{wanted}\". Use an ID: {}{more}",
+                        "{} layers{and_page} are called \"{wanted}\". Use an ID: {}{more}",
                         named.len(),
                         list.join(", ")
                     ),
@@ -176,8 +181,8 @@ impl Draft {
         {
             return self.part_named(&holder, part);
         }
-        if let Some(page) = self.doc.pages().iter().find(|page| &*page.name == wanted) {
-            return Ok(page.id.into());
+        if let Some(page) = self.page_named(wanted) {
+            return Ok(page.into());
         }
         let names: HashSet<&str> = self
             .doc
@@ -188,6 +193,11 @@ impl Draft {
             "there is no layer `{wanted}`{}",
             did_you_mean(wanted, names)
         )))
+    }
+
+    fn page_named(&self, wanted: &str) -> Option<Id> {
+        let mut pages = self.doc.pages().iter();
+        pages.find(|page| &*page.name == wanted).map(|page| page.id)
     }
 
     /// Whether a path leads to a page, a layer or a part that is there.
@@ -310,8 +320,26 @@ impl Draft {
     ///
     /// As [`Self::insert`], and when the description can't be understood.
     pub fn insert_json(&mut self, into: &Path, at: At, json: &Json) -> Result<Id, EditError> {
+        self.insert_drawn(into, at, json, &mut |_| None)
+    }
+
+    /// The same, for a layer that is drawn: a path that says nothing about its
+    /// place or size stands where its data says, as in an SVG. `outline` finds
+    /// the box around the data of a path.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::insert_json`].
+    pub fn insert_drawn(
+        &mut self,
+        into: &Path,
+        at: At,
+        json: &Json,
+        outline: &mut dyn FnMut(&str) -> Option<Rect>,
+    ) -> Result<Id, EditError> {
         let inside = self.can_hold(into)?;
-        let spec = Spec::read(json, inside, &mut self.warnings)?;
+        let mut spec = Spec::read(json, inside, &mut self.warnings)?;
+        spec.stand(inside, outline);
         self.insert(into, at, &spec)
     }
 
@@ -718,11 +746,27 @@ impl Draft {
     ///
     /// As [`Self::replace`], and when the description can't be understood.
     pub fn replace_json(&mut self, path: &Path, json: &Json) -> Result<Id, EditError> {
+        self.replace_drawn(path, json, &mut |_| None)
+    }
+
+    /// The same, for a layer that is drawn. `outline` finds the box around the data of a path, as in
+    /// [`Self::insert_drawn`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::replace_json`].
+    pub fn replace_drawn(
+        &mut self,
+        path: &Path,
+        json: &Json,
+        outline: &mut dyn FnMut(&str) -> Option<Rect>,
+    ) -> Result<Id, EditError> {
         let inside = match path.as_id() {
             Some(id) => self.layout_around(self.layer(id)?),
             None => LayoutMode::Free,
         };
-        let spec = Spec::read(json, inside, &mut self.warnings)?;
+        let mut spec = Spec::read(json, inside, &mut self.warnings)?;
+        spec.stand_inside(outline);
         self.replace(path, &spec)
     }
 

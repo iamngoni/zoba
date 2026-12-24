@@ -1,0 +1,41 @@
+title: Slides
+about: Presentations: one thought on each slide, titles that say it, sizes that can be read from the back, and a rhythm through the deck
+also: presentation, deck, pitch-deck, keynote, powerpoint
+words: slides, slide deck, presentation, pitch deck, deck, keynote, powerpoint, slide
+with: charts, type, composition
+---
+Frames of 1920 × 1080 in a row, 80 apart, named "1 Title", "2 The problem". Make the parts that come back as components: the page number, the mark, the title's place.
+
+## First the talk, then the slides
+
+Write one sentence for each slide: what should people know after it? Those sentences are the titles. Read alone from first to last they must tell the whole story. If two slides say the same, one goes. A slide with two sentences is two slides.
+
+A usual path: what the situation is, why it can't stay so, what we do about it, how it works, proof, what it costs or needs, what we ask for. Ten minutes take six to ten slides.
+
+## On a slide
+
+- Title: a sentence with a verb, 56 to 72, at most two lines, always in the same place. "Half of the trucks come back empty", not "Logistics overview".
+- One thing that proves it: a chart, a picture, a number, a quote, a drawing. It has two thirds of the area.
+- Text from 32. Nothing under 24, not even a source. If it doesn't fit, it belongs in what is said.
+- 96 to 120 free at the sides, 80 at the top and bottom.
+- At most 30 words. A deck that is sent and read alone may have more: say in the frame's `about` which it is.
+
+## Rhythm
+
+Not every slide has the same build. In a deck of ten: two that are only a large picture or colour with a few words, one with a single number at 300, one quote, two or three charts, the rest words with a drawing. Put a loud one after two dense ones. Sections begin with a slide in another ground colour.
+
+## Lists
+
+Bullets are what one writes when the thought isn't finished. Ask what connects the points: an order (steps along a line), a contrast (two columns), parts of a whole (a drawing with names), equal weight (three short sentences, large). Steps can come in one after the other on copies of the slide.
+
+## Charts
+
+One message, said in the title. Only the lines and labels that prove it, the thing you talk about in the accent and the rest in grey. Names directly on the lines. Source and year small at the bottom. See `charts`.
+
+## For the room
+
+Projectors wash out colours: use strong contrast and no thin grey. A dark ground suits a dark hall, a light one a meeting room with windows. Check a slide at a third of its size: that is how the last row sees it.
+
+## The first and the last
+
+The first names the subject in a way that makes people curious, with who speaks and when. The last isn't "Thank you" or "Questions?". It is what you want people to do or remember, with how to reach you, because it stays on the wall the longest.

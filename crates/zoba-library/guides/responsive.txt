@@ -1,0 +1,43 @@
+title: Other widths
+about: One design for desktop, tablet and phone: what moves, what goes, and drawing the widths next to each other
+also: make-website-responsive, breakpoints, mobile-version, adaptive
+words: responsive, breakpoints, mobile version, tablet version, desktop version, all screen sizes, adaptive
+with: layout, website
+---
+Draw three widths beside each other: 1440, 834 and 402. Copy the wide one, change `w`, and mend what breaks from the top down. Name them "Home, desktop", "Home, tablet", "Home, phone". They use the same components and variables, so a change of colour reaches all of them.
+
+## What changes
+
+| | Desktop | Tablet | Phone |
+|---|---|---|---|
+| Sides | 80 to 160 | 40 | 20 |
+| Columns | 12 | 8 | 4, mostly used as one |
+| Headline | 72 to 96 | 56 to 64 | 40 to 48 |
+| Reading | 18 | 17 to 18 | 16 to 17 |
+| Between sections | 120 to 160 | 88 to 112 | 64 to 80 |
+
+Reading text hardly changes, headlines a lot. Buttons get wider, not smaller: at least 44 high.
+
+## How things move
+
+- Beside each other becomes one above the other. Choose the order anew: on a phone the picture often comes before the words, and the price before the description.
+- Three or four cards become a list, two to a row, or a strip that runs past the edge so that a part of the next one shows.
+- A bar with links becomes the mark, one button and a menu. Keep the link most people come for in the open.
+- A side panel becomes a sheet or a page of its own.
+- A table becomes blocks, or keeps its first column.
+- A picture gets another crop rather than less height: a face in a wide picture is tiny on a phone.
+- Words over a picture move under it when they no longer have a calm place.
+
+Nothing people need disappears on a phone. What isn't needed there probably isn't needed on the desktop either.
+
+## In code
+
+Write the phone first and add what wider screens bring. Change where the content breaks, not at the width of a device. Let sizes between be fluid:
+
+```css
+h1 { font-size: clamp(2.5rem, 1.4rem + 4.6vw, 6rem); }
+.cards { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+.page { width: min(100% - 2.5rem, 75rem); margin-inline: auto; }
+```
+
+Look at 320, 402, 768, 1024, 1440 and 1920, and at every width where something is about to break. Then at 200% text size. Nothing scrolls sideways. What only shows on hover has another way on a touch screen.

@@ -1,0 +1,39 @@
+title: Velvet
+about: Evenings out: aubergine dark, gold light, a dramatic serif
+suits: cinema, theatre, film, wine, bar, nightclub, cocktail, opera, streaming, premiere, jazz, casino, chocolate
+feels: dramatic, rich, intimate, dark, glamorous
+display: Gloock 400
+text: Mulish 400
+label: Mulish 700
+mono: Red Hat Mono 400
+radius: 4 10 18
+border: 1
+first: dark
+ground: #FBF3F2 #1A0B14
+surface: #FFFFFF #26121E
+sunken: #F3E3E4 #331A29
+line: #E6D0D4 #4A2A3E
+ink: #2A0F1D #F9EDE6
+ink-soft: #6A4654 #CFB4BC
+ink-faint: #93707D #A0828E
+accent: #7A1535 #E9B65B
+on-accent: #FFFFFF #241200
+second: #A8701A #E0708A
+good: #2E6B45 #86CDA0
+warn: #865400 #F0B85E
+bad: #A81E3C #FF909B
+---
+Idea: the lights go down. Something in the dark is lit from one side, a name is written across it, and the seats are nearly gone.
+
+Type: Gloock from 48 to 128, line height 1, for titles of films, plays and bottles. Mulish at 16 for what, where and when. Times are the second largest thing, because people choose by them.
+
+Colour: aubergine, not black. Gold is light: the one button, the chosen seat, the line under tonight. Rose is for a second mark, such as "last tickets".
+
+Space: a poster shape of 2 to 3 beside a wide still. 32 to 48 inside sections, and rows that run past the edge of the screen so one sees there is more.
+
+Pictures: stills with one light source and a face, half in shadow. Let the picture fade into the ground on one side with a gradient of the ground colour, so words can stand there.
+Prompt: film still, one warm lamp in a dark room, deep plum shadows, face half lit, shallow focus, 35 mm grain, empty dark space on the left, no text
+
+Signature: the room itself: the seats, the bar or the cellar as a plan, with one's own place lit.
+
+Not: red curtains, film strips, masks, neon script, gold gradients on letters.

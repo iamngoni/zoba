@@ -1,0 +1,39 @@
+title: Poster
+about: Gigs and events: a flat loud ground, letters as tall as a door, two inks
+suits: poster, event, concert, gig, party, flyer, festival, sports event, launch, rally, club night, social post, campaign
+feels: loud, urgent, graphic, physical, fun
+display: League Gothic 400
+text: Work Sans 500
+label: Work Sans 700
+mono: Sometype Mono 500
+radius: 0 0 0
+border: 3
+shadows: none
+ground: #F7C614 #14110A
+surface: #FFF4CC #211C10
+sunken: #E9B600 #2E2716
+line: #14110A #4A4024
+ink: #14110A #FFF4CC
+ink-soft: #43380F #D4C48E
+ink-faint: #66560F #A89A6C
+accent: #B8130B #F7C614
+on-accent: #FFFFFF #14110A
+second: #1746A2 #FF6A4D
+good: #1B5E2C #8FCF7C
+warn: #6E4300 #F7C614
+bad: #A5100A #FF8A73
+---
+Idea: seen from across the street, in two seconds, by somebody who is walking. One picture, one word, one date. The rest is for those who come closer.
+
+Type: League Gothic so large that a letter is wider than a hand: a third to a half of the height for the main word, line height 0.82. The day and the place are a quarter of that. All the small print in one block in Work Sans at a fortieth of the height.
+
+Colour: a flat ground, black, and one more ink. Change the ground for each event in a series and keep the inks. Where two inks overlap they multiply: use blend "multiply" and let it show.
+
+Space: fill it. Words touch the edges or each other, and the one empty place is there on purpose. Turn one thing by 4 to 12 degrees, or none.
+
+Pictures: a cut-out in one ink on the ground colour, as halftone, cropped so that it seems too big for the paper.
+Prompt: portrait of a saxophone player leaning back, strong contrast, plain white background, whole figure, side light, black and white, no text
+
+Signature: letters behind and in front of the picture at once, so that the figure stands between two words.
+
+Not: a list of features, five fonts, a small picture in the middle of a border, a QR code as the largest thing.

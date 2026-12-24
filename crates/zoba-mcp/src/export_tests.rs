@@ -47,7 +47,7 @@ fn the_ending_says_what_to_write() {
         "`to` is missing: where to write, a file such as \"shots/home.png\", or a folder"
     );
     // Text can also go in the reply.
-    let shown = asked(&json!({"format": "svg", "to": " "})).unwrap();
+    let shown = asked(&json!({"kind": "svg", "to": " "})).unwrap();
     assert_eq!(shown.to, To::Folder(PathBuf::new()));
     // A design is never written over by a picture of it.
     assert_eq!(

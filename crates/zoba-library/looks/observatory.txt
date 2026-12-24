@@ -1,0 +1,40 @@
+title: Observatory
+about: Science and space: night blue, a star's yellow, a book serif, plots with fine axes
+suits: science, astronomy, space, university, climate, data story, physics, ai research, laboratory, statistics, paper, report, telescope
+feels: thoughtful, vast, precise, quiet, intelligent
+display: Spectral 500
+text: Spectral 400
+label: Martian Mono 400
+mono: Martian Mono 400
+radius: 2 4 8
+border: 1
+first: dark
+shadows: none
+ground: #F5F7FC #0A1020
+surface: #FFFFFF #111A30
+sunken: #E8ECF7 #1A2542
+line: #D0D7EA #2A3658
+ink: #121A33 #E9EEFA
+ink-soft: #4A5577 #A8B4D0
+ink-faint: #737EA0 #7785A8
+accent: #2B3F8C #F4C95D
+on-accent: #FFFFFF #1D1503
+second: #A56F06 #7FB2FF
+good: #1F6E50 #7FD0A8
+warn: #855400 #F4C95D
+bad: #A92F3A #F59C9C
+---
+Idea: a long look at something far away. One figure carries the page, and the text next to it says what is known, how it is known, and what isn't.
+
+Type: Spectral, 40 to 96 at 500 for titles and 19 with a line height of 1.6 for reading, in one column of 60 to 70 letters. Martian Mono at 10 to 11 for axes, units and sources. Real minus signs, real primes, units with a space before them.
+
+Colour: night blue, with yellow for the thing the text is about and blue for what it is compared with. Everything else in a figure is grey blue. In the light it becomes ink on a cool white.
+
+Space: figures are wider than the text and hang into the margin. Notes stand in the margin beside the sentence they belong to. 64 to 96 between sections.
+
+Pictures: plots, orbits, spectra and maps made by a script from numbers, with a scale. Photographs from instruments, with what they show and when.
+Prompt: long exposure of the southern night sky over a small observatory dome, Milky Way, deep blue, no light pollution, crisp stars, no text
+
+Signature: one plot that comes back larger or with more on it as the story goes on, on the same axes.
+
+Not: nebula wallpaper, glowing grids, rockets, "AI" drawn as a brain, axes without units.

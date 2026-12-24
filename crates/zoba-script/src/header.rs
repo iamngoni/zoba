@@ -11,7 +11,7 @@
 //! ```js
 //! /**
 //!  * @input count: number = 12 [3, 40]  How many bars there are
-//!  * @input color: color = $accent
+//!  * @input color: color = $accent or #2F6BFF
 //!  * @input shape: enum("round", "square") = "round"
 //!  */
 //! ```
@@ -46,6 +46,8 @@ pub struct ScriptInput {
     pub kind: ScriptInputKind,
     /// What it is when a layer doesn't say.
     pub default: Option<Input>,
+    /// What it is then in a design that has no such variable.
+    pub fallback: Option<Input>,
     /// What it does, in a few words. Often empty.
     pub about: String,
 }
@@ -151,7 +153,9 @@ impl Header {
             });
             let value = fitting.unwrap_or_else(|| {
                 let own = match &known.default {
-                    Some(Input::Var(name)) => variable(name),
+                    Some(Input::Var(name)) => {
+                        variable(name).or_else(|| known.fallback.as_ref().map(json_of))
+                    }
                     Some(input) => Some(json_of(input)),
                     None => None,
                 };
@@ -184,19 +188,25 @@ impl ScriptInput {
         }
         let (mut kind, rest) = ScriptInputKind::read(rest.trim_start())?;
         let rest = rest.trim_start();
-        let (default, rest) = match rest.strip_prefix('=') {
-            Some(rest) => {
-                let (default, rest) = kind.default(rest.trim_start()).ok_or_else(|| {
-                    format!(
-                        "`{name}` has to start as {}, not `{}`",
-                        kind.described(),
-                        rest.trim()
-                    )
-                })?;
-                (Some(default), rest)
-            }
-            None => (None, rest),
+        let start = |kind: &ScriptInputKind, rest| {
+            let start = kind.default(rest);
+            start.ok_or_else(|| {
+                let kind = kind.described();
+                format!("`{name}` has to start as {kind}, not `{}`", rest.trim())
+            })
         };
+        let (mut default, mut fallback, mut rest) = (None, None, rest);
+        if let Some(own) = rest.strip_prefix('=') {
+            let (first, more) = start(&kind, own.trim_start())?;
+            rest = more;
+            if matches!(first, Input::Var(_))
+                && let Some(other) = more.trim_start().strip_prefix("or ")
+            {
+                let (other, more) = start(&kind, other.trim_start())?;
+                (fallback, rest) = (Some(other), more);
+            }
+            default = Some(first);
+        }
         let mut about = rest.trim();
         if let ScriptInputKind::Number { min, max, step } = &mut kind
             && let Some((range, rest)) = range(about)
@@ -208,6 +218,7 @@ impl ScriptInput {
             name: name.into(),
             kind,
             default,
+            fallback,
             about: about.to_owned(),
         })
     }
@@ -320,6 +331,9 @@ impl ScriptInputKind {
                 Some(text) => text.split_once(']')?,
                 None => (text, ""),
             };
+            if inside.trim().is_empty() {
+                return Some((Input::Numbers(Vec::new()), rest));
+            }
             let numbers = inside.split(',').map(|number| real(number.trim()));
             return Some((Input::Numbers(numbers.collect::<Option<_>>()?), rest));
         }

@@ -1,0 +1,39 @@
+title: Atelier
+about: Fashion, jewellery and scent: tall thin letters, wide margins, oxblood on bone
+suits: fashion, luxury, jewellery, perfume, beauty, cosmetics, couture, boutique, watch, bridal, skincare, leather
+feels: elegant, sensual, expensive, slow, refined
+display: Bodoni Moda 400
+text: Jost 400
+label: Jost 500
+mono: Jost 400
+radius: 0 0 0
+border: 1
+shadows: none
+ground: #F7F2F0 #171112
+surface: #FFFDFC #201819
+sunken: #ECE3E0 #2B2122
+line: #DDCFCB #3D2F30
+ink: #221618 #F3ECEA
+ink-soft: #66504F #C6B5B3
+ink-faint: #8E7775 #958280
+accent: #5A1620 #E3B7A8
+on-accent: #FFFFFF #2A1210
+second: #9A7B4F #CDB083
+good: #3C6246 #94C0A0
+warn: #7F5518 #DDB271
+bad: #96232B #EE9791
+---
+Idea: a fitting room, not a shop. One piece at a time, seen close, with its name and its price and nobody in a hurry.
+
+Type: Bodoni Moda at 400 from 48 up to 160, where its hairlines hold, with tracking "-0.02em" and a line height of 1. Never use it below 24. Jost at 15 for words. Labels in Jost at 12 with case "upper" and tracking "0.12em", few of them.
+
+Colour: bone, a deep oxblood, and skin and fabric in the photographs. Accent is for one button and one word. Metal is a photograph, not a yellow.
+
+Space: a third of every screen is empty, on one side rather than around. Pictures reach the edge. Names overlap the edge of a picture by a letter or two when the picture is calm there.
+
+Pictures: fabric, clasp, seam and skin, so close that one sees how it is made. Then the whole figure, off centre. Hard side light, soft falloff.
+Prompt: editorial fashion photograph, hard light from one side, deep shadow, oxblood and bone palette, close detail of stitched leather and silk, 85 mm, no text
+
+Signature: a very large initial or numeral, cropped by the page, behind or beside the piece.
+
+Not: gold gradients, "luxury" as a word, black with a serif in the middle, rows of three.

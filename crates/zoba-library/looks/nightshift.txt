@@ -1,0 +1,40 @@
+title: Nightshift
+about: Watching things run: near black, amber for what needs you, figures in mono
+suits: monitoring, server, devops, logs, network, security, operations, infrastructure, command centre, trading, energy, observability, dispatch
+feels: watchful, technical, dark, focused, cool
+display: Chivo 600
+text: Chivo 400
+label: Chivo Mono 500
+mono: Chivo Mono 400
+radius: 2 4 6
+border: 1
+first: dark
+shadows: none
+ground: #EEF1F3 #0B0E11
+surface: #FFFFFF #12171C
+sunken: #E3E8EB #1A2027
+line: #D2D9DE #242C34
+ink: #141A1F #DFE7EE
+ink-soft: #4C5863 #98A6B3
+ink-faint: #74818D #6C7985
+accent: #8A5A00 #F2B84B
+on-accent: #FFFFFF #1B1200
+second: #1E6478 #6FB7C9
+good: #1D7446 #58C08A
+warn: #8A5A00 #F2B84B
+bad: #B52B1D #F27362
+---
+Idea: a room at three in the morning. When all is well the screen is dark and still, and whatever needs somebody is the only thing that is lit.
+
+Type: Chivo for words, Chivo Mono for everything that is measured: times, addresses, counts, states. 13 in lists, 12 in capitals with tracking "0.04em" for the names of panels, 40 to 64 for the one number a panel is about.
+
+Colour: near black with a little blue in it. Amber asks, red has broken, green is hardly used, because fine needs no light. Lines in charts are 1.5 px, the one in question amber and the rest blue grey.
+
+Space: panels meet with a 1 px line instead of gaps, like the front of a rack. 12 to 16 inside. Panels are as wide as their time axis needs, and all charts share it.
+
+Pictures: none, or one: a map or a floor plan drawn in lines, with what is wrong marked on it.
+Prompt: control room at night, screens as the only light, deep blue black, amber reflections, no readable text, no people facing the camera
+
+Signature: a strip along the top with the last 24 hours as small ticks. Trouble is a gap or a taller tick, and pressing it moves every chart to that moment.
+
+Not: glowing neon, cyan and magenta, world maps with arcs, gauges for things that have no maximum, scanlines.

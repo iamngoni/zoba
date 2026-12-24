@@ -25,7 +25,7 @@ use zoba_file::{Color, Input, Inputs, Real};
 
 pub(crate) use self::field::{Fields, measured};
 use self::{
-    about::{Notes, Role, color_parts},
+    about::{Notes, Role},
     glsl::{Kind, Token},
     translate::Uniform,
 };
@@ -211,10 +211,7 @@ impl Value {
                 Input::Number(one) => vec![one.to_f32()],
                 Input::Toggle(on) => vec![f32::from(u8::from(*on))],
                 Input::Numbers(many) => many.iter().map(|one| one.to_f32()).collect(),
-                Input::Text(text) => match text.parse::<Color>() {
-                    Ok(color) => color_parts(color).to_vec(),
-                    Err(_) => text.parse().map_or_default(|one| vec![one]),
-                },
+                Input::Text(text) => self.notes.read_one(text).unwrap_or_default(),
                 Input::Var(_) => Vec::new(),
             })
             .filter(|numbers| !numbers.is_empty());

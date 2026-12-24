@@ -18,6 +18,7 @@ zoba-hand = { path = "crates/zoba-hand" }
 zoba-image = { path = "crates/zoba-image" }
 zoba-file = { path = "crates/zoba-file" }
 zoba-layout = { path = "crates/zoba-layout" }
+zoba-library = { path = "crates/zoba-library" }
 zoba-mcp = { path = "crates/zoba-mcp" }
 zoba-panel = { path = "crates/zoba-panel" }
 zoba-pen = { path = "crates/zoba-pen" }

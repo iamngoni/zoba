@@ -39,7 +39,7 @@ impl Asked {
         let written = written.filter(|written| !written.trim().is_empty());
         let path = written.as_deref().map(place);
         let known = || Kind::ALL.map(Kind::name).join(", ");
-        let kind = match args.text(&["format", "as", "type"])? {
+        let kind = match args.text(&["format", "kind", "as", "type"])? {
             Some(name) => Kind::named(&name)
                 .ok_or_else(|| format!("there is no format `{name}`. There are {}", known()))?,
             None => path

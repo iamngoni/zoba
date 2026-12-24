@@ -1,0 +1,39 @@
+title: Fieldbook
+about: Outdoors and science: lichen green, rust, condensed labels, maps and contour lines
+suits: outdoor, hiking, nature, wildlife, conservation, map, trail, camping, geology, birdwatching, weather, agriculture, research, climbing
+feels: rugged, curious, practical, earthy, precise
+display: Barlow Condensed 600
+text: Barlow 400
+label: Barlow Condensed 600
+mono: Spline Sans Mono 400
+radius: 2 4 6
+border: 1
+shadows: none
+ground: #EEF0E6 #141A12
+surface: #FAFBF5 #1C2419
+sunken: #E0E4D3 #273122
+line: #C5CDB3 #36422E
+ink: #1F2A1C #EDF1E2
+ink-soft: #4E5B45 #B4BFA3
+ink-faint: #6F7C62 #86927A
+accent: #A9401A #F08A55
+on-accent: #FFFFFF #2A0E02
+second: #2F6B5A #7CC3AC
+good: #356B2A #97CB7C
+warn: #855300 #EDB357
+bad: #A32B1F #F18E7F
+---
+Idea: a notebook that has been in the rain. Where, when, how high, what was seen, and a sketch beside it. Everything on the page has been measured or looked at.
+
+Type: Barlow Condensed in 600, 32 to 112, for places and species, and at 14 in capitals with tracking "0.06em" for labels. Barlow at 16 for notes. Positions, heights and times in Spline Sans Mono: "19°58′S, 1,420 m".
+
+Colour: lichen and moss with rust for the path, the pin and the button. Pine is water and woods on a map. Colours on a map keep their meaning in the text beside it.
+
+Space: a map or a profile takes the larger part, notes stand in a column of 280 to 360 beside it. Small tables with hairlines. 16 between notes, 32 between days.
+
+Pictures: the thing in its place, at its own height: a track in mud, a bird on its branch. Then a drawing of it with parts named.
+Prompt: field photograph of a kudu standing in dry mopane woodland, early light, long lens, muted greens and browns, sharp eye, no text
+
+Signature: contour lines, drawn by a script from real or made-up heights, that run from the map out under the title.
+
+Not: mountains as a logo, campfire badges, topographic lines behind paragraphs, khaki on khaki text.

@@ -1,0 +1,39 @@
+title: Keepsake
+about: Weddings and invitations: fine script, garden drawings, paper with room on it
+suits: wedding, invitation, anniversary, ceremony, engagement, christening, memorial, greeting card, birthday card, vows, funeral, stationery
+feels: tender, romantic, formal, delicate, personal
+display: Pinyon Script 400
+text: EB Garamond 400
+label: EB Garamond 500
+mono: EB Garamond 400
+radius: 0 2 4
+border: 1
+shadows: none
+ground: #FCFAF6 #1B1A1E
+surface: #FFFFFF #242328
+sunken: #F1EDE4 #302E35
+line: #DDD5C6 #46434C
+ink: #2C2A33 #F4F0E8
+ink-soft: #5F5B68 #C5BFC4
+ink-faint: #89848F #938D97
+accent: #6B4A6E #D3B3D6
+on-accent: #FFFFFF #2A1A2C
+second: #7C8F5E #B4C48F
+good: #48693A #A5C48C
+warn: #7F5A1E #DDB673
+bad: #99343C #E99A9A
+---
+Idea: something to put on the mantelpiece. Two names, a day and a place, on paper that somebody chose.
+
+Type: Pinyon Script for the names only, 64 to 140, with room for its loops: line height 1.2 and nothing close to it. Everything else in EB Garamond: 18 to 22 for sentences, case "upper" with tracking "0.14em" at 13 for the day and the place. Write dates out: "Saturday, the nineteenth of June".
+
+Colour: one ink on one paper, plus the drawing's own colours. Plum or sage, not both at full strength.
+
+Space: a margin of a tenth of the width at least. Centred is right here: this is the look for it. One thing for each line, and a pause after the names.
+
+Pictures: drawn plants, in thin ink with a thin wash, that grow in from one corner. The couple as a photograph only on the inside or on the website.
+Prompt: botanical ink and watercolour drawing of jasmine and olive branches, fine lines, pale wash, plain white background, growing from the lower left corner, no text
+
+Signature: the set belongs together: invitation, reply card, order of the day and envelope, all with the same branch at another stage: bud, flower, fruit.
+
+Not: gold foil drawn with a gradient, hearts, two scripts, rings.

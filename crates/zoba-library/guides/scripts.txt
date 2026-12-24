@@ -1,0 +1,78 @@
+title: Scripts that draw
+about: Charts, maps, QR codes, patterns and faces that are drawn from numbers and words, and how to write a script of your own
+also: script, generative, procedural, code-on-canvas
+words: chart, graph, map, qr, qr code, barcode, pattern, avatar, avatars, generative, confetti, waveform, gauge, donut, calendar, contour, topographic
+with: charts
+---
+A script layer draws itself: it takes numbers, words and colours, knows its own size, and gives back layers. Change what it takes, or its size, and it draws anew. Use one for whatever has to be worked out: positions in a chart, a pattern of three hundred shapes, a code a phone can read.
+
+## Taking a ready-made one
+
+The names are at the end of this guide, each with what it takes. `zoba:` in front brings it into the design:
+
+```js
+report = insert({ type: "frame", name: "Report", w: 720, h: 420, layout: "column", gap: 20, padding: 32, fill: "#FFFFFF", children: [
+  { type: "text", name: "Title", text: "Savings passed the goal in June", size: 24, weight: 600, w: "fill" },
+  { type: "script", name: "Savings", asset: "zoba:lines", w: "fill", h: "fill",
+    inputs: { values: [120, 180, 260, 310, 420, 540], labels: "Jan, Feb, Mar, Apr, May, Jun", before: "$", color: "#1F7A5C" } },
+] });
+insert({ type: "script", name: "Join the group", asset: "zoba:qr", w: 220, h: 220, inputs: { words: "https://example.com/join" } });
+```
+
+Most take their colours and font from the design's variables `accent`, `second`, `ink`, `ink-soft`, `line`, `surface` and `font-text`, when it has them. With a look from `style` a chart fits at once, in light and in dark.
+
+- Later: `update("Savings", {inputs: {values: […]}})` keeps everything that isn't said.
+- A script fills a place in a layout like any other layer: `w: "fill"` works.
+
+## Writing your own
+
+JavaScript that ends with `return` and a list of layers, written as for `insert`. The comment at the top says what it takes, and the window shows a field for each:
+
+```js
+tally = writeAsset("tally.js", `/**
+ * Tally marks
+ * @input count: number = 14 [0, 200]  How many
+ * @input color: color = $ink or #222222  The marks
+ * @input thick: number = 3 [1, 12]  How thick they are
+ */
+const { width, height, input } = zoba;
+const step = height * 0.22;
+let x = input.thick;
+const marks = [];
+for (let at = 0; at < input.count; at += 1) {
+  const isLast = at % 5 === 4;
+  // The fifth goes across the four before it.
+  const points = isLast ? [[x - step * 4.4, height * 0.8], [x - step * 0.4, height * 0.2]] : [[x, height * 0.08], [x + (Math.random() - 0.5) * 3, height * 0.92]];
+  marks.push(zoba.line(points));
+  x += isLast ? step * 0.9 : step;
+}
+return [{ type: "path", d: marks.join(""), stroke: { paint: input.color, width: input.thick, align: "center", cap: "round" } }];
+`);
+insert({ type: "script", name: "Days without rain", asset: tally, w: 420, h: 72, inputs: { count: 23 } });
+```
+
+**What it takes** is written `@input name: type = start [least, most, step]  What it does`, with two spaces before the words. Types are `number`, `numbers` (a list), `string`, `boolean`, `color`, `image`, `ref` (a component) and `enum("one", "another")`. A start such as `$accent or #2F6BFF` follows the variable in designs that have it.
+
+**What it has:**
+
+| | |
+|---|---|
+| `zoba.width`, `zoba.height` | How large the layer is |
+| `zoba.input` | What it was given |
+| `zoba.theme` | The theme it stands in, such as `{mode: "dark"}` |
+| `zoba.value("accent")` | What a variable is here |
+| `zoba.measure(layer)` | `{w, h}` of a text or any other layer, before it is drawn |
+| `zoba.line(points, closed)`, `zoba.curve(points, closed)` | The `d` of a path. A curve through values never goes higher or lower than they do |
+| `zoba.area(points, base, curved)` | The same, closed down to a line |
+| `zoba.arc(x, y, inner, outer, start, end)` | A piece of a ring, in degrees from the right, clockwise |
+| `zoba.scale([from, to], [first, last])` | A function from values to places |
+| `zoba.ticks(least, most, count)` | Round numbers for an axis |
+| `zoba.mix(a, b, part)`, `zoba.fade(color, opacity)`, `zoba.inkOn(ground)` | Colours: in between, see-through, and black or white to write on one |
+| `zoba.noise(x, y, z)` | Smooth hills from −1 to 1 |
+
+- `Math.random()` gives the same numbers each time for the same layer, so nothing jumps. The date is always the same too.
+- A path without `x` and `y` stands where its `d` says. Everything is placed freely from the top left of the layer.
+- Put many small shapes into one path: a thousand dots as one `d` are quick, a thousand layers aren't.
+- `name && {…}` in the list is left out when there is no name. Lists in lists are fine.
+- What it prints with `console.log` comes back in the reply of the `edit` that made or changed the layer.
+- No network and no files. It is stopped after 5 seconds, and one that takes longer than a tenth of one is felt while somebody drags its edge.

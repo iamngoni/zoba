@@ -1,0 +1,50 @@
+title: Variables and themes
+about: Colours, sizes and fonts with names, light and dark, and how to make a dark theme that isn't the light one turned round
+also: variables, tokens, design-tokens, dark-mode, theme, theming
+words: dark mode, dark theme, light and dark, theme, tokens, variables
+with: colour
+---
+A variable gives a value a name for what it is for. Use one for every colour that comes back, for corner sizes and for fonts, and a design can change its look in one place.
+
+```js
+setAxes({ mode: ["light", "dark"] });
+setVariables({
+  surface: { light: "#FFFFFF", dark: "#151E1A", about: "Cards, sheets and bars" },
+  ink: { light: "#16211B", dark: "#E8EFEA" },
+  accent: { light: "#14573D", dark: "#5FC391" },
+  "radius-m": 12,
+  "font-text": "Public Sans",
+});
+insert({ type: "frame", name: "Card", layout: "column", w: 320, padding: 20, radius: "$radius-m", fill: "$surface", children: [
+  { type: "text", text: "Due this week", font: "$font-text", size: 18, weight: 600, fill: "$ink" },
+] });
+```
+
+- `"$name"` works wherever a colour, a number, a font or an on/off value goes.
+- `useStyle("ledger")` sets a whole set of them at once: every look from the tool `style` uses the same names, so a design can change from one to another.
+- A variable may follow another: `setVariables({"button-fill": "$accent"})`.
+- `variables()` lists what there is. Look before you add: a design with `ink` doesn't need `text-primary`.
+- Name them for their job, not their colour: `accent`, not `green`. A red accent called `green` helps nobody.
+
+## Themes
+
+The first value of an axis is the usual one. The whole design is shown in it, unless a layer says otherwise: `theme: {mode: "dark"}` on a frame turns it and everything in it dark. That is how to show both side by side:
+
+```js
+const card = find("Card");
+dark = copy(card, { name: "Card, dark", theme: { mode: "dark" } });
+screenshot([card, dark], { together: true });
+```
+
+There can be more axes, such as `{brand: ["north", "south"]}` or `{density: ["normal", "tight"]}`.
+
+## A dark theme that works
+
+- Not black: a very dark grey with a little of the accent's hue. What lies higher is lighter, because shadows can't be seen.
+- Words aren't pure white: about 90% light for the first, 70% for the second. On dark ground letters look heavier, so nothing has to be bolder.
+- The accent gets lighter and a little paler until it has a contrast of 4.5 or more with the surface, and the words on it turn dark.
+- Pictures stay as they are. Put a line around white ones, or dim them to 90%.
+- Lines are lighter than the surface, not darker, and faint.
+- Soft grounds behind states (`good-soft`, `bad-soft`) are dark tints, and the words on them light.
+
+Look at both: `check` measures the contrast of all text in every theme.

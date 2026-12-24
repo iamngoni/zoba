@@ -1,0 +1,32 @@
+title: Tailwind
+about: Using a design's variables and layers with Tailwind CSS 4
+also: tailwind-css, tailwindcss
+words: tailwind, shadcn
+with: code
+---
+## The theme
+
+`export` without `layers`, `format: "tailwind"` and `to: "src/theme.css"` writes the design's variables as a `@theme` block with every theme of the design. Import it after Tailwind:
+
+```css
+@import "tailwindcss";
+@import "./theme.css";
+```
+
+A variable `ink` becomes `--color-ink`, and with it `text-ink`, `bg-ink`, `border-ink/20` exist. `radius-m` gives `rounded-m`, `font-text` gives `font-text`, a spacing `gap-m` gives `p-gap-m` and so on. Dark values are in `[data-mode="dark"]`: put `data-mode="dark"` on `<html>`, or on any part of the page. Components don't need `dark:` then, because the variables change.
+
+Zoba writes that file, so change values in the design and export again.
+
+## A layer
+
+`format: "tailwind"` with `layers` gives the page with classes. Use it as a source of exact values, and write the component the way the project does:
+
+- A step on Tailwind's scale is 4: `gap-3` is 12, `p-6` is 24, and halves exist (`gap-1.5`). Values between stand in brackets: `h-[52px]`.
+- Theme names before numbers: `bg-surface` and `rounded-m`, not `bg-[#FFFFFF]`.
+- `size-10` for squares, `flex-1 min-w-0` for `fill` in a row, so that long words can be cut off with `truncate`.
+- Font sizes have a line height with them: `text-lg/6`.
+- What repeats is a component and not a class made with `@apply`.
+
+## Version 4
+
+There is no `tailwind.config.js` unless the project still has one: the theme is in CSS. Opacity is written `bg-ink/60`. Shadows and rings have other names than in version 3 (`shadow-sm` is now `shadow-xs`, `ring` is 1 px wide). Look at the version in `package.json` before you write: in a project on version 3 put the exported values into its config instead.

@@ -1,0 +1,40 @@
+title: Pixel
+about: Games and old machines: bitmap letters, hard steps, sixteen colours at most
+suits: game, arcade, retro game, gaming, esports, indie game, hackathon, computer club, emulator, leaderboard
+feels: nerdy, fun, crisp, nostalgic, quick
+display: Jersey 25 400
+text: Pixelify Sans 400
+label: Jersey 25 400
+mono: VT323 400
+radius: 0 0 0
+border: 4
+first: dark
+shadows: none
+ground: #F3F1E4 #1B1B32
+surface: #FFFFFF #26264A
+sunken: #E2DFCC #323262
+line: #1B1B32 #4C4C86
+ink: #1B1B32 #F6F1DC
+ink-soft: #4A4A70 #C2BFD6
+ink-faint: #77779A #9390B8
+accent: #B02A4C #FFCE54
+on-accent: #FFFFFF #1B1B32
+second: #1F7D70 #4FD1B5
+good: #1F7348 #6BD991
+warn: #865500 #FFCE54
+bad: #B02A4C #FF8096
+---
+Idea: a machine with little memory and a lot of charm. Everything sits on a grid of 4, and nothing is ever between two steps.
+
+Type: Jersey 25 at sizes that are whole steps of its own pixels: 25, 50, 75, 100. Pixelify Sans at 18 or 20 for sentences, short ones. VT323 at 20 for scores and tables. Line heights in whole fours.
+
+Colour: a palette of sixteen that is used everywhere, the pictures included. Night blue, cream and yellow lead. A light and a dark side of 4 px make a button stand out, and change places when it is pressed.
+
+Space: positions, sizes and gaps are multiples of 4, better of 8. Corners are cut in steps, drawn as a path, not rounded. No blur, no transparency: use a checkerboard of two colours for what lies between.
+
+Pictures: sprites of 16, 24 or 32 pixels, shown at a whole multiple. Write them as a small script from rows of letters, so that they stay sharp and can be recoloured.
+Prompt: 32 by 32 pixel art sprite of a small knight with a lantern, limited palette of dark blue, cream, yellow and teal, no anti-aliasing, plain background, no text
+
+Signature: a status bar like in a game: hearts, a count, a level, in the corner where they always are.
+
+Not: a CRT effect over everything, blurred shadows, pixels of different sizes on one screen, all capitals in long text.

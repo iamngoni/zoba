@@ -86,7 +86,7 @@ pub(crate) fn closest<'a>(wanted: &str, names: impl IntoIterator<Item = &'a str>
 }
 
 /// ". Did you mean `a` or `b`?", or nothing when nothing is close.
-pub(crate) fn did_you_mean<'a>(wanted: &str, names: impl IntoIterator<Item = &'a str>) -> String {
+pub fn did_you_mean<'a>(wanted: &str, names: impl IntoIterator<Item = &'a str>) -> String {
     match closest(wanted, names).as_slice() {
         [] => String::new(),
         [one] => format!(". Did you mean `{one}`?"),

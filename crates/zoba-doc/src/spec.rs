@@ -9,12 +9,13 @@
 //! Layers that don't exist yet.
 
 use serde_json::{Value as Json, json};
-use zoba_file::{Id, JsonMap, Key, Kind, LayoutMode, Props, Value};
+use zoba_file::{Bind, Id, JsonMap, Key, Kind, LayoutMode, Place, Props, Real, Value};
 
 use crate::{
     EditError,
     loose::{self, Loose, Setting},
     names::{a, titled},
+    node::Rect,
 };
 
 /// Keys that name components, parts or axes. What they mean depends on the
@@ -158,6 +159,43 @@ impl Spec {
                 .collect::<Result<_, _>>()?;
         }
         Ok(spec)
+    }
+
+    /// Lets paths that say nothing about their place or size stand where their
+    /// data says, as in an SVG. What a layout places isn't touched. `outline`
+    /// finds the box around the data of a path.
+    pub(crate) fn stand(
+        &mut self,
+        inside: LayoutMode,
+        outline: &mut dyn FnMut(&str) -> Option<Rect>,
+    ) {
+        const PLACED: [Key; 6] = [Key::X, Key::Y, Key::W, Key::H, Key::Box, Key::Pin];
+        let is_free = inside == LayoutMode::Free
+            || matches!(self.props.get(Key::Place), Some(Value::Place(Place::Free)));
+        if let Some(Value::Words(data)) = self.props.get(Key::Data)
+            && is_free
+            && self.kind == Kind::Path
+            && PLACED.iter().all(|key| self.props.get(*key).is_none())
+            && let Some(bounds) = outline(data)
+        {
+            for (key, at) in [(Key::X, bounds.x), (Key::Y, bounds.y)] {
+                if let Some(at) = Real::new(at) {
+                    self.props.set(key, Value::Number(Bind::Is(at)));
+                }
+            }
+        }
+        self.stand_inside(outline);
+    }
+
+    /// The same, only for what is inside it.
+    pub(crate) fn stand_inside(&mut self, outline: &mut dyn FnMut(&str) -> Option<Rect>) {
+        let inside = match self.props.get(Key::Layout) {
+            Some(Value::Layout(mode)) => *mode,
+            _ => LayoutMode::Free,
+        };
+        for child in &mut self.children {
+            child.stand(inside, outline);
+        }
     }
 
     /// How many layers there are, counting this one.

@@ -1,0 +1,39 @@
+title: Signal
+about: Strict grid, large plain letters, white, black and one loud red
+suits: conference, architecture, engineering firm, design system, corporate, museum, transport, annual report, identity, exhibition
+feels: strict, bold, rational, modern, clear
+display: Schibsted Grotesk 700
+text: Schibsted Grotesk 400
+label: Schibsted Grotesk 600
+mono: JetBrains Mono 400
+radius: 0 0 0
+border: 1
+shadows: none
+ground: #FFFFFF #0A0A0A
+surface: #FFFFFF #141414
+sunken: #F2F2F2 #1F1F1F
+line: #D9D9D9 #303030
+ink: #0A0A0A #FFFFFF
+ink-soft: #4D4D4D #B8B8B8
+ink-faint: #808080 #8A8A8A
+accent: #D90429 #FF4A3D
+on-accent: #FFFFFF #1A0200
+second: #1D3FBB #8BA4FF
+good: #14713B #62CB8B
+warn: #8A5300 #F1B04E
+bad: #B80322 #FF8074
+---
+Idea: order is the ornament. Everything hangs from the same few lines, sizes jump instead of creeping, and the red is a signal and not a mood.
+
+Type: one family. Two sizes that are far apart, such as 96 and 16, and at most one between them. Always to the left, line height 1 for the large and 1.4 for the small, tracking "-0.03em" from 48 up.
+
+Colour: red covers either a whole field or one small thing on a screen. On a red field all words are white. Blue is for a second series of facts only.
+
+Space: twelve columns with 24 between, and rows that are as strict as the columns: put things at 0, 1/4, 1/2 and 3/4 of the height. An empty column is part of the picture. Rules are ink, 1 px at rest and 4 px to open a section.
+
+Pictures: one subject, black and white, cut hard at the grid's lines. A shape such as a circle or a diagonal may cross it in red.
+Prompt: high contrast black and white photograph, strong geometry, diagonal composition, clear sky, no people, no text
+
+Signature: numbers used as pictures: a date or a room at 200 to 400, cropped at one side.
+
+Not: centred text, light grey on white, a grid drawn as decoration, more than one red thing.

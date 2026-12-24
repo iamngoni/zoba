@@ -209,6 +209,20 @@ fn finds_layers_by_id_or_name() {
 }
 
 #[test]
+fn a_page_with_the_name_of_layers_comes_first() {
+    let doc = design(&[
+        json!({"id": "tw1n0001", "type": "text", "name": "Page 1"}),
+        json!({"id": "tw1n0002", "type": "text", "name": "Page 1"}),
+    ]);
+    let unclear = draft(&doc).find("Page 1").expect_err("three things");
+    assert_eq!(
+        unclear.what,
+        "2 layers and a page are called \"Page 1\". Use an ID: page0001 for the page, \
+         tw1n0001 in page \"Page 1\", tw1n0002 in page \"Page 1\""
+    );
+}
+
+#[test]
 fn changes_layers_the_way_they_are_written() {
     let mut draft = draft(&boxes());
     draft
@@ -2462,4 +2476,44 @@ fn what_only_a_library_has_comes_along() {
     let mut plain = Draft::new(&blank());
     plain.bring_assets(user);
     assert_eq!(plain.doc().assets().count(), 0);
+}
+
+#[test]
+fn a_path_without_a_place_stands_where_its_data_says() {
+    let mut draft = Draft::new(&blank());
+    let mut measured = Vec::new();
+    let layer = json!({"type": "frame", "id": "fig00001", "w": 200, "h": 100, "children": [
+        {"type": "path", "id": "line0001", "d": "M20 30L60 70"},
+        {"type": "path", "id": "line0002", "d": "M20 30L60 70", "x": 0},
+        {"type": "path", "id": "line0003", "d": "M20 30L60 70", "w": 10, "h": 10},
+        {"type": "path", "id": "line0004", "d": "M20 30L60 70", "viewBox": "0 0 80 80"},
+        {"type": "path", "id": "line0005", "d": "nothing"},
+        {"type": "row", "id": "row00001", "children": [
+            {"type": "path", "id": "line0006", "d": "M20 30L60 70"},
+            {"type": "path", "id": "line0007", "d": "M20 30L60 70", "place": "free"},
+        ]},
+    ]});
+    let mut outline = |data: &str| {
+        measured.push(data.to_owned());
+        data.starts_with('M').then_some(Rect {
+            x: 20.0,
+            y: 30.0,
+            w: 40.0,
+            h: 40.0,
+        })
+    };
+    let into = path(PAGE);
+    draft
+        .insert_drawn(&into, At::End, &layer, &mut outline)
+        .unwrap();
+    let at = |name: &str| {
+        let layer = draft.doc().layer(id(name)).unwrap();
+        [Key::X, Key::Y].map(|key| layer.to_json().get(key.name())?.as_f64())
+    };
+    let there = [Some(20.0), Some(30.0)];
+    assert_eq!((at("line0001"), at("line0007")), (there, there));
+    for name in ["line0002", "line0003", "line0004", "line0005", "line0006"] {
+        assert_ne!(at(name), there, "{name}");
+    }
+    assert_eq!(measured.len(), 3, "only where it matters");
 }

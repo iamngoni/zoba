@@ -156,6 +156,18 @@ fn reads_what_only_zoba_has() {
         input("photo: image = p1cture1").kind,
         ScriptInputKind::Picture
     );
+    assert_eq!(
+        input("second: numbers = []  Compared with").default,
+        Some(Input::Numbers(Vec::new()))
+    );
+    let color = input("color: color = $accent or #2F6BFF  Of the bars");
+    assert_eq!(color.default, Some(Input::Var("accent".into())));
+    assert_eq!(color.fallback, Some(Input::Text("#2F6BFF".into())));
+    assert_eq!(color.about, "Of the bars");
+    let count = input("count: number = $columns or 4 [1, 12]  Side by side");
+    assert_eq!(count.fallback, Some(number(4.0)));
+    assert_eq!(count.about, "Side by side");
+    assert_eq!(input("a: number = 4 or more").about, "or more");
     let color = input("color: colour = rgb(10, 20, 30) Of the bars");
     assert_eq!(color.default, Some(Input::Text("rgb(10, 20, 30)".into())));
     assert_eq!(color.about, "Of the bars");
@@ -198,6 +210,7 @@ fn says_what_is_wrong_with_a_line() {
         "@input a: numbers = 1, b",
         "@input a: numbers = [1",
         "@input a: number = $",
+        "@input a: number = $b or c",
     ] {
         mistake(line);
     }
@@ -212,6 +225,8 @@ fn gives_a_script_what_its_layer_says() {
           * @input label: string = $greeting
           * @input on: boolean
           * @input color: color = $gone
+          * @input ink: color = $gone or #6B7280
+          * @input word: string = $greeting or \"Hello\"
           * @input shape: enum(\"round\", \"square\")
           * @input item: ref
           */",
@@ -229,7 +244,7 @@ fn gives_a_script_what_its_layer_says() {
     let (own, notes) = given(&[]);
     assert_eq!(
         own,
-        json!({"count": 3, "values": [], "label": "Good morning", "on": false, "color": "#000000", "shape": "round", "item": ""})
+        json!({"count": 3, "values": [], "label": "Good morning", "on": false, "color": "#000000", "ink": "#6B7280", "word": "Good morning", "shape": "round", "item": ""})
     );
     assert_eq!(notes, [""; 0]);
 
@@ -244,7 +259,7 @@ fn gives_a_script_what_its_layer_says() {
     ]);
     assert_eq!(
         asked,
-        json!({"count": 7, "values": [1, 2, 3], "label": "12", "on": true, "color": "#FF0000", "shape": "square", "item": ""})
+        json!({"count": 7, "values": [1, 2, 3], "label": "12", "on": true, "color": "#FF0000", "ink": "#6B7280", "word": "Good morning", "shape": "square", "item": ""})
     );
     assert_eq!(notes, [""; 0]);
     let (one, _) = given(&[("values", number(4.0)), ("on", text("false"))]);
@@ -266,7 +281,7 @@ fn gives_a_script_what_its_layer_says() {
     assert_eq!(
         notes,
         [
-            "It has no `colour`, only count, values, label, on, color, shape, item",
+            "It has no `colour`, only count, values, label, on, color, ink, word, shape, item",
             "`count` has to be a number, not \"lots\"",
             "`values` has to be numbers such as [4, 8, 15], not \"a\"",
             "`label` has to be words, not [0]",

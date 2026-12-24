@@ -1,0 +1,61 @@
+title: Type
+about: Choosing and pairing fonts, sizes, line heights and widths that read well, figures, and the small things that make text look set
+also: typography, fonts, text, font-pairing
+words: typography, font, fonts, typeface, headline, lettering
+with: composition
+---
+## Choosing
+
+- One family with enough weights is plenty for a tool. Two make a voice: one for what is said loudly, one for what is read. A third only for code or figures.
+- Two families have to differ clearly (a narrow heavy one and a quiet book serif) or be made for each other. Two similar sans fonts look like a mistake.
+- Judge a font by the words it will set, at the size they will have. Look at the a, g, R, the figures and the currency sign.
+- For reading: open shapes, a large x-height, a real italic, weights 400 and 600. For a headline: a shape you would recognise with the letters covered.
+- Check the language. Not every font has ŵ, ã, ɓ or ṱ, and a missing letter falls back to another font in the middle of a word. `check` lists fonts that aren't there.
+
+## Sizes
+
+Take a few sizes that are far enough apart, and use them for everything.
+
+| | Tool | Phone | Website | Slides at 1920 | 
+|---|---|---|---|---|
+| Largest | 24 to 32 | 34 to 48 | 64 to 120 | 96 to 200 |
+| Titles | 16 to 20 | 22 to 28 | 32 to 48 | 56 to 72 |
+| Reading | 13 to 14 | 16 to 17 | 17 to 20 | 32 to 40 |
+| Small | 12 | 13 | 14 | 24 |
+
+Nothing people have to read is under 12, on a phone under 13. Between neighbours a factor of 1.2 is right for tools and 1.5 or more for pages that have something to say. When in doubt make the large larger and the rest the same.
+
+## Lines
+
+- Height: 1.5 for reading, 1.35 for rows and labels, 1.1 at 32, 1 at 64, 0.9 for heavy narrow capitals. The larger the letters, the closer the lines.
+- Width: 45 to 75 letters. That is about 30 times the size: 540 for 18. In a table or a card, 25 to 40 is fine.
+- Tracking: none for reading, "-0.01em" at 24, "-0.02em" at 40, "-0.03em" from 72, unless the font is made for large sizes already. Capitals in small sizes need "0.04em" to "0.1em".
+- To the left, nearly always. In the middle only for a few short lines that stand alone. Never justified.
+- Break a headline where one would breathe. Give it a width that leads to good lines, and look: no single word alone at the end.
+
+```js
+insert({ type: "frame", name: "Type", w: 720, layout: "column", gap: 16, padding: 48, fill: "#FFFFFF", children: [
+  { type: "text", name: "Title", text: "The river takes the bridge again", font: "Frank Ruhl Libre", size: 64, weight: 700, lineHeight: 1.02, tracking: "-0.02em", w: "fill" },
+  { type: "text", name: "Text", text: "It was the fourth time in eleven years, and this time nobody was surprised. By six in the morning the first cars had turned round.", font: "Source Serif 4", size: 19, lineHeight: 1.5, w: 560, fill: "#333331" },
+] });
+```
+
+## Weight and colour
+
+Two weights carry almost everything. Go from 400 to 600 or 700, not to 500, or nobody sees it. Make second things quieter with a softer ink before you make them smaller. Bold, large and coloured at once is shouting.
+
+On a dark ground letters look heavier: take one step less weight, or a little more tracking.
+
+## Figures
+
+- Columns, clocks and amounts that change: `features: ["tnum"]`, so all figures are equally wide, and to the right.
+- Old-style figures (`["onum"]`) sit well in a book's text, lining ones in tables and headlines.
+- Large amounts: the currency sign and the cents can be smaller, at the height of the figures: `runs: [{text: "$", size: 28}, {text: "1,284"}, {text: ".50", size: 28}]`.
+
+## Set, not typed
+
+- Real quotation marks “ ”, an apostrophe ’, a dash – between numbers, … as one letter, × for sizes, − for minus.
+- A space that doesn't break between a number and its unit: 20 km.
+- A capital only at the start of a heading. Titles In This Style Are Slower To Read.
+- Variable fonts have more than weight: `axes: {opsz: 72}` for finer large letters, `{wdth: 75}` for narrower ones, `{SOFT: 100}` in Fraunces.
+- Hanging quotation marks and bullets, just outside the text's left edge, keep that edge straight.

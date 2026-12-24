@@ -42,7 +42,7 @@ pub use key::{Key, Opaque, SetValues, Value, alias};
 pub use layer::{Guides, Kind, Layer, Page, Props};
 pub use paint::{
     Blend, Cap, Effect, EffectKind, Fit, Input, Inputs, Join, MeshPoint, Paint, PaintKind, Paints,
-    Point, Stop, Stroke, StrokeAlign,
+    Point, Stop, Stroke, StrokeAlign, is_amount,
 };
 pub use real::Real;
 pub use refs::Refs;

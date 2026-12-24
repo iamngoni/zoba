@@ -1,0 +1,39 @@
+title: Ledger
+about: Money and records: ruled rows, figures in straight columns, one deep green
+suits: finance, money, bank, banking, accounting, invoice, budget, savings, tax, payroll, insurance, bookkeeping, loan
+feels: calm, exact, trustworthy, serious, honest
+display: Newsreader 500
+text: Public Sans 400
+label: Public Sans 600
+mono: IBM Plex Mono 400
+radius: 4 8 12
+border: 1
+shadows: none
+ground: #F5F7F3 #0E1512
+surface: #FFFFFF #151E1A
+sunken: #EBEFE8 #1C2722
+line: #D6DDD4 #2A3730
+ink: #16211B #E8EFEA
+ink-soft: #4B5A51 #A9B8AF
+ink-faint: #76857C #7C8C83
+accent: #14573D #5FC391
+on-accent: #FFFFFF #07150E
+second: #B4862B #D9B25C
+good: #1F7A4D #63C58F
+warn: #8A5A00 #E0AE4C
+bad: #A8322A #EE8A7D
+---
+Idea: a well-kept book of accounts. Every amount has a row, every row has a rule, and the total is where the eye ends. Nothing shouts, because the numbers are the news.
+
+Type: Newsreader at 500 for amounts and titles from 28 up, with tracking "-0.01em". Public Sans for the rest, 15 to 16 for reading and 13 for labels. Figures that stand under each other use features ["tnum"] and end at the same right edge. A total is one step larger than its rows, not bolder and coloured as well.
+
+Colour: white on a grey green, with the deep green for the one action on a screen and for what is chosen. Red only for money that is late or missing, never for money that simply went out. The brass is for charts and for marks in the margin.
+
+Space: rows 48 to 56 high with a 1 px line under each and no box around the list. 24 between groups, 40 between sections. Cards only for things that can be picked up: an account, a receipt, a statement.
+
+Pictures: few. A drawn seal, a stamp, a portrait of the person who signs. When there is a photograph it is plain daylight on paper, desks and hands.
+Prompt: soft window light, muted greens and off-white, shallow depth of field, an orderly desk seen from slightly above, no text, no logos
+
+Signature: the double rule under a total, as in a cash book. A short column in the margin for dates or initials gives a page its rhythm.
+
+Not: gradients, pie charts, coins, piggy banks, green for every number that went up.

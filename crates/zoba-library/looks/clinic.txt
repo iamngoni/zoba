@@ -1,0 +1,38 @@
+title: Clinic
+about: Health and care: airy, rounded, very legible, one calm teal
+suits: health, medical, doctor, hospital, clinic, patient, pharmacy, therapy, dental, care, pregnancy, mental health, medicine
+feels: calm, gentle, clean, reassuring, careful
+display: Atkinson Hyperlegible Next 600
+text: Atkinson Hyperlegible Next 400
+label: Atkinson Hyperlegible Next 600
+mono: Atkinson Hyperlegible Mono 400
+radius: 10 16 24
+border: 1
+ground: #F3F8FB #0B1A24
+surface: #FFFFFF #12242F
+sunken: #E5F0F5 #1A303D
+line: #CFDFE8 #274150
+ink: #10263A #E6F1F7
+ink-soft: #445B70 #A6BDCB
+ink-faint: #6F8496 #7790A0
+accent: #0B6B74 #5CC8CF
+on-accent: #FFFFFF #03222A
+second: #D9694A #F3A48E
+good: #1C7450 #69C79A
+warn: #8A5600 #EDB35B
+bad: #B02A37 #F48F96
+---
+Idea: a person who is worried reads this. Say what is going on first, then what to do next, then the numbers. One thing at a time, with room to breathe.
+
+Type: Atkinson Hyperlegible Next, drawn so that letters aren't mistaken for each other, which matters for doses and names. 17 to 18 for reading, 26 to 34 for titles in 600. Doses and times are written out: "2 tablets, 08:00".
+
+Colour: cool white with a teal that is dark enough to read. The coral is for people: a face's ring, a drawn heart, a note from the nurse. Red is kept for danger, so late appointments are amber.
+
+Space: generous. 24 around cards, 16 between them, touch targets of at least 48. Cards have a soft shadow, y 2 and blur 12, and no border.
+
+Pictures: hands, rooms and faces close by, in daylight, with eyes that look at each other and not at the camera. Drawings are simple shapes in teal and coral.
+Prompt: soft daylight in a small clinic, warm skin tones, pale blue and teal surroundings, candid moment between a nurse and a patient, no equipment in front, no text
+
+Signature: a line of the day, from morning to night, with what has to happen on it: tablets, visits, readings.
+
+Not: stock smiles with folded arms, red crosses, hearts with a pulse line, words such as "journey".

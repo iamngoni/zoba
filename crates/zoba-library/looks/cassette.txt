@@ -1,0 +1,39 @@
+title: Cassette
+about: Hi-fi of 1977: stripes, burnt orange and teal, fat italic letters
+suits: music, radio, podcast, vinyl, record shop, retro, vintage, audio, festival merch, diner, motorbike, surf
+feels: warm, nostalgic, groovy, loud, tactile
+display: Shrikhand 400
+text: Jost 400
+label: Michroma 400
+mono: Overpass Mono 500
+radius: 6 14 28
+border: 2
+shadows: none
+ground: #F4E8D2 #22140C
+surface: #FCF6EA #2F1D12
+sunken: #E8D8B9 #3D281A
+line: #D6C19C #553A27
+ink: #3A2012 #F8E9CF
+ink-soft: #6B4A33 #D3B996
+ink-faint: #8C6D54 #A68A69
+accent: #B9470F #F58A3C
+on-accent: #FFFFFF #2B1000
+second: #1F7A78 #63BDB6
+good: #3E6B2C #9FC57B
+warn: #8A5200 #F2B552
+bad: #A5261C #F58B78
+---
+Idea: the front of an amplifier and the sleeve of the record on it. Things have knobs, lines run in threes and fours, and music is something you hold.
+
+Type: Shrikhand for one name on a screen, 56 to 160, line height 0.95. Jost for reading. Michroma at 10 to 11 for the names of controls, like letters printed on metal. Times and track numbers in Overpass Mono.
+
+Colour: cream, brown, burnt orange, teal. Stripes use them in one order, always the same: brown, orange, yellow, cream. In the dark it is walnut and a lit dial.
+
+Space: panels with a border of 2 and round corners, one for each job: player, queue, dial. Stripes begin at an edge, bend once, and end at the thing that matters.
+
+Pictures: objects from the time, straight on, with worn corners. People in warm, slightly faded colours.
+Prompt: 1970s product photograph of a silver amplifier with walnut sides, warm tungsten light, faded film colours, orange and brown background, no text
+
+Signature: stripes in fours that turn a corner, drawn as paths with round joins, 16 to 40 thick.
+
+Not: VHS noise, neon grids and palm trees (that is the next decade), sunburst rays, distressed edges on everything.

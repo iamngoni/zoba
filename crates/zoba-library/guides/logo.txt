@@ -1,0 +1,63 @@
+title: Logos
+about: Marks and wordmarks: finding a form, drawing it with shapes that join and cut each other, testing it small and in use
+also: brand, branding, wordmark, brand-mark, icon-design, identity, app-icon
+words: logo, logos, wordmark, brand mark, brand identity, branding, app icon, emblem, monogram, symbol, favicon
+with: colour, type
+---
+A mark is remembered when it has one clear peculiarity. Not two.
+
+## Looking for it
+
+Write down what the name means, its letters, what the business makes, how it is done, and where the mark will be: on a truck, in a browser's tab, stitched on a cap. Then make at least six quick ones that are different in kind, in black, side by side on the page:
+
+1. The name in letters with one of them changed.
+2. One letter, or two that share a stroke.
+3. The thing itself, reduced until it nearly stops being it.
+4. Two things in one shape: a river that is also a road.
+5. What lies between shapes: the empty part draws it.
+6. A sign from the trade or the place: a brand for cattle, a knot, a pattern from the cloth.
+
+Throw away what another business could use too, and what needs explaining. Show the user the two or three best, each with one sentence.
+
+## Drawing it
+
+Simple shapes, joined and cut, on a grid. A `group` with `combine` makes one shape out of several, and stays editable.
+
+```js
+mark = insert({ type: "group", name: "Mark", combine: "subtract", x: 0, y: 0, fill: "#14110A", children: [
+  { type: "ellipse", name: "Sun", x: 0, y: 0, w: 240, h: 240 },
+  { type: "rect", name: "Horizon", x: 0, y: 150, w: 240, h: 14 },
+  { type: "rect", name: "Lower line", x: 0, y: 184, w: 240, h: 20 },
+] });
+tests = insert({ type: "frame", name: "Tests", layout: "row", gap: 48, padding: 48, align: "center", fill: "#FFFFFF" });
+for (const size of [160, 64, 32, 16]) {
+  scale(copy(mark, tests, { name: `At ${size}` }), { w: size });
+}
+screenshot([mark, tests], { together: true });
+```
+
+- Few angles: 90, 45, and one of its own. Few radii, in a simple relation to each other.
+- Strokes and gaps of the same width, or clearly different. Gaps are never thinner than a tenth of the mark.
+- What is round or pointed has to stick out a little beyond what is flat to look as large: 2 to 3% above and below.
+- The middle of the weight counts, not the middle of the box: a triangle for "play" sits a little to the right.
+
+## The name
+
+Take a font whose skeleton fits the mark, set the name, and change something: cut an end at the mark's angle, join two letters, take a gap out of the mark's own width. Space the letters by eye: more between straight neighbours, less between round or slanting ones. A tracking for all of them isn't enough for a name that is seen a thousand times; place letters as single texts when it needs it.
+
+Set beside the mark, the name's x-height or capitals line up with something in it. The space between them is the width of a letter such as n.
+
+## Testing
+
+- At 16 and 24 pixels, on white, on black, on a photograph. A small version may leave something out.
+- In one colour, without greys. If it needs its gradient, it isn't finished.
+- From far away, upside down, mirrored: does it look like something else, or like somebody else's?
+- In use, on real things: the shopfront, the app's icon (a square of 1024 with nothing important in the outer tenth), a stamp, a shirt, the head of a bill. This is what convinces people, not a construction drawing.
+
+## What to hand over
+
+Mark, name, and both together beside and above each other. In colour, black and white. The free space around it, measured in a part of the mark. Export as `svg`, and the icon as `png`.
+
+## Overused
+
+Globes, swooshes, a leaf for green, a bulb for ideas, linked circles for people, a hexagon with an initial, an abstract flower of rotated petals, a gradient sphere, a spark for AI, a location pin with something in it.

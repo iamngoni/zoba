@@ -1,0 +1,39 @@
+title: Kitchen
+about: Food and home: tomato, butter and herbs, warm heavy serif, plates from above
+suits: food, restaurant, recipe, cooking, bakery, cafe, coffee, catering, grocery, menu, meal, chef, butcher
+feels: warm, generous, appetising, homely, cheerful
+display: Young Serif 400
+text: Nunito Sans 400
+label: Nunito Sans 700
+mono: Red Hat Mono 400
+radius: 8 16 28
+border: 1
+shadows: none
+ground: #FFFBF2 #1D130E
+surface: #FFFFFF #281B14
+sunken: #FBEFD5 #34241B
+line: #EADCC4 #46342A
+ink: #2B1A12 #FBEFE0
+ink-soft: #66503F #CDB8A3
+ink-faint: #917A66 #9C8572
+accent: #C8371B #FF7A59
+on-accent: #FFFFFF #2A0A02
+second: #4E7A3A #9CC27F
+good: #3F6F2C #93C574
+warn: #8F5A00 #EFB04C
+bad: #A61E2B #F58C8C
+---
+Idea: the table is laid. One dish fills the opening, so near that one could eat it, and the words sound like somebody who cooks.
+
+Type: Young Serif for dishes and titles, 40 to 88, line height 1.05. Nunito Sans at 17 for recipes. Amounts stand in their own column before the ingredient, in 700. Prices are figures without decoration, to the right.
+
+Colour: tomato for the action and for one more thing, such as a rule or the spice mark. Herb green for what is fresh, in season or without meat. Butter is a surface: a card, a band, a paper liner. The rest comes from the food.
+
+Space: big pictures and short text beside them. Steps are numbered and have a picture where something is hard to describe. 24 to 32 around text, more above a title than under it.
+
+Pictures: from above for a table, from the side for something high such as a burger or a cake, and always one hand, crumb or spoon that shows it is real. The same table in every picture.
+Prompt: overhead food photograph on a pale painted wooden table, late morning light from the left, linen napkin, a hand reaching in, rich natural colours, no text
+
+Signature: a round picture of a plate, larger than the page's margin allows, cut off at the side.
+
+Not: dark slate with floating herbs, script lettering for "fresh", chalkboards, five stars.

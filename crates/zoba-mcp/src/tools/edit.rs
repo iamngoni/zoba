@@ -14,8 +14,8 @@ use serde_json::Value as Json;
 use zoba_doc::{Delta, Document};
 use zoba_engine::{Design, Done, NotMade, Stopped};
 use zoba_file::{Id, Layer, Path};
-use zoba_script::ScriptErrorKind;
-use zoba_view::{Finding, Views, Weight};
+use zoba_script::{ScriptErrorKind, ScriptNoteKind};
+use zoba_view::{Finding, View, Views, Weight};
 
 use super::{Run, Tool, count};
 use crate::{
@@ -426,6 +426,17 @@ fn touched(views: &Views, before: &Document, after: &Document, delta: &Delta) ->
     matters.map(|top| top.node.path.first()).collect()
 }
 
+/// What script layers print while they draw, but for what is known.
+fn printed(view: &View, tops: &[Id], known: &[(Path, String)]) -> Vec<(Path, String)> {
+    let laid = view.tops(tops);
+    let notes = laid.iter().flat_map(|top| &top.notes);
+    let lines = notes.filter_map(|note| match &note.kind {
+        ScriptNoteKind::Wrote(line) => Some((note.path.clone(), line.clone())),
+        _ => None,
+    });
+    lines.filter(|line| !known.contains(line)).collect()
+}
+
 /// Looks for mistakes that weren't there before.
 fn checked(
     views: &Views,
@@ -437,9 +448,16 @@ fn checked(
 ) {
     let look = around.look();
     // The old version first, so that the new one is what is remembered.
-    let known = views.branch().of(before).check(tops, &look);
+    let old = views.branch().of(before);
+    let known = old.check(tops, &look);
     let view = views.settled(after, tops, PATIENCE);
     let found = view.check(tops, &look);
+    let printed = printed(&view, tops, &printed(&old, tops, &[]));
+    let lines = printed.iter().take(TOLD);
+    reply.list(
+        "Scripts printed:",
+        lines.map(|(path, line)| format!("{}: {line}", after.called(path))),
+    );
     let fresh: Vec<Finding> = found
         .into_iter()
         .filter_map(|mut finding| {

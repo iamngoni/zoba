@@ -1,0 +1,39 @@
+title: Civic
+about: Public services: plain words, large text, forms that anybody can finish
+suits: government, public service, council, ministry, ngo, charity, nonprofit, permit, passport, visa, form, voting, library, school admin
+feels: clear, fair, plain, accessible, official
+display: Noto Sans 700
+text: Noto Sans 400
+label: Noto Sans 600
+mono: Noto Sans Mono 400
+radius: 4 4 8
+border: 2
+shadows: none
+ground: #FFFFFF #14181C
+surface: #FFFFFF #1D2227
+sunken: #F1F3F5 #282E35
+line: #C4CAD0 #4A535C
+ink: #14181C #FFFFFF
+ink-soft: #454D55 #C6CDD4
+ink-faint: #6B747D #98A1AA
+accent: #0A53A8 #82B8FF
+on-accent: #FFFFFF #07213F
+second: #FFD23F #FFD23F
+good: #17693A #6BCB8F
+warn: #855300 #F0B357
+bad: #A6201C #F58E85
+---
+Idea: somebody with an old phone, bad light and ten minutes has to get this done. One question on a screen, the answer above the explanation, and always a way back.
+
+Type: Noto Sans, because it has the letters of nearly every language people here speak. 19 for reading on a phone and 18 on a desktop, line height 1.5, never lighter than 400. Titles 32 to 40 in 700. Lines at most 70 letters long. Links are underlined.
+
+Colour: black on white and one blue for links and the button that goes on. The yellow is only for where the keyboard is: a 3 px ring with a dark edge inside it. A state always has a word and a mark beside its colour.
+
+Space: one column, 640 wide on a desktop and to the left, not in the middle of nothing. 32 between questions. Fields are 48 high, as wide as their answer: a year is short, an address is long.
+
+Pictures: photographs only of the people and places the service is about, in ordinary clothes and ordinary light. Otherwise drawn steps: what to bring, where to sign.
+Prompt: documentary photograph, natural light, people at a service counter in everyday clothes, honest expressions, no posing, no flags, no text
+
+Signature: a strip at the top that says whose service this is, and a summary before anything is sent, with "Change" beside every answer.
+
+Not: hero pictures, slogans, carousels, icons in place of words, grey text on grey.

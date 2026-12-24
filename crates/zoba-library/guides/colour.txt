@@ -1,0 +1,53 @@
+title: Colour
+about: Building a palette with few colours that each have a job, contrast that holds, gradients that don't go grey, and colours for states and charts
+also: color, palette, colors, colours, contrast
+words: colour, color, palette, colours, colors, contrast, brand colours
+with: themes
+---
+## A palette
+
+Nearly everything on a screen is ground, surface, ink and line. The colour that people remember covers a tenth of it or less, or else all of it. In between it looks undecided.
+
+1. **Neutrals first.** Take the hue of the accent, or its opposite, and put a trace of it into the greys. Pure grey beside a colour looks dirty. You need: ground, surface, one that lies lower, a line, and three inks.
+2. **One accent.** It is for what can be pressed and what is chosen. If the page is full of it, it can't point at anything.
+3. **A second colour** when there is something to tell apart: two teams, income and spending, now and then. It needs a different lightness as well as a different hue.
+4. **States:** good, look here, wrong. Tune them to the palette: a red that leans to orange in a warm one, to pink in a cool one.
+
+`style` gives all of that worked out for thirty looks, and `useStyle("ledger", {accent: "#7A1535"})` builds the rest around a brand's own colour.
+
+Where do colours come from? From the thing: the enamel, the fruit, the uniform, the river. A palette taken from one photograph of the subject belongs together already.
+
+## Contrast
+
+| | At least |
+|---|---|
+| Words | 4.5 to 1 |
+| Words from 24, or 19 in bold | 3 to 1 |
+| Borders of fields, icons that mean something, lines in charts | 3 to 1 |
+
+`check` measures it in every theme. Pale grey words on white are the most frequent mistake: second ink still needs 4.5. Never say something with colour alone. A word, a mark or a place says it too.
+
+White on an accent works when the accent is dark enough. On yellow, lime, pale green and most oranges the words have to be dark.
+
+## Lighter and darker
+
+A lighter tint isn't the same colour with white in it: it also turns a little towards yellow, and a darker one towards blue or purple, and strong colours lose strength at both ends. Mix a colour with the surface rather than making it see-through, or it changes with what is behind it.
+
+## Gradients
+
+- Neighbours on the wheel stay clean: orange to red, blue to teal, green to yellow. Opposites meet in grey. Put a third colour between them.
+- Keep the lightness moving in one direction, and let it follow a light: from above, from a window.
+- A gradient on a large ground wants a little grain (`zoba:grain`), or it shows bands.
+- A mesh with four to nine points of near colours looks like light on something. Three far ones look like a screensaver.
+
+```js
+insert({ type: "rect", name: "Evening", w: 480, h: 300, radius: 16, fill: { paint: "linear", angle: 180, stops: [["#2B3F8C", 0], ["#A9527C", 0.55], ["#F2A65A", 1]] } });
+```
+
+## On photographs
+
+Words stand in the calm part, or the photograph gets one: a gradient of the ground's own colour from one side, from 0% to 85%, that ends where the words end. A grey veil over the whole picture takes away what it was there for.
+
+## In charts
+
+The thing you talk about has the accent, all others a grey of the same lightness. When every line matters, take at most five colours that differ in lightness too, and write the name at the end of each line instead of a legend. From little to much is one hue from pale to dark. Below and above a middle is two hues with a pale one between them.

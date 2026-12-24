@@ -1,0 +1,39 @@
+title: Riso
+about: Two inks that overlap, a coarse screen, a slight miss: prints and zines
+suits: zine, illustration, comic, culture, bookshop, print shop, independent press, coffee roaster, art fair, community event, album cover
+feels: handmade, bright, friendly, imperfect, artistic
+display: Dela Gothic One 400
+text: DM Sans 400
+label: DM Sans 700
+mono: Sometype Mono 400
+radius: 0 4 8
+border: 2
+shadows: none
+ground: #F5F2EA #171A3D
+surface: #FFFDF7 #20244F
+sunken: #E9E4D6 #2B3064
+line: #C9C6D4 #3B4080
+ink: #242A66 #F5F2EA
+ink-soft: #4F5488 #BFC0DA
+ink-faint: #757AA4 #9194BD
+accent: #C9176C #FF77B7
+on-accent: #FFFFFF #2A0518
+second: #F0A500 #FFC24A
+good: #1D6F55 #7ACDA8
+warn: #8A5400 #FFC24A
+bad: #B8203A #FF91A0
+---
+Idea: a print that went through the machine twice. The second ink sits a hair off the first, and where they cross there is a third colour nobody bought.
+
+Type: Dela Gothic One, 40 to 120, line height 1, in blue ink. There is no black. DM Sans at 16 for reading, in the same blue. A word can be set twice, pink 3 px beside blue with blend "multiply".
+
+Colour: violet blue, pink and a warm yellow on uncoated paper. Everything is made of those: flat, in a screen of dots, or overlapping. Decide what each plate prints before you draw.
+
+Space: big shapes with uneven edges, and a paper margin of 24 to 40 all round, because these machines can't print to the edge.
+
+Pictures: drawings in flat shapes, or photographs as dots in one ink with a flat shape of the other behind the main thing.
+Prompt: flat two-colour illustration, violet blue and pink, simple shapes, visible paper texture, people at a market stall, no outlines, no text
+
+Signature: the overlap. Put a pink circle over a blue figure and let the multiplied part do the shading.
+
+Not: more than three inks, gradients that aren't made of dots, grain over everything, faux folds and tape.

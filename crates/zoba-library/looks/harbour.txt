@@ -1,0 +1,38 @@
+title: Harbour
+about: Travel and stays: wide views, sea blue, sand, letters cut like stone
+suits: travel, hotel, lodge, booking, tourism, airline, resort, safari, beach, tour, villa, cruise, itinerary
+feels: open, relaxed, bright, welcoming, unhurried
+display: Marcellus 400
+text: Karla 400
+label: Karla 600
+mono: Overpass Mono 400
+radius: 6 14 24
+border: 1
+ground: #FFFFFF #0B1D2A
+surface: #FFFFFF #122938
+sunken: #F4EDE1 #1B3647
+line: #E1DACC #284657
+ink: #10293B #F2F5F3
+ink-soft: #48606F #AEC2CC
+ink-faint: #738896 #7F97A4
+accent: #0E6780 #62C0DB
+on-accent: #FFFFFF #04202C
+second: #D98A1F #F2BC62
+good: #22704E #74C8A0
+warn: #8C5600 #EFB45C
+bad: #B0332B #F39287
+---
+Idea: the first look out of the window. The place takes the whole width, the words stand in its calm part, and dates and prices are within reach right below.
+
+Type: Marcellus from 40 to 104 for places, in one weight, line height 1.05. Karla at 17 for what one needs to know. Times and distances in figures: "40 min by boat".
+
+Colour: sea and sand. The blue is for booking and links, the sand is a surface for the practical part: prices, how to get there, what is included. The sun is for one highlight.
+
+Space: pictures from edge to edge, then text in a column of 640. A bar with dates, guests and a price overlaps the lower edge of the opening picture by half its height.
+
+Pictures: wide and level, early or late in the day, with somebody small in them. After each wide one comes something near: a door, a cup, a map on a table.
+Prompt: wide landscape of a quiet bay at early morning, low sun, one small boat, clear air, natural colours, large calm sky at the top for text, no text
+
+Signature: the way there: a drawn line with stops, times and what one sees between them.
+
+Not: heart buttons on everything, countdowns, polaroids, a globe, the word "escape".

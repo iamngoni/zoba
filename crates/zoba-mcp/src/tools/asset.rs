@@ -17,7 +17,7 @@ use super::{Run, Tool, comments::change, count};
 use crate::{
     Agent, Reply,
     args::{Answer, Args},
-    snippet::{edited, mime_of, read_picture, text_of},
+    snippet::{edited, mime_of, read_picture, ready, text_of},
 };
 
 pub(super) const TOOL: Tool = Tool {
@@ -71,6 +71,9 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
     match action {
         "list" => Ok(list(design)),
         "read" => {
+            if let Some(ready) = id.as_deref().and_then(ready) {
+                return ready.map(|ready| Reply::text(ready.text));
+            }
             let asset = old(id.as_ref())?;
             text_of(&asset).map(Reply::text)
         }

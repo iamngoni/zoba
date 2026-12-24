@@ -1,0 +1,49 @@
+title: From a design to code
+about: Building what was designed: reading it exactly, using its variables, what layers become in the web, Flutter and SwiftUI, and comparing the result
+also: implement, implementation, handoff, dev, develop, code-generation
+words: to code, into code, in code, as code, the code, write code, implement, build it, react, html, css, component code, flutter, swiftui, swift, dart, compose, frontend, front end, develop
+with: tailwind, responsive
+---
+Read, don't guess. Everything is in the design: sizes, colours, words, pictures.
+
+## What to read
+
+1. `selection` when the user says "this". `read` the screen with `depth`, and `inside: true` to see into components.
+2. `screenshot` of the whole and close up. Keep them in mind while you write.
+3. Variables as code: `export` without `layers` and `format: "tailwind"`, "css", "dart", "swift" or "rust", written to the place where the project keeps its theme. Every theme of the design is in it.
+4. A layer as code: `export` with `format: "html"`, "tailwind" or "css". It is exact, so take measures, gradients and shadows from it. It isn't your component: names, structure and behaviour come from the project.
+5. Pictures: `export` them as `webp` or `png` at the scales the platform needs, icons as `svg`. Icons from Lucide or Phosphor have packages with the same names.
+
+## Fit it into the project
+
+Look at how the project is built before you write: its framework, its folders, which button exists already, how it does colours, its linter. Use what is there. Extend a component rather than making a second one. If the design and the code disagree about something small, say so instead of choosing silently.
+
+Components of the design become components of the code, with the same names and their props as parameters. Variants become one parameter with those values. Slots become children.
+
+## What becomes of layouts
+
+| Zoba | CSS | Flutter | SwiftUI |
+|---|---|---|---|
+| `layout: "row"` | `display: flex` | `Row` | `HStack` |
+| `layout: "column"` | `flex-direction: column` | `Column` | `VStack` |
+| `gap` | `gap` | `spacing:` | `spacing:` |
+| `w: "fill"` in a row | `flex: 1; min-width: 0` | `Expanded` | `.frame(maxWidth: .infinity)` |
+| `w: "fill"` in a column | `align-self: stretch` | `CrossAxisAlignment.stretch` | `.frame(maxWidth: .infinity)` |
+| `"hug"` | nothing | `MainAxisSize.min` | nothing, or `.fixedSize()` |
+| `justify: "between"` | `space-between` | `spaceBetween` | `Spacer()` between |
+| `place: "free"` with `pin` | `position: absolute` | `Positioned` in a `Stack` | `.overlay(alignment:)` |
+| `lines: 2` | `-webkit-line-clamp: 2` | `maxLines: 2, ellipsis` | `.lineLimit(2)` |
+| `lineHeight: 1.4` | the same | `height: 1.4` | `.lineSpacing` is the extra only: size × 0.4 less the font's own |
+| `tracking` | `letter-spacing` | `letterSpacing` | `.tracking` |
+
+A fixed width in a design is often just the width of that artboard. Ask what should happen when the window gets wider: `maxW`, `fill` and pins tell, and the versions for other sizes.
+
+## What a picture can't show
+
+Focus, hover, pressed, loading, wrong, empty, long text, a slow network, a screen reader, a larger font. Look for them on the page first, then do what the platform expects. Buttons are buttons, links are links, fields have labels, pictures have a text, and the order in the code is the order one reads.
+
+## Compare
+
+Run it, take a picture at the same width as the frame, and put both side by side. Look at line breaks, the space above titles, weights and colours: that is where they differ. Mend the code until you have to look for differences.
+
+When the design changes later, `history` says what changed and when, so you only have to touch that.

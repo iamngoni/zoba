@@ -14,11 +14,13 @@ mod comments;
 mod edit;
 mod export;
 mod files;
+mod guide;
 mod history;
 mod import;
 mod read;
 mod screenshot;
 mod selection;
+mod style;
 
 use jiff::{Timestamp, tz::TimeZone};
 use zoba_doc::{Document, Draft};
@@ -66,6 +68,8 @@ impl std::fmt::Debug for Tool {
 impl Tool {
     /// Every tool there is, in the order agents should see them.
     pub const ALL: &[Self] = &[
+        guide::TOOL,
+        style::TOOL,
         files::TOOL,
         selection::TOOL,
         read::TOOL,
@@ -148,3 +152,7 @@ fn when(at: i64) -> String {
 #[cfg(test)]
 #[path = "tools_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "library_tests.rs"]
+mod library_tests;

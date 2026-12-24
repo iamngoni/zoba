@@ -1,0 +1,39 @@
+title: Current
+about: Modern everyday apps: big round figures, bold cards, deep green with a flash of lime
+suits: wallet, payments, mobile app, startup, fintech, subscription, delivery, ride, marketplace app, consumer app, telecom, airtime
+feels: fresh, confident, energetic, modern, friendly
+display: Wix Madefor Display 700
+text: Wix Madefor Text 400
+label: Wix Madefor Text 600
+mono: Red Hat Mono 500
+radius: 14 22 32
+border: 1
+shadows: none
+ground: #FFFFFF #0B1210
+surface: #F2F5F3 #141D1A
+sunken: #E4EAE6 #1F2A26
+line: #DBE3DE #2B3833
+ink: #0B1512 #F1F6F3
+ink-soft: #4A5953 #A8B7B0
+ink-faint: #75847D #7C8C85
+accent: #00694B #B6F36B
+on-accent: #FFFFFF #0F1F05
+second: #B6F36B #3FD0A4
+good: #0C7A4B #5FD39B
+warn: #8C5700 #F3B65A
+bad: #B8283A #FF8E92
+---
+Idea: open it, know where you stand, do the thing, close it. The number that matters is as large as a headline, and the action sits under the thumb.
+
+Type: Wix Madefor Display in 700 for figures of 44 to 72 with tracking "-0.03em". Its Text sibling for everything else, 16 for reading and 14 for the second line. Sentences, not capitals.
+
+Colour: white with soft grey-green cards. Deep green for the action. Lime is a surface, not a text colour: one card, one badge or the filled part of a bar, with dark ink on it. In the dark the two change places.
+
+Space: 20 at the sides of a phone, 12 between cards, 24 inside them. Corners are large, and what is inside a card has a radius smaller by its padding. Buttons are 56 high.
+
+Pictures: things cut out on the card's own colour, larger than the card so that they are cropped by it. People from the shoulders up, mid-laugh, on plain grounds.
+Prompt: single object cut out on a flat pale green background, crisp studio light, slight shadow below, saturated colours, no text
+
+Signature: one lime card on the first screen, and it is never the same thing twice: what is due, what was saved, what arrived.
+
+Not: gradients from purple to blue, glass cards, tiny grey text under giant numbers, confetti.

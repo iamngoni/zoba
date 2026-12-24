@@ -38,6 +38,7 @@ pub use draft::{At, Draft, NewComment, Users};
 pub use error::{EditError, Why};
 pub use expand::{Part, UNSHARED, UseProblem, expand};
 pub use find::{Query, Words as Wanted};
+pub use names::did_you_mean;
 pub use node::{
     Border, Column, Columns, FONT, FONT_SIZE, Fill, FillKind, Fx, GradientStop, Icon, Layout, Node,
     Rect, Scope, Shape, Sides, Sizing, TextRun, TextStyle, Words,

@@ -10,10 +10,9 @@
 
 use std::sync::Arc;
 
-use serde_json::Value as Json;
 use zoba_doc::{Draft, EditError, Node, Rect, Shape, Sizing};
 use zoba_file::{Id, JsonMap, LayoutMode, Path, PinX, PinY};
-use zoba_view::{Affine, Laid, Placed, View};
+use zoba_view::{Affine, Laid, Placed, View, share, stretch};
 
 use super::neat;
 
@@ -144,47 +143,4 @@ impl Part {
             keys.insert("y".into(), neat(y));
         }
     }
-}
-
-/// How many times as long something becomes.
-pub(crate) fn share(to: f64, from: f64) -> f64 {
-    if from.abs() < 1e-6 { 1.0 } else { to / from }
-}
-
-/// Stretches everything in a group.
-fn stretch(draft: &mut Draft, group: &Node, by: (f64, f64)) -> Result<(), EditError> {
-    for child in &group.children {
-        // One that lies on its side gets wider where the group gets higher.
-        let is_on_its_side = child.rotate.to_radians().sin().abs() > 0.707;
-        let mut own = if is_on_its_side { (by.1, by.0) } else { by };
-        // Words that are as wide as they are stay that way.
-        let is_text = matches!(child.shape, Shape::Text(_));
-        if is_text && child.w == Sizing::Hug {
-            own.0 = 1.0;
-        }
-        if is_text && child.h == Sizing::Hug {
-            own.1 = 1.0;
-        }
-        let (w, h) = (child.rect.w * own.0, child.rect.h * own.1);
-        let (x, y) = child.rect.center();
-        let (x, y) = (x * by.0 - w / 2.0, y * by.1 - h / 2.0);
-        let mut keys = JsonMap::new();
-        let mut origin = (0.0, 0.0);
-        if matches!(child.shape, Shape::Group { .. }) {
-            origin = (child.origin.0 * own.0, child.origin.1 * own.1);
-            stretch(draft, child, own)?;
-        } else {
-            if (own.0 - 1.0).abs() > 1e-9 {
-                keys.insert("w".into(), neat(w));
-            }
-            if (own.1 - 1.0).abs() > 1e-9 {
-                keys.insert("h".into(), neat(h));
-            }
-        }
-        keys.insert("x".into(), neat(x + origin.0));
-        keys.insert("y".into(), neat(y + origin.1));
-        keys.insert("pin".into(), Json::Null);
-        draft.update(&child.path, &keys)?;
-    }
-    Ok(())
 }

@@ -77,8 +77,8 @@ impl Notes {
         let Some(text) = &self.default else {
             return Vec::new();
         };
-        if let Ok(color) = text.trim_matches(['"', '\'']).parse::<Color>() {
-            return color_parts(color).to_vec();
+        if let Some(numbers) = self.read_one(text) {
+            return numbers;
         }
         match text.as_str() {
             "true" => vec![1.0],
@@ -91,6 +91,17 @@ impl Notes {
                 .filter_map(|part| part.trim_matches(['[', ']', '(', ')']).parse().ok())
                 .collect(),
         }
+    }
+
+    /// The numbers in a colour, or a number by itself. `200` is a number,
+    /// except where a colour is wanted.
+    pub fn read_one(&self, text: &str) -> Option<Vec<f32>> {
+        let text = text.trim().trim_matches(['"', '\'']);
+        let number = text.parse().ok().filter(|_| !self.is_color);
+        number.map(|one| vec![one]).or_else(|| {
+            let color = text.parse::<Color>().ok();
+            color.map(|color| color_parts(color).to_vec())
+        })
     }
 
     fn read(comment: &str) -> Self {

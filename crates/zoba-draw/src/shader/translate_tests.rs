@@ -131,6 +131,33 @@ fn newer_functions_work() {
 }
 
 #[test]
+fn a_value_can_have_the_name_of_a_function() {
+    let known = SHARED.iter().chain(&BROUGHT).chain(&TAKEN);
+    let known = known.chain(LATER.iter().map(|(name, _)| name));
+    for name in known.filter(|name| !["in", "out", "main"].contains(name)) {
+        let outside = format!(
+            "uniform float {name}; // @default 0.2\n\
+             void main() {{ gl_FragColor = vec4({name}, 0.0, 0.0, 1.0); }}"
+        );
+        assert_eq!(pixel(&outside), [51, 0, 0, 255], "{name}");
+        let fixed = format!(
+            "const float {name} = 0.4;\n\
+             void main() {{ gl_FragColor = vec4({name}, 0.0, 0.0, 1.0); }}"
+        );
+        assert_eq!(pixel(&fixed), [102, 0, 0, 255], "{name}");
+        let inside = format!(
+            "float {name}; float get(float {name}) {{ return {name} * 0.5; }}\n\
+             void main() {{ {name} = 0.8; float a = get({name}); {{ float {name} = a; a = {name}; }}\n\
+             gl_FragColor = vec4(a, 0.0, 0.0, 1.0); }}"
+        );
+        assert_eq!(pixel(&inside), [102, 0, 0, 255], "{name}");
+    }
+    let both =
+        "void main() { float mix = mix(0.0, 1.0, 0.2); gl_FragColor = vec4(vec3(mix), 1.0); }";
+    assert_eq!(pixel(both), [51, 51, 51, 255]);
+}
+
+#[test]
 fn functions_can_be_announced_and_share_names() {
     let source = "float f(float x); float f(vec2 x);\n\
         void main() { gl_FragColor = vec4(f(0.2), f(vec2(0.2)), 0.0, 1.0); }\n\

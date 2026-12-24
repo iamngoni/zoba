@@ -115,6 +115,15 @@ fn defaults_count_when_nothing_is_given() {
 }
 
 #[test]
+fn a_number_with_three_digits_is_no_colour() {
+    let source = "uniform float a; // @default 200\nuniform vec3 b; // @color @default 200\n\
+        void main() { gl_FragColor = vec4(a / 400.0, b.r, 0.0, 1.0); }";
+    assert_eq!(run(source).at(5, 5), [128, 34, 0, 255]);
+    let given = json!({"a": "300", "b": "0F0"});
+    assert_eq!(run_with(source, &given, None).at(5, 5), [191, 0, 0, 255]);
+}
+
+#[test]
 fn a_shader_knows_its_size_the_time_and_the_pointer() {
     let source = "uniform vec2 u_resolution; uniform vec2 u_mouse; uniform float u_time;\n\
         void main() { gl_FragColor = vec4(u_mouse / u_resolution, u_time, 1.0); }";

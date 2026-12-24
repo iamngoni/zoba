@@ -1,0 +1,39 @@
+title: Signwriter
+about: Hand-painted shop signs: enamel red, yellow and navy, letters with a shadow
+suits: shop, barber, salon, market, street food, local business, mechanic, grocer, tailor, hardware, taxi, kiosk, braai
+feels: cheerful, proud, local, crafted, direct
+display: Ranchers 400
+text: Cabin 400
+label: Cabin 700
+mono: Overpass Mono 500
+radius: 6 12 20
+border: 3
+shadows: none
+ground: #E9F4F7 #10233F
+surface: #FFFFFF #183154
+sunken: #D3E8EE #214069
+line: #10233F #4A6C99
+ink: #10233F #FFF8E6
+ink-soft: #3F5572 #C3D0DF
+ink-faint: #647890 #94A8C0
+accent: #C0181A #F5B700
+on-accent: #FFFFFF #10233F
+second: #F5B700 #FF7A68
+good: #1A6B43 #7ED0A0
+warn: #835000 #F9C34B
+bad: #B3171B #FF968A
+---
+Idea: a wall that somebody painted this morning. The name of the shop, what they do, a picture of it, and a phone number, all by the same hand.
+
+Type: Ranchers, 48 to 160, for names and prices, with a second copy behind it moved 4 right and 4 down in navy: that is the painter's shadow. Cabin at 17 for the rest. Lists of what is on offer are set like on a door: one under the other, all the same size.
+
+Colour: enamel straight from the tin: navy, red, yellow, white, on pale blue. Each is flat and large. Red on yellow is for the price.
+
+Space: panels with a border of 3 and a thin line inside it, as if taped off. Symmetry is fine. A row of small painted things goes along the bottom.
+
+Pictures: the goods as painted portraits with an outline: scissors, a loaf, a tyre, a shoe, three heads with different haircuts.
+Prompt: hand-painted sign illustration of barber scissors and a comb, flat enamel colours in red, yellow, navy and white, visible brush strokes, plain pale blue background, no text
+
+Signature: a ribbon or an arrow with a promise on it, written the way people talk: "While you wait".
+
+Not: making fun of spelling, dirt and rust, sepia, a brush font for body text.

@@ -14,11 +14,11 @@
 
 use zoba_doc::{Draft, EditError, Rect, Shape, Sizing as Size};
 use zoba_file::Path;
-use zoba_view::Affine;
+use zoba_view::{Affine, share};
 
 use super::{
     moving::{CATCH, around},
-    part::{Part, share},
+    part::Part,
 };
 use crate::{
     event::Keys,

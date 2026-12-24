@@ -328,6 +328,23 @@ fn shows_what_is_wrong_in_place() {
 }
 
 #[test]
+fn what_is_not_there_is_left_out() {
+    let shown = Bench::new(
+        "const name = '', count = 0;
+         return [name && {type: 'text', text: name}, count && {type: 'rect'}, null, undefined,
+            false, [[{type: 'rect', w: 5, h: 5}], []]]",
+    )
+    .show();
+    assert_eq!((shown.node.children.len(), &shown.notes[..]), (1, &[][..]));
+    // Any other number is a mistake.
+    let one = Bench::new("return [1]").show();
+    assert_eq!(
+        one.broken().message,
+        "It has to return a list of layers, but 1 is in there"
+    );
+}
+
+#[test]
 fn says_what_may_not_be_meant() {
     let shown = Bench::new(
         "return [

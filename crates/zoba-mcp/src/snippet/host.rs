@@ -21,6 +21,7 @@ use zoba_file::{Asset, AssetData, AssetId, Id, JsonMap, Path, relative};
 use zoba_script::Host;
 use zoba_view::{Axis, LineUp, Room, Side, Views};
 
+use super::{ready::ready, sizes::Sized};
 use crate::{
     Agent, Reply,
     args::{Answer, Args, short},
@@ -36,14 +37,16 @@ const GAP: f64 = 80.0;
 /// Does what a snippet asks for.
 pub(crate) struct Hands<'a> {
     agent: &'a Agent,
-    draft: Draft,
-    views: Views,
+    pub(super) draft: Draft,
+    pub(super) views: Views,
     around: &'a Surroundings,
     folder: PathBuf,
     selection: Selection,
     /// Layers that were put on a page without a place, and what each should
     /// be next to. They get one once their size is known.
     homeless: Vec<(Id, Option<Path>)>,
+    /// New groups that came with a size.
+    pub(super) sized: Vec<Sized>,
     /// Assets the snippet changed, and what each is called since.
     changed: Vec<(AssetId, AssetId)>,
     shown: Reply,
@@ -63,15 +66,15 @@ pub(crate) struct Work {
     pub exports: Done,
 }
 
-fn said(error: EditError) -> String {
+pub(super) fn said(error: EditError) -> String {
     error.what
 }
 
 /// What a function was called with, one after the other.
-struct Given(std::vec::IntoIter<Json>);
+pub(super) struct Given(std::vec::IntoIter<Json>);
 
 impl Given {
-    fn any(&mut self) -> Json {
+    pub fn any(&mut self) -> Json {
         self.0.next().unwrap_or_default()
     }
 
@@ -82,14 +85,14 @@ impl Given {
         }
     }
 
-    fn text(&mut self, what: &str) -> Answer<String> {
+    pub fn text(&mut self, what: &str) -> Answer<String> {
         match self.any() {
             Json::String(text) => Ok(text),
             other => Err(format!("{what} is missing, and got {}", short(&other))),
         }
     }
 
-    fn map(&mut self) -> Answer<JsonMap> {
+    pub fn map(&mut self) -> Answer<JsonMap> {
         match self.any() {
             Json::Object(map) => Ok(map),
             Json::Null => Ok(JsonMap::new()),
@@ -97,13 +100,13 @@ impl Given {
         }
     }
 
-    fn options(&mut self) -> Answer<Args> {
+    pub fn options(&mut self) -> Answer<Args> {
         self.map().map(Args::new)
     }
 }
 
 /// Refuses options that would do nothing.
-fn nothing_left(args: &Args, who: &str, takes: &str) -> Answer<()> {
+pub(super) fn nothing_left(args: &Args, who: &str, takes: &str) -> Answer<()> {
     match args.left().first() {
         None => Ok(()),
         Some(name) => Err(format!("{who} takes {takes}, not `{name}`")),
@@ -134,7 +137,7 @@ fn users(word: Option<&str>) -> Answer<Users> {
 }
 
 /// Whether what was written says where a layer goes.
-fn has_place(keys: &JsonMap) -> bool {
+pub(super) fn has_place(keys: &JsonMap) -> bool {
     const PLACES: [&str; 7] = ["x", "y", "left", "top", "right", "bottom", "pin"];
     PLACES.iter().any(|key| keys.contains_key(*key))
 }
@@ -156,6 +159,7 @@ impl<'a> Hands<'a> {
             folder,
             selection,
             homeless: Vec::new(),
+            sized: Vec::new(),
             changed: Vec::new(),
             shown: Reply::default(),
             exports: Done::default(),
@@ -165,6 +169,7 @@ impl<'a> Hands<'a> {
     /// What came of it, once the snippet has ended.
     pub fn finish(mut self) -> Answer<Work> {
         self.settle()?;
+        self.check_sizes();
         self.draft.review();
         let warnings = self.draft.warnings().to_vec();
         let (doc, delta) = self.draft.finish();
@@ -177,7 +182,7 @@ impl<'a> Hands<'a> {
         })
     }
 
-    fn find(&self, wanted: &str) -> Answer<Path> {
+    pub(super) fn find(&self, wanted: &str) -> Answer<Path> {
         self.draft.find(wanted).map_err(said)
     }
 
@@ -287,15 +292,18 @@ impl<'a> Hands<'a> {
             Some(wanted) => self.find(&wanted)?,
             None => self.page().into(),
         };
-        let layer = given.map()?;
+        let layer = self.stocked(&mut given)?;
         let at = self.at(&given.any())?;
         self.refuse_known(&layer)?;
         self.refuse_ids(&layer)?;
         let is_placed = has_place(&layer);
+        let studio = self.agent.desk().studio();
+        let mut outline = |data: &str| studio.outline(data);
         let id = self
             .draft
-            .insert_json(&into, at, &Json::Object(layer))
+            .insert_drawn(&into, at, &Json::Object(layer), &mut outline)
             .map_err(said)?;
+        self.size_new(id)?;
         if !is_placed && self.is_page(&into) {
             // Next to the one before it, even when that has no place yet.
             let beside = self.draft.doc().children(&into).iter();
@@ -308,7 +316,8 @@ impl<'a> Hands<'a> {
 
     fn update(&mut self, mut given: Given) -> Answer<Json> {
         let path = self.find(&given.text("the layer to change")?)?;
-        let mut keys = given.map()?;
+        let mut keys = self.stocked(&mut given)?;
+        self.keep_inputs(&path, &mut keys);
         // A layer that was read and changed can be given back whole.
         keys.shift_remove("id");
         let doc = self.draft.doc();
@@ -320,18 +329,21 @@ impl<'a> Hands<'a> {
         if has_place(&keys) || keys.contains_key("place") {
             self.homeless.retain(|(id, _)| Path::from(*id) != path);
         }
-        self.draft.update(&path, &keys).map_err(said)?;
+        self.update_sized(&path, &keys)?;
         Ok(Json::Null)
     }
 
     fn replace(&mut self, mut given: Given) -> Answer<Json> {
         let path = self.find(&given.text("the layer to replace")?)?;
-        let layer = given.map()?;
+        let layer = self.stocked(&mut given)?;
         self.refuse_ids(&layer)?;
+        let studio = self.agent.desk().studio();
+        let mut outline = |data: &str| studio.outline(data);
         let id = self
             .draft
-            .replace_json(&path, &Json::Object(layer))
+            .replace_drawn(&path, &Json::Object(layer), &mut outline)
             .map_err(said)?;
+        self.size_new(id)?;
         Ok(json!(id.to_string()))
     }
 
@@ -374,7 +386,7 @@ impl<'a> Hands<'a> {
     fn copy(&mut self, mut given: Given) -> Answer<Json> {
         let from = self.find(&given.text("the layer to copy")?)?;
         let wanted = given.maybe_text();
-        let changes = given.map()?;
+        let changes = self.stocked(&mut given)?;
         let at = given.any();
         let doc = self.draft.doc();
         if let Some(page) = doc.page(from.first()) {
@@ -394,7 +406,11 @@ impl<'a> Hands<'a> {
             at => self.at(&at)?,
         };
         let is_placed = has_place(&changes);
+        let before = self.group_size(&from);
         let id = self.draft.copy(&from, &into, at, &changes).map_err(said)?;
+        if let Some(before) = before {
+            self.stretch_copy(&id.into(), &before)?;
+        }
         if !is_placed && self.is_page(&into) {
             self.homeless.push((id, is_beside.then_some(from)));
         }
@@ -637,7 +653,7 @@ impl<'a> Hands<'a> {
 
     fn wrap(&mut self, mut given: Given) -> Answer<Json> {
         let paths = self.paths(&given.any())?;
-        let layer = given.map()?;
+        let layer = self.stocked(&mut given)?;
         self.refuse_ids(&layer)?;
         self.settle()?;
         let new = self
@@ -834,12 +850,23 @@ impl<'a> Hands<'a> {
     }
 
     fn read_asset(&self, id: &str) -> Answer<Json> {
+        if let Some(ready) = ready(id) {
+            return Ok(json!(ready?.text));
+        }
         let asset = self.asset(id)?;
         text_of(&asset).map(|text| json!(text))
     }
 
     fn edit_asset(&mut self, mut given: Given) -> Answer<Json> {
-        let old = self.asset(&given.text("the asset's ID")?)?;
+        let id = given.text("the asset's ID")?;
+        if let Some(ready) = ready(&id) {
+            // One of its own, so that what uses the ready-made one stays.
+            let ready = ready?;
+            let text = edited(ready.text, &given.any())?;
+            let new = Asset::text(&ready.file_name(), ready.mime(), &text);
+            return Ok(json!(self.draft.add_asset(new).as_str()));
+        }
+        let old = self.asset(&id)?;
         let text = edited(&text_of(&old)?, &given.any())?;
         let new = Asset::text(old.id.name(), &old.mime, &text);
         let (id, _) = self.draft.swap_asset(&old.id, new).map_err(said)?;
@@ -1051,6 +1078,7 @@ impl Host for Hands<'_> {
                 let path = self.find(&given.text("the use to detach")?)?;
                 self.draft.detach(&path).map(nothing).map_err(said)
             }
+            "scale" => self.scale(given),
             "wrap" => self.wrap(given),
             "unwrap" => self.unwrap(given),
             "align" => self.align(given),
@@ -1072,6 +1100,7 @@ impl Host for Hands<'_> {
                 let asset = read_picture(&self.agent.place(&from))?;
                 Ok(json!(self.draft.add_asset(asset).as_str()))
             }
+            "useStyle" => self.use_style(given),
             "useLibrary" => self.use_library(given),
             "removeLibrary" => {
                 let name = given.text("the library's name")?;

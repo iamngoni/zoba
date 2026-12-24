@@ -1,0 +1,87 @@
+title: Layouts
+about: Rows, columns, grids, hug and fill, with recipes for the usual cases, and the sizes of screens
+also: auto-layout, flexbox, grid, spacing, frames, constraints
+words: layout, spacing, alignment, grid
+with: drawing
+---
+A frame with a `layout` places what is in it. Use one for everything that has an order: a row of buttons, a form, a page's sections. Place things freely (`x`, `y`) only where they overlap or where a drawing needs it.
+
+## How sizes work
+
+- `"hug"` is as big as what is inside. `"fill"` takes a share of the room that is left. A number is that number.
+- Nothing shrinks. A row that is too narrow for its layers runs over, and `check` says so. Give the layer that may give way `w: "fill"`, or the row `wrap: true`.
+- `fill` needs a parent whose size is known. In a parent that hugs, `fill` layers get as wide as the widest of the others.
+- `gap` is between layers, `padding` around them: 16, [y, x] or [top, right, bottom, left].
+- `justify` goes along the layout ("start", "center", "end", "between", "around", "evenly"), `align` across it ("start", "center", "end", "stretch", "baseline").
+- `minW`, `maxW`, `minH`, `maxH` hold `hug` and `fill` within limits.
+- A layer with `place: "free"` stays out of the layout and can be pinned: `pin: ["right", "top"], x: 12, y: 12` keeps it 12 from the top right corner.
+
+## Recipes
+
+```js
+page = insert({ type: "frame", name: "Recipes", w: 1200, layout: "column", gap: 40, padding: 40, fill: "#FFFFFF" });
+const box = (name, keys) => ({ type: "frame", name, fill: "#E9EFD9", radius: 8, w: "fill", h: 64, ...keys });
+
+// A bar: things at both ends.
+insert(page, { type: "frame", name: "Bar", layout: "row", w: "fill", h: 72, justify: "between", align: "center", children: [
+  { type: "text", text: "Tariro’s Kitchen", size: 20, weight: 700 },
+  { type: "frame", name: "Links", layout: "row", gap: 32, children: ["Menu", "Catering", "Visit"].map((text) => ({ type: "text", text, size: 15 })) },
+] });
+
+// A panel of its own width beside what takes the rest.
+insert(page, { type: "frame", name: "Split", layout: "row", w: "fill", h: 320, gap: 24, children: [
+  box("Side", { w: 260, h: "fill" }),
+  box("Main", { h: "fill" }),
+] });
+
+// Cards that share the width, three to a row.
+insert(page, { type: "frame", name: "Cards", layout: "grid", columns: 3, gap: 24, w: "fill", children: [1, 2, 3, 4, 5].map((n) => box(`Card ${n}`, { h: 160 })) });
+
+// A grid of unequal parts, with one that covers two columns.
+insert(page, { type: "frame", name: "Uneven", layout: "grid", columns: ["2fr", "1fr", "1fr"], gap: 24, w: "fill", children: [
+  box("Lead", { h: 220 }), box("Second", { h: 220 }), box("Third", { h: 220 }),
+  box("Wide", { h: 120, span: 2 }), box("Last", { h: 120 }),
+] });
+
+// Tags that go on in the next line.
+insert(page, { type: "frame", name: "Tags", layout: "row", wrap: true, gap: [8, 8], w: 320, children: ["Vegetarian", "Under 30 minutes", "One pot", "Freezes well"].map((text) => ({
+  type: "frame", name: text, layout: "row", padding: [6, 12], radius: 99, fill: "#E9EFD9", children: [{ type: "text", text, size: 13 }],
+})) });
+
+// Text that is never wider than one can read, in the middle of the page.
+insert(page, { type: "frame", name: "Column", layout: "column", w: "fill", align: "center", children: [
+  { type: "text", text: "Sadza, greens and a stew that has been on since morning.", size: 18, lineHeight: 1.5, w: "fill", maxW: 560 },
+] });
+
+// A mark on the corner of something.
+insert(page, box("With a mark", { w: 96, h: 96, clip: false, children: [
+  { type: "ellipse", name: "Mark", w: 16, h: 16, fill: "#C8371B", place: "free", pin: ["right", "top"], x: -4, y: -4 },
+] }));
+```
+
+A footer that stays at the bottom: a column with a fixed height whose middle layer has `h: "fill"`. Something exactly in the middle: `justify: "center", align: "center"`.
+
+## Space
+
+- Take steps from one scale: 4, 8, 12, 16, 24, 32, 48, 64, 96, 128. Neighbours on it look different enough to mean something.
+- What belongs together is closer than what doesn't. The gap around a group is at least twice the gap inside it: a label is 6 above its field, and the next label 24 below.
+- Padding is the same or larger than the gaps inside.
+- Letters need less room above than one thinks: in a button of 48, text of 16 sits right with padding [0, 20] and `align: "center"`.
+- Optical, not measured: text in a round shape needs more side padding, an icon beside text less.
+
+## Lines to hang things on
+
+A screen has few left edges: one or two on a phone, up to four on a wide page. Every title, picture and button starts on one of them. Things that nearly line up look like mistakes: move them together or clearly apart. `check` lists edges that miss each other by a pixel or two.
+
+## Sizes of screens
+
+| | Frame | Sides |
+|---|---|---|
+| iPhone | 402 × 874 | 16 to 20 |
+| Android phone | 412 × 915 | 16 |
+| Tablet | 834 × 1194 | 24 to 32 |
+| Laptop app | 1440 × 900 | 0, areas have their own |
+| Website | 1440 wide, as high as it is | content 1120 to 1280 |
+| Slides | 1920 × 1080 | 96 to 120 |
+
+Give a screen that scrolls its real height and let the whole of it show: `h: "hug"` with `minH` for the first view. Only a screen that never scrolls has a fixed height.

@@ -1,0 +1,63 @@
+title: From a brief to a finished design
+about: What to find out, how to come to an idea, in what order to draw, and what gives away a design that nobody thought about
+also: new-design, new, brief, design, process
+words: design, redesign, new, create, make, idea, concept, from scratch
+with: drawing, type, colour, review
+---
+## Before you draw
+
+Find out three things. Read the brief, the project and what is selected before you ask anybody.
+
+1. **Who looks at it, where, and what for?** A nurse on a ward at night, a boy with a cracked phone in the sun, a board in a room with a projector. That decides sizes, contrast and how much fits.
+2. **What is there already?** A design with components and variables, a logo file, colours in the code, a website, real texts, real prices. Look in the project's folders for `logo`, `assets`, `public`, theme files and the README. What exists wins over what you would like.
+3. **What would somebody miss if it weren't there?** Those are the contents. Write them down as a list with real words and numbers, in the order they matter.
+
+Then one sentence with the idea: *what it is, shown as what*. A savings group's app shown as the exercise book that goes round the table. A bus company's site shown as the road, with the stops as the sections. A clinic's report shown as a day. The idea comes from the thing itself: how it is made, what people hold, what they measure, how it sounds. If the sentence would suit another company as well, look again.
+
+An idea has to do work more than once. If it opens the page, it comes back further down as the thing somebody uses: the road is also the timetable.
+
+## Choose a look
+
+A brand's own colours and type come first. Without them, take a look from the tool `style`, or build your own the same way: one ground, one ink, one accent, two fonts, one kind of corner. `style` with the brief gives the ones that fit. Take one that surprises you a little, and bend it towards the subject. Set its variables before the first layer.
+
+## The order
+
+1. Variables and fonts.
+2. The first screen, at full size, with everything in it. Start with its largest thing.
+3. Look at it. Is it right from two metres away? Change it now, while it is cheap.
+4. Components from what repeats.
+5. The other screens or sections, each from what is there.
+6. States: empty, loading, wrong, done, a very long name, no network. Draw those that this design will really meet.
+7. The whole beside itself, once. Then close up. See the guide `review`.
+
+The user watches it appear, so put something real on the page early and keep the page tidy while you work.
+
+## Contents
+
+- Real words. Names that people there have, streets that exist, amounts in the right currency that add up, days that match their dates. Three rows with the same length of text show nothing: make one long and one missing.
+- Everything a finished thing would have: the price's period, the opening hours, who wrote it, when it was last changed, the way out.
+- Mark what you made up when it could be taken for a fact: a quote, a figure, a customer's name. Say so when you report.
+
+## What to look at first
+
+Decide what comes first, second and third on each screen, and give the first clearly more: twice the size, or all the colour, or all the space. If two things ask for the same attention, one of them is wrong. Things get quieter by being smaller, thinner or paler, and one of those is enough.
+
+## Signs that nobody decided
+
+These turn up by themselves when a design is made without a decision. Each may be right once, when the subject asks for it. More than one means: go back to the idea.
+
+- a gradient from purple to blue, glowing blobs, glass cards, a dark page with one neon colour
+- a small label in capitals above every heading, or 01, 02, 03 beside things that have no order
+- three equal cards, each with an icon in a tinted square, a title and two lines
+- everything in the middle, every section of the same height and the same build
+- a row of large made-up numbers: 10k+, 99.9%, 24/7
+- a beige page with an elegant serif and one word in italics
+- pills around everything, a border and a shadow and a tint on the same box
+- headings that could stand anywhere: "Built for the way you work"
+- emoji as icons, sparkles for anything clever, a fake browser window around a picture
+
+What to put there instead: the thing itself, large. A working piece of the tool with real data in it. A table where there are facts. A sentence somebody would say.
+
+## When you are done
+
+Say in two or three sentences what you made and where, what you decided that they may want to change, and what you made up. Name the screens as they are called in the design.

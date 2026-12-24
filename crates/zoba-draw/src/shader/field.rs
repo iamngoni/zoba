@@ -45,12 +45,11 @@ const BOX: &str = "
         return round - min(max(out_.x, out_.y), 0.0) - length(max(out_, 0.0));
     }
     float4 main(float2 at) {
-        float here = far(at);
-        float2 step = float2(0.5, 0.0);
+        // Wide enough that it turns smoothly where two slopes meet.
+        float2 step = float2(0.75, 0.0);
         float2 slope = float2(far(at + step.xy) - far(at - step.xy),
                               far(at - step.yx) - far(at + step.yx));
-        float steep = length(slope);
-        return float4(here, steep > 0.0 ? slope / steep : slope, 1.0);
+        return float4(far(at), slope / 1.5, 1.0);
     }";
 
 #[derive(PartialEq, Eq, Hash)]
@@ -150,16 +149,18 @@ pub(crate) fn measured(area: &SkRect, draw: impl FnOnce(&skia_safe::Canvas)) -> 
     if !image.read_pixels(&info, &mut cover, w, (0, 0), CachingHint::Disallow) {
         return None;
     }
-    let pixels: Vec<u8> = Cover {
+    let cover = Cover {
         pixels: &cover,
         w,
         h,
-    }
-    .distances()
-    .into_iter()
-    .flat_map(|[far, right, up]| [far / scale, right, up, 1.0])
-    .flat_map(f32::to_ne_bytes)
-    .collect();
+    };
+    let mut field = cover.distances();
+    soften(&mut field, w);
+    let pixels: Vec<u8> = field
+        .into_iter()
+        .flat_map(|[far, right, up]| [far / scale, right, up, 1.0])
+        .flat_map(f32::to_ne_bytes)
+        .collect();
     let info = ImageInfo::new(size, ColorType::RGBAF32, AlphaType::Unpremul, None);
     let data = Data::new_with_owner(Arc::<[u8]>::from(pixels));
     let image = images::raster_from_data(&info, data, info.min_row_bytes())?;
@@ -170,6 +171,34 @@ pub(crate) fn measured(area: &SkRect, draw: impl FnOnce(&skia_safe::Canvas)) -> 
         SamplingOptions::from(FilterMode::Linear),
         &place,
     )
+}
+
+/// Takes the jumps out of the directions. Where two slopes meet they turn over
+/// a few pixels, and along a curve they don't step from one place to the next.
+fn soften(field: &mut [[f32; 3]], w: usize) {
+    const PARTS: [f32; 5] = [0.0625, 0.25, 0.375, 0.25, 0.0625];
+    let last = (field.len() / w).saturating_sub(1);
+    let beside = |at: usize, part: usize, last: usize| (at + part).saturating_sub(2).min(last);
+    let mut across = vec![[0.0; 2]; field.len()];
+    for (row, sums) in field.chunks_exact(w).zip(across.chunks_exact_mut(w)) {
+        for (x, sum) in sums.iter_mut().enumerate() {
+            for (n, part) in PARTS.iter().enumerate() {
+                let [_, right, up] = row[beside(x, n, w - 1)];
+                *sum = [sum[0] + right * part, sum[1] + up * part];
+            }
+        }
+    }
+    for (y, row) in field.chunks_exact_mut(w).enumerate() {
+        for one in row.iter_mut() {
+            *one = [one[0], 0.0, 0.0];
+        }
+        for (n, part) in PARTS.iter().enumerate() {
+            let from = beside(y, n, last) * w;
+            for (one, sum) in row.iter_mut().zip(&across[from..from + w]) {
+                *one = [one[0], one[1] + sum[0] * part, one[2] + sum[1] * part];
+            }
+        }
+    }
 }
 
 /// How much of each pixel a shape covers.
@@ -204,6 +233,7 @@ impl Cover<'_> {
     /// right and up.
     fn distances(&self) -> Vec<[f32; 3]> {
         let (places, mut nearest) = self.edge();
+        let places = self.steadied(&places, &nearest);
         self.spread(&places, &mut nearest);
         let most = (self.w + self.h) as f32;
         (0..self.w * self.h)
@@ -273,6 +303,34 @@ impl Cover<'_> {
             }
         }
         (places, nearest)
+    }
+
+    /// Which way is in, seen over a few pixels of the edge rather than one, as
+    /// how much of a pixel is covered only says it roughly. What goes round a
+    /// corner doesn't count.
+    fn steadied(&self, places: &[Place], nearest: &[u32]) -> Vec<Place> {
+        let mut steady = places.to_vec();
+        for (at, place) in nearest.iter().enumerate() {
+            let Some(own) = places.get(*place as usize) else {
+                continue;
+            };
+            let (x, y) = (at % self.w, at / self.w);
+            let mut sum = (0.0, 0.0);
+            for y in y.saturating_sub(2)..(y + 3).min(self.h) {
+                for x in x.saturating_sub(2)..(x + 3).min(self.w) {
+                    let Some(other) = places.get(nearest[y * self.w + x] as usize) else {
+                        continue;
+                    };
+                    if own.in_x * other.in_x + own.in_y * other.in_y > 0.9 {
+                        sum = (sum.0 + other.in_x, sum.1 + other.in_y);
+                    }
+                }
+            }
+            let long = sum.0.hypot(sum.1);
+            let steady = &mut steady[*place as usize];
+            (steady.in_x, steady.in_y) = (sum.0 / long, sum.1 / long);
+        }
+        steady
     }
 
     /// Finds the nearest place for every pixel, by asking those beside it.

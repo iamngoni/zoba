@@ -9,7 +9,7 @@
 //! Tests for what scripts and shaders are given.
 
 use serde_json::{Value as Json, json};
-use zoba_doc::testing::design_with;
+use zoba_doc::testing::{design_with, map};
 use zoba_file::{Asset, AssetData};
 
 use super::spoken;
@@ -118,15 +118,29 @@ fn what_is_answered_is_what_it_is_given() {
 }
 
 #[test]
+fn what_follows_a_variable_shows_what_that_is() {
+    let script = "/** @input tone: color = $accent or #2266EE */ return [];";
+    let bars = Asset::text("bars", "text/javascript", script);
+    let layer =
+        json!({"id": "bar00001", "type": "script", "w": 20, "h": 80, "asset": bars.id.to_string()});
+    let mut table = Table::with(design_with(&[bars], &[layer]));
+    table.pick(&["bar00001"]);
+    assert_eq!(table.said("inputs.tone"), "Tone #2266EE");
+    table.edit(|draft| draft.set_vars(&map(&json!({"accent": "#CC0044"}))));
+    assert_eq!(table.said("inputs.tone"), "Tone #CC0044");
+    assert_eq!(inputs(&table), Json::Null, "nothing is written down");
+}
+
+#[test]
 fn words_that_start_with_a_dollar_mean_themselves() {
     let mut table = table();
     table.edit(|draft| {
-        draft.set_vars(&zoba_doc::testing::map(&json!({
+        draft.set_vars(&map(&json!({
             "due": {"type": "text", "value": "Due soon"}
         })))
     });
     assert!(table.typed("inputs.title", "$5"));
-    assert_eq!(inputs(&table)["title"], json!({"text": "$5"}));
+    assert_eq!(inputs(&table)["title"], "$5");
     assert_eq!(table.said("inputs.title"), "Title $5");
     assert!(table.typed("inputs.title", "$due"));
     assert_eq!(inputs(&table)["title"], "$due");

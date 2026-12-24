@@ -1,0 +1,39 @@
+title: Playground
+about: Children and learning: blue, yellow, thick round shapes, one task at a time
+suits: kids, children, learning, education app, school, quiz, toy, preschool, game for kids, language learning, reading, maths
+feels: playful, bright, simple, encouraging, round
+display: Baloo 2 700
+text: Nunito 600
+label: Nunito 800
+mono: Red Hat Mono 500
+radius: 16 28 44
+border: 3
+shadows: none
+ground: #FFFFFF #12152B
+surface: #F1F4FF #1B1F3B
+sunken: #E1E8FF #272C4F
+line: #CDD5F2 #363C66
+ink: #1B1F3B #F5F6FF
+ink-soft: #4F5575 #B9BEDD
+ink-faint: #7D83A1 #8B91B5
+accent: #2457F5 #8DA6FF
+on-accent: #FFFFFF #0A1033
+second: #FFC530 #FFD15C
+good: #14743F #5BD08D
+warn: #8A5300 #FFBE55
+bad: #C22A45 #FF8F9E
+---
+Idea: a five-year-old should know what to do without reading. One thing on a screen is big and round and wants to be touched. Getting it wrong is a small wobble, not a red cross.
+
+Type: Baloo 2 in 700, 36 to 80, line height 1. Nunito at 600 from 20 up for children, 16 for the parents' part. Few words, each one that a child knows.
+
+Colour: each colour has one meaning on every screen: blue is go, yellow is a star or a reward, green is right, pink red is try again. White and pale blue in between, so it doesn't tire.
+
+Space: targets of 72 and more, 24 apart. Everything has corners of 28 or is a circle. A button has an edge of 6 px in a darker shade of itself below, and loses it when pressed.
+
+Pictures: characters made of simple shapes, with one odd thing about each. They look at what the child should do. The same three or four appear everywhere.
+Prompt: friendly character illustration, a round blue owl with one big yellow boot, flat shapes, thick outlines, plain white background, no text
+
+Signature: a path of stops that winds up the screen, with where one is now, what is done and what comes next.
+
+Not: rainbows, comic lettering, ten things to tap, a mascot on every screen, coins and timers that hurry.

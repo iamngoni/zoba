@@ -1,0 +1,50 @@
+title: Looking at your work
+about: How to find what is wrong before the user does: what to look for from far away, close up and in the numbers
+also: verify, verifying, critique, checklist, qa, quality
+words: review, improve, polish, critique, fix, feedback
+with: type, colour
+---
+Look three times: from far away, at normal size, and close up. Most faults are only visible in one of them.
+
+## From far away
+
+`screenshot(screen, {size: "overview"})`, or all screens with `{together: true}`.
+
+- What do you see first? Is it what matters most?
+- Is there a shape to it, or is everything equally grey?
+- Do the screens belong to one family: same edges, same sizes, same bars in the same place?
+- Does any section look like the one above it? Change one: its ground, its width, its direction.
+
+## At normal size
+
+- Read every word. Is it true, spelled right, and the same thing by the same name everywhere? Do sums add up, do days match dates?
+- Follow the left edges with a finger. Everything should start on one of a few lines.
+- Are gaps between groups larger than those inside them?
+- Are things that look alike the same size? Buttons in a row, cards in a grid, icons in a list.
+- Where can one press, and could one tell without trying it?
+- Is there one main button, not three?
+
+## Close up
+
+`screenshot(part, {size: "detail"})`, one part after the other. Don't skip this: it is where text runs into an edge and an icon sits a pixel low.
+
+- Text that is cut off, touches something, or leaves one word alone in the last line.
+- Icons of different packs or weights together. An icon that means something else.
+- Corners: the inside radius is the outside one minus the padding.
+- Pictures: is the face cut at the chin? Are they lit from the same side? Is a small one blurred?
+- Lines of 1 px that vanish on the ground they are on.
+- A shadow that falls another way than the others.
+
+## In the numbers
+
+`check` looks at the whole design: contrast in every theme, text that is cut or overlaps, layers outside their frame, edges that miss each other by a little, fonts and pictures that aren't there, variables nobody uses. "Likely" is almost always a fault. "Maybe" is for you to decide.
+
+## With other contents
+
+Change one name to a very long one, one list to nothing, one number to seven digits, and look whether it holds. Then undo it with `history`, or do it on a copy that you remove.
+
+## Against the brief
+
+Read what the user asked for, word by word, and point at where each thing is. Then ask: if the logo were covered, could one still tell whose this is? If not, the idea from the start didn't make it into the design. Make it bigger, or use it once more.
+
+Mend what you find, and look again at what you changed. Two rounds are usual.

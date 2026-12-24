@@ -1,0 +1,46 @@
+title: Composition
+about: Making one picture of words and images: where the eye goes, using the edges, letters in front of and behind things
+also: layout-ideas, hero, art-direction
+words: hero, cover, key visual, title screen, opening, campaign, composition
+with: type
+---
+An opening is one picture, not a picture with words beside it. Decide where the eye lands, where it goes next, and what it leaves with.
+
+## The large decisions
+
+- **One thing is big.** Bigger than feels comfortable: it may leave the frame on one side. What is cut off looks larger than what fits.
+- **Empty space has a shape.** Put it on one side, not evenly around. The words stand at its edge.
+- **Off the middle.** A subject at a third, looking or moving into the empty part.
+- **Contrast of size,** not of many things: one word at 200 beside a line at 16. Middle sizes make it a brochure.
+- **A line that leads.** A road, an arm, a table edge, a diagonal of a plate: let it point at the words or the button.
+
+## Words and pictures that touch
+
+1. **Behind the subject.** The word lies between the background and a cut-out of the subject, which covers part of a letter or two. The word must still be readable: cover less than a third of any letter and never the first.
+2. **On an edge in the picture.** The baseline sits on a horizon, a shelf, a wall. Turn the words with it when it slopes.
+3. **Cropped by the page.** The word is wider than the page and loses a part at both ends, or a letter hangs over the edge of the photograph onto the ground.
+4. **As a window.** The picture is only inside the letters: heavy letters, a picture with strong shapes, at most two words.
+5. **In the picture's own space.** The subject holds the sign, the label is on the jar, the title is painted on the wall.
+6. **Interrupted.** The headline breaks around the object, with the line spacing adjusted so that both read as one block.
+
+```js
+poster = insert({ type: "frame", name: "Opening", w: 1440, h: 900, clip: true, fill: "#F7C614" });
+insert(poster, [
+  { type: "text", name: "Word", text: "HARVEST", font: "League Gothic", size: 548, lineHeight: 0.82, tracking: "-0.01em", x: 56, y: 60, fill: "#14110A" },
+  { type: "ellipse", name: "Orange", w: 440, h: 440, x: 536, y: 396, fill: { paint: "radial", at: [0.35, 0.3], size: [1.5, 1.5], stops: [["#FFB347", 0], ["#E0662F", 0.55], ["#A8330F", 1]] } },
+  { type: "text", name: "When", text: "Saturday 6 March, 08:00 to 14:00\nMbare Farmers’ Market", font: "Work Sans", size: 24, weight: 600, lineHeight: 1.35, x: 64, y: 780, fill: "#14110A" },
+]);
+screenshot(poster);
+```
+
+Use a picture of the real thing where this has a drawn orange: cut out, on its own layer, over the word.
+
+## Balance
+
+Turn the design upside down in your mind: does it fall to one side? A small dark thing outweighs a large pale one. Something small and strong in the opposite corner holds a large picture: a date, a stamp, a logo.
+
+Repeat one thing three times across the screen, in different sizes: the round of the orange in a button and in a full stop. That is what makes it look like one design.
+
+## Look at it small
+
+Take a `screenshot` with `size: 300`. If you can't say what it is about, the largest thing isn't large enough, or there are two.

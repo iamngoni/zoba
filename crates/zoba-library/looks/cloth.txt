@@ -1,0 +1,39 @@
+title: Cloth
+about: Woven and printed cloth: indigo, madder orange, patterns that repeat with meaning
+suits: textile, fabric, culture, heritage, craft, african, festival, community, cooperative, home decor, handmade, tradition, design market
+feels: rhythmic, rooted, warm, patterned, proud
+display: Josefin Sans 600
+text: Hind 400
+label: Hind 600
+mono: Overpass Mono 400
+radius: 0 4 8
+border: 1
+shadows: none
+ground: #FAF7F0 #12163A
+surface: #FFFFFF #1B2050
+sunken: #EDE7DA #262C66
+line: #D5D0C4 #3A4182
+ink: #1B2150 #FBF6E9
+ink-soft: #4B5079 #C1C3DC
+ink-faint: #757A9D #9093BC
+accent: #27348B #F49A4A
+on-accent: #FFFFFF #2A1200
+second: #CF4E1B #8FB4FF
+good: #2A6A4B #86CBA4
+warn: #865300 #F5BA5F
+bad: #AD2A2A #F79A90
+---
+Idea: a length of cloth, folded so that one sees the front, the back and the edge. The pattern speaks first, then the people who make it, then what it costs.
+
+Type: Josefin Sans in 600, 40 to 96, line height 1, with its low waist and even circles. Hind at 17 for reading; it has a wide range of letters. Names of patterns in the language they come from, with what they mean beside them.
+
+Colour: indigo and natural white, with madder orange as the second dye. A pattern uses two of them at a time.
+
+Space: bands, like a border on a cloth: a strip of pattern 24 to 120 high, then calm. Patterns are whole at the edges: choose the width so that a repeat isn't cut.
+
+Pictures: hands and tools close by, then the cloth on somebody, outside. Flat pictures of the cloth from straight above.
+Prompt: indigo dyed cotton with a small white geometric print, folded in a stack, side light that shows the weave, natural background, no text
+
+Signature: the repeat itself, drawn by a script from a few shapes: change the numbers and there is a new cloth from the same family. Use it for section borders, covers and empty states.
+
+Not: patterns mixed from peoples who have nothing to do with each other, animal prints, a map of the continent, pattern under text.

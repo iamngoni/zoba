@@ -23,6 +23,7 @@ zoba-engine.workspace = true
 zoba-export.workspace = true
 zoba-file.workspace = true
 zoba-image.workspace = true
+zoba-library.workspace = true
 zoba-pen.workspace = true
 zoba-script.workspace = true
 zoba-view.workspace = true

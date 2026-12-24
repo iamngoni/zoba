@@ -1,0 +1,40 @@
+title: Blueprint
+about: Drawings of how things are built: white lines on blue, dimensions, a title block
+suits: engineering, construction, architect, building, hardware, robotics, aerospace, manufacturing, cad, technical spec, invention, solar
+feels: exact, technical, inventive, orderly, cool
+display: B612 700
+text: B612 400
+label: B612 Mono 400
+mono: B612 Mono 400
+radius: 0 0 2
+border: 1
+first: dark
+shadows: none
+ground: #F3F7FC #0D2F6B
+surface: #FFFFFF #123A80
+sunken: #E1EBF7 #0A2657
+line: #B4C9E4 #4A73B8
+ink: #0E2E63 #EEF4FF
+ink-soft: #3F5C8D #C0D3F4
+ink-faint: #6B84AD #95B2E2
+accent: #B8380F #FFD166
+on-accent: #FFFFFF #1B1400
+second: #1B7F74 #7FE0C2
+good: #1C6E4A #8BE0AE
+warn: #855200 #FFD166
+bad: #B02A1A #FFB0A3
+---
+Idea: the sheet on the wall of the site office. The thing is shown from the front, from the side and cut open, with every measure written on it.
+
+Type: B612, made for the screens of a cockpit, 28 to 56 in 700 for titles. B612 Mono at 11 to 13 for dimensions, part numbers and notes. Measures have their unit and the same number of decimals.
+
+Colour: white lines on blue at home, blue lines on white in the light. Yellow or red marks a change to the plan and the one thing to press. Lines have three weights: 2 for edges, 1 for details, 0.5 for measures.
+
+Space: a frame of 1 px around the sheet with letters and numbers along its sides, and a title block at the lower right: name, scale, date, by whom, sheet 2 of 5. Views line up with each other.
+
+Pictures: drawn with paths or a script, to scale. A photograph of the finished thing once, large, at the end or at the start.
+Prompt: technical product photograph of a small solar water pump, three-quarter view, plain light background, even light, every part visible, no text
+
+Signature: leaders: a thin line from a part to a number in a circle, and the same numbers in a list beside the drawing.
+
+Not: a grid over the whole page, handwriting, gears as decoration, measures that don't add up.

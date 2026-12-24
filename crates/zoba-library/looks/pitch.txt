@@ -1,0 +1,39 @@
+title: Pitch
+about: Sport: narrow heavy figures, scores as headlines, turf green and floodlight white
+suits: sport, football, soccer, cricket, rugby, basketball, athletics, fitness, gym, running, match, league, team, score, fantasy
+feels: fast, strong, competitive, proud, loud
+display: Saira Extra Condensed 800
+text: Saira 400
+label: Saira 600
+mono: Saira 500
+radius: 0 6 10
+border: 1
+shadows: none
+ground: #F3F5F1 #0C1510
+surface: #FFFFFF #142019
+sunken: #E4E9E0 #1D2C23
+line: #D0D8CB #2C3E33
+ink: #0D1A13 #F4F8F2
+ink-soft: #46564C #ACBDB1
+ink-faint: #6F7F75 #7C9083
+accent: #D32A0B #FF6B3D
+on-accent: #FFFFFF #260900
+second: #12633C #69D08F
+good: #12703F #69D08F
+warn: #865300 #F4B64D
+bad: #B31F2E #FF8E92
+---
+Idea: the second before the whistle. The score is the headline, the clock is running, and the player is bigger than the frame.
+
+Type: Saira Extra Condensed in 800, italic is not needed: height gives it speed. 72 to 280 for scores and names, line height 0.85. Saira at 15 for facts, with features ["tnum"] in every table.
+
+Colour: a team's own colour takes over for its page: it replaces the accent, and white and turf stay. Two teams meet with their colours on either side of the score. Orange is live.
+
+Space: things are cut on a slant of 8 to 12 degrees where one picture meets the next, once on a screen. Tables are dense, 36 to a row, and the reader's own team is marked in the whole row.
+
+Pictures: one player cut out, whole effort in the face, larger than the panel and breaking its edge. Crowd and turf are out of focus behind.
+Prompt: footballer striking the ball at full stretch, low angle, floodlights behind, grass flying, frozen motion, dark stadium, no text, no sponsor logos
+
+Signature: the pitch as a chart: passes, shots or positions drawn on its lines, seen from above.
+
+Not: carbon fibre, lightning bolts, metal letters, a gradient over every photograph.

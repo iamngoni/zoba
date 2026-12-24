@@ -9,17 +9,19 @@ find(query) → the one layer that fits · findAll(query) → a list. query: "Na
 get(target, {depth, inside, values}) → the layer with its children · box(target) → {x, y, w, h, pageX, pageY}
 walk(target?, (layer, at) => …, {inside, values}) → what the function returned. at: {depth, index, page, parent, box, skip()}
 pages() · currentPage() · addPage(name) → id · copyPage · movePage · removePage · selection()
-variables() · setVariables({ink: "#17231F", surface: {light: "#FFF", dark: "#111"}, gap: 16}) · renameVariable(from, to) · axes() · setAxes({mode: ["light", "dark"]})
-wrap(targets, frame?) → id, puts a frame around layers where they are · unwrap(target) · align(targets, "left"|"center"|"right"|"top"|"middle"|"bottom") · spaceOut(targets, "x"|"y", gap?) · detach(use)
+variables() · setVariables({ink: "#17231F", surface: {light: "#FFF", dark: "#111"}, gap: 16}) · renameVariable(from, to) · axes() · setAxes({mode: ["light", "dark"]}) · useStyle("ledger", {accent: "#1746A2"}) sets those of a look
+wrap(targets, frame?) → id, puts a frame around layers where they are · unwrap(target) · align(targets, "left"|"center"|"right"|"top"|"middle"|"bottom") · spaceOut(targets, "x"|"y", gap?) · detach(use) · scale(targets, 0.5 or {w: 64}) with letters, borders and corners
 emptySpace({w, h, near?, side?, gap?}) → {x, y} · screenshot(targets, {size: "detail"}) · exportTo(targets, "png", "folder/")
 writeAsset("dots.js", text) → id · readAsset(id) · editAsset(id, [{find, replace}]) → id · addPicture(path) → id
 useLibrary("kit", "../kit.zob"), then of: "kit:Button"
 print(…) shows values. When nothing is printed, so does the last line, such as find("Total"). A global without const, such as ids = {}, is still there in the next snippet.
 
+More with examples is in the guides "drawing" and "format".
+
 Layers are {type, name, …}: frame, group, rect, ellipse, polygon, path, text, icon, use, script, web or note, with what is in them in `children`. Names from CSS, Figma and Pen are understood too.
 Place and size: x, y, w, h. A size is a number, "hug" or "fill". minW, maxW, rotate, place: "free", pin: ["right", "top"]
 Frames: layout: "row"|"column"|"grid", gap, padding: 16 or [24, 20], justify: "start"|"center"|"end"|"between", align: "start"|"center"|"end"|"stretch", wrap, columns: 3 or ["1fr", 200], clip
-Look: fill: "#17231F", "$ink", {paint: "linear", angle: 180, stops: [["#FFF", 0], ["#000", 1]]} or {paint: "image", asset: id, fit: "cover"}, or a list. stroke: {paint: "$line", width: 1}. radius: 12. effects: [{effect: "shadow", y: 4, blur: 16, color: "#0002"}]. opacity, blend
+Look: fill: "#17231F", "$ink", {paint: "linear", angle: 180, stops: [["#FFF", 0], ["#000", 1]]}, {paint: "image", asset: id, fit: "cover"} or {paint: "shader", asset: "zoba:paper"}, or a list. stroke: {paint: "$line", width: 1}. radius: 12. effects: [{effect: "shadow", y: 4, blur: 16, color: "#0002"}]. opacity, blend
 Text: text, font: "Inter", size, weight, lineHeight: 1.4, tracking, textAlign, lines: 2, case: "upper", runs: [{text: "Due "}, {text: "Friday", weight: 700}]
 Icons: {type: "icon", pack: "lucide", icon: "house", w: 20, h: 20, fill: "$ink"}
 Components: component: true and props: {label: "Title"} on a frame. Then {type: "use", of: "Button", set: {label: "Pay"}}. variants: {tone: ["primary", "quiet"]} on a frame that holds one of each

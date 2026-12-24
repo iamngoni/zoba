@@ -1,0 +1,39 @@
+title: Studio
+about: Portfolios and agencies: letters as wide as the page, black, white and one acid colour
+suits: agency, portfolio, creative, designer, freelancer, branding, motion, film studio, developer portfolio, case study
+feels: bold, playful, sharp, confident, contemporary
+display: Anybody 800
+text: Instrument Sans 400
+label: Instrument Sans 500
+mono: Fragment Mono 400
+radius: 0 6 12
+border: 1
+shadows: none
+ground: #FFFFFF #0B0B0B
+surface: #F3F3F2 #161616
+sunken: #E8E8E6 #212121
+line: #D8D8D5 #333333
+ink: #0B0B0B #F7F7F5
+ink-soft: #4C4C4A #B6B6B3
+ink-faint: #7D7D7A #858582
+accent: #0B0B0B #D4FF3A
+on-accent: #FFFFFF #0B0B0B
+second: #C6F21B #FF6A45
+good: #1E7340 #72CC92
+warn: #855400 #EDB358
+bad: #B8261B #FF8A7C
+---
+Idea: the work is the argument, and the letters are part of the work. One word fills the width of the page, and everything else is small and exact beside it.
+
+Type: Anybody can be as narrow or as wide as a word needs: axes {"wdth": 50} to {"wdth": 150}, weight 800, 120 to 320 large, line height 0.85. Set each line of a headline to the full width by changing its width and not its size. Instrument Sans at 16 for the rest.
+
+Colour: black and white. The acid green is a floor, a label or a cut-out, never text on white. One project may take over the page with its own colour for as long as it is on it.
+
+Space: a grid of 12 with things that start in odd places and end together. Big next to tiny, with nothing in the middle.
+
+Pictures: the work itself, large, on the device or wall it was made for. Behind the scenes in black and white and small.
+Prompt: high contrast studio photograph, seamless white background, hard flash, one object at an unexpected angle, no text
+
+Signature: an index: numbers, names, years and clients in four columns of small type, one of them marked as open with its picture beside it.
+
+Not: "We craft digital experiences", a wall of client logos in grey, three cards with icons, a cursor drawn in.

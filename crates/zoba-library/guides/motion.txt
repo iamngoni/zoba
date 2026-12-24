@@ -1,0 +1,42 @@
+title: Motion
+about: Movement that explains something: how long, how it eases, one after the other, on scroll, and how to show it in a design
+also: animation, animations, add-stacked-animations, transitions, micro-interactions
+words: animation, animate, motion, transition, transitions, animated, scroll effect, micro interactions
+with: code
+---
+Movement has to say something: where this came from, what belongs together, what just changed. If it says nothing, leave it out.
+
+## How long
+
+| | Milliseconds |
+|---|---|
+| A press, a hover, a tick | 100 to 150 |
+| A menu, a tooltip, a switch | 150 to 200 |
+| A sheet, a dialog, a page | 250 to 350 |
+| The opening of a website | up to 800, once |
+
+Leaving is faster than coming: about two thirds. Large things and long ways take longer than small ones. Whatever happens a hundred times a day takes the least, or none.
+
+## How it moves
+
+- Coming in: fast at first, then slowing: `cubic-bezier(0.2, 0.8, 0.2, 1)`. Leaving: the other way round. Moving from one place to another: slow at both ends.
+- Only `transform` and `opacity` are cheap. Widths, heights and shadows make phones stutter.
+- Short ways: 8 to 16 px and a fade are enough for something to appear. It comes from where it belongs: a menu grows out of its button.
+- One after the other: 40 to 60 ms apart, in the order one reads, at most six of them, then the rest together. The whole is over within half a second.
+- A bounce fits a game, not a bank.
+
+## On a page that scrolls
+
+Let things appear once, when a fifth of them is in view, and never again. Text people came for is there at once. The first screen doesn't wait for anything. One larger scene that is moved by scrolling is enough: a product that turns, a route that is drawn.
+
+```css
+.rise { animation: rise 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--n, 0) * 50ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+```
+
+People who asked their system for less motion get none, or a fade. What moves for longer than five seconds can be stopped.
+
+## In a design
+
+A design stands still, so show the moments: before, in the middle, after, as copies side by side, with a `note` under them that says what triggers it, what moves, how far, how long and with which curve. For something that lives, a shader that uses the time (`zoba:drift`, `zoba:water`) moves on the canvas.

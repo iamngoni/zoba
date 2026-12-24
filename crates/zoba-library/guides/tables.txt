@@ -1,0 +1,57 @@
+title: Tables and lists
+about: Columns that line up, rows that can be read across, sorting and selecting, totals, and what becomes of a table on a phone
+also: table, list, data-table, grid-of-data
+words: table, tables, list, rows, spreadsheet, data table, invoice, timetable, price list, schedule
+with: charts, app
+---
+A table is for comparing. If nobody compares down the columns, make it a list.
+
+## Columns
+
+- Words to the left, numbers to the right with the same decimals and `features: ["tnum"]`, short states in the middle or to the left. The title of a column stands like what is under it.
+- The first column says what the row is about, in the strongest ink. The others are quieter.
+- As wide as what is in them. One column takes what is left (`w: "fill"`), usually the name. 16 to 24 between columns.
+- Units go in the title: "Weight, kg". Dates are all written one way.
+- A column that is the same in every row says nothing. A missing value is a dash "–", not an empty cell.
+
+## Rows
+
+36 to 40 for one line, 56 to 64 for two. A line of 1 px below each, or a pale ground for every second one when the table is very wide. Never both, and no lines between columns. The title row is small, in the second ink, and stays at the top.
+
+```js
+const widths = { Name: "fill", Weight: 90, Price: 100, State: 110 };
+const cell = (name, text, keys) => ({
+  type: "frame", name, layout: "row", w: widths[name], h: "fill", align: "center",
+  justify: ["Weight", "Price"].includes(name) ? "end" : "start",
+  children: [{ type: "text", text, size: 14, features: ["tnum"], ...keys }],
+});
+const row = (name, values, keys, words) => ({
+  type: "frame", name, layout: "row", w: "fill", h: 40, gap: 20, padding: [0, 16], stroke: { paint: "#E4E4E2", width: [0, 0, 1, 0] }, ...keys,
+  children: Object.keys(widths).map((column, at) => cell(column, values[at], { ...words, ...(at === 0 && !words ? { weight: 600 } : {}) })),
+});
+insert({ type: "frame", name: "Parcels", layout: "column", w: 640, fill: "#FFFFFF", children: [
+  row("Titles", ["To", "Weight, kg", "Price", "State"], { h: 36 }, { size: 12, fill: "#5B5B5B" }),
+  row("Gweru", ["Gweru, T. Moyo", "2.4", "$6.00", "On the road"]),
+  row("Mutare", ["Mutare, Chipo and Sons Hardware", "18.0", "$21.50", "At the depot"]),
+  row("Kariba", ["Kariba, R. Sibanda", "0.9", "$4.00", "–"]),
+  row("Total", ["3 parcels", "21.3", "$31.50", ""], { stroke: { paint: "#161616", width: [1, 0, 0, 0] } }, { weight: 600 }),
+] });
+```
+
+Rows that come back on several screens are better as a component with a prop for each cell.
+
+## What people do with it
+
+- Sorting: an arrow beside the one title it is sorted by. The rows have to be in that order.
+- Choosing: a box at the start of each row, the chosen ones marked across their whole width, and what can be done with them in a bar above with the count: "3 chosen".
+- Pressing a row opens it. Other actions show at its end, at most two and a menu.
+- Filters say what is on and how many are left: "Late, 4 of 38".
+- What is beyond the end: pages with how many there are, or "Show 50 more".
+
+## Totals
+
+A thin line above, or a double one for a final sum, and the same columns. They must be right: add them up in the snippet.
+
+## On a phone
+
+Three columns fit, sometimes two. Otherwise each row becomes a block: the name and the most important number in the first line, the rest below in small type. Or keep the first column where it is and let the others run past the edge, if people do compare.

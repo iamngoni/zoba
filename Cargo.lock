@@ -9793,6 +9793,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoba-library"
+version = "0.1.0"
+dependencies = [
+ "csscolorparser",
+ "proptest",
+ "serde_json",
+ "zoba-doc",
+ "zoba-draw",
+ "zoba-file",
+ "zoba-fonts",
+ "zoba-script",
+]
+
+[[package]]
 name = "zoba-mcp"
 version = "0.1.0"
 dependencies = [
@@ -9812,6 +9826,7 @@ dependencies = [
  "zoba-export",
  "zoba-file",
  "zoba-image",
+ "zoba-library",
  "zoba-pen",
  "zoba-script",
  "zoba-view",

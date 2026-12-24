@@ -1,0 +1,39 @@
+title: Gallery
+about: Pictures lead: white walls, small quiet type, nothing that competes
+suits: photography, photographer, art, artist, museum, exhibition, architecture portfolio, interior, furniture, ceramics, gallery
+feels: quiet, spacious, minimal, neutral, refined
+display: Hanken Grotesk 400
+text: Hanken Grotesk 400
+label: Hanken Grotesk 500
+mono: Sometype Mono 400
+radius: 0 0 0
+border: 1
+shadows: none
+ground: #FFFFFF #0F0F0F
+surface: #FFFFFF #161616
+sunken: #F5F5F4 #1F1F1F
+line: #E4E4E2 #2C2C2B
+ink: #161616 #F4F4F2
+ink-soft: #5B5B5B #B1B1AE
+ink-faint: #858585 #82827F
+accent: #161616 #F4F4F2
+on-accent: #FFFFFF #161616
+second: #8C2F1B #E39A84
+good: #2B6B45 #86C49E
+warn: #7D5410 #DDB06A
+bad: #A02B22 #EC9086
+---
+Idea: a room with good light. The work hangs with space around it, the label is beside it and small, and the wall says nothing.
+
+Type: one family, one weight, two sizes: Hanken Grotesk at 15 for everything and 28 to 36 for the name of a show. Titles of works are italic. The space around words does what bold does elsewhere.
+
+Colour: white, black and greys. The colours come from the work. The brown red is for one mark a page: sold, on now, a dot on a plan.
+
+Space: a picture gets half the screen or more, and the next begins below the fold. Margins of 40 to 80, and labels that line up with the picture's left edge, 12 under it.
+
+Pictures: whole, in their own proportions, never cropped to fit a grid. Rows line up at the bottom, like frames on a rail. Rooms are shown with one person in them, for size.
+Prompt: installation view of a white gallery room, soft top light, pale concrete floor, one visitor seen from behind, large works on the wall, no text
+
+Signature: the caption: name, year, material, size, in one column of four short lines.
+
+Not: rounded thumbnails, captions over pictures, hover effects drawn as if they were on, a grid of equal squares.

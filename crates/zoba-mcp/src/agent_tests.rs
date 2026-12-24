@@ -21,7 +21,7 @@ fn a_tool_that_is_not_there_is_named_with_those_that_are() {
     let (_office, _, agent) = office(&[]);
     let why = agent.refused("execute", json!({}));
     assert!(
-        why.starts_with("there is no tool `execute`. There are files, "),
+        why.starts_with("there is no tool `execute`. There are guide, style, files, "),
         "{why}"
     );
     assert!(format!("{agent:?}").starts_with("Agent(Claude"));

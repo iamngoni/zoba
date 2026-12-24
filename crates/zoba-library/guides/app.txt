@@ -1,0 +1,58 @@
+title: Apps for work
+about: Tools on a laptop or desktop: areas, navigation, lists with details, forms, density, keyboard and all the states
+also: web-app, dashboard, saas, desktop-app, admin
+words: dashboard, web app, admin, tool, desktop app, crm, back office, portal, saas, workspace, editor, console, control panel, management system
+with: tables, charts, words, components
+---
+A frame of 1440 × 900, filled from edge to edge like the window it will be in. Start with the screen where people spend their day, not with a login or a page of charts.
+
+## Find the object
+
+Every tool is about a few things: orders, patients, tickets, trucks. Write down the main one, what one does with it twenty times a day, and what one has to see to do that. The main screen shows many of them at once, with the one that is open beside them.
+
+A dashboard is worth drawing only when there are decisions on it. Every figure needs an answer to "and then?": it leads to the list behind it, and it says whether it is good (against last week, against the plan).
+
+## Areas
+
+| | Size |
+|---|---|
+| Side navigation | 220 to 260 wide, or 56 with icons |
+| Top bar | 48 to 56 high |
+| List beside a detail | 320 to 420 wide |
+| Properties, filters | 260 to 320 wide |
+| Rows | 32 to 40, or 48 to 56 with two lines |
+| Fields and buttons | 32 to 36 high, 28 in bars |
+
+Areas are told apart by a line or by the ground, not by boxes with gaps in a grey field. The work is brightest and has the most room.
+
+Navigation at the side for more than five places, at the top for fewer. The current place is marked with a filled ground, not only with a colour. What is used daily is at the top, settings at the bottom, and the name of the company or user where one switches it.
+
+## What is on the main screen
+
+- A title that says what is shown and how many: "Deliveries, 38 open".
+- One main button for what is made here.
+- Search, and the two or three filters people use, in the open. Those that are on show their value and an × beside it.
+- The list or the canvas. What is selected is marked across its whole width, and its detail is open.
+- What can be done with the selected ones appears where the eye is: beside them or in the bar above the list.
+
+## Density
+
+People who use a tool all day want to see more, not bigger. 13 to 14 for text, 8 between things that belong together, no cards around rows. Give space to what is read once: a detail page, a settings page.
+
+## Forms
+
+One column. Labels above fields, 6 to 8 between them, 20 to 24 to the next. A field is as wide as what goes in it. Groups have a title and a line of help at their left on wide screens. Say what is optional, not what is required. The button is at the end of the reading line and says what it does. Mistakes are named beside the field, after somebody left it.
+
+## States
+
+Draw those that people will meet, on copies of the screen: nothing there yet, loading (the shape of what comes, not a spinner), something failed with the way to try again, nothing found, no rights, saved a moment ago, one hundred selected. A row that is being dragged, a menu that is open.
+
+What can't be undone asks first and names what will go. All else can be undone and says so: "Moved to Archive. Undo".
+
+## Keyboard
+
+Show the keys beside commands, faint. A search that opens with ⌘K reaches every place and action. The field that has the focus has a ring of 2 px in the accent.
+
+## Real data
+
+Fill it as it will be on a Tuesday afternoon: long names, a missing phone number, a figure below zero, three with the same status and one that is odd, times that go downwards. The number in the title fits the rows. Totals fit their parts.

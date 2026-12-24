@@ -220,9 +220,10 @@ fn a_shader_is_given_what_it_names() {
     ]);
     let mut design = design(json!([{"type": "rectangle", "id": "one",
         "fill": {"type": "shader", "url": "glow.glsl", "uniforms": {"size": 4, "tint": "#FF0000", "photo": "mark.svg",
-            "ink": "$ink", "behind": "pencil:background", "price": "$5"}},
+            "ink": "$ink", "behind": "pencil:background", "price": "$5", "step": "$4", "word": "$gone"}},
         "effect": {"type": "shader", "url": "glow.glsl", "enabled": false}}]));
-    design["variables"] = json!({"ink": {"type": "color", "value": "#000"}});
+    design["variables"] =
+        json!({"ink": {"type": "color", "value": "#000"}, "4": {"type": "number", "value": 16}});
     let made = bring_with(&design, &files);
     let one = layer(&made.file, "one");
     let inputs = &one["fill"]["inputs"];
@@ -231,7 +232,9 @@ fn a_shader_is_given_what_it_names() {
         (&json!(4), &json!("#FF0000"), &json!("$ink"))
     );
     assert_eq!(inputs["behind"], "pencil:background");
-    assert_eq!(inputs["price"], json!({"text": "$5"}));
+    assert_eq!(inputs["price"], "$5");
+    assert_eq!(inputs["step"], json!({"var": "4"}));
+    assert_eq!(inputs["word"], json!({"text": "$gone"}));
     assert!(inputs["photo"].as_str().unwrap().starts_with("mark"));
     assert_eq!(one["effects"][0]["hidden"], true);
     assert!(made.report.notes.is_empty(), "{:?}", made.report);

@@ -66,6 +66,11 @@ impl Found {
         self.laid.find(&self.path).map(|placed| placed.node)
     }
 
+    /// What it is in, unless that is the page itself.
+    pub(crate) fn parent(&self) -> Option<&Node> {
+        self.laid.find(&self.path).and_then(|placed| placed.parent)
+    }
+
     /// The box around it where it is placed, and on the page.
     pub(crate) fn boxes(&self) -> (Rect, Rect) {
         self.laid.find(&self.path).map_or_default(|placed| {
@@ -111,6 +116,12 @@ pub(crate) fn union(boxes: impl IntoIterator<Item = Rect>) -> Rect {
 /// A length without the noise that sums leave in it.
 pub(crate) fn neat(length: f64) -> Json {
     json!((length * 1000.0).round() / 1000.0 + 0.0)
+}
+
+/// How many times as long something becomes.
+#[must_use]
+pub fn share(to: f64, from: f64) -> f64 {
+    if from.abs() < 1e-6 { 1.0 } else { to / from }
 }
 
 /// The keys that move a layer from where it is, in the space it is placed in,

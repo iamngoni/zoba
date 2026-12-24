@@ -150,6 +150,15 @@ pub enum Input {
 /// The inputs of a script or shader, by name.
 pub type Inputs = BTreeMap<Name, Input>;
 
+/// Whether what a script or shader is given is an amount such as `$1,840`
+/// rather than a variable. A variable with a name like that is written
+/// `{"var": "1,840"}` there.
+#[must_use]
+pub fn is_amount(text: &str) -> bool {
+    let rest = text.strip_prefix('$').unwrap_or_default();
+    rest.starts_with(|first: char| first.is_ascii_digit() || first == ' ')
+}
+
 pub(crate) fn inputs_from_json(json: &Json) -> Result<Inputs, Expected> {
     object(json, "an object of inputs, such as {\"size\":4}")?
         .iter()
@@ -157,6 +166,7 @@ pub(crate) fn inputs_from_json(json: &Json) -> Result<Inputs, Expected> {
             let input = match json {
                 Json::Number(_) => json.as_f64().and_then(Real::fraction).map(Input::Number),
                 Json::Bool(on) => Some(Input::Toggle(*on)),
+                Json::String(text) if is_amount(text) => Some(Input::Text(text.as_str().into())),
                 Json::String(text) => Some(
                     variable(json).map_or_else(|| Input::Text(text.as_str().into()), Input::Var),
                 ),
@@ -165,11 +175,14 @@ pub(crate) fn inputs_from_json(json: &Json) -> Result<Inputs, Expected> {
                     .map(|item| item.as_f64().and_then(Real::fraction))
                     .collect::<Option<_>>()
                     .map(Input::Numbers),
-                Json::Object(map) => match map.get("text").and_then(Json::as_str) {
-                    Some(text) if map.len() == 1 => Some(Input::Text(text.into())),
-                    _ => None,
-                },
-                Json::Null => None,
+                Json::Object(map) if map.len() == 1 => {
+                    let word = |key: &str| map.get(key).and_then(Json::as_str);
+                    let own = word("text").map(|text| Input::Text(text.into()));
+                    let followed = word("var").map(|name| name.trim_start_matches('$'));
+                    let followed = followed.filter(|name| !name.is_empty());
+                    own.or_else(|| Some(Input::Var(followed?.into())))
+                }
+                Json::Object(_) | Json::Null => None,
             };
             input
                 .map(|input| (name.as_str().into(), input))
@@ -191,13 +204,22 @@ pub(crate) fn inputs_to_json(inputs: &Inputs) -> Json {
             let json = match input {
                 Input::Number(value) => value.to_json(),
                 Input::Toggle(on) => json!(on),
-                // Only a literal that looks like a variable needs wrapping.
-                Input::Text(text) if text.len() > 1 && text.starts_with('$') => {
+                // Only what looks like the other needs wrapping.
+                Input::Text(text)
+                    if text.len() > 1 && text.starts_with('$') && !is_amount(text) =>
+                {
                     json!({"text": **text})
                 }
                 Input::Text(text) => json!(**text),
                 Input::Numbers(values) => values.iter().map(|value| value.to_json()).collect(),
-                Input::Var(name) => json!(format!("${name}")),
+                Input::Var(name) => {
+                    let short = format!("${name}");
+                    if is_amount(&short) {
+                        json!({"var": **name})
+                    } else {
+                        json!(short)
+                    }
+                }
             };
             (name.to_string(), json)
         })

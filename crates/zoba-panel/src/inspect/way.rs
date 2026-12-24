@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
-use zoba_file::{JsonMap, Key, Name, Refs};
+use zoba_file::{JsonMap, Key, Name, Refs, is_amount};
 
 /// One step further in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,11 +113,18 @@ impl Way {
     pub fn follows(&self, value: &Json) -> Option<Name> {
         let name = match value {
             _ if is_literal(self.key) => return None,
+            Json::String(words) if self.is_input() && is_amount(words) => return None,
             Json::String(words) if self.key != Key::Text => words.strip_prefix('$')?,
             Json::Object(map) if map.len() == 1 => map.get("var")?.as_str()?,
             _ => return None,
         };
         (!name.is_empty()).then(|| name.into())
+    }
+
+    /// Whether it is something a script or shader is given.
+    fn is_input(&self) -> bool {
+        let named = |step: &Step| matches!(step, Step::Named(name) if &**name == "inputs");
+        self.key == Key::Inputs || self.steps.iter().any(named)
     }
 
     /// Whether what is there can follow a variable, `value` being what the key
@@ -143,8 +150,7 @@ impl Way {
     /// Words that mean themselves, also where a `$` in front would make them a
     /// variable.
     pub fn say(&self, words: &str) -> Json {
-        let is_input = self.steps.last().is_some() && words.starts_with('$');
-        if is_input {
+        if self.is_input() && words.starts_with('$') && !is_amount(words) {
             json!({"text": words})
         } else {
             json!(words)

@@ -1,0 +1,39 @@
+title: Broadsheet
+about: News and long reads: narrow columns, strong serif headlines, hairlines and one red
+suits: news, newspaper, magazine, journal, article, blog, newsletter, editorial, opinion, reporting, essay, publication
+feels: serious, informed, literary, dense, classic
+display: Frank Ruhl Libre 700
+text: Source Serif 4 400
+label: Libre Franklin 600
+mono: Red Hat Mono 400
+radius: 0 0 0
+border: 1
+shadows: none
+ground: #FFFFFF #111111
+surface: #FFFFFF #181818
+sunken: #F3F3F1 #222221
+line: #DADAD6 #333331
+ink: #121212 #EDEDEA
+ink-soft: #4A4A48 #B5B5B1
+ink-faint: #7B7B78 #858581
+accent: #B3131B #F0635F
+on-accent: #FFFFFF #190404
+second: #1F4E79 #7FB0DC
+good: #1E6B3C #74C493
+warn: #855100 #E5AC55
+bad: #B3131B #F5807B
+---
+Idea: a front page. The size of a headline says how much a story matters, and there is always something small and good in the corner.
+
+Type: Frank Ruhl Libre in 700 for headlines, 56 to 88 for the lead and 20 to 28 for the rest, line height 1.05, tracking "-0.01em". Source Serif 4 at 18 with a line height of 1.55 for reading, in columns of 45 to 65 letters. Libre Franklin at 12 for names, times and sections. An opening may start with a large first letter.
+
+Colour: ink on white. Red marks what is live or breaking and the publication's own mark, and nothing else on the page. Links in a text are ink with a thin line under them.
+
+Space: twelve columns with hairlines between stories, not boxes. Stories share the page unevenly: one takes six columns, two take three. 16 around a rule, 40 between sections.
+
+Pictures: photographs that happened, cropped tight, with a caption and a name. One is large and the others are small, never all the same. Black and white is for the past.
+Prompt: photojournalism, available light, an unposed moment, slight grain, wide angle close to the subject, no text, no logos
+
+Signature: a thick rule over a thin one starts each section, with its name set small to the left of it.
+
+Not: cards with shadows, rounded corners, a category badge on every story, headlines in the middle.
