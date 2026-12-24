@@ -32,7 +32,7 @@ use objc2::{
 };
 use objc2_app_kit::{NSCursor, NSView};
 use objc2_core_foundation::CGSize;
-use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
+use objc2_core_graphics::{CGColor, CGColorSpace, kCGColorSpaceSRGB};
 use objc2_metal::{
     MTLCommandBuffer, MTLCommandQueue, MTLCreateSystemDefaultDevice, MTLDevice, MTLDrawable,
     MTLPixelFormat,
@@ -43,6 +43,7 @@ use skia_safe::{
     gpu::{self, DirectContext, SurfaceOrigin, backend_render_targets, mtl},
 };
 use thiserror::Error;
+use zoba_file::Color;
 use zoba_view::Next;
 
 /// Why a drawing surface could not be made.
@@ -217,6 +218,15 @@ impl Surface {
             mail.viewport = Some(viewport);
             mail.dirty = true;
             self.shared.wake.notify_one();
+        }
+    }
+
+    /// The colour that shows until there is a first frame. The layer would be
+    /// black by itself.
+    pub fn set_ground(&self, ground: Color) {
+        if let Some(layer) = self.view.layer() {
+            let [r, g, b] = [ground.r, ground.g, ground.b].map(|own| f64::from(own) / 255.0);
+            layer.setBackgroundColor(Some(&CGColor::new_srgb(r, g, b, 1.0)));
         }
     }
 

@@ -114,10 +114,11 @@ impl Easel {
         }
     }
 
-    /// The colour that shows for a moment where the canvas has just become
-    /// larger.
+    /// The colour that shows before the first frame, and for a moment where
+    /// the canvas has just become larger.
     pub fn set_ground(&self, ground: zoba_file::Color, cx: &mut App) {
-        if let Self::Live { view, .. } = self {
+        if let Self::Live { surface, view } = self {
+            surface.set_ground(ground);
             view.set_background(paint(ground), cx);
         }
     }
