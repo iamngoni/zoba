@@ -102,6 +102,9 @@ manual_assert_eq = "allow"
 # Line numbers in panics, without the gigabytes full debug info costs.
 debug = "line-tables-only"
 split-debuginfo = "unpacked"
+# Every crate is small enough to be built whole in seconds, and what cargo would
+# keep to build only parts of them takes gigabytes.
+incremental = false
 
 [profile.dev.package."*"]
 # Layout, drawing and text run hot even while developing.

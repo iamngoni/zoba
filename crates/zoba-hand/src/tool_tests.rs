@@ -63,6 +63,38 @@ fn a_large_picture_is_made_smaller() {
 }
 
 #[test]
+fn a_drawing_gets_smaller_with_everything_in_it() {
+    let layer = json!({"type": "frame", "name": "Logo", "w": 400, "h": 100, "clip": true, "children": [
+        {"type": "rect", "x": 20, "y": 40, "w": 60, "h": 20, "radius": 8, "fill": {"paint": "image", "asset": "logo-1"}}]});
+    let mut asset = Asset::text("logo.svg", "image/svg+xml", "<svg/>");
+    asset.id = "logo-1".parse().unwrap();
+    let layer = layer.as_object().unwrap().clone();
+    let ready = Ready::drawing("Logo", layer, (400.0, 100.0), vec![asset]);
+    let mut table = Table::new(&[
+        json!({"id": "card0001", "type": "frame", "x": 0, "y": 0, "w": 200, "h": 200, "fill": "#FFFFFF"}),
+    ]);
+    // As large as it is on the page, and as large as fits in a card.
+    let whole = put(&mut table, &ready);
+    assert_eq!(table.place(&whole), [300.0, 350.0, 400.0, 100.0]);
+    let inside = |table: &Table, id: &str| {
+        let children = table.doc.children(&id.parse().unwrap());
+        table.keys(&children[0].to_string())
+    };
+    assert_eq!(inside(&table, &whole)["radius"], 8);
+    table.pick(&[]);
+    table.hand.put(&ready, Spot::At(100.0, 100.0));
+    table.take_in();
+    let small = table.picked().remove(0);
+    assert_eq!(table.place(&small), [0.0, 75.0, 200.0, 50.0]);
+    let part = inside(&table, &small);
+    assert_eq!(
+        (&part["x"], &part["w"], &part["radius"]),
+        (&json!(10), &json!(30), &json!(4))
+    );
+    assert_eq!(table.doc.assets().count(), 1);
+}
+
+#[test]
 fn a_different_picture_of_the_same_name_stays_what_it_is() {
     let mut table = Table::new(&[]);
     let ready = Ready::picture("Logo", DRAWING.to_vec(), 2000.0).unwrap();
@@ -77,16 +109,6 @@ fn a_different_picture_of_the_same_name_stays_what_it_is() {
     let keys = table.keys(&new);
     assert_ne!(keys["fill"]["asset"], name.as_str());
     assert_eq!(picture_of(&table.doc, &keys).as_bytes(), DRAWING);
-}
-
-#[test]
-fn other_words_stay_when_a_picture_is_renamed() {
-    let mut layer = json!({"fill": ["logo-1", {"asset": "logo-1"}], "text": "my logo-1", "w": 5});
-    rename(&mut layer, "logo-1", "logo-1-2");
-    assert_eq!(
-        layer,
-        json!({"fill": ["logo-1-2", {"asset": "logo-1-2"}], "text": "my logo-1", "w": 5})
-    );
 }
 
 #[test]

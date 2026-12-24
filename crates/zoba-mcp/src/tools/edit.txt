@@ -13,6 +13,7 @@ variables() · setVariables({ink: "#17231F", surface: {light: "#FFF", dark: "#11
 wrap(targets, frame?) → id, puts a frame around layers where they are · unwrap(target) · align(targets, "left"|"center"|"right"|"top"|"middle"|"bottom") · spaceOut(targets, "x"|"y", gap?) · detach(use) · scale(targets, 0.5 or {w: 64}) with letters, borders and corners
 emptySpace({w, h, near?, side?, gap?}) → {x, y} · screenshot(targets, {size: "detail"}) · exportTo(targets, "png", "folder/")
 writeAsset("dots.js", text) → id · readAsset(id) · editAsset(id, [{find, replace}]) → id · addPicture(path) → id
+svg("logo.svg" or "<svg…>", {w: 120}) → a layer to insert, made of shapes · picture("a.jpg", {w: 400}) → a layer that shows it
 useLibrary("kit", "../kit.zob"), then of: "kit:Button"
 print(…) shows values. When nothing is printed, so does the last line, such as find("Total"). A global without const, such as ids = {}, is still there in the next snippet.
 

@@ -52,14 +52,27 @@
     return Object.fromEntries(entries);
   };
 
+  const picture = (from, keys = {}) => host("picture", key(from, "picture"), keys);
+  const isDrawing = (value) => typeof value === "string" && /<svg[\s>]/.test(value);
+  const svg = (source, keys = {}) => host("svg", isObject(source) ? key(source, "svg") : source, keys);
+
+  // An SVG can stand wherever a layer goes.
+  const drawn = (layer) => {
+    if (isDrawing(layer)) return svg(layer);
+    if (!isObject(layer) || !Array.isArray(layer.children)) return layer;
+    return { ...layer, children: layer.children.map(drawn) };
+  };
+
   const insert = (...given) => {
     // Without a place, it goes on the page the user sees.
-    const isNew = (value) => Array.isArray(value) || (isObject(value) && value.id === undefined);
+    const isNew = (value) =>
+      Array.isArray(value) || isDrawing(value) || (isObject(value) && value.id === undefined);
     const isHere = given.length === 1 || isNew(given[0]);
     const [parent, layer, at] = isHere ? [null, ...given] : given;
     const into = parent === null || parent === undefined ? null : key(parent, "insert");
     let to = place(at, "insert");
-    return each(layer, (one) => {
+    return each(layer, (own) => {
+      const one = drawn(own);
       if (!isObject(one)) throw new Error(`insert takes a layer such as {type: "frame"}, not ${shown(one)}`);
       const made = host("insert", into, one, to);
       // Several keep their order.
@@ -77,7 +90,8 @@
     });
   };
 
-  const replace = (target, layer) => {
+  const replace = (target, given) => {
+    const layer = drawn(given);
     if (!isObject(layer)) throw new Error(`replace takes a layer such as {type: "text"}, not ${shown(layer)}`);
     return host("replace", key(target, "replace"), layer);
   };
@@ -267,7 +281,7 @@
     pages, currentPage, selection, addPage, copyPage, movePage, removePage,
     variables, setVariables, renameVariable, axes, setAxes, useStyle,
     detach, scale, wrap, unwrap, align, spaceOut, emptySpace, screenshot, exportTo,
-    assets, readAsset, writeAsset, editAsset, addPicture,
+    assets, readAsset, writeAsset, editAsset, addPicture, picture, svg,
     libraries, useLibrary, removeLibrary, renameDesign,
     // The names that agents know from Pen.
     Insert: insert,

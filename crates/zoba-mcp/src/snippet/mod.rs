@@ -9,6 +9,7 @@
 //! Runs the JavaScript that agents read and change designs with.
 
 mod host;
+mod pictures;
 mod ready;
 mod sizes;
 

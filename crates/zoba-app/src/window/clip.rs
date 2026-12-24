@@ -20,6 +20,8 @@ use gpui_kit::{
 use zoba_draw::{Format, Look as Drawing, encode};
 use zoba_file::Path;
 use zoba_hand::{Copied, Hand, Ready, Spot, name_of as name_of_layer};
+use zoba_image::CantTake;
+use zoba_mcp::Desk;
 use zoba_view::{Behind, Subject, View, Wish};
 
 use super::{
@@ -31,6 +33,9 @@ use crate::{board::Board, picture::read};
 /// The most pixels the longest side of a copied picture has.
 const MOST: u32 = 8_000;
 
+/// A drawing of more layers than this stays a picture.
+const MOST_LAYERS: usize = 4_000;
+
 /// A picture that somebody gives, before it has been looked at.
 enum Given {
     File(PathBuf),
@@ -40,17 +45,52 @@ enum Given {
 
 impl Given {
     /// Reads it, and makes something of it that a design can have.
-    fn read(self, most: f64) -> Result<Ready, String> {
+    fn read(self, desk: &Desk, most: f64) -> Result<Ready, String> {
         let wrong = |error: &dyn std::fmt::Display| format!("the picture can't be used: {error}");
         let (name, bytes) = match self {
             Self::Bytes(bytes) => {
                 let bytes = zoba_image::take_in(bytes).map_err(|error| wrong(&error))?;
-                ("Picture".to_owned(), bytes)
+                (None, bytes)
             }
-            Self::File(path) => read(&path)?,
+            Self::File(path) => {
+                let (name, bytes) = read(&path)?;
+                (Some(name), bytes)
+            }
         };
+        let start = String::from_utf8_lossy(&bytes[..bytes.len().min(1_000)]);
+        if start.contains("<svg") {
+            let drawing = drawing(desk, name.as_deref(), &bytes, most);
+            if let Some(ready) = drawing.map_err(|error| wrong(&error))? {
+                return Ok(ready);
+            }
+        }
+        let name = name.unwrap_or_else(|| "Picture".to_owned());
         Ready::picture(&name, bytes, most).map_err(|error| wrong(&error))
     }
+}
+
+/// An SVG as layers, unless there are too many. It is at most so large.
+fn drawing(
+    desk: &Desk,
+    name: Option<&str>,
+    svg: &[u8],
+    most: f64,
+) -> Result<Option<Ready>, CantTake> {
+    let mut own = desk.drawing(svg, None)?;
+    if own.count() > MOST_LAYERS {
+        return Ok(None);
+    }
+    if own.width.max(own.height) > most {
+        own = desk.drawing(svg, Some((most, most)))?;
+    }
+    let name = own.title.as_deref().or(name).unwrap_or("Drawing");
+    let size = (own.width, own.height);
+    Ok(Some(Ready::drawing(
+        name,
+        own.framed(name),
+        size,
+        own.assets,
+    )))
 }
 
 /// Whether words are a drawing.
@@ -182,9 +222,10 @@ impl Shell {
         let seen = board.read(cx).seen();
         // As large as it is, unless that is more than one can see.
         let most = (seen.w.max(seen.h) * 0.8).round().max(64.0);
+        let desk = self.desk.clone();
         let read = cx.background_spawn(async move {
             all.into_iter()
-                .map(|own| own.read(most))
+                .map(|own| own.read(&desk, most))
                 .collect::<Vec<_>>()
         });
         cx.spawn_in(window, async move |shell, cx| {

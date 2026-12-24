@@ -1052,6 +1052,18 @@ impl Draft {
         id
     }
 
+    /// Keeps what a layer needs that isn't in the design yet, and has the
+    /// layer name it as it is called here.
+    pub fn stock(&mut self, layer: &mut Json, assets: impl IntoIterator<Item = Asset>) {
+        for asset in assets {
+            let asked = asset.id.clone();
+            let here = self.add_asset(asset);
+            if here != asked {
+                rename(layer, asked.as_str(), here.as_str());
+            }
+        }
+    }
+
     /// Takes over what a layer refers to and only a library has, such as the
     /// picture of a component's part that got another look here.
     pub fn bring_assets(&mut self, id: Id) {
@@ -1287,6 +1299,21 @@ impl Draft {
             found.push(format!("and {more} more like these"));
         }
         self.warnings.extend(found);
+    }
+}
+
+/// Changes an asset's ID wherever a layer has it, but never what it says.
+fn rename(json: &mut Json, from: &str, to: &str) {
+    match json {
+        Json::String(word) if word == from => to.clone_into(word),
+        Json::Array(items) => items.iter_mut().for_each(|item| rename(item, from, to)),
+        Json::Object(map) => {
+            let items = map
+                .iter_mut()
+                .filter(|(key, _)| !matches!(&***key, "text" | "name"));
+            items.for_each(|(_, item)| rename(item, from, to));
+        }
+        _ => {}
     }
 }
 

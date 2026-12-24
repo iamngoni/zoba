@@ -1771,6 +1771,27 @@ fn assets_with_the_same_short_id_stay_apart() {
 }
 
 #[test]
+fn a_layer_names_its_assets_as_they_are_called_here() {
+    let asset = |content: &str| Asset {
+        id: "logo-1".parse().unwrap(),
+        ..Asset::text("logo.svg", "image/svg+xml", content)
+    };
+    let mut draft = Draft::new(&blank());
+    draft.add_asset(asset("one"));
+    let mut layer = json!({"type": "frame", "name": "logo-1", "children": [
+        {"type": "rect", "fill": ["#FFFFFF", {"paint": "image", "asset": "logo-1"}]},
+        {"type": "text", "text": "logo-1"},
+        {"type": "text", "text": "my logo-1", "w": 5}]});
+    let before = layer.clone();
+    draft.stock(&mut layer, [asset("one")]);
+    assert_eq!(layer, before);
+    draft.stock(&mut layer, [asset("two")]);
+    let mut wanted = before;
+    wanted["children"][0]["fill"][1]["asset"] = json!("logo-1-2");
+    assert_eq!(layer, wanted);
+}
+
+#[test]
 fn comments_and_assets() {
     let mut draft = draft(&boxes());
     let reply = |text: &str| Reply {

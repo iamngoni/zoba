@@ -401,6 +401,7 @@ impl Hand {
             origin: None,
             area: None,
         };
+        let views = Views::new(self.view().studio());
         self.put_down(&what, &source, spot, |draft, landing, by| {
             let room = landing.room.filter(|_| shrinks);
             let share = room.map_or(1.0, |own| (own.0 / w).min(own.1 / h).min(1.0));
@@ -422,6 +423,7 @@ impl Hand {
                 }
                 x += (ready.size.0 + between(number)) * share;
                 let id = draft.insert_json(&landing.into, at, &Json::Object(layer))?;
+                ready.shrink(draft, &views, id, size)?;
                 at = At::After(id);
                 made.push(id.into());
             }

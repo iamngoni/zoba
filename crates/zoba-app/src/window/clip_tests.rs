@@ -14,7 +14,7 @@ use serde_json::json;
 use super::*;
 use crate::{
     shots::{Shot, dueo},
-    testing::{png, rect},
+    testing::{Room, png, rect},
 };
 
 fn clipboard(shot: &mut Shot) -> ClipboardItem {
@@ -84,14 +84,16 @@ fn words_and_pictures_from_other_programs_are_pasted() {
     let text = shot.keys(&new)["text"].as_str().unwrap().to_owned();
     assert_eq!(text, "Due Friday");
     // A drawing is one, whatever it is called.
-    let drawing = r#"<svg viewBox="0 0 40 20"><rect width="40" height="20"/></svg>"#;
+    let drawing = r#"<svg viewBox="0 0 40 20"><path d="M0 0H40L20 20Z"/></svg>"#;
     give(&mut shot, ClipboardItem::new_string(drawing.to_owned()));
     shot.pick(&[]);
     shot.press("cmd-v");
     shot.settle();
     let new = shot.picked().remove(0);
-    assert_eq!(shot.keys(&new)["fill"]["paint"], "image");
+    assert_eq!(shot.keys(&new)["name"], "Drawing");
     assert_eq!(place(&mut shot, &new)[2..], [40.0, 20.0]);
+    let inside = shot.doc().children(&new.parse().unwrap())[0].to_string();
+    assert_eq!(shot.keys(&inside)["type"], "path");
     let image = Image::from_bytes(ImageFormat::Png, png(60, 30));
     give(&mut shot, ClipboardItem::new_image(&image));
     shot.pick(&[]);
@@ -102,6 +104,33 @@ fn words_and_pictures_from_other_programs_are_pasted() {
     assert_eq!(place(&mut shot, &new)[2..], [60.0, 30.0]);
     assert!(is_drawing(" <?xml version=\"1.0\"?><svg></svg>\n"));
     assert!(!is_drawing("<svg") && !is_drawing("Use <svg></svg>"));
+}
+
+#[test]
+fn a_drawing_with_very_many_layers_stays_a_picture() {
+    let room = Room::new();
+    let dots = |many: usize| {
+        let dots = (0..many).map(|x| format!("<circle cx='{x}' cy='5' r='.4'/>"));
+        let dots: String = dots.collect();
+        format!("<svg viewBox='0 0 9000 10'><title>Dots</title>{dots}</svg>")
+    };
+    let read = |many: usize| Given::Bytes(dots(many).into_bytes()).read(&room.desk, 900.0);
+    let few = read(20).unwrap();
+    assert_eq!(
+        (&*few.name, few.kind(), few.size),
+        ("Dots", "frame", (900.0, 1.0))
+    );
+    let many = read(MOST_LAYERS + 1).unwrap();
+    assert_eq!(
+        (&*many.name, many.kind(), many.size),
+        ("Picture", "rect", (900.0, 1.0))
+    );
+    let wrong = Given::Bytes(b"<svg><g></svg>".to_vec()).read(&room.desk, 900.0);
+    assert!(
+        wrong
+            .unwrap_err()
+            .starts_with("the picture can't be used: the SVG can't be read")
+    );
 }
 
 fn drop_files(shot: &mut Shot, names: &[&str], at: (f32, f32)) {

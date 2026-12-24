@@ -95,7 +95,7 @@ struct Ended {
     odd: Option<String>,
 }
 
-fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
+pub(super) fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
     let what = args.text(&["what", "intent", "reason", "description", "title"])?;
     let is_checked = args.flag(&["check"])?.unwrap_or(true);
     let bench = agent.bench(design);

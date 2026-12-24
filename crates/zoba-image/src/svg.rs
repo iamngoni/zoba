@@ -18,7 +18,7 @@ mod patch;
 mod shape;
 mod words;
 
-use std::mem;
+use std::{collections::BTreeSet, mem, str};
 
 use resvg::{
     tiny_skia::{Rect, Transform},
@@ -51,6 +51,57 @@ pub struct Drawing {
     pub layers: Vec<Json>,
     /// The pictures they show.
     pub assets: Vec<Asset>,
+    /// What it says it is called.
+    pub title: Option<String>,
+}
+
+impl Drawing {
+    /// All of it as one layer, which is as large as the drawing and hides what
+    /// is outside it.
+    #[must_use]
+    pub fn framed(&self, name: &str) -> JsonMap {
+        let mut frame = JsonMap::new();
+        frame.insert("type".to_owned(), json!("frame"));
+        frame.insert("name".to_owned(), json!(name));
+        frame.insert("w".to_owned(), json!(self.width));
+        frame.insert("h".to_owned(), json!(self.height));
+        frame.insert("clip".to_owned(), json!(true));
+        frame.insert("children".to_owned(), json!(self.layers));
+        frame
+    }
+
+    /// The families its words are in.
+    #[must_use]
+    pub fn families(&self) -> BTreeSet<&str> {
+        fn look<'a>(json: &'a Json, found: &mut BTreeSet<&'a str>) {
+            match json {
+                Json::Array(all) => all.iter().for_each(|one| look(one, found)),
+                Json::Object(map) => {
+                    found.extend(map.get("font").and_then(Json::as_str));
+                    let inside = ["children", "runs"].into_iter();
+                    inside
+                        .filter_map(|key| map.get(key))
+                        .for_each(|own| look(own, found));
+                }
+                _ => {}
+            }
+        }
+        let mut found = BTreeSet::new();
+        self.layers.iter().for_each(|layer| look(layer, &mut found));
+        found
+    }
+
+    /// How many layers there are, with those in others.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        fn count(layers: &[Json]) -> usize {
+            let inside = layers
+                .iter()
+                .filter_map(|layer| layer["children"].as_array());
+            layers.len() + inside.map(|own| count(own)).sum::<usize>()
+        }
+        count(&self.layers)
+    }
 }
 
 /// Turns an SVG into layers, as large as it says it is or as large as fits
@@ -84,7 +135,29 @@ pub fn layers_of(
         height,
         layers,
         assets,
+        title: title(svg),
     })
+}
+
+/// What stands in the first `<title>` of an SVG.
+fn title(svg: &[u8]) -> Option<String> {
+    let text = str::from_utf8(svg).ok()?;
+    let (_, rest) = text.split_once("<title")?;
+    let (_, rest) = rest.split_once('>')?;
+    let (title, _) = rest.split_once("</title>")?;
+    let words = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let signs = [
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&#39;", "'"),
+        ("&amp;", "&"),
+    ];
+    let title = signs
+        .iter()
+        .fold(words, |words, (from, to)| words.replace(from, to));
+    let is_short = (1..=60).contains(&title.chars().count());
+    is_short.then_some(title)
 }
 
 struct Reader<'a> {

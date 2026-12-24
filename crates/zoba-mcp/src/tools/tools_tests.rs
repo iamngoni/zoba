@@ -16,7 +16,7 @@ use zoba_engine::{Author, Selection, View};
 use zoba_file::JsonMap;
 
 use super::*;
-use crate::testing::{Asks as _, HOME, Office, button, office, screen};
+use crate::testing::{Asks as _, HOME, Office, button, office, png, screen};
 
 #[test]
 fn every_tool_says_what_it_takes() {
@@ -1059,7 +1059,12 @@ fn a_pen_file_is_brought_in() {
         "{said}"
     );
     let why = agent.refused("import", json!({"from": "app.zob"}));
-    assert!(why.ends_with("app.zob isn't a .pen file"), "{why}");
+    assert!(
+        why.contains("app.zob is a design of Zoba's already"),
+        "{why}"
+    );
+    let why = agent.refused("import", json!({"from": ["app.pen", "kit.pen"]}));
+    assert!(why.ends_with("bring in one at a time"), "{why}");
     assert!(
         agent
             .refused("import", json!({}))
@@ -1070,6 +1075,65 @@ fn a_pen_file_is_brought_in() {
             .refused("import", json!({"from": "gone.pen"}))
             .contains("gone.pen can't be read: ")
     );
+}
+
+#[test]
+fn svgs_and_pictures_are_brought_in() {
+    let (office, design, agent) = office(&[screen()]);
+    let svg =
+        "<svg width='24' height='12'><rect width='24' height='12' rx='3' fill='#1E4B3C'/></svg>";
+    fs::write(office.at("wave-logo.svg"), svg).unwrap();
+    fs::write(office.at("bread.png"), png(60, 30)).unwrap();
+    let wide =
+        json!({"from": ["wave-logo.svg", "bread.png"], "file": HOME, "into": "Card", "w": 48});
+    let said = plain(&office, &agent.told("import", wide));
+    assert!(said.starts_with("In /project/home.zob:\nMade "), "{said}");
+    let doc = design.now().doc;
+    let size = |name: &str| {
+        let layer = doc.layers().find(|layer| layer.name() == name).unwrap();
+        (
+            layer.to_json()["type"].clone(),
+            layer.to_json()["w"].clone(),
+            layer.to_json()["h"].clone(),
+        )
+    };
+    assert_eq!(size("Wave logo"), (json!("frame"), json!(48), json!(24)));
+    assert_eq!(size("Bread"), (json!("rect"), json!(48), json!(24)));
+    let last = design.history(None, 1).remove(0);
+    assert_eq!(
+        &*last.note.unwrap().what,
+        "Imported wave-logo.svg and 1 more"
+    );
+    // Without a design, there is a new one next to the file.
+    let said = plain(
+        &office,
+        &agent.told("import", json!({"from": "wave-logo.svg", "as": "picture"})),
+    );
+    assert!(said.starts_with("In /project/wave-logo.zob:"), "{said}");
+    let made = agent.told("read", json!({"file": "wave-logo.zob"}));
+    assert!(made.contains("rect \"Wave logo\""), "{made}");
+    for (args, why) in [
+        (json!({"from": "wave-logo.svg"}), "wave-logo.zob"),
+        (
+            json!({"from": "notes.txt"}),
+            "notes.txt isn't a .pen file, an SVG or a picture",
+        ),
+        (
+            json!({"from": "bread.png", "file": HOME, "to": "b.zob"}),
+            "use `file` to put it into a design",
+        ),
+        (
+            json!({"from": "bread.png", "file": HOME, "as": "shapes"}),
+            "`as` is layers or picture, not `shapes`",
+        ),
+        (
+            json!({"from": "bread.png", "file": HOME, "into": "Nowhere"}),
+            "Nowhere",
+        ),
+    ] {
+        let said = agent.refused("import", args.clone());
+        assert!(said.contains(why), "{args}: {said}");
+    }
 }
 
 #[test]

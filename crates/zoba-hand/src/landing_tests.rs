@@ -66,6 +66,32 @@ fn it_lands_in_the_innermost_frame() {
 }
 
 #[test]
+fn a_drawing_takes_nothing_in() {
+    let mark = json!({"id": "mark0000", "type": "path", "x": 10, "y": 10, "d": "M0 0H40V40Z", "fill": "#17231F"});
+    let logo = |x: i32, keys: Json| {
+        let mut logo = json!({"id": format!("logo{x:04}"), "type": "frame", "x": x, "w": 100, "h": 100,
+            "children": [{"id": format!("both{x:04}"), "type": "group", "children": [mark.clone()]}, dot(&format!("dot{x:05}"))]});
+        logo["children"][0]["children"][0]["id"] = json!(format!("mark{x:04}"));
+        logo.as_object_mut()
+            .unwrap()
+            .extend(keys.as_object().unwrap().clone());
+        logo
+    };
+    let view = view(&[
+        logo(0, json!({})),
+        logo(200, json!({"fill": "#FFFFFF"})),
+        logo(400, json!({"layout": "row"})),
+    ]);
+    let at = |x: f64, moving: &[&str]| land(&view, (x + 90.0, 90.0), moving).0;
+    assert_eq!(at(0.0, &[]), page().to_string());
+    // What was in it stays in it.
+    assert_eq!(at(0.0, &["dot00000"]), "logo0000");
+    // These hold whatever one puts there.
+    assert_eq!(at(200.0, &[]), "logo0200");
+    assert_eq!(at(400.0, &[]), "logo0400");
+}
+
+#[test]
 fn in_a_layout_it_goes_between_others() {
     let row = json!({"id": "row00000", "type": "frame", "x": 100, "y": 100, "layout": "row",
         "gap": 10, "padding": 20, "children": dots(3)});

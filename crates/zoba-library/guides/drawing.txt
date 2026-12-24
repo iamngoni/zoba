@@ -103,7 +103,8 @@ print(get(card, { depth: 1 }).children.length);
 
 ## Pictures, icons and drawings
 
-- `addPicture("photos/table.jpg")` gives an asset's ID for `{paint: "image", asset: id}`.
+- `addPicture("photos/table.jpg")` gives an asset's ID for `{paint: "image", asset: id}`. `insert(card, picture("photos/table.jpg", {w: 400}))` puts in a layer that shows it.
+- `insert(card, svg("logo.svg", {w: 120}))` puts in an SVG as shapes that can be edited, and so does the text of one: `insert(card, "<svg viewBox=\"0 0 24 24\">…</svg>")`, also among `children`. `replace(layer, svg(layer))` turns a layer that shows an SVG into its shapes.
 - Icons: `{type: "icon", icon: "house"}` from Lucide, or `pack: "phosphor"`, `"feather"`, `"material-rounded"`. A name that isn't there gets suggestions.
 - Your own drawing: `{type: "path", d: "M0 12 L24 12", box: [0, 0, 24, 24], w: 24, h: 24, stroke: {paint: "$ink", width: 2, cap: "round"}}`.
 - Ready-made shaders and scripts go in by name: `{paint: "shader", asset: "zoba:paper"}` and `{type: "script", asset: "zoba:contours", w: 600, h: 300}`. The guides `shaders` and `scripts` list them.

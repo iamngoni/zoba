@@ -24,6 +24,7 @@ mod camera;
 pub mod connect;
 mod desk;
 mod door;
+mod drawing;
 mod export;
 mod news;
 mod relay;

@@ -165,12 +165,32 @@ fn innermost<'a>(
                 .any(|own| cargo.moving.contains(own))
         };
         match &node.shape {
-            Shape::Frame => node.of.is_none(),
+            Shape::Frame => node.of.is_none() && (is_own() || !is_artwork(node)),
             Shape::Group { .. } => is_own() && placed.own().holds(x, y),
             _ => false,
         }
     };
     (holds && is_big_enough).then_some(placed)
+}
+
+/// Whether a frame is a drawing, such as a logo: only shapes, on nothing, and
+/// at least one of them drawn. What is dragged across it doesn't become a part
+/// of it.
+fn is_artwork(node: &Node) -> bool {
+    fn look(node: &Node, has_path: &mut bool) -> bool {
+        *has_path |= matches!(node.shape, Shape::Path { .. });
+        match node.shape {
+            Shape::Rect | Shape::Ellipse { .. } | Shape::Polygon { .. } | Shape::Path { .. } => {
+                true
+            }
+            Shape::Group { .. } => node.children.iter().all(|own| look(own, has_path)),
+            _ => false,
+        }
+    }
+    let is_bare = node.fills.is_empty() && node.borders.is_empty();
+    let is_free = node.layout.mode == LayoutMode::Free;
+    let mut has_path = false;
+    is_bare && is_free && node.children.iter().all(|own| look(own, &mut has_path)) && has_path
 }
 
 /// Where in a layout something at a point goes, and the line that shows it, in

@@ -11,8 +11,9 @@
 use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
-use zoba_doc::Draft;
-use zoba_file::{Asset, JsonMap, NotAPicture};
+use zoba_doc::{Draft, EditError};
+use zoba_file::{Asset, Id, JsonMap, NotAPicture};
+use zoba_view::Views;
 
 /// What a hand can do with the canvas.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,7 +68,18 @@ pub struct Ready {
     /// Pictures and scripts that it needs.
     assets: Vec<Asset>,
     /// Whether it gets smaller to fit in what it is put in.
-    shrinks: bool,
+    shrinks: Shrinks,
+}
+
+/// How something gets smaller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shrinks {
+    /// It stays as large as it is.
+    No,
+    /// Its width and height change.
+    Box,
+    /// Everything in it gets smaller.
+    Whole,
 }
 
 impl Ready {
@@ -80,7 +92,18 @@ impl Ready {
             layer,
             size,
             assets: Vec::new(),
-            shrinks: false,
+            shrinks: Shrinks::No,
+        }
+    }
+
+    /// A drawing that is made of layers. It gets smaller as a picture does,
+    /// with everything in it.
+    #[must_use]
+    pub fn drawing(name: &str, layer: JsonMap, size: (f64, f64), assets: Vec<Asset>) -> Self {
+        Self {
+            assets,
+            shrinks: Shrinks::Whole,
+            ..Self::new(name, layer, size)
         }
     }
 
@@ -113,7 +136,7 @@ impl Ready {
             _ => JsonMap::new(),
         };
         let mut own = Self::new(name, layer, size).with(asset);
-        own.shrinks = true;
+        own.shrinks = Shrinks::Box;
         Ok(own)
     }
 
@@ -125,14 +148,18 @@ impl Ready {
     }
 
     /// How big what it goes into has to be at least.
-    pub(crate) const fn needs(&self) -> (f64, f64) {
-        if self.shrinks { (0.0, 0.0) } else { self.size }
+    pub(crate) fn needs(&self) -> (f64, f64) {
+        if self.shrinks == Shrinks::No {
+            self.size
+        } else {
+            (0.0, 0.0)
+        }
     }
 
     /// How big it is in something with this much room.
     pub(crate) fn size_in(&self, room: Option<(f64, f64)>) -> (f64, f64) {
         let (w, h) = self.size;
-        match room.filter(|_| self.shrinks) {
+        match room.filter(|_| self.shrinks != Shrinks::No) {
             Some(room) => self.scaled((room.0 / w).min(room.1 / h).min(1.0)),
             None => self.size,
         }
@@ -147,30 +174,31 @@ impl Ready {
     /// The layer in a certain size, once the design has everything it needs.
     pub(crate) fn layer(&self, draft: &mut Draft, size: (f64, f64)) -> JsonMap {
         let mut layer = Json::Object(self.layer.clone());
-        if self.shrinks {
+        if self.shrinks == Shrinks::Box {
             layer["w"] = json!(size.0);
             layer["h"] = json!(size.1);
         }
-        for asset in &self.assets {
-            let here = draft.add_asset(asset.clone());
-            if here != asset.id {
-                rename(&mut layer, asset.id.as_str(), here.as_str());
-            }
-        }
+        draft.stock(&mut layer, self.assets.iter().cloned());
         match layer {
             Json::Object(map) => map,
             _ => JsonMap::new(),
         }
     }
-}
 
-/// Changes one word to another wherever it stands by itself.
-fn rename(json: &mut Json, from: &str, to: &str) {
-    match json {
-        Json::String(word) if word == from => to.clone_into(word),
-        Json::Array(items) => items.iter_mut().for_each(|item| rename(item, from, to)),
-        Json::Object(map) => map.values_mut().for_each(|item| rename(item, from, to)),
-        _ => {}
+    /// Makes the layer it became smaller, if that takes more than another
+    /// width and height.
+    pub(crate) fn shrink(
+        &self,
+        draft: &mut Draft,
+        views: &Views,
+        id: Id,
+        size: (f64, f64),
+    ) -> Result<(), EditError> {
+        let by = size.0 / self.size.0;
+        if self.shrinks != Shrinks::Whole || (by - 1.0).abs() < 1e-6 {
+            return Ok(());
+        }
+        views.scale(draft, &id.into(), by)
     }
 }
 

@@ -12,15 +12,15 @@ use std::{fs, path::PathBuf, sync::LazyLock};
 
 use serde_json::{Value as Json, json};
 use skia_safe::{
-    AlphaType, ColorSpace, ColorType, Data, ImageInfo, image::CachingHint,
-    images::deferred_from_encoded_data,
+    AlphaType, Color as Ink, ColorSpace, ColorType, Data, ImageInfo, image::CachingHint,
+    images::deferred_from_encoded_data, surfaces,
 };
 use tempfile::TempDir;
 use zoba_doc::{
     Document,
     testing::{design, map},
 };
-use zoba_draw::Stock;
+use zoba_draw::{Format, Stock, encode};
 use zoba_engine::{Author, Clock, Design, Engine, Places};
 use zoba_view::Studio;
 
@@ -162,6 +162,13 @@ pub(crate) fn button() -> [Json; 2] {
             "set": {"label": "Pay rent"},
         }),
     ]
+}
+
+/// A picture as a file, in one colour.
+pub(crate) fn png(w: i32, h: i32) -> Vec<u8> {
+    let mut surface = surfaces::raster_n32_premul((w, h)).unwrap();
+    surface.canvas().clear(Ink::from_rgb(47, 158, 128));
+    encode(&surface.image_snapshot(), Format::Png).unwrap()
 }
 
 /// A picture, taken apart.

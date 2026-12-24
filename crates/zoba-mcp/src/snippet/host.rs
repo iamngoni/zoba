@@ -36,7 +36,7 @@ const GAP: f64 = 80.0;
 
 /// Does what a snippet asks for.
 pub(crate) struct Hands<'a> {
-    agent: &'a Agent,
+    pub(super) agent: &'a Agent,
     pub(super) draft: Draft,
     pub(super) views: Views,
     around: &'a Surroundings,
@@ -1100,6 +1100,8 @@ impl Host for Hands<'_> {
                 let asset = read_picture(&self.agent.place(&from))?;
                 Ok(json!(self.draft.add_asset(asset).as_str()))
             }
+            "svg" => self.svg(given),
+            "picture" => self.picture(given),
             "useStyle" => self.use_style(given),
             "useLibrary" => self.use_library(given),
             "removeLibrary" => {

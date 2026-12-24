@@ -14,6 +14,7 @@
 use serde_json::{Value as Json, json};
 use zoba_doc::{Draft, EditError, Rect};
 use zoba_file::{JsonMap, Path};
+use zoba_view::Views;
 
 use super::{
     between,
@@ -197,6 +198,10 @@ impl Drawing {
         }
         let into = &self.landing.into;
         let id = draft.insert_json(into, self.landing.at, &Json::Object(layer))?;
+        if let Tool::Put(ready) = &self.tool {
+            let views = Views::new(self.base.view.studio());
+            ready.shrink(draft, &views, id, ready.size_in(self.landing.room))?;
+        }
         if shape == Some(Shape::Frame) && self.is_drawn && !self.landing.flows {
             self.gather(draft, &id.into(), &area)?;
         }
