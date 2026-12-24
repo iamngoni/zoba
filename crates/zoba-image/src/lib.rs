@@ -9,8 +9,11 @@
 //! Pictures for designs.
 
 mod cut;
+mod found;
 mod mask;
+mod net;
 mod pixels;
+mod score;
 mod svg;
 mod take;
 #[cfg(test)]
@@ -18,6 +21,8 @@ mod testing;
 mod trace;
 
 pub use cut::{CantCut, cut_out};
+pub use found::{CantFind, Found, Seen, Wanted, find, see};
+pub use net::{CantFetch, Net, Reach, Web};
 pub use pixels::Pixels;
 pub use svg::{Drawing, layers_of};
 pub use take::{CantTake, take_in};

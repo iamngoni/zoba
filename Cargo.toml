@@ -70,6 +70,7 @@ objc2-metal = "0.3"
 objc2-quartz-core = "0.3"
 # Cuts out what a photo shows.
 objc2-vision = { version = "0.3", default-features = false, features = [
+  "VNCalculateImageAestheticsScoresRequest",
   "VNGenerateForegroundInstanceMaskRequest",
   "VNObservation",
   "VNRequest",

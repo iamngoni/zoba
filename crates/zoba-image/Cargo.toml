@@ -10,6 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
 imagesize.workspace = true
 objc2.workspace = true
 objc2-core-video.workspace = true
@@ -21,6 +22,7 @@ serde_json.workspace = true
 skia-safe.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+ureq.workspace = true
 zoba-doc.workspace = true
 zoba-draw.workspace = true
 zoba-file.workspace = true
@@ -28,7 +30,6 @@ zoba-fonts.workspace = true
 zoba-layout.workspace = true
 
 [dev-dependencies]
-base64.workspace = true
 fastrand.workspace = true
 proptest.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }

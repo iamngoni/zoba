@@ -9804,6 +9804,7 @@ dependencies = [
  "skia-safe",
  "tempfile",
  "thiserror 2.0.24",
+ "ureq",
  "zoba-doc",
  "zoba-draw",
  "zoba-file",
