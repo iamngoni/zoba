@@ -20,7 +20,7 @@ use std::{
 };
 
 use zoba_doc::{Delta, Document, Used};
-use zoba_file::{Bind, Id, Key, Path, Value};
+use zoba_file::{Bind, Id, Key, Path, Theme, Value};
 
 use crate::{Laid, Studio};
 
@@ -29,6 +29,10 @@ use crate::{Laid, Studio};
 pub struct View {
     studio: Studio,
     doc: Document,
+    /// What it is seen in where the design doesn't say.
+    theme: Theme,
+    /// The design as it looks in that.
+    shown: Document,
     /// The fonts there were when it was made.
     fonts: u64,
     /// The layers on its pages. `None` inside is one that isn't shown.
@@ -36,12 +40,13 @@ pub struct View {
 }
 
 impl View {
-    fn new(studio: &Studio, doc: &Document, before: Option<&Self>) -> Self {
+    fn new(studio: &Studio, doc: &Document, theme: &Theme, before: Option<&Self>) -> Self {
         let fonts = studio.stock().fonts.version();
         let pages = doc.pages().iter();
         let ids = pages.flat_map(|page| doc.children(&page.id.into()));
         let mut tops: HashMap<Id, OnceLock<_>> = ids.map(|id| (*id, OnceLock::new())).collect();
-        if let Some(before) = before.filter(|before| before.has_the_same_libraries(doc)) {
+        let is_like = |before: &&Self| before.theme == *theme && before.has_the_same_libraries(doc);
+        if let Some(before) = before.filter(is_like) {
             let touched = Delta::between(&before.doc, doc).touched(&before.doc, doc);
             let nothing = Used::default();
             for (id, laid) in &before.tops {
@@ -70,6 +75,8 @@ impl View {
         Self {
             studio: studio.clone(),
             doc: doc.clone(),
+            theme: theme.clone(),
+            shown: doc.seen_in(theme),
             fonts,
             tops,
         }
@@ -88,8 +95,9 @@ impl View {
     }
 
     /// Whether this is what a design looks like, with the fonts there are.
-    fn is_of(&self, doc: &Document) -> bool {
+    fn is_of(&self, doc: &Document, theme: &Theme) -> bool {
         self.fonts == self.studio.stock().fonts.version()
+            && self.theme == *theme
             && self.has_the_same_libraries(doc)
             && Delta::between(&self.doc, doc).is_empty()
     }
@@ -98,6 +106,13 @@ impl View {
     #[must_use]
     pub const fn doc(&self) -> &Document {
         &self.doc
+    }
+
+    /// The theme it is seen in where the design doesn't say. Axes that aren't
+    /// in it have their first value.
+    #[must_use]
+    pub const fn theme(&self) -> &Theme {
+        &self.theme
     }
 
     /// The studio it was laid out in.
@@ -128,7 +143,7 @@ impl View {
                     laid.get_or_init(|| {
                         self.studio.count();
                         let scripts = self.studio.scripts();
-                        let laid = Laid::new(&self.doc, *id, artist, scripts, self.fonts);
+                        let laid = Laid::new(&self.shown, *id, artist, scripts, self.fonts);
                         laid.map(Arc::new)
                     });
                 }
@@ -164,6 +179,7 @@ impl View {
 #[derive(Debug)]
 pub struct Views {
     studio: Studio,
+    theme: Theme,
     last: Mutex<Option<Arc<View>>>,
 }
 
@@ -173,8 +189,15 @@ impl Views {
     pub fn new(studio: &Studio) -> Self {
         Self {
             studio: studio.clone(),
+            theme: Theme::default(),
             last: Mutex::default(),
         }
+    }
+
+    /// Looks at the design in a theme from now on, where the design itself
+    /// doesn't say. This changes nothing about the design.
+    pub fn see_in(&mut self, theme: Theme) {
+        self.theme = theme;
     }
 
     fn last(&self) -> MutexGuard<'_, Option<Arc<View>>> {
@@ -185,10 +208,11 @@ impl Views {
     #[must_use]
     pub fn of(&self, doc: &Document) -> Arc<View> {
         let mut last = self.last();
-        if let Some(view) = last.as_ref().filter(|view| view.is_of(doc)) {
+        let own = last.as_ref();
+        if let Some(view) = own.filter(|view| view.is_of(doc, &self.theme)) {
             return Arc::clone(view);
         }
-        let view = Arc::new(View::new(&self.studio, doc, last.as_deref()));
+        let view = Arc::new(View::new(&self.studio, doc, &self.theme, last.as_deref()));
         *last = Some(Arc::clone(&view));
         view
     }
@@ -200,6 +224,7 @@ impl Views {
         let last = self.last().clone();
         Self {
             studio: self.studio.clone(),
+            theme: self.theme.clone(),
             last: Mutex::new(last),
         }
     }

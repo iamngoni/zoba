@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use zoba_doc::{Delta, Document, Draft, EditError, Rect};
 use zoba_draw::Artist;
-use zoba_file::{Id, IdMaker, Path};
+use zoba_file::{Id, IdMaker, Path, Theme};
 use zoba_view::{Camera, Studio, View, Views};
 
 use crate::{
@@ -191,6 +191,18 @@ impl Hand {
         }
         self.forget_the_gone();
         self.settle_typing();
+    }
+
+    /// Shows the design in a theme, where the design itself doesn't say. This
+    /// changes nothing about the design.
+    pub fn see_in(&mut self, theme: Theme) {
+        self.stop_typing();
+        self.keep_tried();
+        self.cancel();
+        let doc = self.now.doc().clone();
+        self.views.see_in(theme);
+        self.now = self.views.of(&doc);
+        self.forget_the_gone();
     }
 
     /// Lets go of layers that aren't there any more.

@@ -295,3 +295,61 @@ fn a_screen_that_moves_is_not_laid_out_again() {
         assert!((kept.x - laid.x).abs() < 1e-3 && (kept.bottom() - laid.bottom()).abs() < 1e-3);
     }
 }
+
+/// A dark and a light rectangle, one of which says what it is seen in.
+fn themed() -> Document {
+    changed(&design(&[]), |draft| {
+        draft.set_axes(&map(
+            &json!({"mode": ["light", "dark"], "density": ["cosy"]}),
+        ))?;
+        let paper = json!({"paper": {"light": "#FFFFFF", "dark": "#111111"}});
+        draft.set_vars(&map(&paper))?;
+        for (id, theme) in [
+            ("free0000", json!({})),
+            ("fixed000", json!({"mode": "light"})),
+        ] {
+            let layer = json!({"id": id, "type": "rect", "w": 5, "h": 5, "fill": "$paper",
+                               "theme": theme});
+            draft.insert_json(&path("page0001"), At::End, &layer)?;
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn a_design_can_be_seen_in_another_theme_without_changing_it() {
+    let doc = themed();
+    let mut views = Views::new(&studio());
+    let colors = |view: &View| -> Vec<String> {
+        let tops = view.page(page());
+        let fills = tops.iter().map(|laid| format!("{:?}", laid.node.fills));
+        fills.collect()
+    };
+    let light = views.of(&doc);
+    let [free, fixed] = &colors(&light)[..] else {
+        panic!("two rectangles");
+    };
+    assert_eq!(free, fixed);
+    let dark = Theme::default().with(&Theme([("mode".into(), "dark".into())].into()));
+    views.see_in(dark.clone());
+    let seen = views.of(&doc);
+    assert_eq!(seen.theme(), &dark);
+    assert_eq!(seen.doc(), &doc, "the design is the same");
+    let [now, still] = &colors(&seen)[..] else {
+        panic!("two rectangles");
+    };
+    assert_ne!(now, free);
+    assert_eq!(still, fixed, "it says itself what it is seen in");
+    assert!(Arc::ptr_eq(&seen, &views.branch().of(&doc)));
+    // One that isn't there changes nothing.
+    views.see_in(Theme(
+        [
+            ("mode".into(), "dusk".into()),
+            ("size".into(), "big".into()),
+        ]
+        .into(),
+    ));
+    assert_eq!(colors(&views.of(&doc)), colors(&light));
+    views.see_in(Theme::default());
+    assert_eq!(colors(&views.of(&doc)), colors(&light));
+}

@@ -8,7 +8,7 @@
 
 use proptest::{prelude::*, test_runner::RngSeed};
 use serde_json::{Value as Json, json};
-use zoba_doc::testing::{PAGE, path};
+use zoba_doc::testing::{PAGE, map, path};
 use zoba_file::Key;
 
 use super::*;
@@ -970,6 +970,25 @@ impl Table {
             }
         }
     }
+}
+
+#[test]
+fn a_page_seen_in_another_theme_is_changed_as_the_design_it_is() {
+    let mut table = Table::new(&[rect("box00000", 10, 10, 40, 40)]);
+    table.edit(|draft| {
+        draft.set_axes(&map(&json!({"mode": ["light", "dark"]})))?;
+        draft.set_vars(&map(
+            &json!({"paper": {"light": "#FFFFFF", "dark": "#111111"}}),
+        ))
+    });
+    let dark = zoba_file::Theme([("mode".into(), "dark".into())].into());
+    table.hand.see_in(dark.clone());
+    assert_eq!(table.hand.view().theme(), &dark);
+    table.drag((30.0, 30.0), (60.0, 30.0));
+    assert_eq!(table.at("box00000"), (40.0, 10.0));
+    let axes = table.doc.axes();
+    assert_eq!(&*axes[0].values[0], "light", "the first is still the first");
+    assert_eq!(table.hand.view().theme(), &dark, "it is still seen in it");
 }
 
 proptest! {

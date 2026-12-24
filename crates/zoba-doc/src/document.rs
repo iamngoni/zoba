@@ -276,6 +276,25 @@ impl Document {
         self.linked = linked;
     }
 
+    /// The same design as it looks when nothing in it says otherwise than
+    /// `theme`. Only for looking at: it isn't the design any more.
+    #[must_use]
+    pub fn seen_in(&self, theme: &Theme) -> Self {
+        let mut doc = self.clone();
+        if theme.0.is_empty() {
+            return doc;
+        }
+        for axis in Arc::make_mut(&mut doc.axes) {
+            let wanted = theme.0.get(&axis.name);
+            let at = wanted.and_then(|wanted| axis.values.iter().position(|own| own == wanted));
+            // The first is the one that is used.
+            if let Some(at) = at {
+                axis.values[..=at].rotate_right(1);
+            }
+        }
+        doc
+    }
+
     /// Its axes, such as light and dark.
     #[must_use]
     pub fn axes(&self) -> &[Axis] {

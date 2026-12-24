@@ -521,12 +521,66 @@ fn knows_which_of_a_designs_own_lines_changed() {
     assert_eq!(changes(&layer), (false, false));
 }
 
+#[test]
+fn a_change_by_hand_has_the_last_word() {
+    let doc = design(&[
+        json!({"id": "card0001", "type": "frame", "x": 0, "fill": "#FFFFFF", "children": [
+            {"id": "label001", "type": "text", "text": "Rent"}
+        ]}),
+        json!({"id": "other001", "type": "frame", "x": 500}),
+    ]);
+    let change = |keys: Json| edit(&doc, update("card0001", keys));
+    let (_, mine) = change(json!({"x": 40, "w": 300}));
+    let (theirs, _) = change(json!({"x": 7, "fill": "#000000", "w": 300}));
+    let all = mine.impose(&theirs);
+    let card = all.layer(id("card0001")).expect("the card").to_json();
+    assert_eq!(card["x"], json!(40), "what both changed");
+    assert_eq!(card["fill"], json!("#000000"), "what only they changed");
+    let kept = mine.apply(&theirs, Removing::Always).kept;
+    assert_eq!(kept, [Kept::Key(id("card0001"), Key::X)]);
+
+    // The same goes for where a layer is, and what is in a list.
+    let moved = |to: &str| {
+        edit(&doc, |draft| {
+            draft
+                .move_to(&path("label001"), &path(to), At::End)
+                .expect("a move");
+        })
+    };
+    let ((_, mine), (theirs, _)) = (moved(PAGE), moved("other001"));
+    let all = mine.impose(&theirs);
+    assert_eq!(all.layer(id("label001")).expect("it").parent, path(PAGE));
+    let ink = |color: &str| {
+        edit(&doc, |draft| {
+            draft
+                .set_vars(&map(&json!({ "ink": color })))
+                .expect("a variable");
+        })
+    };
+    let ((after, mine), (theirs, _)) = (ink("#111111"), ink("#EEEEEE"));
+    assert_eq!(mine.impose(&theirs).var("ink"), after.var("ink"));
+
+    // What is gone stays gone.
+    let (gone, _) = edit(&doc, |draft| {
+        draft
+            .remove(&path("card0001"), Users::Refuse)
+            .expect("it goes");
+    });
+    let (_, mine) = change(json!({"x": 40}));
+    assert_eq!(mine.impose(&gone), gone);
+}
+
 /// Plays edits one after another, keeping what each changed.
 fn play_all(start: &Document, edits: &[testing::Edit]) -> (Document, Vec<Delta>) {
+    play_as(100, start, edits)
+}
+
+/// The same for one of several people, whose new layers have other IDs.
+fn play_as(who: u64, start: &Document, edits: &[testing::Edit]) -> (Document, Vec<Delta>) {
     let mut doc = start.clone();
     let mut done = Vec::new();
     for (at, edit) in edits.iter().enumerate() {
-        if let Some((next, delta)) = testing::play(&doc, edit, at as u64 + 100) {
+        if let Some((next, delta)) = testing::play(&doc, edit, at as u64 + who) {
             next.check()
                 .unwrap_or_else(|broken| panic!("{edit:?}: {}", broken.0));
             assert_eq!(delta.apply(&doc, Removing::Always).doc, next, "{edit:?}");
@@ -558,6 +612,32 @@ proptest! {
             doc = delta.reversed().apply(&doc, Removing::Always).doc;
         }
         prop_assert_eq!(&doc, &end, "and redoing it all gives back the end");
+    }
+
+    #[test]
+    fn what_is_made_by_hand_is_there_whatever_others_did(mine in testing::edits(8), theirs in testing::edits(8)) {
+        let start = boxes();
+        let (mine, _) = play_as(100, &start, &mine);
+        let (theirs, _) = play_as(200, &start, &theirs);
+        let change = Delta::between(&start, &mine);
+        let all = change.impose(&theirs);
+        if let Err(broken) = all.check() {
+            prop_assert!(false, "{}", broken.0);
+        }
+        for (id, change) in &change.layers {
+            let (Some(before), Some(after)) = (&change.before, &change.after) else {
+                continue;
+            };
+            let Some(now) = all.layer(*id) else { continue };
+            for key in changed_keys(before, after) {
+                let is_list = |value: Option<&Value>| matches!(
+                    value, Some(Value::Set(_) | Value::Overrides(_) | Value::Theme(_))
+                );
+                if !is_list(before.get(key)) && !is_list(after.get(key)) {
+                    prop_assert_eq!(now.get(key), after.get(key), "{} of {}", key, id);
+                }
+            }
+        }
     }
 
     #[test]

@@ -232,7 +232,7 @@ acts! {
     }
     View: {
         /// Closer.
-        ZoomIn = "Zoom in", ["cmd-=", "=", "+"], "closer bigger";
+        ZoomIn = "Zoom in", ["cmd-=", "cmd-shift-=", "=", "shift-="], "closer bigger";
         /// Farther.
         ZoomOut = "Zoom out", ["cmd--", "-"], "farther smaller";
         /// As big as it is.

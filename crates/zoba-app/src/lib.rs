@@ -8,4 +8,10 @@
 
 //! The Zoba window: GPUI panels around a canvas that Skia draws.
 
+pub mod board;
 pub mod canvas;
+pub mod keys;
+pub mod look;
+pub mod picture;
+#[cfg(test)]
+mod testing;

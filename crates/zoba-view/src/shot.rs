@@ -14,7 +14,7 @@ use skia_safe::{Canvas, Image};
 use thiserror::Error;
 use zoba_doc::{Rect, VarTable};
 use zoba_draw::{Artist, CantExport, Look, Page, Shot};
-use zoba_file::{Color, Id, Path, Theme};
+use zoba_file::{Color, Id, Path};
 
 use crate::{Affine, Laid, View};
 
@@ -157,7 +157,7 @@ impl View {
     pub fn behind(&self, page: Id) -> Option<Color> {
         let background = self.doc().page(page)?.background.as_ref()?;
         let table = VarTable::new(self.doc());
-        table.color(background, &table.theme(&Theme::default()))
+        table.color(background, &table.theme(self.theme()))
     }
 
     /// The layers on pages that have to be laid out before a picture can be

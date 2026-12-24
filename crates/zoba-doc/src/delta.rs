@@ -381,12 +381,25 @@ impl Delta {
     /// Makes the same change to a design that may have moved on.
     #[must_use]
     pub fn apply(&self, now: &Document, removing: Removing) -> Applied {
+        self.work_on(now, removing, false)
+    }
+
+    /// Makes the same change to a design that has gone on since, and has the
+    /// last word wherever somebody changed the same thing. This is for what
+    /// the user does by hand. Only layers that are gone stay gone.
+    #[must_use]
+    pub fn impose(&self, now: &Document) -> Document {
+        self.work_on(now, Removing::Always, true).doc
+    }
+
+    fn work_on(&self, now: &Document, removing: Removing, wins: bool) -> Applied {
         let mut work = Work {
             delta: self,
             now,
             doc: now.clone(),
             kept: BTreeSet::new(),
             removing,
+            wins,
         };
         work.lists();
         work.put_back();
@@ -441,6 +454,8 @@ struct Work<'a> {
     doc: Document,
     kept: BTreeSet<Kept>,
     removing: Removing,
+    /// Whether it has the last word on what somebody changed since.
+    wins: bool,
 }
 
 impl Work<'_> {
@@ -448,12 +463,12 @@ impl Work<'_> {
     /// until nothing is on them or follows them.
     fn lists(&mut self) {
         if let Some((before, after)) = &self.delta.header {
-            if self.doc.header.name == before.name {
+            if self.wins || self.doc.header.name == before.name {
                 self.doc.header.name.clone_from(&after.name);
             } else if self.doc.header.name != after.name {
                 self.kept.insert(Kept::Name);
             }
-            if self.doc.header.extra == before.extra {
+            if self.wins || self.doc.header.extra == before.extra {
                 self.doc.header.extra.clone_from(&after.extra);
             }
         }
@@ -474,6 +489,7 @@ impl Work<'_> {
                 &self.doc.libraries,
                 |library| library.name.clone(),
                 Gone::Drop,
+                self.wins,
             );
             self.doc.libraries = list.into();
             self.kept.extend(kept.into_iter().map(Kept::Library));
@@ -485,6 +501,7 @@ impl Work<'_> {
                 &self.doc.axes,
                 |axis| axis.name.clone(),
                 Gone::Drop,
+                self.wins,
             );
             self.doc.axes = list.into();
             self.kept.extend(kept.into_iter().map(Kept::Axis));
@@ -496,13 +513,20 @@ impl Work<'_> {
                 &self.doc.vars,
                 |var| var.name.clone(),
                 Gone::Wait,
+                self.wins,
             );
             self.doc.vars = list.into();
             self.kept.extend(kept.into_iter().map(Kept::Var));
         }
         if let Some((before, after)) = &self.delta.pages {
-            let (list, kept) =
-                merge_list(before, after, &self.doc.pages, |page| page.id, Gone::Wait);
+            let (list, kept) = merge_list(
+                before,
+                after,
+                &self.doc.pages,
+                |page| page.id,
+                Gone::Wait,
+                self.wins,
+            );
             self.doc.pages = list.into();
             self.kept.extend(kept.into_iter().map(Kept::Page));
         }
@@ -553,17 +577,18 @@ impl Work<'_> {
             };
             let mut layer = (*now).clone();
             if before.kind != after.kind {
-                if now.kind == before.kind {
+                if self.wins || now.kind == before.kind {
                     layer.kind = after.kind.clone();
                 } else if now.kind != after.kind {
                     self.kept.insert(Kept::Layer(*id));
                 }
             }
-            if before.extra != after.extra && now.extra == before.extra {
+            if before.extra != after.extra && (self.wins || now.extra == before.extra) {
                 layer.extra.clone_from(&after.extra);
             }
             for key in changed_keys(before, after) {
-                let (value, clash) = merge(before.get(key), after.get(key), now.get(key));
+                let own = [before.get(key), after.get(key), now.get(key)];
+                let (value, clash) = merge(own, self.wins);
                 match value {
                     Some(value) => layer.set(key, value),
                     None => {
@@ -578,7 +603,7 @@ impl Work<'_> {
                 self.doc.put(layer);
             }
             if before.parent != after.parent && now.parent != after.parent {
-                let fits = now.parent == before.parent
+                let fits = (self.wins || now.parent == before.parent)
                     && self.doc.has_room(&after.parent)
                     && !self.doc.is_inside(after.parent.first(), *id);
                 if fits {
@@ -684,7 +709,7 @@ impl Work<'_> {
                     }
                 }
                 (Some(before), Some(after), Some(now)) => {
-                    let (comment, clash) = merge_comment(before, after, &now);
+                    let (comment, clash) = merge_comment(before, after, &now, self.wins);
                     if self.doc.page_of(comment.on).is_some() {
                         self.doc.comments.insert(*id, comment.into());
                     }
@@ -783,18 +808,14 @@ impl Work<'_> {
 ///
 /// Values set by name, overrides and themes are lists of separate choices, so
 /// each entry is looked at on its own.
-fn merge(
-    before: Option<&Value>,
-    after: Option<&Value>,
-    now: Option<&Value>,
-) -> (Option<Value>, bool) {
+fn merge(all: [Option<&Value>; 3], wins: bool) -> Merged<Value> {
+    let [before, after, now] = all;
     if now == before {
         return (after.cloned(), false);
     }
     if now == after {
         return (now.cloned(), false);
     }
-    let all = [before, after, now];
     if let Some([before, after, now]) = entries(all, |value| match value {
         Value::Set(set) => Some(&set.0),
         _ => None,
@@ -803,7 +824,7 @@ fn merge(
             if n == b {
                 (a.cloned(), false)
             } else {
-                (n.cloned(), n != a)
+                settle(a, n, wins)
             }
         });
         return (
@@ -819,7 +840,7 @@ fn merge(
             if n == b {
                 (a.cloned(), false)
             } else {
-                (n.cloned(), n != a)
+                settle(a, n, wins)
             }
         });
         return (
@@ -832,7 +853,7 @@ fn merge(
         _ => None,
     }) {
         let (all, clash) = merge_map(before, after, now, |b, a, n| {
-            let (props, clash) = merge_props(b, a, n);
+            let (props, clash) = merge_props(b, a, n, wins);
             ((!props.is_empty()).then_some(props), clash)
         });
         return (
@@ -840,7 +861,17 @@ fn merge(
             clash,
         );
     }
-    (now.cloned(), true)
+    settle(after, now, wins)
+}
+
+/// What becomes of something that both have changed, and whether the change
+/// wasn't made.
+fn settle<T: Clone + PartialEq>(after: Option<&T>, now: Option<&T>, wins: bool) -> Merged<T> {
+    if wins {
+        (after.cloned(), false)
+    } else {
+        (now.cloned(), now != after)
+    }
 }
 
 /// The three versions as maps, when all that are there are of one kind.
@@ -889,6 +920,7 @@ fn merge_props(
     before: Option<&Props>,
     after: Option<&Props>,
     now: Option<&Props>,
+    wins: bool,
 ) -> (Props, bool) {
     let mut all = Props::default();
     let mut clashed = false;
@@ -903,7 +935,7 @@ fn merge_props(
         let (value, clash) = if before == after {
             (now, false)
         } else {
-            merge(before.as_ref(), after.as_ref(), now.as_ref())
+            merge([before.as_ref(), after.as_ref(), now.as_ref()], wins)
         };
         clashed |= clash;
         if let Some(value) = value {
@@ -913,11 +945,11 @@ fn merge_props(
     (all, clashed)
 }
 
-fn merge_comment(before: &Comment, after: &Comment, now: &Comment) -> (Comment, bool) {
+fn merge_comment(before: &Comment, after: &Comment, now: &Comment, wins: bool) -> (Comment, bool) {
     let mut comment = now.clone();
     let mut clashed = false;
     let mut field = |same: bool, already: bool, set: &mut dyn FnMut()| {
-        if same {
+        if same || wins {
             set();
         } else if !already {
             clashed = true;
@@ -976,6 +1008,7 @@ fn merge_list<T: Clone + PartialEq, K: Clone + Eq + Hash + Ord>(
     now: &[T],
     name: impl Fn(&T) -> K,
     gone: Gone,
+    wins: bool,
 ) -> (Vec<T>, Vec<K>) {
     let find = |list: &[T], key: &K| list.iter().find(|item| name(item) == *key).cloned();
     let mut kept = Vec::new();
@@ -986,7 +1019,7 @@ fn merge_list<T: Clone + PartialEq, K: Clone + Eq + Hash + Ord>(
         if b == a || n == a || (a.is_none() && gone == Gone::Wait) {
             continue;
         }
-        if n != b {
+        if n != b && !wins {
             kept.push(key);
             continue;
         }

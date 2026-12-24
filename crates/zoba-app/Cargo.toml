@@ -10,18 +10,26 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-gpui.workspace = true
-gpui_platform.workspace = true
+futures.workspace = true
 gpui-kit.workspace = true
+image.workspace = true
+serde_json.workspace = true
 skia-safe.workspace = true
 thiserror.workspace = true
 zoba-doc.workspace = true
 zoba-draw.workspace = true
+zoba-engine.workspace = true
 zoba-file.workspace = true
+zoba-hand.workspace = true
+zoba-mcp.workspace = true
 zoba-view.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }
+gpui_platform_apple = "=0.3.0"
+proptest.workspace = true
+tempfile.workspace = true
+zoba-doc = { workspace = true, features = ["testing"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true

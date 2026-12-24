@@ -30,7 +30,7 @@ use objc2::{
     rc::{Retained, autoreleasepool},
     runtime::ProtocolObject,
 };
-use objc2_app_kit::NSView;
+use objc2_app_kit::{NSCursor, NSView};
 use objc2_core_foundation::CGSize;
 use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_metal::{
@@ -43,6 +43,7 @@ use skia_safe::{
     gpu::{self, DirectContext, SurfaceOrigin, backend_render_targets, mtl},
 };
 use thiserror::Error;
+use zoba_view::Next;
 
 /// Why a drawing surface could not be made.
 #[derive(Debug, Error)]
@@ -59,6 +60,9 @@ pub enum SurfaceError {
     /// Skia refused the Metal device.
     #[error("Skia could not start on this Mac's graphics device")]
     NoContext,
+    /// The window can't hold the view.
+    #[error("the window can't show the canvas: {0}")]
+    NoView(String),
     /// The drawing thread could not be started.
     #[error("the drawing thread could not start: {0}")]
     Thread(#[from] std::io::Error),
@@ -75,18 +79,29 @@ pub struct Viewport {
     pub scale: f32,
 }
 
-/// What a painter wants to happen after a frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Next {
-    /// Wait until something changes.
-    Rest,
-    /// Draw again straight away: a cache is still filling, or a shader moves.
-    Again,
+/// Hides the Mac's pointer until this is dropped, for a pointer of our own.
+#[derive(Debug)]
+pub struct Hidden(());
+
+impl Hidden {
+    /// Hides it.
+    #[must_use]
+    pub fn hide() -> Self {
+        NSCursor::hide();
+        Self(())
+    }
 }
 
-/// Draws one frame. Runs only on the drawing thread.
-pub trait Painter: Send {
-    /// Draws the whole canvas.
+impl Drop for Hidden {
+    fn drop(&mut self) {
+        // The Mac counts how often it was hidden.
+        NSCursor::unhide();
+    }
+}
+
+/// Draws one frame. It is made on the drawing thread and never leaves it.
+pub trait Painter {
+    /// Draws the whole canvas, and says when it wants to do so again.
     fn paint(&mut self, canvas: &Canvas, gpu: &mut DirectContext, viewport: Viewport) -> Next;
 }
 
@@ -139,12 +154,14 @@ pub struct Surface {
 }
 
 impl Surface {
-    /// Makes a view and starts drawing it with `painter`.
+    /// Makes a view and starts drawing it with the painter that `make` makes.
     ///
     /// # Errors
     ///
     /// Fails off the main thread, or when Metal or Skia can't start.
-    pub fn new(painter: impl Painter + 'static) -> Result<Self, SurfaceError> {
+    pub fn new<P: Painter>(
+        make: impl FnOnce() -> P + Send + 'static,
+    ) -> Result<Self, SurfaceError> {
         let main = MainThreadMarker::new().ok_or(SurfaceError::NotMainThread)?;
         let device = MTLCreateSystemDefaultDevice().ok_or(SurfaceError::NoDevice)?;
         let queue = device.newCommandQueue().ok_or(SurfaceError::NoQueue)?;
@@ -178,7 +195,7 @@ impl Surface {
             .name("zoba-canvas".into())
             .spawn({
                 let shared = Arc::clone(&shared);
-                move || draw_until_stopped(&shared, &metal, painter)
+                move || draw_until_stopped(&shared, &metal, &mut make())
             })?;
         Ok(Self {
             view,
@@ -227,7 +244,37 @@ impl Drop for Surface {
     }
 }
 
-fn draw_until_stopped(shared: &Shared, metal: &Metal, mut painter: impl Painter) {
+/// Waits until there is something to draw. `None` when there never will be.
+fn wait(shared: &Shared, due: Option<Instant>) -> Option<Viewport> {
+    let mut mail = shared.lock();
+    loop {
+        if mail.stop {
+            return None;
+        }
+        let left = due.map(|due| due.saturating_duration_since(Instant::now()));
+        let shown = mail
+            .viewport
+            .filter(|viewport| viewport.width > 0 && viewport.height > 0);
+        if let Some(viewport) = shown
+            && (mail.dirty || left.is_some_and(|left| left.is_zero()))
+        {
+            mail.dirty = false;
+            return Some(viewport);
+        }
+        mail = match left.filter(|_| shown.is_some()) {
+            Some(left) => {
+                let waited = shared.wake.wait_timeout(mail, left);
+                waited.unwrap_or_else(PoisonError::into_inner).0
+            }
+            None => shared
+                .wake
+                .wait(mail)
+                .unwrap_or_else(PoisonError::into_inner),
+        };
+    }
+}
+
+fn draw_until_stopped(shared: &Shared, metal: &Metal, painter: &mut impl Painter) {
     // SAFETY: Both pointers come from live objects that outlive the context.
     let backend = unsafe {
         mtl::BackendContext::new(
@@ -239,29 +286,9 @@ fn draw_until_stopped(shared: &Shared, metal: &Metal, mut painter: impl Painter)
         eprintln!("{}", SurfaceError::NoContext);
         return;
     };
-    let mut again = false;
+    let mut due = None;
     let mut drawn_size = None;
-    loop {
-        let viewport = {
-            let mut mail = shared.lock();
-            loop {
-                if mail.stop {
-                    return;
-                }
-                if let Some(viewport) = mail.viewport
-                    && (mail.dirty || again)
-                    && viewport.width > 0
-                    && viewport.height > 0
-                {
-                    mail.dirty = false;
-                    break viewport;
-                }
-                mail = shared
-                    .wake
-                    .wait(mail)
-                    .unwrap_or_else(PoisonError::into_inner);
-            }
-        };
+    while let Some(viewport) = wait(shared, due) {
         if drawn_size != Some(viewport) {
             metal.layer.setDrawableSize(CGSize::new(
                 f64::from(viewport.width),
@@ -271,17 +298,21 @@ fn draw_until_stopped(shared: &Shared, metal: &Metal, mut painter: impl Painter)
             drawn_size = Some(viewport);
         }
         // Drawables are autoreleased, and holding on to them stalls the layer.
-        let frame = autoreleasepool(|_| draw_frame(metal, &mut skia, &mut painter, viewport));
-        match frame {
+        let frame = autoreleasepool(|_| draw_frame(metal, &mut skia, painter, viewport));
+        due = match frame {
             Some((next, paint)) => {
-                again = next == Next::Again;
                 let mut mail = shared.lock();
                 mail.stats.frames += 1;
                 mail.stats.last_paint = paint;
+                match next {
+                    Next::Rest => None,
+                    Next::Again => Some(Instant::now()),
+                    Next::In(wait) => Some(Instant::now() + wait),
+                }
             }
             // No drawable was free in time, so try the same frame again.
-            None => again = true,
-        }
+            None => Some(Instant::now()),
+        };
     }
 }
 
