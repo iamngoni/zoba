@@ -54,6 +54,35 @@ fn a_layer_goes_by_its_name() {
 }
 
 #[test]
+fn pages_have_names_for_an_address() {
+    let mut taken = HashSet::new();
+    let titles = [
+        "Home",
+        "home",
+        "HOME!",
+        "Sign in / Email",
+        "13.14 Plan",
+        "🔥",
+        "../../etc",
+        "",
+    ];
+    let names = titles.map(|title| page_name(title, &mut taken));
+    let wanted = [
+        "home",
+        "home-2",
+        "home-3",
+        "sign-in-email",
+        "13-14-plan",
+        "page",
+        "etc",
+        "page-2",
+    ];
+    assert_eq!(names, wanted);
+    let long = page_name(&"word ".repeat(40), &mut taken);
+    assert!(long.len() <= 60 && !long.ends_with('-'), "{long}");
+}
+
+#[test]
 fn jobs_are_done_in_order_until_one_fails() {
     let jobs: Vec<usize> = (0..50).collect();
     let done = side_by_side(&jobs, |job| Ok::<_, String>(job * 2)).unwrap();

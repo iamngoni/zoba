@@ -22,6 +22,7 @@ use gpui_kit::App;
 use objc2::MainThreadMarker;
 use objc2_app_kit::NSAlert;
 use objc2_foundation::{NSString, ns_string};
+use zoba_draw::learn_numbers;
 use zoba_engine::{Clock, Engine, EngineError, Places};
 use zoba_mcp::{Desk, Door, connect::path_of_shell};
 use zoba_view::Studio;
@@ -68,6 +69,7 @@ impl Given {
 
 /// Runs Zoba until somebody leaves it.
 pub fn run() -> ExitCode {
+    learn_numbers();
     let given = Given::read(env::args_os().skip(1));
     let other = env::var_os(HOME).map(|home| Places::in_home(FilePath::new(&home)));
     let Some(places) = other.or_else(Places::of_user) else {

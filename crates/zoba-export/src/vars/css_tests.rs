@@ -90,7 +90,7 @@ fn tailwind_gets_names_it_makes_classes_from() {
     assert_eq!(
         sheet(&brand(), Flavour::Tailwind, SYSTEM),
         "\
-@theme {
+@theme static {
   --color-ink: #17231F; /* Words on paper * / */
   --color-paper: #FFFFFF;
   --color-brand: #3A6FD0;

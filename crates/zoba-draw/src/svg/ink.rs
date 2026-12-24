@@ -94,7 +94,8 @@ pub(super) fn mixed(tag: Tag, blend: Blend) -> Tag {
 
 /// What CSS calls a way to mix. It has no name for the usual one, nor for the
 /// two that only pictures can show.
-const fn css_name(blend: Blend) -> Option<&'static str> {
+#[must_use]
+pub const fn css_name(blend: Blend) -> Option<&'static str> {
     Some(match blend {
         Blend::Normal | Blend::LinearBurn | Blend::LinearDodge => return None,
         Blend::Darken => "darken",

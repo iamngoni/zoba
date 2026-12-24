@@ -17,7 +17,7 @@ use skia_safe::{
 use zoba_doc::{Node, Shape, Sides};
 use zoba_file::FillRule;
 
-use crate::num::px;
+use crate::num::{px, read_path};
 
 /// How many parsed paths are kept before starting again.
 const KEPT: usize = 20_000;
@@ -49,6 +49,15 @@ impl Outline {
         match self {
             Self::Box(shape) => *shape.bounds(),
             Self::Path { path, .. } => *path.bounds(),
+        }
+    }
+
+    /// The same without the points that only bend its curves, which takes a
+    /// little longer.
+    pub fn reach(&self) -> SkRect {
+        match self {
+            Self::Box(shape) => *shape.bounds(),
+            Self::Path { path, .. } => path.compute_tight_bounds(),
         }
     }
 
@@ -249,7 +258,7 @@ impl Shapes {
 }
 
 fn read(data: &str) -> Option<Parsed> {
-    let path = Path::from_svg(data).filter(|path| path.count_verbs() > 0 && path.is_finite())?;
+    let path = read_path(data).filter(|path| path.count_verbs() > 0 && path.is_finite())?;
     let bounds = path.compute_tight_bounds();
     Some(Parsed {
         bounds,

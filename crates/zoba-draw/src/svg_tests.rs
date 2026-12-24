@@ -402,6 +402,26 @@ fn joined_shapes_are_one_path() {
 }
 
 #[test]
+fn an_edge_is_where_the_layer_is() {
+    let nodes = stage_with(
+        &[],
+        &[
+            json!({"type": "polygon", "sides": 3, "x": 10, "y": 20, "w": 40, "h": 40}),
+            json!({"type": "ellipse", "hole": 0.5, "w": 20, "h": 20}),
+            json!({"type": "rect", "x": 10, "w": 20, "h": 10, "rotate": 90}),
+            json!({"type": "icon", "icon": "no-such-icon"}),
+        ],
+    );
+    let mut artist = Artist::new(&Stock::default());
+    let mut edge = |at: usize| artist.edge_data(&nodes[at]);
+    assert_eq!(edge(0), Some(("M30 20L47.32 50H12.68Z".to_owned(), false)));
+    let (ring, is_even_odd) = edge(1).unwrap();
+    assert!(is_even_odd && ring.matches('M').count() == 2, "{ring}");
+    assert_eq!(edge(2), Some(("M15 -5H25V15H15Z".to_owned(), false)));
+    assert_eq!(edge(3), None);
+}
+
+#[test]
 fn icons_are_paths_in_their_colours() {
     let svg = looks_right(
         &[],

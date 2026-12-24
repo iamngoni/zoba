@@ -22,6 +22,8 @@ use thiserror::Error;
 use zoba_file::Path;
 use zoba_view::View;
 
+use crate::names::Case;
+
 /// How many files are made side by side.
 const WORKERS: usize = 6;
 
@@ -115,6 +117,20 @@ pub(crate) fn file_name(title: &str, taken: &mut HashSet<String>) -> String {
     // Most disks take "Home" and "home" for the same file.
     while !taken.insert(name.to_lowercase()) {
         name = format!("{clean} {number}");
+        number += 1;
+    }
+    name
+}
+
+/// The name of a page, as it is good to have in an address.
+pub(crate) fn page_name(title: &str, taken: &mut HashSet<String>) -> String {
+    let own: String = Case::Kebab.of(title).chars().take(60).collect();
+    let own = own.trim_matches('-');
+    let own = if own.is_empty() { "page" } else { own };
+    let mut name = own.to_owned();
+    let mut number = 2;
+    while !taken.insert(name.clone()) {
+        name = format!("{own}-{number}");
         number += 1;
     }
     name

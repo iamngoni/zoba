@@ -23,9 +23,10 @@ use zoba_doc::{Border, Fx, Icon, Node, Shape};
 use zoba_file::{Blend, Cap, Flip, Join, Kind, StrokeAlign};
 use zoba_layout::{NOTE_PADDING, note_words};
 
+pub use self::ink::css_name;
+pub(crate) use self::line::{Fine, data};
 use self::{
     ink::{Ink, boxed, clip, mixed},
-    line::{Fine, data},
     tag::{Defs, Tag, matrix, number, url},
 };
 use crate::{
@@ -124,6 +125,14 @@ impl Artist {
         let mut out = String::new();
         whole.write(&mut out, 0);
         Ok(out)
+    }
+
+    /// The outline of a layer in the space of its parent, as path data, and
+    /// whether what it goes round twice is outside.
+    pub fn edge_data(&mut self, node: &Node) -> Option<(String, bool)> {
+        let edge = self.outline(node)?.path().with_transform(&stand(node));
+        let is_even_odd = edge.fill_type() == PathFillType::EvenOdd;
+        Some((data(&edge, Fine::Enough), is_even_odd))
     }
 }
 

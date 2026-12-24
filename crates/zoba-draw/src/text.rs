@@ -24,8 +24,9 @@ use skia_safe::{
     font::Edging,
     font_style::{Slant, Weight, Width},
     textlayout::{
-        FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign as SkAlign,
-        TextDirection, TextStyle as SkTextStyle, TypefaceFontProvider,
+        FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle,
+        RectWidthStyle, TextAlign as SkAlign, TextDirection, TextStyle as SkTextStyle,
+        TypefaceFontProvider,
     },
 };
 use zoba_doc::{TextStyle, Words};
@@ -54,6 +55,8 @@ pub struct Line {
     pub baseline: f32,
     /// How wide it is, without spaces at its end.
     pub width: f32,
+    /// How wide the spaces at its end are.
+    pub trail: f32,
     /// The bytes of the text in it.
     pub bytes: Range<usize>,
 }
@@ -468,7 +471,7 @@ impl Typesetter {
         }
         let mut paragraph = self.paragraph(words, words.align == TextAlign::Justify);
         paragraph.layout(width.map_or(f32::INFINITY, |width| px(width + SLACK)));
-        let text = Arc::new(collect(&mut paragraph, words));
+        let text = Arc::new(collect(&mut paragraph, words, width.is_none()));
         self.cache.put(key, version, &text);
         text
     }
@@ -564,15 +567,21 @@ fn wider(glyphs: &Glyphs) -> f32 {
     (f64::from(glyphs.end - start) * (scale.round() / scale - 1.0)) as f32
 }
 
+/// How tall the lines of some letters are: a multiple of their size, but always
+/// a whole number of units.
+#[must_use]
+pub fn line_height(size: f32, lines: f32) -> f64 {
+    // Four decimals bring back what was written, such as 1.05.
+    let written = (f64::from(lines) * 1e4).round() / 1e4;
+    (f64::from(size) * written).round()
+}
+
 /// The line height that makes each line a whole number of units tall. Skia
 /// rounds the height itself, but only after it has placed the letters in the
 /// height it was given.
 #[expect(clippy::cast_possible_truncation, reason = "drawing works in f32")]
 fn whole_lines(size: f32, lines: f32) -> f32 {
-    // Four decimals bring back what was written, such as 1.05.
-    let written = (f64::from(lines) * 1e4).round() / 1e4;
-    let height = (f64::from(size) * written).round();
-    (height / f64::from(size)) as f32
+    (line_height(size, lines) / f64::from(size)) as f32
 }
 
 /// A colour no other run of the text has.
@@ -609,8 +618,10 @@ fn direction(text: &str) -> TextDirection {
     }
 }
 
-/// Turns Skia's paragraph into lines and glyphs of our own.
-fn collect(paragraph: &mut Paragraph, words: &Words) -> SetText {
+/// Turns Skia's paragraph into lines and glyphs of our own. Spaces at the end
+/// of a line hang over the side of a box, but make room in text that is as wide
+/// as it likes.
+fn collect(paragraph: &mut Paragraph, words: &Words, is_free: bool) -> SetText {
     let text = words.text();
     if text.is_empty() {
         return empty(paragraph);
@@ -644,7 +655,8 @@ fn collect(paragraph: &mut Paragraph, words: &Words) -> SetText {
         .enumerate()
         .map(|(at, line)| {
             let here = glyphs.iter().filter(|glyphs| glyphs.line == at);
-            line.width + here.map(wider).sum::<f32>()
+            let trail = if is_free { line.trail } else { 0.0 };
+            line.width + here.map(wider).sum::<f32>() + trail
         })
         .fold(0.0, f32::max);
     let height: f32 = lines.iter().map(|line| line.height).sum();
@@ -667,6 +679,7 @@ fn empty(paragraph: &Paragraph) -> SetText {
         height: paragraph.height(),
         baseline: paragraph.alphabetic_baseline().round(),
         width: 0.0,
+        trail: 0.0,
         bytes: 0..0,
     };
     SetText {
@@ -687,11 +700,13 @@ fn lines(paragraph: &Paragraph, text: &str) -> Vec<Line> {
         .get_line_metrics()
         .iter()
         .map(|line| {
+            let spaces = line.end_excluding_whitespaces..line.end_index;
             let line = Line {
                 top,
                 height: px(line.height),
                 baseline: px(line.baseline).round(),
                 width: px(line.width),
+                trail: wide(paragraph, spaces),
                 bytes: from..bytes.at(line.end_including_newline).max(from),
             };
             top += line.height;
@@ -699,6 +714,16 @@ fn lines(paragraph: &Paragraph, text: &str) -> Vec<Line> {
             line
         })
         .collect()
+}
+
+/// How wide a stretch of a line is, counted in UTF-16.
+fn wide(paragraph: &Paragraph, stretch: Range<usize>) -> f32 {
+    if stretch.is_empty() {
+        return 0.0;
+    }
+    let (height, width) = (RectHeightStyle::Tight, RectWidthStyle::Tight);
+    let places = paragraph.get_rects_for_range(stretch, height, width);
+    places.iter().map(|place| place.rect.width()).sum()
 }
 
 fn glyphs(paragraph: &mut Paragraph, words: &Words) -> Vec<Glyphs> {

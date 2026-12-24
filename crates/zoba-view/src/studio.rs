@@ -26,7 +26,7 @@ use rayon::{
     ThreadPool, ThreadPoolBuildError, ThreadPoolBuilder,
     iter::{IntoParallelRefIterator, ParallelIterator},
 };
-use zoba_draw::{Artist, Stock};
+use zoba_draw::{Artist, Stock, learn_numbers};
 use zoba_fonts::Library;
 use zoba_script::Scripts;
 
@@ -82,6 +82,7 @@ impl Studio {
     }
 
     fn start(stock: Stock, library: Option<Library>) -> Result<Self, ThreadPoolBuildError> {
+        learn_numbers();
         let threads = ThreadPoolBuilder::new()
             .thread_name(|number| format!("zoba-studio-{number}"))
             .stack_size(STACK)

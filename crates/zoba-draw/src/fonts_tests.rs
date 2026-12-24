@@ -232,6 +232,74 @@ fn axes_reach_the_typeface_and_stay_in_range() {
     assert!((beyond - large).abs() < 0.01);
 }
 
+#[test]
+fn fonts_from_files_are_drawn_for_the_size_google_serves() {
+    let mut face = Face::read(Data::new_with_owner(INTER[0])).unwrap();
+    let optical = |face: &Face| {
+        let axis = face
+            .axes
+            .iter()
+            .position(|axis| axis.tag == Coordinate::opsz);
+        axis.unwrap()
+    };
+    let at = optical(&face);
+    assert_eq!(face.axes[at].usual, Usual::Is(14.0));
+    let small = style("Inter", 400.0, false);
+    let large = TextStyle {
+        size: 90.0,
+        ..small.clone()
+    };
+    assert!(!face.follows_size(&small));
+    let wide = |typeface: Typeface| Font::new(typeface, 100.0).measure_str("Hamburg", None).0;
+    let usual = wide(face.cut(&small));
+    assert!((usual - wide(face.cut(&large))).abs() < 0.001);
+    // Another usual size is used just as faithfully.
+    face.axes[at].usual = Usual::Is(32.0);
+    assert!(wide(face.cut(&small)) < usual - 1.0);
+}
+
+#[test]
+fn the_macs_own_fonts_follow_the_size_of_the_letters() {
+    let fonts = Fonts::default();
+    let at = |size: f32, axes: &[(&str, f64)]| {
+        let axes = axes
+            .iter()
+            .map(|(axis, value)| ((*axis).into(), Real::new(*value).unwrap()));
+        fonts.pick(&TextStyle {
+            size,
+            axes: Arc::new(axes.collect()),
+            ..style("system-ui", 400.0, false)
+        })
+    };
+    let (small, large) = (at(12.0, &[]), at(40.0, &[]));
+    assert!(width(&large, "Hamburg") < width(&small, "Hamburg") - 1.0);
+    // What a design asks for wins, and then every size is the same face.
+    let (one, other) = (at(12.0, &[("opsz", 28.0)]), at(40.0, &[("opsz", 28.0)]));
+    assert_eq!(one.alias, other.alias);
+    assert!((width(&one, "Hamburg") - width(&large, "Hamburg")).abs() < 0.01);
+    // Every size is only made once.
+    assert_eq!(at(12.0, &[]).alias, small.alias);
+    assert_ne!(small.alias, large.alias);
+}
+
+#[test]
+fn a_font_says_what_can_be_set_about_it() {
+    let fonts = Fonts::default();
+    let size = |usual| FontAxis {
+        tag: "opsz".to_owned(),
+        min: 14.0,
+        max: 32.0,
+        usual,
+    };
+    // The first one that somebody has.
+    assert_eq!(fonts.axes("Nobody Has This, Inter"), [size(Some(14.0))]);
+    assert_eq!(fonts.axes("Nobody Has This"), []);
+    let mac = fonts.axes("system-ui");
+    let own = mac.iter().find(|axis| axis.tag == "opsz").unwrap();
+    assert_eq!(own.usual, None);
+    assert!(mac.iter().all(|axis| axis.tag != "wght"));
+}
+
 fn face(min: f32, max: f32) -> Face {
     Face {
         weight: (min, max),

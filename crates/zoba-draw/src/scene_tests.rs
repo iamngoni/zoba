@@ -16,6 +16,7 @@
 
 use proptest::prelude::*;
 use serde_json::{Value as Json, json};
+use zoba_file::AssetData;
 
 use super::*;
 use crate::{
@@ -432,6 +433,30 @@ fn how_far_a_layer_reaches_counts_everything_it_draws() {
     );
     assert!((reach.right() - 225.0).abs() < 0.01, "{reach:?}");
     assert!((reach.bottom() - 150.0).abs() < 0.01, "{reach:?}");
+}
+
+#[test]
+fn a_curve_reaches_as_far_as_it_goes() {
+    // The points that bend it are at 20.
+    let curve = json!({"type": "path", "d": "M0 0 C10 20 30 20 40 0", "x": 10, "fill": "#000000"});
+    let nodes = stage(&[curve]);
+    let reach = Artist::new(&Stock::default()).reach(&nodes[0]);
+    assert!((reach.h - 15.0).abs() < 0.01, "{reach:?}");
+    assert!((reach.x - 10.0).abs() < 0.01 && (reach.w - 40.0).abs() < 0.01);
+}
+
+#[test]
+fn only_pictures_can_be_shown() {
+    let drawing = "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='5'/>";
+    let picture = Asset::text("a.svg", "image/svg+xml", drawing);
+    let words = Asset::text("notes", "image/png", "Not a picture");
+    let gone = Asset {
+        data: AssetData::File("nowhere.png".into()),
+        ..Asset::text("b.svg", "image/svg+xml", "")
+    };
+    let mut artist = Artist::new(&Stock::default());
+    let can = [picture, words, gone].map(|asset| artist.can_show(&asset, &Look::default()));
+    assert_eq!(can, [true, false, false]);
 }
 
 #[test]

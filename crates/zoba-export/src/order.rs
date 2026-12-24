@@ -22,9 +22,9 @@ use zoba_view::{Behind, NoPicture, Subject, View, Wish};
 
 use crate::{
     Kind, Made,
-    files::{file_name, side_by_side, title},
+    files::{file_name, page_name, side_by_side, title},
     names::Case,
-    vars,
+    page, vars,
 };
 
 /// The most files one order makes.
@@ -219,11 +219,34 @@ impl Order {
                     _ => self.picture(view, job, look),
                 })?
             }
+            Kind::Html | Kind::Tailwind | Kind::Css => return self.pages(view, layers, look),
             kind => return Err(CantMake::NotForLayers(kind)),
         };
         Ok(Done {
             files,
             notes: Vec::new(),
+        })
+    }
+
+    /// Makes a page for each layer, and the pictures they need in a folder
+    /// beside them.
+    fn pages(&self, view: &View, layers: &[Path], look: &Look<'_>) -> Result<Done, CantMake> {
+        let jobs = self.jobs(view, layers)?;
+        let made = page::pages(view, layers, self.kind, look)?;
+        let folder = self.to.folder().join(page::FOLDER);
+        let pages = jobs.iter().zip(made.all).map(|(job, text)| Made {
+            path: job.path.clone(),
+            data: text.into_bytes(),
+            what: view.doc().called(job.layer),
+        });
+        let pictures = made.pictures.into_iter().map(|picture| Made {
+            path: folder.join(&picture.file),
+            data: picture.data,
+            what: "a picture for it".to_owned(),
+        });
+        Ok(Done {
+            files: pages.chain(pictures).collect(),
+            notes: made.notes,
         })
     }
 
@@ -309,7 +332,11 @@ impl Order {
         let mut taken = HashSet::new();
         let mut jobs = Vec::with_capacity(count);
         for layer in layers {
-            let name = file_name(&title(view, layer), &mut taken);
+            let title = title(view, layer);
+            let name = match self.kind {
+                Kind::Html | Kind::Tailwind | Kind::Css => page_name(&title, &mut taken),
+                _ => file_name(&title, &mut taken),
+            };
             for scale in scales {
                 let is_marked = scales.len() > 1 && (*scale - 1.0).abs() > 0.001;
                 let size = if is_marked {

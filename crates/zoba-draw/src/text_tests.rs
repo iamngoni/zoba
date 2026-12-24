@@ -78,6 +78,34 @@ fn a_box_around_text_is_a_whole_number_of_units_wide() {
 }
 
 #[test]
+fn spaces_at_the_end_make_room_in_text_that_is_as_wide_as_it_likes() {
+    let mut setter = setter();
+    let mut wide = |text: &str, width| {
+        let set = setter.set(&plain(text), width);
+        (set.size.w, set.lines.len(), set.lines[0].width)
+    };
+    let (alone, _, ink) = wide("~/work $", None);
+    let (followed, ..) = wide("~/work $ take", None);
+    let (command, ..) = wide("take", None);
+    let (open, _, same) = wide("~/work $ ", None);
+    assert!(open > alone + 2.0, "{open} is wider than {alone}");
+    assert!(near(open + command, followed) || (open + command - followed).abs() <= 1.0);
+    assert!(
+        near(ink.into(), same.into()),
+        "its letters end where they did"
+    );
+    // Every line counts, and nothing else than a space is as wide as one.
+    assert!(near(
+        wide("a\nmuch longer \nb", None).0,
+        wide("much longer ", None).0
+    ));
+    assert!(wide(" ", None).0 > 2.0);
+    assert!(near(wide("\n", None).0, 0.0));
+    // In a box they hang over its side, and never break a line.
+    assert_eq!(wide("~/work $    ", Some(alone)), (alone, 1, ink));
+}
+
+#[test]
 fn letters_are_measured_the_way_freetype_scales_them() {
     let wider_at = |size: f32| {
         let style = TextStyle {

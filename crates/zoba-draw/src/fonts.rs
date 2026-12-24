@@ -37,6 +37,10 @@ const INTER: [&[u8]; 2] = [
 /// From this weight on, text counts as bold and a lighter face is thickened.
 const BOLD: f32 = 600.0;
 
+/// The size a font from a file is drawn for when nobody says. Google serves
+/// every family for this size, whatever the font itself would take.
+const OPTICAL_SIZE: f32 = 14.0;
+
 /// What a source has for a family.
 #[derive(Clone, Debug)]
 pub enum Supply {
@@ -75,11 +79,39 @@ enum State {
     Missing,
 }
 
+/// What an axis is when nobody asks for anything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Usual {
+    /// What the font itself says.
+    Own,
+    Is(f32),
+    /// The size of the letters.
+    Size,
+}
+
 /// An axis of a variable font.
 struct Axis {
     tag: FourByteTag,
     min: f32,
     max: f32,
+    /// What the font itself takes.
+    own: f32,
+    usual: Usual,
+}
+
+/// Something about a font that can be set apart from its weight, such as how
+/// wide it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FontAxis {
+    /// What the font calls it, such as `wdth`.
+    pub tag: String,
+    /// The least it can be.
+    pub min: f32,
+    /// The most it can be.
+    pub max: f32,
+    /// What it is when nobody asks for anything. `None` when that is the size
+    /// of the letters.
+    pub usual: Option<f32>,
 }
 
 /// One font file, or one style of a font on the Mac.
@@ -92,7 +124,9 @@ struct Face {
 }
 
 impl Face {
-    fn new(typeface: Typeface) -> Self {
+    /// A typeface, and the size it is drawn for when nobody says. That has to
+    /// be told, because Skia takes 12 for all of them.
+    fn new(typeface: Typeface, optical_size: Usual) -> Self {
         let axes: Vec<_> = typeface
             .variation_design_parameters()
             .unwrap_or_default()
@@ -102,6 +136,13 @@ impl Face {
                 tag: axis.tag,
                 min: axis.min,
                 max: axis.max,
+                own: axis.def,
+                usual: match name(axis.tag).as_str() {
+                    "opsz" => optical_size,
+                    // Google serves Fraunces without its wonky letters.
+                    "WONK" => Usual::Is(0.0),
+                    _ => Usual::Own,
+                },
             })
             .collect();
         let style = typeface.font_style();
@@ -120,7 +161,21 @@ impl Face {
     }
 
     fn read(data: Data) -> Option<Self> {
-        system(|fonts| fonts.new_from_data(data, None)).map(Self::new)
+        let typeface = system(|fonts| fonts.new_from_data(data, None))?;
+        Some(Self::new(typeface, Usual::Is(OPTICAL_SIZE)))
+    }
+
+    /// One of the Mac's own, which look different at every size, there and in
+    /// browsers.
+    fn of_mac(typeface: Typeface) -> Self {
+        Self::new(typeface, Usual::Size)
+    }
+
+    /// Whether it looks different at another size.
+    fn follows_size(&self, style: &TextStyle) -> bool {
+        self.axes.iter().any(|axis| {
+            axis.usual == Usual::Size && !style.axes.contains_key(name(axis.tag).as_str())
+        })
     }
 
     /// How badly it suits a weight, by the rules CSS uses. Lower is better.
@@ -148,12 +203,14 @@ impl Face {
             .filter_map(|axis| {
                 let asked = style.axes.get(name(axis.tag).as_str());
                 #[expect(clippy::cast_possible_truncation, reason = "axes are small numbers")]
-                let value = match (asked, axis.tag) {
-                    (Some(value), _) => value.get() as f32,
-                    (None, Coordinate::wght) => style.weight,
-                    (None, Coordinate::ital) if leans => 1.0,
-                    (None, Coordinate::slnt) if leans => axis.min,
-                    _ => return None,
+                let value = match (asked, axis.tag, axis.usual) {
+                    (Some(value), ..) => value.get() as f32,
+                    (None, Coordinate::wght, _) => style.weight,
+                    (None, Coordinate::ital, _) if leans => 1.0,
+                    (None, Coordinate::slnt, _) if leans => axis.min,
+                    (None, _, Usual::Is(value)) => value,
+                    (None, _, Usual::Size) => style.size,
+                    (None, _, Usual::Own) => return None,
                 };
                 Some(Coordinate {
                     axis: axis.tag,
@@ -241,6 +298,8 @@ struct PickKey {
     weight: u32,
     italic: bool,
     axes: Arc<BTreeMap<Arc<str>, Real>>,
+    /// Only for a face that looks different at every size.
+    size: Option<u32>,
 }
 
 struct Store {
@@ -401,23 +460,52 @@ impl Fonts {
         names(name).any(|name| self.family(name).state != State::Missing)
     }
 
+    /// What can be set about the first font of a list that somebody has, apart
+    /// from its weight.
+    #[must_use]
+    pub fn axes(&self, list: &str) -> Vec<FontAxis> {
+        let mut families = names(list).map(|name| self.family(name));
+        let family = families.find(|family| !family.faces.is_empty());
+        let axes = family.iter().flat_map(|family| &family.faces);
+        let axes = axes.take(1).flat_map(|face| &face.axes);
+        axes.filter(|axis| axis.tag != Coordinate::wght)
+            .map(|axis| FontAxis {
+                tag: name(axis.tag),
+                min: axis.min,
+                max: axis.max,
+                usual: match axis.usual {
+                    Usual::Own => Some(axis.own),
+                    Usual::Is(value) => Some(value.clamp(axis.min, axis.max)),
+                    Usual::Size => None,
+                },
+            })
+            .collect()
+    }
+
     /// The typeface for a style.
     pub(crate) fn pick(&self, style: &TextStyle) -> Pick {
-        let key = PickKey {
+        let key = |size: Option<u32>| PickKey {
             font: style.font.clone(),
             weight: style.weight.to_bits(),
             italic: style.italic,
             axes: style.axes.clone(),
+            size,
         };
-        if let Some(pick) = read(&self.0.picks).get(&key) {
-            return pick.clone();
+        let size = Some(style.size.to_bits());
+        {
+            let picks = read(&self.0.picks);
+            if let Some(pick) = picks.get(&key(None)).or_else(|| picks.get(&key(size))) {
+                return pick.clone();
+            }
         }
         let version = self.version();
         let family = names(&style.font)
             .map(|name| self.family(name))
             .find(|family| !family.faces.is_empty())
             .unwrap_or_else(|| self.family(FONT));
-        let pick = match family.best(style) {
+        let face = family.best(style);
+        let size = size.filter(|_| face.is_some_and(|face| face.follows_size(style)));
+        let pick = match face {
             Some(face) => Pick {
                 alias: self.alias(&family.name),
                 typeface: face.cut(style),
@@ -437,7 +525,7 @@ impl Fonts {
         if self.version() != version {
             return pick;
         }
-        picks.entry(key).or_insert(pick).clone()
+        picks.entry(key(size)).or_insert(pick).clone()
     }
 
     /// An icon font drawn with lines of some weight, once it is here.
@@ -586,7 +674,7 @@ fn from_mac(name: &str) -> Vec<Face> {
         let mut family = fonts.match_family(mac_name(name));
         (0..family.count())
             .filter_map(|at| family.new_typeface(at))
-            .map(Face::new)
+            .map(Face::of_mac)
             .collect()
     });
     // Condensed and expanded cuts are families of their own to a designer.

@@ -16,7 +16,7 @@ use skia_safe::{
     image_filters,
 };
 use zoba_doc::{FillKind, Fx, Icon, Node, Rect, Shape, Words};
-use zoba_file::{Blend, Combine, Flip};
+use zoba_file::{Asset, Blend, Combine, Flip};
 use zoba_layout::{NOTE_PADDING, note_words};
 
 use crate::{
@@ -27,9 +27,9 @@ use crate::{
     icons::{self, Icons, Sketch},
     lean::{self, is_ground},
     look::Look,
-    num::{from_sk, px, sk_color},
+    num::{from_sk, learn_numbers, px, sk_color},
     paint::{Mixer, blend},
-    picture::Pictures,
+    picture::{Picture, Pictures},
     shader::Fields,
     shadow,
     shape::{Outline, Pixels, Shapes},
@@ -73,6 +73,7 @@ impl Artist {
     /// An artist that shares fonts, text and pictures with others.
     #[must_use]
     pub fn new(stock: &Stock) -> Self {
+        learn_numbers();
         Self {
             setter: Typesetter::new(stock.fonts.clone(), stock.texts.clone()),
             shapes: Shapes::default(),
@@ -92,6 +93,15 @@ impl Artist {
     #[must_use]
     pub const fn fonts(&self) -> &Fonts {
         self.setter.fonts()
+    }
+
+    /// Whether a picture is there and is one. Any other shows as squares.
+    pub fn can_show(&mut self, picture: &Asset, look: &Look<'_>) -> bool {
+        let look = Look {
+            wait: true,
+            ..*look
+        };
+        matches!(self.mixer.picture(picture, &look), Picture::Ready(_))
     }
 
     /// Sets words, in lines at most this wide.
@@ -176,7 +186,12 @@ impl Artist {
             Shape::Group { .. } | Shape::Script { .. } | Shape::Frame => {}
             _ => {
                 if let Some(outline) = self.outline(node) {
-                    extent = around(extent, outline.bounds());
+                    let own = if with_children {
+                        outline.reach()
+                    } else {
+                        outline.bounds()
+                    };
+                    extent = around(extent, own);
                 }
             }
         }
@@ -666,8 +681,9 @@ impl Artist {
         }
     }
 
-    /// Whether a mask cuts along its edge.
-    pub(crate) fn cuts(&mut self, mask: &Node, look: &Look<'_>) -> bool {
+    /// Whether a mask cuts along its edge. Any other lets as much through as
+    /// it is solid.
+    pub fn cuts(&mut self, mask: &Node, look: &Look<'_>) -> bool {
         let is_whole = mask.opacity >= 1.0 && mask.effects.is_empty();
         let has_shape = !matches!(
             mask.shape,
@@ -730,7 +746,7 @@ impl Artist {
     }
 
     /// How well a layer's own paint hides what is behind it.
-    pub(crate) fn cover(&mut self, node: &Node, look: &Look<'_>) -> Cover {
+    pub fn cover(&mut self, node: &Node, look: &Look<'_>) -> Cover {
         let mut cover = Cover::Uneven;
         for fill in node.fills.iter() {
             let is_whole = fill.opacity >= 1.0 && fill.blend == Blend::Normal;
@@ -759,7 +775,7 @@ impl Artist {
 
 /// How well a layer hides what is behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Cover {
+pub enum Cover {
     /// Completely.
     Solid,
     /// All of it a little, so it still has the shape of its outline.

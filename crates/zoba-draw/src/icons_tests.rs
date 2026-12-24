@@ -402,3 +402,86 @@ fn icons_can_be_svg_files() {
     // Its font is on its way.
     assert_eq!(svg(Pack::MaterialSharp, "favorite"), None);
 }
+
+#[test]
+fn an_icon_is_written_the_way_its_collection_wrote_it() {
+    let fonts = Fonts::new(Symbols);
+    let paths = |pack, name, weight| icon_paths(pack, name, weight, &fonts).unwrap();
+    let left = paths(Pack::Lucide, "chevron-left", 400.0);
+    let own = IconPaths {
+        side: 24.0,
+        paths: vec!["m15 18-6-6 6-6".into()],
+        faint: Vec::new(),
+        line: Some(2.0),
+        is_filled: false,
+    };
+    assert_eq!(left, own);
+    let says = |icon: &IconPaths| {
+        let all = icon.attributes("red").into_iter();
+        all.map(|(name, value)| format!("{name}={value}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert_eq!(
+        says(&left),
+        "viewBox=0 0 24 24 fill=none stroke=red stroke-width=2 stroke-linecap=round \
+         stroke-linejoin=round"
+    );
+    assert_eq!(left.elements(), ["<path d=\"m15 18-6-6 6-6\"/>"]);
+    assert!(says(&paths(Pack::Lucide, "chevron-left", 200.0)).contains("stroke-width=1.25"));
+    let full = paths(Pack::Feather, "heart-fill", 400.0);
+    assert!(says(&full).contains(" fill=red stroke=red "));
+    // Those that are filled have no lines, and the back is faint and first.
+    let two = paths(Pack::Phosphor, "heart-duotone", 400.0);
+    assert_eq!(says(&two), "viewBox=0 0 256 256 fill=red");
+    let elements = two.elements();
+    let is_faint = |element: &String| element.starts_with("<path opacity=\"0.2\" d=");
+    let faint: Vec<bool> = elements.iter().map(is_faint).collect();
+    assert_eq!(faint, [true, false]);
+    assert_eq!(paths(Pack::Phosphor, "heart", 700.0).faint, [""; 0]);
+    let symbol = paths(Pack::MaterialRounded, "favorite", 400.0);
+    assert_eq!(says(&symbol), "viewBox=0 0 960 960 fill=red");
+    assert_eq!(
+        icon_paths(Pack::Lucide, "no such icon", 400.0, &fonts),
+        None
+    );
+}
+
+/// What another program makes of an icon.
+fn read_back(svg: &str) -> Photo {
+    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).unwrap();
+    let mut pixels = resvg::tiny_skia::Pixmap::new(100, 100).unwrap();
+    pixels.fill(resvg::tiny_skia::Color::WHITE);
+    let scale = 100.0 / tree.size().width();
+    let scale = resvg::tiny_skia::Transform::from_scale(scale, scale);
+    resvg::render(&tree, scale, &mut pixels.as_mut());
+    Photo::new(pixels.take(), 100)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 96,
+        rng_seed: proptest::test_runner::RngSeed::Fixed(24),
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn an_icon_looks_the_same_as_an_svg(
+        at in any::<prop::sample::Index>(),
+        pack in 0_usize..3,
+        weight in prop::sample::select(vec![100.0_f32, 300.0, 400.0, 700.0]),
+    ) {
+        let pack = PACKS[pack];
+        let all = find_icons("", Some(pack), usize::MAX);
+        let name = all[at.index(all.len())].name;
+        let read = read_back(&icon_svg(pack, name, weight, &Fonts::default()).unwrap());
+        let own = big(json!({"pack": pack.word(), "icon": name, "weight": weight}));
+        let places = (0..100).flat_map(|x| (0..100).map(move |y| (x, y)));
+        // The other program only draws arcs nearly where they are, which shows
+        // along the edges of thick lines.
+        let apart = places.filter(|(x, y)| own.dark(*x, *y).abs_diff(read.dark(*x, *y)) > 128);
+        let apart = apart.count();
+        prop_assert!(apart < 150, "{apart} pixels of {name} in {pack:?} are off");
+    }
+}

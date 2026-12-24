@@ -32,7 +32,8 @@ pub mod testing;
 
 use zoba_doc::{Node, Rect, Words};
 
-pub use place::{NOTE_PADDING, note_words, place};
+pub use grid::Cell;
+pub use place::{NOTE_PADDING, cells_of, flows, note_words, place, screen, stretches};
 pub use space::{Space, SpaceKind, spaces};
 
 /// How big some text is.

@@ -10,11 +10,12 @@
 
 use serde_json::json;
 use tempfile::TempDir;
-use zoba_doc::testing::{PAGE, design};
+use zoba_doc::testing::{PAGE, design, design_with};
 use zoba_draw::CantExport;
+use zoba_file::AssetData;
 
 use super::*;
-use crate::testing::{look_at, paths, screen, view};
+use crate::testing::{look_at, paths, red, screen, view};
 
 fn to(folder: &str) -> To {
     To::Folder(folder.into())
@@ -132,6 +133,54 @@ fn text_in_an_svg_is_shapes_or_words() {
     };
     assert!(!written(Letters::Outlines).contains("<text"));
     assert!(written(Letters::Words).contains("<text"));
+}
+
+#[test]
+fn pages_have_their_pictures_beside_them() {
+    let red = red();
+    let photo = |id: &str, name: &str| {
+        json!({"id": id, "type": "frame", "name": name, "w": 80, "h": 40, "children": [
+            {"type": "rect", "w": 40, "h": 20,
+             "fill": {"paint": "image", "asset": red.id.to_string(), "fit": "cover"}},
+            {"type": "text", "text": "Hi", "font": "Georgia"}]})
+    };
+    let layers = [photo("screen01", "Sign in"), photo("screen02", "Sign in")];
+    let view = look_at(&design_with(std::slice::from_ref(&red), &layers));
+    let both = paths(&["screen01", "screen02"]);
+    let make = |kind: Kind, to: To, layers: &[Path]| {
+        Order::new(kind, to).make(&view, layers, &Look::default())
+    };
+    let done = make(Kind::Html, to("site"), &both).unwrap();
+    let picture = format!("site/assets/{}.png", red.id);
+    assert_eq!(
+        names(&done),
+        ["site/sign-in.html", "site/sign-in-2.html", &*picture]
+    );
+    assert_eq!(done.files[0].what, "frame \"Sign in\" (screen01)");
+    assert_eq!(done.files[2].what, "a picture for it");
+    assert!(done.files[0].data.starts_with(b"<!doctype html>"));
+    let AssetData::Bytes(bytes) = &red.data else {
+        panic!("a picture has bytes");
+    };
+    assert_eq!(done.files[2].data, **bytes);
+    let note = "Google Fonts has no \"Georgia\", so it only shows where it is installed";
+    assert_eq!(done.notes, [note]);
+    // Into a file, the pictures go beside it.
+    let one = make(
+        Kind::Tailwind,
+        To::File("web/index.html".into()),
+        &both[..1],
+    )
+    .unwrap();
+    let picture = format!("web/assets/{}.png", red.id);
+    assert_eq!(names(&one), ["web/index.html", &*picture]);
+    let rules = make(Kind::Css, to("web"), &both[..1]).unwrap();
+    assert_eq!(names(&rules)[0], "web/sign-in.css");
+    assert!(rules.files[0].data.starts_with(b".sign-in {"));
+    let why = make(Kind::Html, To::File("web/index.html".into()), &both).unwrap_err();
+    assert_eq!(why.to_string(), "2 files need a folder, such as \"web/\"");
+    let gone = make(Kind::Html, to("web"), &paths(&["n0ne0001"])).unwrap_err();
+    assert!(gone.to_string().starts_with("n0ne0001: "), "{gone}");
 }
 
 #[test]

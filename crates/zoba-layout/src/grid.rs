@@ -12,10 +12,14 @@ use zoba_doc::Column;
 
 /// The part of a grid one layer covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Cell {
+pub struct Cell {
+    /// The first column it is in.
     pub column: usize,
+    /// The first row it is in.
     pub row: usize,
+    /// How many columns it covers.
     pub columns: usize,
+    /// How many rows it covers.
     pub rows: usize,
 }
 

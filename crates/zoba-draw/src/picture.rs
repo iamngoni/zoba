@@ -171,8 +171,10 @@ fn read(asset: &Asset, folder: Option<&Path>) -> Option<Image> {
     decode(&bytes_of(asset, folder)?)
 }
 
-/// The file of a picture, from a design in `folder`.
-pub(crate) fn bytes_of<'a>(asset: &'a Asset, folder: Option<&Path>) -> Option<Cow<'a, [u8]>> {
+/// The file of a picture, from a design in `folder`. `None` when it can't be
+/// had.
+#[must_use]
+pub fn bytes_of<'a>(asset: &'a Asset, folder: Option<&Path>) -> Option<Cow<'a, [u8]>> {
     Some(match &asset.data {
         AssetData::Bytes(bytes) => Cow::Borrowed(bytes),
         AssetData::Text(text) => Cow::Borrowed(text.as_bytes()),

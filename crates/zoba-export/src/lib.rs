@@ -17,6 +17,7 @@ mod fonts;
 mod kind;
 mod names;
 mod order;
+mod page;
 #[cfg(test)]
 mod testing;
 mod vars;

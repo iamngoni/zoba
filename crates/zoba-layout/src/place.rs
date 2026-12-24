@@ -56,7 +56,8 @@ pub fn note_words(text: &Arc<str>) -> Words {
 }
 
 /// The size of the screen a web page is shown on.
-const fn screen(device: Device) -> (f64, f64) {
+#[must_use]
+pub const fn screen(device: Device) -> (f64, f64) {
     match device {
         Device::Desktop => (1440.0, 900.0),
         Device::Tablet => (834.0, 1194.0),
@@ -79,11 +80,13 @@ fn is_turned(node: &Node) -> bool {
 }
 
 /// Whether a frame places this child, rather than the child itself.
-pub(crate) const fn flows(parent: &Node, child: &Node) -> bool {
+#[must_use]
+pub const fn flows(parent: &Node, child: &Node) -> bool {
     !child.free && !matches!(parent.layout.mode, LayoutMode::Free)
 }
 
-/// How wide a picture is for its height, for a shape filled with one.
+/// The size of the first picture that fills a shape, which one that hugs
+/// takes over.
 fn picture(node: &Node) -> Option<(f64, f64)> {
     node.fills.iter().find_map(|fill| match &fill.kind {
         FillKind::Image { asset, crop, .. } => {
@@ -683,8 +686,10 @@ fn lines_of(node: &Node) -> Vec<Range<usize>> {
     lines(&advances, layout.column_gap, layout.wrap.then_some(room))
 }
 
-/// The cell of each child that is in the grid, and how many rows there are.
-pub(crate) fn cells_of(node: &Node) -> (Vec<Cell>, usize) {
+/// The cell of each child that is in the grid of a frame, and how many rows
+/// there are.
+#[must_use]
+pub fn cells_of(node: &Node) -> (Vec<Cell>, usize) {
     let spans = node
         .children
         .iter()
@@ -703,7 +708,8 @@ fn wished_heights(node: &Node) -> Vec<Option<f64>> {
 
 /// Whether a child that hugs is made as big as the line it is in. A turned
 /// one or a group can't be.
-fn stretches(parent: &Node, child: &Node, size: Sizing) -> bool {
+#[must_use]
+pub fn stretches(parent: &Node, child: &Node, size: Sizing) -> bool {
     parent.layout.align == Align::Stretch
         && size == Sizing::Hug
         && flows(parent, child)

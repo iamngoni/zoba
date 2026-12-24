@@ -19,7 +19,7 @@ use std::fmt::Write as _;
 use skia_safe::{Path, PathBuilder, PathVerb, Point};
 use zoba_doc::Rect;
 
-use crate::num::px;
+use crate::num::{px, read_path};
 
 /// Where something is, across and down.
 pub type Place = (f64, f64);
@@ -530,7 +530,7 @@ impl Curve {
     /// Reads the path of an SVG.
     #[must_use]
     pub fn read(data: &str) -> Option<Self> {
-        let path = Path::from_svg(data).filter(Path::is_finite)?;
+        let path = read_path(data).filter(Path::is_finite)?;
         Some(Self::from(&path))
     }
 

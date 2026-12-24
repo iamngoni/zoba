@@ -9723,6 +9723,7 @@ dependencies = [
  "zoba-draw",
  "zoba-file",
  "zoba-fonts",
+ "zoba-layout",
  "zoba-view",
 ]
 

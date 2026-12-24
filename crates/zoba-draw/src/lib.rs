@@ -47,18 +47,19 @@ mod typing;
 pub use coat::Stir;
 pub use curve::{Bond, Curve, Knot, Near, Piece, Place, Spot, Strand};
 pub use export::{CantExport, Format, Shot, encode};
-pub use fonts::{FontSource, Fonts, NoSource, Supply, WeakFonts};
-pub use icons::{IconName, families, find_icons, icon, icon_font, icon_svg};
+pub use fonts::{FontAxis, FontSource, Fonts, NoSource, Supply, WeakFonts};
+pub use icons::{IconName, IconPaths, families, find_icons, icon, icon_font, icon_paths, icon_svg};
 pub use lean::Lean;
 pub use look::{Live, Look};
 pub use mesh::Net;
+pub use num::learn_numbers;
 pub use pdf::Page;
-pub use picture::{Picture, Pictures};
-pub use scene::{Artist, Stock};
+pub use picture::{Picture, Pictures, bytes_of};
+pub use scene::{Artist, Cover, Stock};
 pub use setting::{Setting, Stretch};
 pub use shader::{InputKind, ShaderError, ShaderInput, shader_inputs};
-pub use svg::Letters;
-pub use text::{Glyphs, Line, SetText, TextCache, Typesetter, font_feature};
+pub use svg::{Letters, css_name};
+pub use text::{Glyphs, Line, SetText, TextCache, Typesetter, font_feature, line_height};
 pub use typing::Caret;
 
 #[cfg(test)]

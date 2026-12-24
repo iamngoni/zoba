@@ -157,12 +157,17 @@ impl<'a> Sheet<'a> {
     }
 
     /// The property that stands for a variable when it is used for something.
-    #[cfg_attr(not(test), expect(dead_code, reason = "web pages need it next"))]
     pub fn property(&self, at: usize, own: Option<Use>) -> Option<&Property> {
         let all = &self.properties[at];
         let wanted = own.map(Space::of);
         let fitting = all.iter().find(|property| Some(property.space) == wanted);
         fitting.or_else(|| all.first())
+    }
+
+    /// What some variables are called.
+    pub fn names(&self, these: &BTreeSet<usize>) -> HashSet<String> {
+        let all = these.iter().flat_map(|at| &self.properties[*at]);
+        all.map(|property| property.name.clone()).collect()
     }
 
     /// The variables that these follow, in any theme, and themselves.
@@ -245,7 +250,9 @@ impl<'a> Sheet<'a> {
         let axes: Vec<Varying<'_>> = axes.collect();
         let base = match self.flavour {
             Flavour::Plain => ":root",
-            Flavour::Tailwind => "@theme",
+            // Without `static` it would leave out those that only a drawing or a
+            // script uses.
+            Flavour::Tailwind => "@theme static",
         };
         let mut blocks = vec![Block {
             selectors: vec![base.to_owned()],

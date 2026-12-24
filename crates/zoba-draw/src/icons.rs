@@ -14,6 +14,7 @@
 //! makes the packs.
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     io::Read,
     sync::{Arc, LazyLock},
@@ -21,16 +22,16 @@ use std::{
 
 use flate2::read::GzDecoder;
 use skia_safe::{
-    Font, Matrix, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, PathFillType,
-    Rect as SkRect,
+    Font, Matrix, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, Rect as SkRect,
 };
 use zoba_doc::{Icon, Node, Shape};
 use zoba_file::Pack;
 
 use crate::{
     fonts::Fonts,
-    num::px,
+    num::{px, read_path},
     shape::{Outline, stroked},
+    svg::{Fine, data},
 };
 
 /// How see-through the back of a two-tone icon is.
@@ -132,7 +133,6 @@ fn shelf(pack: Pack) -> &'static Shelf {
     }
 }
 
-/// The font Material Symbols are in.
 /// The font that the icons of a collection are in, if they are in one.
 #[must_use]
 pub const fn icon_font(pack: Pack) -> Option<&'static str> {
@@ -416,44 +416,124 @@ impl Icons {
     }
 }
 
+/// An icon as the paths of an SVG, the way its collection wrote them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IconPaths {
+    /// The side of the square they are in.
+    pub side: f32,
+    /// Its paths.
+    pub paths: Vec<Cow<'static, str>>,
+    /// The faint paths behind them, which a two-tone icon has.
+    pub faint: Vec<Cow<'static, str>>,
+    /// How thick its lines are, which have round ends and corners. `None` for
+    /// an icon that is filled instead.
+    pub line: Option<f32>,
+    /// Whether its lines are filled too.
+    pub is_filled: bool,
+}
+
+impl IconPaths {
+    /// What an SVG has to say for these paths to be drawn in a colour.
+    #[must_use]
+    pub fn attributes(&self, color: &str) -> Vec<(&'static str, String)> {
+        let is_filled = self.line.is_none() || self.is_filled;
+        let fill = if is_filled { color } else { "none" };
+        let mut all = vec![
+            ("viewBox", format!("0 0 {0} {0}", self.side)),
+            ("fill", fill.to_owned()),
+        ];
+        if let Some(width) = self.line {
+            all.extend([
+                ("stroke", color.to_owned()),
+                ("stroke-width", ((width * 1e3).round() / 1e3).to_string()),
+                ("stroke-linecap", "round".to_owned()),
+                ("stroke-linejoin", "round".to_owned()),
+            ]);
+        }
+        all
+    }
+
+    /// The paths as elements of an SVG, the furthest back first.
+    #[must_use]
+    pub fn elements(&self) -> Vec<String> {
+        let faint = self.faint.iter();
+        let faint = faint.map(|path| format!("<path opacity=\"{FAINT}\" d=\"{path}\"/>"));
+        let front = self.paths.iter();
+        let front = front.map(|path| format!("<path d=\"{path}\"/>"));
+        faint.chain(front).collect()
+    }
+}
+
+/// The paths of an icon. Those of Material Symbols are in a font, which `fonts`
+/// may not have yet.
+#[must_use]
+pub fn icon_paths(pack: Pack, name: &str, weight: f32, fonts: &Fonts) -> Option<IconPaths> {
+    let found = look_up(pack, name)?;
+    if let Some(family) = icon_font(found.pack) {
+        let drawing = material(&found, family, weight, fonts)?;
+        return Some(IconPaths {
+            side: drawing.side,
+            paths: vec![data(&drawing.front, Fine::Enough).into()],
+            faint: Vec::new(),
+            line: None,
+            is_filled: true,
+        });
+    }
+    let get = |at: usize| {
+        let own = found.entry.drawings.get(at).copied().unwrap_or_default();
+        own.split('|').map(Cow::from).collect()
+    };
+    if found.pack == Pack::Phosphor {
+        let (front, back) = phosphor(&found, weight);
+        return Some(IconPaths {
+            side: 256.0,
+            paths: get(front),
+            faint: back.map_or_default(get),
+            line: None,
+            is_filled: true,
+        });
+    }
+    Some(IconPaths {
+        side: 24.0,
+        paths: get(0),
+        faint: Vec::new(),
+        line: Some(width(weight)),
+        is_filled: found.ending == Some(Ending::Fill),
+    })
+}
+
 /// An icon as an SVG picture in black, for windows that show it themselves.
 /// Those of Material Symbols are in a font, which `fonts` may not have yet.
 #[must_use]
 pub fn icon_svg(pack: Pack, name: &str, weight: f32, fonts: &Fonts) -> Option<String> {
-    let found = look_up(pack, name)?;
-    let drawing = match icon_font(found.pack) {
-        Some(family) => material(&found, family, weight, fonts)?,
-        None => packed(&found, weight),
-    };
-    let path = |path: &Path, opacity: f32| {
-        let rule = match path.fill_type() {
-            PathFillType::EvenOdd => "evenodd",
-            _ => "nonzero",
-        };
-        let data = path.to_svg();
-        format!("<path fill-rule=\"{rule}\" fill-opacity=\"{opacity}\" d=\"{data}\"/>")
-    };
-    let front = path(&drawing.front, 1.0);
-    let back = drawing.back.as_ref().map_or_default(|own| path(own, FAINT));
-    let side = drawing.side;
-    Some(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {side} {side}\">{back}{front}</svg>"
-    ))
+    let icon = icon_paths(pack, name, weight, fonts)?;
+    let mut svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"".to_owned();
+    for (key, value) in icon.attributes("#000") {
+        svg.extend([" ", key, "=\"", &*value, "\""]);
+    }
+    svg.push('>');
+    svg.extend(icon.elements());
+    svg.push_str("</svg>");
+    Some(svg)
+}
+
+/// Which of Phosphor's drawings an icon is, and the one behind it.
+fn phosphor(found: &Found, weight: f32) -> (usize, Option<usize>) {
+    match found.ending.unwrap_or_else(|| Ending::of(weight)) {
+        Ending::Thin => (0, None),
+        Ending::Light => (1, None),
+        Ending::Regular => (2, None),
+        Ending::Bold => (3, None),
+        Ending::Fill => (4, None),
+        Ending::Duotone => (5, Some(6)),
+    }
 }
 
 /// The drawing of an icon that is part of Zoba.
 fn packed(found: &Found, weight: f32) -> Drawing {
     let get = |at: usize| read(found.entry.drawings.get(at).copied().unwrap_or_default());
     if found.pack == Pack::Phosphor {
-        let ending = found.ending.unwrap_or_else(|| Ending::of(weight));
-        let (front, back) = match ending {
-            Ending::Thin => (0, None),
-            Ending::Light => (1, None),
-            Ending::Regular => (2, None),
-            Ending::Bold => (3, None),
-            Ending::Fill => (4, None),
-            Ending::Duotone => (5, Some(6)),
-        };
+        let (front, back) = phosphor(found, weight);
         return Drawing {
             front: get(front),
             back: back.map(get),
@@ -499,7 +579,7 @@ fn material(found: &Found, family: &str, weight: f32, fonts: &Fonts) -> Option<D
 /// Paths with `|` between them.
 fn read(drawing: &str) -> Path {
     let mut whole = PathBuilder::new();
-    for path in drawing.split('|').filter_map(Path::from_svg) {
+    for path in drawing.split('|').filter_map(read_path) {
         whole.add_path(&path, None);
     }
     whole.detach()

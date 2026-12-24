@@ -12,7 +12,7 @@ use skia_safe::{Path, PathVerb, Point};
 
 /// How fine a path is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Fine {
+pub(crate) enum Fine {
     /// Three digits after the point.
     Very,
     /// Two, which is enough for letters.
@@ -20,7 +20,7 @@ pub(super) enum Fine {
 }
 
 /// A path as path data, without more digits than anybody can see.
-pub(super) fn data(path: &Path, fine: Fine) -> String {
+pub(crate) fn data(path: &Path, fine: Fine) -> String {
     let mut line = Line {
         out: String::new(),
         parts: match fine {
