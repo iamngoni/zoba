@@ -16,8 +16,9 @@ use zoba_doc::{EditError, Fill, FillKind, VarTable, Why};
 use zoba_file::{Color, Id, JsonMap, Key, Name, Value, VarValue};
 
 use super::{
-    Button, Cell, Change, Did, Field, Links, Offer, Offers, Room, Shows, Swatch, capital,
+    Button, Cell, Change, Did, Field, Links, Offer, Offers, Opens, Room, Shows, Swatch, capital,
     chosen::{Chosen, One},
+    pot::{Dab, Shade},
     way::Way,
 };
 use crate::{
@@ -124,6 +125,23 @@ impl Number {
         format!("{}{}", number::show(value * self.per), self.unit)
     }
 
+    /// A field with this in it. `None` when the layers differ.
+    pub fn field(&self, now: Option<String>) -> Field {
+        let is_mixed = now.is_none();
+        let text: Arc<str> = now.unwrap_or_else(|| MIXED.to_owned()).into();
+        Field {
+            typed: if is_mixed {
+                "".into()
+            } else {
+                Arc::clone(&text)
+            },
+            text,
+            is_mixed,
+            step: Some(self.step),
+            ..Field::default()
+        }
+    }
+
     /// What somebody typed, when it was `now`.
     pub fn read(&self, words: &str, now: Option<f64>) -> Option<f64> {
         let value = number::read(words, now.map(|now| now * self.per))?;
@@ -153,6 +171,16 @@ pub(super) fn plain(value: f64) -> Json {
     } else {
         json!(value)
     }
+}
+
+/// A colour that is so solid, from 0 to 1.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "kept between nothing and all of it first"
+)]
+pub(super) fn solid(color: Color, share: f64) -> Color {
+    color.with_alpha((share.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
 /// A swatch of one colour.
@@ -483,6 +511,7 @@ impl Topic {
             follows: now.and_then(|now| topic.way.follows(now)),
             offers: None,
             variables,
+            opens: None,
             can_go: false,
             links: {
                 let topic = Rc::clone(&topic);
@@ -657,8 +686,13 @@ impl Topic {
             swatch: Some(color.map_or_else(Swatch::default, swatch)),
             ..own.field(now.as_ref(), show)
         };
+        let topic = own.clone();
         let mut cell = own.cell(Shows::Field(field), now.as_ref(), |topic, did| {
-            let Did::Typed(words) = did else { return None };
+            let words = match did {
+                Did::Typed(words) => words,
+                Did::Dyed(color) => return topic.put_all(&json!(color.to_string())),
+                _ => return None,
+            };
             if words.trim().is_empty() {
                 return topic.put_all(&Json::Null);
             }
@@ -667,8 +701,89 @@ impl Topic {
                 None => topic.put_all(&json!(read_color(words)?.to_string())),
             }
         });
+        cell.opens = Some(Opens::Dab(Rc::new(move || topic.dab(usual))));
         cell.room = Room::Whole;
         cell
+    }
+
+    /// The colour a layer has there, or the one its variable has.
+    fn color_in(&self, one: &One, usual: Color) -> Option<Color> {
+        match self.chosen.at(one, &self.way) {
+            None => Some(usual),
+            Some(value) => color_of(&self.chosen.plain(one, &self.way, &value)?),
+        }
+    }
+
+    /// A colour in two cells: which one it is, and how solid.
+    pub fn tint(self, usual: Color) -> [Cell; 2] {
+        let solid = self.clone().how_solid(usual);
+        let mut tint = self.clone().color(usual);
+        if let Shows::Field(field) = &mut tint.shows {
+            field.swatch = None;
+            if let Some(color) = read_color(&field.text) {
+                field.text = color.with_alpha(255).to_string().into();
+                field.typed = Arc::clone(&field.text);
+            }
+        }
+        let write = Rc::clone(&tint.write);
+        tint.write = Rc::new(move |did| {
+            let Did::Typed(words) = did else {
+                return write(did);
+            };
+            match read_color(words) {
+                // It stays as solid as it was, unless it says so itself.
+                Some(color) if color.a == 255 => self.put(|one| {
+                    let old = self.color_in(one, usual)?;
+                    Some(json!(color.with_alpha(old.a).to_string()))
+                }),
+                None if words.trim().is_empty() => None,
+                _ => write(did),
+            }
+        });
+        tint.room = Room::Half;
+        tint.opens = None;
+        [tint, solid]
+    }
+
+    fn how_solid(self, usual: Color) -> Cell {
+        let share = |one: &One| {
+            let own = self.color_in(one, usual)?;
+            Some((f64::from(own.alpha()) * 100.0).round() / 100.0)
+        };
+        let now = self.chosen.agree(share).flatten();
+        let shows = Shows::Field(Number::SHARE.field(now.map(|now| Number::SHARE.show(now))));
+        let own = Self {
+            label: "Solid".into(),
+            about: "how solid it is".into(),
+            kind: None,
+            ..self
+        };
+        let mut cell = own.cell(shows, None, move |topic, did| {
+            topic.put(|one| {
+                let own = topic.color_in(one, usual)?;
+                let now = f64::from(own.alpha());
+                let new = match did {
+                    Did::Typed(words) => Number::SHARE.read(words, Some(now))?,
+                    Did::By(by) => Number::SHARE.fit(now + by / 100.0),
+                    _ => return None,
+                };
+                Some(json!(solid(own, new).to_string()))
+            })
+        });
+        cell.links = Rc::new(Links::default);
+        cell
+    }
+
+    /// The colour, for the box in which somebody picks one.
+    fn dab(&self, usual: Color) -> Option<Dab> {
+        let one = self.chosen.first();
+        let own = self.chosen.at(one, &self.way);
+        let shade = Shade {
+            color: self.color_in(one, usual)?,
+            follows: own.and_then(|own| self.way.follows(&own)),
+            at: (0.0, 0.0),
+        };
+        Some(Dab::new(shade, self.clone().tint(usual)))
     }
 }
 

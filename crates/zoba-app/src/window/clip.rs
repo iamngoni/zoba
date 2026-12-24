@@ -9,7 +9,6 @@
 //! What goes to the clipboard and comes from it, and pictures from files.
 
 use std::{
-    fs,
     path::{Path as FilePath, PathBuf},
     sync::Arc,
 };
@@ -25,9 +24,9 @@ use zoba_view::{Behind, Subject, View, Wish};
 
 use super::{
     Shell,
-    files::{Sort, name_of, sentence},
+    files::{Sort, sentence},
 };
-use crate::board::Board;
+use crate::{board::Board, picture::read};
 
 /// The most pixels the longest side of a copied picture has.
 const MOST: u32 = 8_000;
@@ -42,17 +41,14 @@ enum Given {
 impl Given {
     /// Reads it, and makes something of it that a design can have.
     fn read(self, most: f64) -> Result<Ready, String> {
+        let wrong = |error: &dyn std::fmt::Display| format!("the picture can't be used: {error}");
         let (name, bytes) = match self {
-            Self::Bytes(bytes) => ("Picture".to_owned(), bytes),
-            Self::File(path) => {
-                let wrong = |error: &dyn std::fmt::Display| format!("{}: {error}", name_of(&path));
-                let bytes = fs::read(&path).map_err(|error| wrong(&error))?;
-                let name = path.file_stem().unwrap_or_default().to_string_lossy();
-                (name.into_owned(), bytes)
+            Self::Bytes(bytes) => {
+                let bytes = zoba_image::take_in(bytes).map_err(|error| wrong(&error))?;
+                ("Picture".to_owned(), bytes)
             }
+            Self::File(path) => read(&path)?,
         };
-        let wrong = |error: &dyn std::fmt::Display| format!("{name}: {error}");
-        let bytes = zoba_image::take_in(bytes).map_err(|error| wrong(&error))?;
         Ready::picture(&name, bytes, most).map_err(|error| wrong(&error))
     }
 }

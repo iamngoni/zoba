@@ -213,17 +213,20 @@ fn long(mut cell: Cell) -> Cell {
     cell
 }
 
-/// How solid they are, and how they mix with what is below.
-pub(super) fn solid(chosen: &Chosen) -> Section {
+/// How something mixes with what is below it.
+pub(super) fn blend(topic: Topic) -> Cell {
     let blends = Blend::ALL.iter();
     let blends = blends.map(|own| (Arc::from(own.word()), spoken(own.word()).into()));
+    topic.pick("normal", blends.collect())
+}
+
+/// How solid they are, and how they mix with what is below.
+pub(super) fn solid(chosen: &Chosen) -> Section {
     let mut cells = vec![
         chosen
             .topic(Key::Opacity, "Opacity", "opacity")
             .number(Number::SHARE),
-        chosen
-            .topic(Key::Blend, "", "mixing with what is below")
-            .pick("normal", blends.collect()),
+        blend(chosen.topic(Key::Blend, "", "mixing with what is below")),
     ];
     let mask = chosen.topic(Key::Mask, "Shows others only where it is", "mask");
     if mask.is_said() {

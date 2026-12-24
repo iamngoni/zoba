@@ -14,14 +14,14 @@ use gpui_kit::{
     AnyElement, App, Global, IntoElement as _, ParentElement as _, RenderImage, Styled as _,
     checkerboard, div, hsla, img, px,
 };
-use skia_safe::{ImageInfo, surfaces};
+use skia_safe::surfaces;
 use zoba_doc::{Fill, FillKind, Node, Rect, Shape};
 use zoba_draw::{Artist, Look as Moment, Stock};
 use zoba_file::{Blend, Color, Id};
 
 use crate::{
     look::{Look, paint},
-    picture::from_pixels,
+    picture::from_image,
 };
 
 /// How many pixels a point has in them, whatever the screen has.
@@ -61,40 +61,42 @@ impl Swatches {
         if let Some(made) = self.made.get(&key) {
             return Some(Arc::clone(made));
         }
-        #[expect(clippy::cast_possible_truncation, reason = "it is a few points wide")]
-        let (w, h) = ((size.0 * FINE) as i32, (size.1 * FINE) as i32);
-        let mut node = Node::new(Id::from_hash("swatch").into(), "", Shape::Rect);
-        node.rect = Rect::new(0.0, 0.0, size.0.into(), size.1.into());
-        node.fills = fills.into();
-        let mut surface = surfaces::raster_n32_premul((w, h))?;
-        let canvas = surface.canvas();
-        canvas.scale((FINE, FINE));
-        let look = Moment {
-            wait: false,
-            ..Moment::default()
-        };
-        self.artist.draw_in_place(canvas, &node, &look);
-        let is_whole = !self.artist.stirred().coming;
-        let info = ImageInfo::new(
-            (w, h),
-            skia_safe::ColorType::BGRA8888,
-            skia_safe::AlphaType::Unpremul,
-            None,
-        );
-        let row = usize::try_from(w).ok()? * 4;
-        let mut pixels = vec![0; row * usize::try_from(h).ok()?];
-        if !surface.read_pixels(&info, &mut pixels, row, (0, 0)) {
-            return None;
-        }
-        let image = from_pixels(pixels, w.try_into().ok()?, h.try_into().ok()?)?;
-        if is_whole {
+        let (image, is_whole) = drawn(&mut self.artist, fills, size, false);
+        if is_whole && let Some(image) = &image {
             if self.made.len() >= MOST {
                 self.made.clear();
             }
-            self.made.insert(key, Arc::clone(&image));
+            self.made.insert(key, Arc::clone(image));
         }
-        Some(image)
+        image
     }
+}
+
+/// Draws paint, and says whether that is all there is to it. Pictures that
+/// take time are left out, unless one can `wait`.
+pub fn drawn(
+    artist: &mut Artist,
+    fills: &[Fill],
+    size: (f32, f32),
+    wait: bool,
+) -> (Option<Arc<RenderImage>>, bool) {
+    #[expect(clippy::cast_possible_truncation, reason = "it is a few points wide")]
+    let (w, h) = ((size.0 * FINE) as i32, (size.1 * FINE) as i32);
+    let mut node = Node::new(Id::from_hash("swatch").into(), "", Shape::Rect);
+    node.rect = Rect::new(0.0, 0.0, size.0.into(), size.1.into());
+    node.fills = fills.into();
+    let Some(mut surface) = surfaces::raster_n32_premul((w, h)) else {
+        return (None, true);
+    };
+    let canvas = surface.canvas();
+    canvas.scale((FINE, FINE));
+    let look = Moment {
+        wait,
+        ..Moment::default()
+    };
+    artist.draw_in_place(canvas, &node, &look);
+    let is_whole = !artist.stirred().coming;
+    (from_image(&surface.image_snapshot()), is_whole)
 }
 
 /// A square of paint, this large. Without paint, nobody knows what it is.
@@ -139,8 +141,9 @@ pub fn patch(fills: &[Fill], size: (f32, f32), radius: f32, cx: &mut App) -> Any
                     a: u8::MAX,
                     ..color
                 };
-                own.child(squares(look))
-                    .child(div().absolute().inset_0().bg(paint(color)))
+                let round = px(radius);
+                own.child(squares(look).rounded(round))
+                    .child(div().absolute().inset_0().rounded(round).bg(paint(color)))
                     .child(
                         div()
                             .absolute()
@@ -148,6 +151,7 @@ pub fn patch(fills: &[Fill], size: (f32, f32), radius: f32, cx: &mut App) -> Any
                             .bottom_0()
                             .left_0()
                             .w(px(size.0 / 2.0))
+                            .rounded_l(round)
                             .bg(paint(solid)),
                     )
             }
@@ -157,8 +161,11 @@ pub fn patch(fills: &[Fill], size: (f32, f32), radius: f32, cx: &mut App) -> Any
                 .has_global::<Swatches>()
                 .then(|| cx.global_mut::<Swatches>().picture(fills, size))
                 .flatten();
-            own.child(squares(look))
-                .children(made.map(|made| img(made).absolute().inset_0().size_full()))
+            // What is around it only clips to a box.
+            let round = px(radius);
+            own.child(squares(look).rounded(round)).children(
+                made.map(|made| img(made).absolute().inset_0().size_full().rounded(round)),
+            )
         }
     };
     filled.child(around).into_any_element()

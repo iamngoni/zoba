@@ -16,16 +16,36 @@ use gpui_kit::{
 use super::{Known, icon, known, tip::tip};
 use crate::look::{FIELD, Look};
 
+/// What a button of the tool strip is about to do, or has done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lit {
+    /// It is only there.
+    Off,
+    /// The list it opens is there to choose from, while another tool is still
+    /// the one in somebody's hand.
+    Open,
+    /// It is the tool in somebody's hand.
+    On,
+}
+
+impl Lit {
+    /// On, or off.
+    #[must_use]
+    pub const fn when(is_on: bool) -> Self {
+        if is_on { Self::On } else { Self::Off }
+    }
+}
+
 /// A button of the tool strip.
 pub fn tool(
     id: impl Into<ElementId>,
     name: &str,
     title: &'static str,
     key: Option<String>,
-    is_on: bool,
+    lit: Lit,
     cx: &App,
 ) -> Known {
-    tool_in(Look::of(cx).mute, id, name, title, key, is_on, cx)
+    tool_in(Look::of(cx).mute, id, name, title, key, lit, cx)
 }
 
 /// The same in a colour of its own.
@@ -35,7 +55,7 @@ pub fn tool_in(
     name: &str,
     title: &'static str,
     key: Option<String>,
-    is_on: bool,
+    lit: Lit,
     cx: &App,
 ) -> Known {
     let look = Look::of(cx);
@@ -43,7 +63,7 @@ pub fn tool_in(
     known(id)
         .role(Role::Button)
         .aria_label(title)
-        .aria_selected(is_on)
+        .aria_selected(lit != Lit::Off)
         .flex()
         .flex_none()
         .items_center()
@@ -51,17 +71,16 @@ pub fn tool_in(
         .w(px(32.0))
         .h(px(30.0))
         .rounded(px(7.0))
-        .map(|own| {
-            if is_on {
-                own.bg(look.pick).text_color(look.on_pick)
-            } else {
-                own.text_color(ink)
-                    .hover(move |own| own.bg(look.raise).text_color(near))
-            }
+        .map(|own| match lit {
+            Lit::On => own.bg(look.pick).text_color(look.on_pick),
+            Lit::Open => own.bg(look.row).text_color(near),
+            Lit::Off => own
+                .text_color(ink)
+                .hover(move |own| own.bg(look.raise).text_color(near)),
         })
         // Somebody who has it knows what it is, and it may have opened a list
         // right there.
-        .when(!is_on, |own| own.tooltip(tip(title, key)))
+        .when(lit == Lit::Off, |own| own.tooltip(tip(title, key)))
         .child(icon(name, 17.0))
 }
 

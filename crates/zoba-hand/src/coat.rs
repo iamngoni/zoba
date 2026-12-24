@@ -23,10 +23,11 @@ use zoba_file::{Bind, Color, Key, Layer, Paint, PaintKind, Paints, Path, Real, S
 use zoba_view::{Affine, View, Views};
 
 pub(crate) use self::dye::Dye;
+pub use self::ramp::{mixed, stops_mut};
 use self::{
     crop::Cut,
     mesh::net_of,
-    ramp::{Ramp, color_at, stops_mut},
+    ramp::{Ramp, color_at},
 };
 use crate::{drag::Part, event::Press, frame::Grip, hand::Hand, tool::Tool};
 
@@ -636,11 +637,13 @@ pub fn color_along(fill: &FillKind, along: f64) -> Option<Color> {
     seen_stops(fill).map(|stops| color_at(stops, along))
 }
 
-/// A gradient with one more colour, and which one that is. It has the colour
-/// that is there already, so nothing looks different yet.
-fn with_stop(swatch: &Swatch, along: f64) -> Option<(PaintKind, usize)> {
-    let mut kind = swatch.paint.kind.clone();
-    let seen = seen_stops(&swatch.fill.kind)?;
+/// A gradient with one more colour, and which one that is. `fill` is what the
+/// gradient comes to. The new one has the colour that is there already, so
+/// nothing looks different yet.
+#[must_use]
+pub fn with_stop(paint: &PaintKind, fill: &FillKind, along: f64) -> Option<(PaintKind, usize)> {
+    let mut kind = paint.clone();
+    let seen = seen_stops(fill)?;
     let stops = stops_mut(&mut kind)?;
     let at = seen.iter().position(|stop| f64::from(stop.at) > along);
     let at = at.unwrap_or(stops.len());

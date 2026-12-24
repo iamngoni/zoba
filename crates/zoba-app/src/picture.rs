@@ -8,7 +8,7 @@
 
 //! Pictures for the window.
 
-use std::sync::Arc;
+use std::{fs, path::Path, sync::Arc};
 
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
@@ -20,6 +20,24 @@ pub fn from_pixels(pixels: Vec<u8>, width: u32, height: u32) -> Option<Arc<Rende
     // The window wants blue first as well, whatever the type is called.
     let image = RgbaImage::from_raw(width, height, pixels)?;
     Some(Arc::new(RenderImage::new([Frame::new(image)])))
+}
+
+/// Reads the file of a picture that a design is to have: what to call it, and
+/// what is in it, as a design can keep it.
+///
+/// # Errors
+///
+/// Says when it can't be read, or isn't a picture.
+pub fn read(path: &Path) -> Result<(String, Vec<u8>), String> {
+    let file = path.file_name().unwrap_or_default().to_string_lossy();
+    let bytes = fs::read(path).map_err(|error| error.to_string());
+    let bytes = bytes.and_then(|bytes| {
+        let taken = zoba_image::take_in(bytes);
+        taken.map_err(|error| error.to_string())
+    });
+    let bytes = bytes.map_err(|error| format!("the picture {file} can't be used: {error}"))?;
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    Ok((name.into_owned(), bytes))
 }
 
 /// A picture that Skia has made.

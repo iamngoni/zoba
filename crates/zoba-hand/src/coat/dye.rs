@@ -121,7 +121,10 @@ impl Dye {
         };
         // On the line there is a new colour at once.
         if let Knob::Line(along) = knob
-            && let Some((kind, stop)) = with_stop(&own.swatch, neat(along, hand.keys))
+            && let Some((kind, stop)) = {
+                let Swatch { paint, fill, .. } = &own.swatch;
+                with_stop(&paint.kind, &fill.kind, neat(along, hand.keys))
+            }
         {
             own.swatch.paint.kind = kind.clone();
             own.knob = Knob::Stop(stop);

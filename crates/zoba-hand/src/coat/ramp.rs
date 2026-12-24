@@ -364,7 +364,8 @@ impl Ring {
 }
 
 /// The stops of a gradient.
-pub(super) const fn stops_mut(paint: &mut PaintKind) -> Option<&mut Vec<Stop>> {
+#[must_use]
+pub const fn stops_mut(paint: &mut PaintKind) -> Option<&mut Vec<Stop>> {
     match paint {
         PaintKind::Linear { stops, .. }
         | PaintKind::Radial { stops, .. }
@@ -388,8 +389,14 @@ pub(super) fn color_at(stops: &[GradientStop], along: f64) -> Color {
     };
     let far = f64::from(after.at) - f64::from(before.at);
     let share = part(along - f64::from(before.at), far);
+    mixed(before.color, after.color, share)
+}
+
+/// The colour on the way from one to another, `share` being how much of that
+/// is done.
+#[must_use]
+pub fn mixed(from: Color, to: Color, share: f64) -> Color {
     // What can be seen through counts less, as it does when it is drawn.
-    let (from, to) = (before.color, after.color);
     let alpha = |color: Color| f64::from(color.a) / 255.0;
     let mixed = |from: f64, to: f64| from + (to - from) * share;
     let a = mixed(alpha(from), alpha(to));

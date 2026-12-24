@@ -17,7 +17,7 @@ use gpui_kit::{
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 use zoba_doc::{
-    Draft,
+    Draft, EditError,
     testing::{design, id, map, path},
 };
 use zoba_draw::Stock;
@@ -83,9 +83,18 @@ pub(crate) fn claude() -> Author {
 
 /// Has somebody change keys of a layer.
 pub(crate) fn change(design: &Design, who: &Author, layer: &str, keys: &Json) {
+    edit(design, who, |draft| draft.update(&path(layer), &map(keys)));
+}
+
+/// Changes a design in any way.
+pub(crate) fn edit(
+    design: &Design,
+    who: &Author,
+    change: impl FnOnce(&mut Draft) -> Result<(), EditError>,
+) {
     let from = design.now();
     let mut draft = Draft::new(&from.doc);
-    draft.update(&path(layer), &map(keys)).unwrap();
+    change(&mut draft).unwrap();
     let doc = draft.finish().0;
     let edit = Edit {
         from,

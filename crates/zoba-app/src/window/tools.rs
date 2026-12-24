@@ -22,7 +22,7 @@ use crate::{
     ui::{
         Spot,
         floats::{Place, open_menu},
-        press,
+        press::{self, Lit},
     },
 };
 
@@ -88,7 +88,7 @@ impl Shell {
                     shown_as.icon(),
                     shown_as.title(),
                     shown_as.key().map(shown),
-                    is_on,
+                    Lit::when(is_on),
                     cx,
                 )
                 .on_click(move |_, window, cx| {
@@ -135,13 +135,21 @@ impl Shell {
             };
             Some(ready.kind().to_owned())
         });
-        let is_on = |list: &str, kind: &str| floats.has(list) || putting.as_deref() == Some(kind);
+        let lit = |list: &str, kind: &str| {
+            if putting.as_deref() == Some(kind) {
+                Lit::On
+            } else if floats.has(list) {
+                Lit::Open
+            } else {
+                Lit::Off
+            }
+        };
         let picture = press::tool(
             "tool/Pictures",
             "image",
             "Pictures",
             key_of(&PlacePicture),
-            false,
+            Lit::Off,
             cx,
         );
         let icons = press::tool(
@@ -149,7 +157,7 @@ impl Shell {
             "star",
             "Icons",
             key_of(&Icons),
-            is_on(picks::ICONS, "icon"),
+            lit(picks::ICONS, "icon"),
             cx,
         );
         let parts = press::tool_in(
@@ -158,7 +166,7 @@ impl Shell {
             "component",
             "Components",
             key_of(&Components),
-            is_on(picks::PARTS, "use"),
+            lit(picks::PARTS, "use"),
             cx,
         );
         [

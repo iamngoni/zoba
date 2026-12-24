@@ -9612,6 +9612,7 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 name = "zoba-app"
 version = "0.1.0"
 dependencies = [
+ "block2 0.6.2",
  "futures",
  "gpui-kit",
  "gpui_platform_apple",

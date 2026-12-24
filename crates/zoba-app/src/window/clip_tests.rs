@@ -6,6 +6,8 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
+use std::fs;
+
 use gpui_kit::{point, px};
 use image::{ImageFormat as Kind, Rgba, RgbaImage};
 use serde_json::json;
@@ -149,7 +151,11 @@ fn files_are_dropped_on_the_window() {
     let middle = camera.page((f64::from(px(500.0) - at.x), f64::from(px(400.0) - at.y)));
     let off = (x + w / 2.0 - middle.0).hypot(y + h / 2.0 - middle.1);
     assert!(off <= 1.0, "{off}");
-    assert!(shot.label("message").starts_with("Odd: "));
+    let told = shot.label("message");
+    assert!(
+        told.starts_with("The picture odd.png can't be used: "),
+        "{told}"
+    );
     // Designs open beside this one, wherever they are dropped.
     shot.room.add("second.zob", &[]);
     drop_files(&mut shot, &["second.zob"], (20.0, 400.0));

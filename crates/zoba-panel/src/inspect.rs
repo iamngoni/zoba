@@ -22,6 +22,7 @@ mod given;
 mod kinds;
 mod layout;
 mod place;
+mod pot;
 mod reuse;
 mod several;
 mod text;
@@ -30,11 +31,14 @@ mod way;
 use std::{fmt, rc::Rc, sync::Arc};
 
 use zoba_doc::Fill;
-use zoba_file::{JsonMap, Name};
+use zoba_file::{Color, JsonMap, Name};
 use zoba_hand::{Act, Hand, name_of};
 
-pub use self::change::Change;
 use self::chosen::Chosen;
+pub use self::{
+    change::Change,
+    pot::{Dab, Pot, Shade, Sort, sample, used},
+};
 use crate::rows::Mark;
 
 /// Everything the panel shows.
@@ -91,8 +95,18 @@ pub struct Cell {
     pub can_go: bool,
     offers: Option<Offers>,
     variables: Option<Offers>,
+    opens: Option<Opens>,
     links: Rc<dyn Fn() -> Links>,
     write: Write,
+}
+
+/// What a box beside a cell can show.
+#[derive(Clone)]
+enum Opens {
+    /// One colour.
+    Dab(Rc<dyn Fn() -> Option<Dab>>),
+    /// A coat of paint.
+    Pot(Rc<dyn Fn() -> Option<Pot>>),
 }
 
 /// Gives what an answer comes to.
@@ -244,6 +258,8 @@ pub enum Did {
     /// Typed something, or took what the field offers. Nothing goes back to
     /// what it is when nobody says.
     Typed(String),
+    /// Picked a colour, and how solid it is.
+    Dyed(Color),
     /// Made a number so much more than it was.
     By(f64),
     /// Took one of a few, or pressed one of the buttons.
@@ -413,6 +429,24 @@ impl Cell {
         self.variables
             .as_ref()
             .map_or_else(Vec::new, |own| own(words))
+    }
+
+    /// The coat of paint it is, with everything in it.
+    #[must_use]
+    pub fn pot(&self) -> Option<Pot> {
+        match &self.opens {
+            Some(Opens::Pot(pot)) => pot(),
+            _ => None,
+        }
+    }
+
+    /// The colour it is about, with the cells to change it.
+    #[must_use]
+    pub fn dab(&self) -> Option<Dab> {
+        match &self.opens {
+            Some(Opens::Dab(dab)) => dab(),
+            _ => None,
+        }
     }
 
     /// What it has to do with variables and components, for a menu.

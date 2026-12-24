@@ -19,13 +19,13 @@ mod prefs;
 mod tabs;
 mod tools;
 
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, EntityId, ExternalPaths, FocusHandle,
-    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, EntityId, ExternalPaths,
+    FocusHandle, Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    Point, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use zoba_draw::Stock;
 use zoba_engine::{Author, Design, Event};
@@ -40,7 +40,7 @@ use crate::{
     inspector::Inspector,
     left::{self, Agents, Layers, Pages},
     look::{Look, SIZE, Wearing},
-    menus,
+    menus, paintbox,
     pick::Carried,
     ui::{
         Spot,
@@ -478,8 +478,46 @@ impl Shell {
     ) {
         match wish {
             crate::cells::Wish::Leave => self.go_home(window, cx),
-            crate::cells::Wish::Paint(..) | crate::cells::Wish::Color(..) => {}
+            crate::cells::Wish::Paint(name, _, at) | crate::cells::Wish::Color(name, at) => {
+                self.open_paint(name, *at, window, cx);
+            }
         }
+    }
+
+    /// Opens the box in which somebody mixes the paint of a cell, or closes
+    /// it.
+    fn open_paint(
+        &mut self,
+        name: &Arc<str>,
+        at: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(board) = self.board().cloned() else {
+            return;
+        };
+        let (canvas, own) = (self.canvas.clone(), board.clone());
+        // While somebody takes hold of the paint on the canvas, it stays.
+        let keep = move |at: Point<Pixels>, cx: &App| {
+            let is_there = canvas.read(cx).bounds().contains(&at);
+            is_there && own.read(cx).hand().coat().is_some()
+        };
+        let edge = window.viewport_size().width - px(RIGHT);
+        let view = paintbox::open(
+            name,
+            paintbox::in_panel(name),
+            edge,
+            at,
+            &board,
+            &self.floats,
+            Some(Rc::new(keep)),
+            window,
+            cx,
+        );
+        cx.subscribe(&view, |shell, _, wrong: &paintbox::Wrong, cx| {
+            shell.say(files::sentence(&wrong.0), true, cx);
+        })
+        .detach();
     }
 
     fn draw_left(&self, look: &'static Look) -> AnyElement {
