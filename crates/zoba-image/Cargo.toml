@@ -11,5 +11,17 @@ workspace = true
 
 [dependencies]
 imagesize.workspace = true
+objc2.workspace = true
+objc2-core-video.workspace = true
+objc2-foundation.workspace = true
+objc2-vision.workspace = true
+rayon.workspace = true
+skia-safe.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+zoba-draw.workspace = true
+
+[dev-dependencies]
+fastrand.workspace = true
+proptest.workspace = true
+zoba-file = { workspace = true, features = ["testing"] }

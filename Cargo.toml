@@ -64,9 +64,21 @@ objc2 = "0.6"
 objc2-app-kit = "0.3"
 objc2-core-foundation = "0.3"
 objc2-core-graphics = "0.3"
+objc2-core-video = "0.3"
 objc2-foundation = "0.3"
 objc2-metal = "0.3"
 objc2-quartz-core = "0.3"
+# Cuts out what a photo shows.
+objc2-vision = { version = "0.3", default-features = false, features = [
+  "VNGenerateForegroundInstanceMaskRequest",
+  "VNObservation",
+  "VNRequest",
+  "VNRequestHandler",
+  "VNTypes",
+  "objc2-core-foundation",
+  "objc2-core-video",
+  "std",
+] }
 skia-safe = { version = "=0.159.0", default-features = false, features = ["binary-cache", "ganesh", "metal", "textlayout", "pdf", "svg", "webp", "jpeg", "embed-icudtl"] }
 
 [workspace.lints.rust]

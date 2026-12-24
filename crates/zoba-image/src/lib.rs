@@ -8,6 +8,15 @@
 
 //! Pictures for designs.
 
+mod cut;
+mod mask;
+mod pixels;
 mod take;
+#[cfg(test)]
+mod testing;
+mod trace;
 
+pub use cut::{CantCut, cut_out};
+pub use pixels::Pixels;
 pub use take::{CantTake, take_in};
+pub use trace::{Care, Shape, Traced, trace};
