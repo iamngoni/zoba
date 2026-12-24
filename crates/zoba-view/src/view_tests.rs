@@ -265,3 +265,33 @@ fn a_page_is_drawn_from_the_bottom_up() {
         .collect();
     assert_eq!(order, ["rect0001", "screen01", "screen02"]);
 }
+
+#[test]
+fn a_screen_that_moves_is_not_laid_out_again() {
+    let mut turned = screen("scrnBBBB", 240.0);
+    turned["rotate"] = json!(12);
+    let group = json!({"id": "groupAAA", "type": "group", "x": 500, "children": [
+        {"id": "dotAAAAA", "type": "ellipse", "x": -20, "y": 30, "w": 9, "h": 9},
+    ]});
+    let doc = design(&[screen("scrnAAAA", 0.0), turned, group]);
+    let views = Views::new(&studio());
+    let before = views.of(&doc);
+    assert_eq!(before.page(page()).len(), 3);
+    let moved = changed(&doc, |draft| {
+        for id in ["scrnAAAA", "scrnBBBB", "groupAAA"] {
+            let place = json!({"x": 31.5, "y": -7});
+            draft.update(&path(id), place.as_object().unwrap())?;
+        }
+        Ok(())
+    });
+    let after = views.of(&moved);
+    // Nobody had to lay anything out.
+    let tops = moved.children(&page().into());
+    assert!(tops.iter().all(|id| after.is_ready(*id)));
+    let fresh = Views::new(&studio()).of(&moved);
+    for (kept, laid) in after.page(page()).iter().zip(fresh.page(page())) {
+        assert_eq!(kept.node, laid.node);
+        let (kept, laid) = (kept.reach, laid.reach);
+        assert!((kept.x - laid.x).abs() < 1e-3 && (kept.bottom() - laid.bottom()).abs() < 1e-3);
+    }
+}

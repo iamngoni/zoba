@@ -101,6 +101,25 @@ impl Laid {
         })
     }
 
+    /// The same somewhere else on the page.
+    pub(crate) fn moved_to(&self, x: f64, y: f64) -> Self {
+        let mut node = self.node.clone();
+        (node.x, node.y) = (x, y);
+        let place = (x - node.origin.0, y - node.origin.1);
+        let by = (place.0 - node.rect.x, place.1 - node.rect.y);
+        (node.rect.x, node.rect.y) = place;
+        Self {
+            node,
+            used: self.used.clone(),
+            troubles: self.troubles.clone(),
+            notes: self.notes.clone(),
+            reach: self.reach.moved(by.0, by.1),
+            families: self.families.clone(),
+            fonts: self.fonts,
+            kept: Kept::default(),
+        }
+    }
+
     /// Itself, in its place.
     #[must_use]
     pub fn placed(&self) -> Placed<'_> {
@@ -109,6 +128,21 @@ impl Laid {
             way: Affine::of(&self.node),
             parent: None,
         }
+    }
+
+    /// Whether it is drawn the same as another version of itself, wherever
+    /// the two are on the page.
+    #[must_use]
+    pub(crate) fn looks_like(&self, other: &Self) -> bool {
+        // Fonts that arrived since can look different in the same place.
+        if self.fonts != other.fonts || self.node.children.len() != other.node.children.len() {
+            return false;
+        }
+        let mut here = other.node.clone();
+        here.name = Arc::clone(&self.node.name);
+        (here.x, here.y) = (self.node.x, self.node.y);
+        (here.rect.x, here.rect.y) = (self.node.rect.x, self.node.rect.y);
+        here == self.node
     }
 
     /// Something in it, or itself, by its path.

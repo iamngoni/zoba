@@ -60,6 +60,37 @@ fn order(doc: &Document, of: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_screen_that_only_moves_looks_the_same() {
+    let doc = design(&[
+        json!({"id": "screen01", "type": "frame", "x": 4, "children": [
+            {"id": "1ns1de01", "type": "text", "x": 4, "text": "Bills"},
+        ]}),
+    ]);
+    let moved = |of: &str, change: Json| {
+        let (after, delta) = edit(&doc, |draft| {
+            draft
+                .set_vars(&map(&json!({"gap": 8})))
+                .expect("a variable");
+            draft.update(&path(of), &map(&change)).expect("a change");
+        });
+        let touched = delta.touched(&doc, &after);
+        assert_ne!(touched.moved.is_empty(), touched.tops.is_empty());
+        touched.moved.contains(&id("screen01"))
+    };
+    assert!(moved("screen01", json!({"x": 40, "y": 9})));
+    assert!(moved("screen01", json!({"x": null})));
+    assert!(!moved("screen01", json!({"x": 40, "w": 9})));
+    assert!(
+        !moved("screen01", json!({"x": "$gap"})),
+        "nobody knows yet where that is"
+    );
+    assert!(
+        !moved("1ns1de01", json!({"x": 40})),
+        "that changes the screen"
+    );
+}
+
+#[test]
 fn nothing_changed_is_nothing() {
     let doc = boxes();
     assert!(Delta::between(&doc, &doc.clone()).is_empty());
@@ -453,7 +484,12 @@ fn knows_what_an_edit_can_make_look_different() {
         [true, true, false],
         "a component changes its uses"
     );
-    assert_eq!(matters(json!({"x": 4}), "0ther001"), [false, false, true]);
+    assert_eq!(matters(json!({"w": 4}), "0ther001"), [false, false, true]);
+    assert_eq!(
+        matters(json!({"x": 4}), "0ther001"),
+        [false; 3],
+        "it only moves"
+    );
     assert_eq!(
         matters(json!({"ink": "#FFFFFF"}), ""),
         [true, true, false],

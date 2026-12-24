@@ -20,7 +20,7 @@ use std::{
 };
 
 use zoba_doc::{Delta, Document, Used};
-use zoba_file::{Id, Path};
+use zoba_file::{Bind, Id, Key, Path, Value};
 
 use crate::{Laid, Studio};
 
@@ -50,9 +50,21 @@ impl View {
                 };
                 let used = laid.as_ref().map_or(&nothing, |laid| &laid.used);
                 let is_set_well = laid.as_ref().is_none_or(|laid| laid.fonts == fonts);
-                if is_set_well && !touched.matters_to(*id, used) {
-                    *own = OnceLock::from(laid.clone());
+                if !is_set_well || touched.matters_to(*id, used) {
+                    continue;
                 }
+                let laid = match (laid, doc.layer(*id)) {
+                    (Some(laid), Some(layer)) if touched.moved.contains(id) => {
+                        let along = |key| match layer.get(key) {
+                            Some(Value::Number(Bind::Is(place))) => place.get(),
+                            _ => 0.0,
+                        };
+                        let moved = laid.moved_to(along(Key::X), along(Key::Y));
+                        Some(Arc::new(moved))
+                    }
+                    _ => laid.clone(),
+                };
+                *own = OnceLock::from(laid);
             }
         }
         Self {

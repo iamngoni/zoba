@@ -85,6 +85,8 @@ pub struct Stir {
     pub time: bool,
     /// A shader follows the pointer.
     pub pointer: bool,
+    /// A picture or an icon was still being read, so it was left out.
+    pub coming: bool,
 }
 
 /// One fill, ready to go on.
@@ -216,7 +218,7 @@ impl Artist {
             Wanted::Backdrop | Wanted::Nothing => None,
         });
         if let Some(name) = program.backdrop(inputs) {
-            let filter = image_filters::runtime_shader(&builder, name, None)?;
+            let filter = image_filters::runtime_shader(&builder, name, self.seen())?;
             return Some(Coat::Behind { filter, paint });
         }
         paint.set_shader(builder.make_shader(&Matrix::translate((area.left, area.top)))?);
@@ -303,7 +305,13 @@ impl Artist {
             Wanted::Asset(id) => self.mixer.sheet(pictures, id, look),
             Wanted::Backdrop | Wanted::Nothing => None,
         });
-        image_filters::runtime_shader(&builder, program.backdrop(inputs)?, None)
+        image_filters::runtime_shader(&builder, program.backdrop(inputs)?, self.seen())
+    }
+
+    /// What is behind a layer, as far as it can see. Past the edge it sees the
+    /// same again, mirrored.
+    pub(crate) fn seen(&self) -> Option<ImageFilter> {
+        image_filters::crop(self.room?, TileMode::Mirror, None)
     }
 
     /// The change glass makes to what is behind it.
@@ -333,10 +341,11 @@ impl Artist {
         builder
             .set_uniform_float("tint", &[tint.r, tint.g, tint.b, tint.a])
             .ok()?;
-        let soft = (*blur > 0.0)
-            .then(|| image_filters::blur((*blur, *blur), TileMode::Mirror, None, None))
-            .flatten();
-        image_filters::runtime_shader(&builder, "behind", soft)
+        let mut seen = self.seen();
+        if *blur > 0.0 {
+            seen = image_filters::blur((*blur, *blur), None, seen, None);
+        }
+        image_filters::runtime_shader(&builder, "behind", seen)
     }
 }
 

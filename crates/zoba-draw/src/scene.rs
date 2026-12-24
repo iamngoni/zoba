@@ -10,8 +10,8 @@
 
 use skia_safe::{
     BlendMode, Canvas, ClipOp, Data, ImageFilter, Matrix, Paint, PaintStyle, Path, PathEffect,
-    PathOp, Point, QuickReject, Rect as SkRect, RuntimeEffect, TileMode, annotate,
-    canvas::SaveLayerRec, image_filters,
+    PathOp, Point, QuickReject, Rect as SkRect, RuntimeEffect, annotate, canvas::SaveLayerRec,
+    image_filters,
 };
 use zoba_doc::{FillKind, Fx, Icon, Node, Rect, Shape, Words};
 use zoba_file::{Blend, Combine, Flip};
@@ -23,6 +23,7 @@ use crate::{
     coat::{Coat, Finish, Ground, Stir, Tone, change_behind, recorded},
     fonts::Fonts,
     icons::{self, Icons, Sketch},
+    lean::{self, is_ground},
     look::Look,
     num::{from_sk, px, sk_color},
     paint::{Mixer, blend},
@@ -61,6 +62,9 @@ pub struct Artist {
     pub(crate) halt: Option<Halt>,
     /// Whether the canvas is written to a file, so it can't be read back.
     pub(crate) is_on_paper: bool,
+    /// How far layers that change what is behind them can see, in the space
+    /// the canvas is in. Without it they see everything.
+    pub(crate) room: Option<SkRect>,
 }
 
 impl Artist {
@@ -78,6 +82,7 @@ impl Artist {
             backs: Backs::default(),
             halt: None,
             is_on_paper: false,
+            room: None,
         }
     }
 
@@ -90,21 +95,36 @@ impl Artist {
     /// Draws a layer and everything in it. The canvas is in the space of its
     /// parent.
     pub fn draw(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {
+        self.stood(canvas, node, look, &stand(node));
+    }
+
+    /// The same on a canvas whose 0, 0 is where the layer is, whatever its
+    /// place says. Far out on a page, numbers get too big to be exact.
+    pub fn draw_in_place(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {
+        self.stood(canvas, node, look, &stand_at(node, (0.0, 0.0)));
+    }
+
+    fn stood(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>, stand: &Matrix) {
         if node.opacity <= 0.0 || self.has_halted() {
             return;
         }
         let saved = canvas.save();
-        canvas.concat(&stand(node));
+        canvas.concat(stand);
         if !self.is_out_of_sight(canvas, node) {
+            let room = self.room;
+            self.room = room.and_then(|room| Some(stand.invert()?.map_rect(room).0));
             self.layer(canvas, node, look);
             self.halt_at(canvas, node, true, |this| this.extent(node, true));
+            self.room = room;
         }
         canvas.restore_to_count(saved);
     }
 
     /// What it has drawn since this was last asked that won't stay the same.
     pub fn stirred(&mut self) -> Stir {
-        std::mem::take(&mut self.stir)
+        let mut stir = std::mem::take(&mut self.stir);
+        stir.coming |= std::mem::take(&mut self.mixer.coming);
+        stir
     }
 
     /// How far a layer reaches when it is drawn, in the space of its parent.
@@ -295,7 +315,7 @@ impl Artist {
             };
             let filter = match effect {
                 Fx::BackdropBlur(radius) => {
-                    image_filters::blur((*radius, *radius), TileMode::Mirror, None, None)
+                    image_filters::blur((*radius, *radius), None, self.seen(), None)
                 }
                 glass => self.glass(&outline, glass),
             };
@@ -463,7 +483,10 @@ impl Artist {
         let area = SkRect::from_wh(px(w), px(h));
         let drawing = match self.icons.sketch(icon, self.setter.fonts()) {
             Sketch::Ready(drawing) => drawing,
-            Sketch::Coming => return,
+            Sketch::Coming => {
+                self.stir.coming = true;
+                return;
+            }
             Sketch::Unknown => {
                 let (square, line) = icons::unknown(w, h);
                 let mut pen = Paint::default();
@@ -553,16 +576,31 @@ impl Artist {
                     outline.clip(canvas, ClipOp::Intersect);
                 }
                 canvas.translate((px(node.origin.0), px(node.origin.1)));
-                self.children(canvas, &node.children, look);
+                let room = self.room;
+                self.children(canvas, node, look);
+                self.room = room;
                 canvas.restore();
             }
         }
     }
 
-    /// Draws siblings. A mask hides what is outside it for those after it.
-    fn children(&mut self, canvas: &Canvas, children: &[Node], look: &Look<'_>) {
+    /// Draws what is in a layer. A mask hides what is outside it for those
+    /// after it.
+    fn children(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {
+        let start = (px(node.origin.0), px(node.origin.1));
+        let around = self.room.map(|room| room.with_offset((-start.0, -start.1)));
+        let own = SkRect::from_wh(px(node.rect.w), px(node.rect.h));
+        let own = own.with_offset((-start.0, -start.1));
+        let own = around.map_or(own, |around| lean::shared(own, around));
         let mut masks = Vec::new();
-        for child in children {
+        for child in &node.children {
+            // What is on a screen sees the screen, and not what the screen
+            // happens to be next to.
+            self.room = if is_ground(node, child) {
+                Some(own)
+            } else {
+                around
+            };
             if !child.mask {
                 self.draw(canvas, child, look);
                 continue;
@@ -727,7 +765,12 @@ fn has_inner_shadow(node: &Node) -> bool {
 
 /// From a layer's own space to its parent's.
 pub(crate) fn stand(node: &Node) -> Matrix {
-    let mut matrix = Matrix::translate((px(node.rect.x), px(node.rect.y)));
+    stand_at(node, (px(node.rect.x), px(node.rect.y)))
+}
+
+/// The same for a layer that is somewhere else.
+fn stand_at(node: &Node, place: (f32, f32)) -> Matrix {
+    let mut matrix = Matrix::translate(place);
     let middle = (px(node.rect.w / 2.0), px(node.rect.h / 2.0));
     if node.rotate != 0.0 {
         matrix.pre_rotate(px(node.rotate), skia_safe::Point::from(middle));

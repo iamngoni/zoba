@@ -9,6 +9,13 @@
 //! Draws designs with Skia and exports them.
 //!
 //! What goes in is a [`Node`](zoba_doc::Node) that layout has already placed.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::needless_pass_by_value,
+        reason = "tests write JSON where they use it"
+    )
+)]
 
 mod behind;
 mod border;
@@ -16,6 +23,7 @@ mod coat;
 mod export;
 mod fonts;
 mod icons;
+mod lean;
 mod look;
 mod measure;
 mod mesh;
@@ -37,6 +45,7 @@ pub use coat::Stir;
 pub use export::{CantExport, Format, Shot, encode};
 pub use fonts::{FontSource, Fonts, NoSource, Supply, WeakFonts};
 pub use icons::{IconName, families, find_icons, icon};
+pub use lean::Lean;
 pub use look::{Live, Look};
 pub use pdf::Page;
 pub use picture::{Picture, Pictures};

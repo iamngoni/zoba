@@ -34,6 +34,8 @@ pub(crate) struct Mixer {
     meshes: Meshes,
     /// Shaders that have been read. One that can't run is `None`.
     programs: HashMap<AssetId, Option<Rc<Program>>>,
+    /// Whether it had to do without a picture that is still being read.
+    pub coming: bool,
 }
 
 impl Mixer {
@@ -42,7 +44,14 @@ impl Mixer {
             pictures,
             meshes: Meshes::default(),
             programs: HashMap::new(),
+            coming: false,
         }
+    }
+
+    fn picture(&mut self, asset: &Asset, look: &Look<'_>) -> Picture {
+        let picture = self.pictures.get(asset, look.folder, look.wait);
+        self.coming |= matches!(picture, Picture::Coming);
+        picture
     }
 
     /// A shader that is ready to run, or `None` when something is wrong with
@@ -60,9 +69,9 @@ impl Mixer {
     }
 
     /// A picture for a shader to read, in its own pixels.
-    pub fn sheet(&self, pictures: &[Arc<Asset>], id: &str, look: &Look<'_>) -> Option<Sheet> {
+    pub fn sheet(&mut self, pictures: &[Arc<Asset>], id: &str, look: &Look<'_>) -> Option<Sheet> {
         let asset = pictures.iter().find(|asset| asset.id.as_str() == id)?;
-        let Picture::Ready(image) = self.pictures.get(asset, look.folder, look.wait) else {
+        let Picture::Ready(image) = self.picture(asset, look) else {
             return None;
         };
         let shader = image.to_shader(
@@ -183,15 +192,11 @@ impl Mixer {
                     )
                     .map(Mix::Shader)
             }
-            FillKind::Image { asset, fit, crop } => {
-                match self.pictures.get(asset, look.folder, look.wait) {
-                    Picture::Ready(image) => {
-                        fitted(&image, *fit, *crop, area, scale).map(Mix::Shader)
-                    }
-                    Picture::Coming => None,
-                    Picture::Broken => Some(Mix::Shader(missing(area))),
-                }
-            }
+            FillKind::Image { asset, fit, crop } => match self.picture(asset, look) {
+                Picture::Ready(image) => fitted(&image, *fit, *crop, area, scale).map(Mix::Shader),
+                Picture::Coming => None,
+                Picture::Broken => Some(Mix::Shader(missing(area))),
+            },
             FillKind::Shader { .. } | FillKind::Missing(_) => Some(Mix::Shader(missing(area))),
         }
     }

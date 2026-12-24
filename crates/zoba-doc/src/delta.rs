@@ -23,8 +23,8 @@ use std::{
 
 use imbl::{OrdMap, ordmap::DiffItem};
 use zoba_file::{
-    Asset, AssetId, Axis, Comment, Header, Id, JsonMap, Key, Layer, Library, Name, Overrides, Page,
-    Path, Props, SetValues, Theme, Value, Var,
+    Asset, AssetId, Axis, Bind, Comment, Header, Id, JsonMap, Key, Layer, Library, Name, Overrides,
+    Page, Path, Props, SetValues, Theme, Value, Var,
 };
 
 use crate::{Document, Used};
@@ -125,6 +125,9 @@ pub struct Applied {
 pub struct Touched {
     /// The layers directly on a page that hold the change, in either version.
     pub tops: BTreeSet<Id>,
+    /// Those that are only somewhere else on their page now. They look the
+    /// same, and so does everything made from them.
+    pub moved: BTreeSet<Id>,
     /// Every changed layer, and all the layers around each.
     pub layers: BTreeSet<Id>,
     /// Variables.
@@ -354,11 +357,15 @@ impl Delta {
             assets: self.assets.keys().cloned().collect(),
             ..Touched::default()
         };
-        let changed = self
-            .layers
-            .keys()
-            .copied()
-            .chain(self.children.keys().map(Path::first));
+        let is_top = |id: Id| [before, after].iter().all(|doc| doc.top_of(id) == Some(id));
+        let mut changed: BTreeSet<Id> = self.children.keys().map(Path::first).collect();
+        for (id, change) in &self.layers {
+            if !changed.contains(id) && is_top(*id) && only_moved(change) {
+                touched.moved.insert(*id);
+            } else {
+                changed.insert(*id);
+            }
+        }
         for id in changed {
             for doc in [before, after] {
                 if doc.layer(id).is_some() {
@@ -394,6 +401,25 @@ impl Delta {
             kept: work.kept.into_iter().collect(),
         }
     }
+}
+
+/// Whether a layer is the same but for its place, which is given in numbers.
+fn only_moved(change: &Change<Arc<Layer>>) -> bool {
+    let (Some(before), Some(after)) = (&change.before, &change.after) else {
+        return false;
+    };
+    let mut moved = Layer::clone(before);
+    for key in [Key::X, Key::Y] {
+        let place = after.get(key).cloned();
+        if !matches!(place, None | Some(Value::Number(Bind::Is(_)))) {
+            return false;
+        }
+        moved.remove(key);
+        if let Some(place) = place {
+            moved.set(key, place);
+        }
+    }
+    moved == **after
 }
 
 /// The keys two versions of a layer differ in.
