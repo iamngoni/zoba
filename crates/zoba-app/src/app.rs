@@ -11,7 +11,7 @@
 
 mod begin;
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 use futures::{
     StreamExt as _,
@@ -21,6 +21,8 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, Global, Pixels, Point,
     TitlebarOptions, Window, WindowBounds, WindowOptions, component::Root, point, px, size,
 };
+use objc2::MainThreadMarker;
+use objc2_app_kit::NSApplication;
 use zoba_engine::{Event, Listening};
 use zoba_mcp::{Desk, Door};
 
@@ -42,6 +44,10 @@ const LEAST: (f32, f32) = (900.0, 560.0);
 /// How often the window looks whether an agent has stopped, and what time it
 /// is.
 const TICK: Duration = Duration::from_secs(20);
+/// How often it is looked whether a click in the Dock made Zoba the active
+/// app, and how long there is in between.
+const ACTIVE_TRIES: usize = 10;
+const ACTIVE_WAIT: Duration = Duration::from_millis(50);
 
 /// Something the window has to hear of.
 pub enum News {
@@ -150,7 +156,7 @@ fn hear(news: News, cx: &mut App) {
                 shell.open(paths, window, cx);
             });
         }
-        News::Show => with_window(cx, |_, window, _| window.activate_window()),
+        News::Show => show(cx),
         News::Happened(event) => {
             if is_open(cx) {
                 with_window(cx, move |shell, window, cx| shell.hear(&event, window, cx));
@@ -168,6 +174,29 @@ fn hear(news: News, cx: &mut App) {
             }
         }
     }
+}
+
+/// Shows the window after a click in the Dock. Zoba hears the same when an
+/// agent starts it although it runs already, but isn't made the active app
+/// then: that has to stay out of the user's way.
+fn show(cx: &mut App) {
+    cx.spawn(async move |cx| {
+        for _ in 0..ACTIVE_TRIES {
+            if is_active() {
+                return cx.update(|cx| {
+                    with_window(cx, |_, window, _| window.activate_window());
+                });
+            }
+            cx.background_executor().timer(ACTIVE_WAIT).await;
+        }
+    })
+    .detach();
+}
+
+/// Whether the user is in Zoba, and not in another app.
+fn is_active() -> bool {
+    // Only tests are on another thread.
+    MainThreadMarker::new().is_none_or(|main| NSApplication::sharedApplication(main).isActive())
 }
 
 /// What can be done when no window is there to do it.
@@ -331,12 +360,6 @@ fn watch_fonts(desk: &Desk, tell: UnboundedSender<News>) -> std::io::Result<()> 
             }
         })
         .map(drop)
-}
-
-/// What draws icons in the window.
-#[must_use]
-pub fn shelf(desk: &zoba_view::Studio) -> Arc<crate::assets::Shelf> {
-    Arc::new(crate::assets::Shelf::new(desk.stock().fonts.clone()))
 }
 
 #[cfg(test)]

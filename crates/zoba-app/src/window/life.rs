@@ -16,7 +16,7 @@ use zoba_engine::Author;
 use zoba_hand::Hand;
 
 use super::Shell;
-use crate::{board::Board, connect::Ways, covers, settings};
+use crate::{assets::Arrived, board::Board, connect::Ways, covers, settings};
 
 /// How long a cover stays as it is while somebody works, in milliseconds.
 const STAYS: i64 = 30_000;
@@ -38,6 +38,7 @@ impl Shell {
         for (board, _) in &self.boards {
             board.update(cx, Board::catch_up);
         }
+        cx.set_global(Arrived);
         cx.notify();
     }
 

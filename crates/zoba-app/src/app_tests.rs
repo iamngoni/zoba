@@ -6,7 +6,7 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use std::fs;
+use std::{fs, sync::Arc};
 
 use gpui_kit::{HeadlessAppContext, WindowAppearance};
 use zoba_draw::Fonts;
@@ -15,7 +15,7 @@ use super::*;
 use crate::{
     assets::Shelf,
     testing::{Room, change, claude, rect},
-    ui::{swatch::Swatches, typist},
+    ui::swatch::Swatches,
 };
 
 /// Zoba without a screen.
@@ -37,7 +37,7 @@ impl Run {
         let (desk, own) = (room.desk.clone(), tell.clone());
         cx.update(|cx| {
             gpui_kit::init(cx);
-            typist::init(cx);
+            crate::ui::init(cx);
             crate::keys::init(cx);
             look::wear(look::Wanted::Dark, WindowAppearance::Light, cx);
             cx.set_global(Swatches::new(desk.studio().stock()));

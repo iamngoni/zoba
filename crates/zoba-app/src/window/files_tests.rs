@@ -14,7 +14,7 @@ use crate::{
     look,
     shots::Shot,
     testing::{Room, rect},
-    ui::{swatch::Swatches, typist},
+    ui::swatch::Swatches,
     window::Drawn,
 };
 
@@ -97,7 +97,7 @@ fn a_design_of_pens_becomes_one_of_ours() {
 fn asked(room: &Room, cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        typist::init(cx);
+        crate::ui::init(cx);
         crate::keys::init(cx);
         look::wear(look::Wanted::Dark, WindowAppearance::Light, cx);
         cx.set_global(Swatches::new(room.desk.studio().stock()));

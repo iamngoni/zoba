@@ -1,0 +1,9 @@
+{"zob":1,"id":"g86cf9ub","name":"Zoba's icon"}
+{"page":"tbh5yx3l","name":"Icon","background":"#F5F5F7"}
+{"layer":"oui9458s","in":"tbh5yx3l","type":"frame","name":"Icon","w":1024,"h":1024,"clip":true}
+{"layer":"x8f6wd4h","in":"oui9458s","type":"rect","name":"Tile","x":100,"y":100,"w":824,"h":824,"fill":[{"paint":"linear","from":[0.2,0],"to":[0.8,1],"stops":[["#F0774A",0],["#D6502C",0.55],["#A93519",1]]},{"paint":"radial","at":[0.24,0.06],"size":[1.3,1.1],"stops":[["#FFD9A05C",0],["#FFD9A000",1]]}],"radius":186,"effects":[{"effect":"shadow","y":10,"blur":28,"color":"#00000047"},{"effect":"shadow","y":3,"blur":2,"color":"#FFFFFF59","inner":true},{"effect":"shadow","y":-4,"blur":6,"color":"#5A160033","inner":true}]}
+{"layer":"yk7wlnpd","in":"oui9458s","type":"path","name":"Z","x":322,"y":344,"d":"M0 0 L380 0 C338 208 42 128 0 336 L380 336","stroke":{"paint":"#FFF7EA","width":120,"align":"center","cap":"round","join":"round"},"effects":[{"effect":"shadow","y":14,"blur":30,"color":"#6A1E0A66"}]}
+{"layer":"g935nvgs","in":"oui9458s","type":"rect","name":"Start","x":297,"y":319,"w":50,"h":50,"fill":"#FFFFFF","stroke":{"paint":"#C8441F","width":11},"radius":10,"effects":[{"effect":"shadow","y":3,"blur":8,"color":"#3A120455"}]}
+{"layer":"j9240ruc","in":"oui9458s","type":"rect","name":"Turn","x":677,"y":319,"w":50,"h":50,"fill":"#FFFFFF","stroke":{"paint":"#C8441F","width":11},"radius":10,"effects":[{"effect":"shadow","y":3,"blur":8,"color":"#3A120455"}]}
+{"layer":"gfjhgace","in":"oui9458s","type":"rect","name":"Turn back","x":297,"y":655,"w":50,"h":50,"fill":"#FFFFFF","stroke":{"paint":"#C8441F","width":11},"radius":10,"effects":[{"effect":"shadow","y":3,"blur":8,"color":"#3A120455"}]}
+{"layer":"f4tvtohj","in":"oui9458s","type":"rect","name":"End","x":677,"y":655,"w":50,"h":50,"fill":"#FFFFFF","stroke":{"paint":"#C8441F","width":11},"radius":10,"effects":[{"effect":"shadow","y":3,"blur":8,"color":"#3A120455"}]}

@@ -17,7 +17,7 @@ mod shown;
 
 use std::sync::Arc;
 
-use zoba_doc::{Draft, Fill, FillKind, Node, Shape};
+use zoba_doc::{Draft, Fill, FillKind, GradientStop, Node, Shape};
 use zoba_draw::Place;
 use zoba_file::{Bind, Color, Key, Layer, Paint, PaintKind, Paints, Path, Real, Stop, Value};
 use zoba_view::{Affine, View, Views};
@@ -619,16 +619,28 @@ fn beside(ramp: &Ramp, places: &[f64], on: &impl Fn(Place) -> Place) -> Vec<Plac
     marks
 }
 
+/// What the colours of a gradient come to.
+const fn seen_stops(fill: &FillKind) -> Option<&Vec<GradientStop>> {
+    match fill {
+        FillKind::Linear { stops, .. }
+        | FillKind::Radial { stops, .. }
+        | FillKind::Angular { stops, .. } => Some(stops),
+        _ => None,
+    }
+}
+
+/// The colour a gradient has this far along, from 0 to 1. `None` for any other
+/// paint.
+#[must_use]
+pub fn color_along(fill: &FillKind, along: f64) -> Option<Color> {
+    seen_stops(fill).map(|stops| color_at(stops, along))
+}
+
 /// A gradient with one more colour, and which one that is. It has the colour
 /// that is there already, so nothing looks different yet.
 fn with_stop(swatch: &Swatch, along: f64) -> Option<(PaintKind, usize)> {
     let mut kind = swatch.paint.kind.clone();
-    let (FillKind::Linear { stops: seen, .. }
-    | FillKind::Radial { stops: seen, .. }
-    | FillKind::Angular { stops: seen, .. }) = &swatch.fill.kind
-    else {
-        return None;
-    };
+    let seen = seen_stops(&swatch.fill.kind)?;
     let stops = stops_mut(&mut kind)?;
     let at = seen.iter().position(|stop| f64::from(stop.at) > along);
     let at = at.unwrap_or(stops.len());

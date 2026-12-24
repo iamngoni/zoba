@@ -46,7 +46,7 @@ mod tool;
 mod typing;
 
 pub use acts::{Act, Copied, Menu, Spot};
-pub use coat::Coat;
+pub use coat::{Coat, color_along};
 pub use crowd::Busy;
 pub use cursor::Cursor;
 pub use event::{Button, Keys, Press};

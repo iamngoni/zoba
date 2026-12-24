@@ -15,9 +15,9 @@ use gpui_kit::{
 };
 use zoba_hand::{Act, Shape, Tool};
 
-use super::Shell;
+use super::{Shell, picks};
 use crate::{
-    keys::{Do, Export, Kind, PlacePicture, Take, key_of, shown},
+    keys::{Components, Do, Export, Icons, Kind, PlacePicture, Take, key_of, shown},
     look::Look,
     ui::{
         Spot,
@@ -96,19 +96,7 @@ impl Shell {
                 }),
             );
         }
-        strip = strip.child(
-            press::tool(
-                "tool/Picture",
-                "image",
-                "Pictures",
-                key_of(&PlacePicture),
-                false,
-                cx,
-            )
-            .on_click(|_, window, cx| {
-                window.dispatch_action(Box::new(PlacePicture), cx);
-            }),
-        );
+        strip = strip.children(self.draw_picks(look, cx));
         let shapes = SHAPES.iter().zip(can).map(|((act, words), can)| {
             let act = *act;
             let own = press::word(SharedString::from(format!("shape/{words}")), *words, cx);
@@ -136,6 +124,58 @@ impl Shell {
                 ))
             })
             .into_any_element()
+    }
+
+    /// What opens a list of things to put on the page.
+    fn draw_picks(&self, look: &'static Look, cx: &Context<Self>) -> [AnyElement; 3] {
+        let floats = self.floats.read(cx);
+        let putting = self.board().and_then(|board| {
+            let Tool::Put(ready) = board.read(cx).hand().tool() else {
+                return None;
+            };
+            Some(ready.kind().to_owned())
+        });
+        let is_on = |list: &str, kind: &str| floats.has(list) || putting.as_deref() == Some(kind);
+        let picture = press::tool(
+            "tool/Pictures",
+            "image",
+            "Pictures",
+            key_of(&PlacePicture),
+            false,
+            cx,
+        );
+        let icons = press::tool(
+            "tool/Icons",
+            "star",
+            "Icons",
+            key_of(&Icons),
+            is_on(picks::ICONS, "icon"),
+            cx,
+        );
+        let parts = press::tool_in(
+            look.reuse,
+            "tool/Components",
+            "component",
+            "Components",
+            key_of(&Components),
+            is_on(picks::PARTS, "use"),
+            cx,
+        );
+        [
+            picture
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(PlacePicture), cx))
+                .into_any_element(),
+            icons
+                .relative()
+                .child(self.strip.icons.mark())
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(Icons), cx))
+                .into_any_element(),
+            parts
+                .relative()
+                .child(self.strip.parts.mark())
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(Components), cx))
+                .into_any_element(),
+        ]
     }
 
     /// The themes a design has, and which of them it is looked at in.

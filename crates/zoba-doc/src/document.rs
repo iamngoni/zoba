@@ -16,8 +16,8 @@ use std::{
 
 use imbl::OrdMap;
 use zoba_file::{
-    Asset, AssetId, Axis, Comment, File, Header, Id, JsonMap, Key, Kind, Layer, Library, Name,
-    Page, PageLines, Path, Ref, Refs, TextValue, Theme, Value, Var, VariantAxes,
+    Asset, AssetId, Axis, Bind, Comment, File, Header, Id, JsonMap, Key, Kind, Layer, Library,
+    Name, Page, PageLines, Path, Ref, Refs, TextValue, Theme, Value, Var, VariantAxes,
 };
 
 use crate::{expand::expand, names::titled};
@@ -419,8 +419,8 @@ impl Document {
         }
     }
 
-    /// What to call a layer: its name, or the name of the component it shows,
-    /// or the words in it. `None` when it has none of these.
+    /// What to call a layer: its name, or the words in it, or the name of the
+    /// icon or component it shows. `None` when it has none of these.
     #[must_use]
     pub fn title<'a>(&'a self, layer: &'a Layer) -> Option<Cow<'a, str>> {
         let name = |layer: &'a Layer| match layer.get(Key::Name) {
@@ -429,6 +429,10 @@ impl Document {
         };
         name(layer)
             .or_else(|| words_of(layer))
+            .or_else(|| match layer.get(Key::Icon) {
+                Some(Value::Name(Bind::Is(icon))) => Some(Cow::from(&**icon)),
+                _ => None,
+            })
             .or_else(|| name(self.component(of(layer)?)?.layer))
     }
 

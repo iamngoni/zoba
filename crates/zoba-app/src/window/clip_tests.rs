@@ -6,9 +6,9 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use gpui_kit::{Modifiers, point, px};
+use gpui_kit::{point, px};
 use image::{ImageFormat as Kind, Rgba, RgbaImage};
-use serde_json::{Value as Json, json};
+use serde_json::json;
 
 use super::*;
 use crate::{
@@ -225,5 +225,4 @@ fn an_agent_is_told_what_is_meant() {
     assert!(part.contains("(billrent/billname), in Home / Bills list / Rent"));
     let page = copy(&mut shot, &[]);
     assert_eq!(page, format!("The page Page 1 (ID page0001) of {file}"));
-    let _: (Json, Modifiers) = Default::default();
 }

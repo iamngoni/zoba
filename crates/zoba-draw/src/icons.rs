@@ -133,7 +133,9 @@ fn shelf(pack: Pack) -> &'static Shelf {
 }
 
 /// The font Material Symbols are in.
-fn family(pack: Pack) -> Option<&'static str> {
+/// The font that the icons of a collection are in, if they are in one.
+#[must_use]
+pub const fn icon_font(pack: Pack) -> Option<&'static str> {
     match pack {
         Pack::MaterialRounded => Some("Material Symbols Rounded"),
         Pack::MaterialOutlined => Some("Material Symbols Outlined"),
@@ -370,7 +372,7 @@ pub fn families(node: &Node) -> Vec<Arc<str>> {
             let fonts = words.runs.iter().map(|run| Arc::clone(&run.style.font));
             fonts.collect()
         }
-        Shape::Icon(icon) => family(icon.pack).map(Arc::from).into_iter().collect(),
+        Shape::Icon(icon) => icon_font(icon.pack).map(Arc::from).into_iter().collect(),
         _ => Vec::new(),
     }
 }
@@ -396,7 +398,7 @@ impl Icons {
         }
         let drawing = match look_up(icon.pack, &icon.name) {
             None => None,
-            Some(found) => match family(found.pack) {
+            Some(found) => match icon_font(found.pack) {
                 Some(family) => match material(&found, family, icon.weight, fonts) {
                     Some(drawing) => Some(drawing),
                     // It may arrive later, so nothing is kept.
@@ -419,7 +421,7 @@ impl Icons {
 #[must_use]
 pub fn icon_svg(pack: Pack, name: &str, weight: f32, fonts: &Fonts) -> Option<String> {
     let found = look_up(pack, name)?;
-    let drawing = match family(found.pack) {
+    let drawing = match icon_font(found.pack) {
         Some(family) => material(&found, family, weight, fonts)?,
         None => packed(&found, weight),
     };

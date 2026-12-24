@@ -21,6 +21,7 @@ pub mod keys;
 pub mod left;
 pub mod look;
 pub mod menus;
+pub mod pick;
 pub mod picture;
 pub mod settings;
 #[cfg(test)]

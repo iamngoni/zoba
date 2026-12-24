@@ -16,6 +16,7 @@ pub mod inspect;
 pub mod number;
 pub mod rows;
 pub mod search;
+pub mod tint;
 pub mod when;
 
 #[cfg(test)]

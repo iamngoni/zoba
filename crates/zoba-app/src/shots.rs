@@ -30,7 +30,7 @@ use crate::{
     keys,
     look::{self, Wanted},
     testing::{Room, claude},
-    ui::{swatch::Swatches, typist},
+    ui::swatch::Swatches,
     window::{Drawn, Shell},
 };
 
@@ -45,7 +45,7 @@ pub(crate) struct Shot {
 /// Everything the window needs before it opens.
 pub(crate) fn prepare(room: &Room, wanted: Wanted, cx: &mut App) {
     gpui_kit::init(cx);
-    typist::init(cx);
+    crate::ui::init(cx);
     keys::init(cx);
     look::wear(wanted, WindowAppearance::Light, cx);
     cx.set_global(Swatches::new(room.desk.studio().stock()));
@@ -236,6 +236,11 @@ impl Shot {
 
     pub fn place(&mut self, id: impl Into<ElementId>) -> Bounds<Pixels> {
         self.find(id).bounds()
+    }
+
+    /// Where the canvas is.
+    pub fn canvas(&mut self) -> Bounds<Pixels> {
+        self.with(|shell, _, cx| shell.read(cx).canvas().read(cx).bounds())
     }
 
     /// What a field or a list has in it.

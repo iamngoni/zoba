@@ -92,7 +92,7 @@ pub(crate) enum Command {
     Edit {
         /// The .zob file
         file: PathBuf,
-        /// The script. What is typed in, or comes through a pipe, without this
+        /// The script. Without this, or as -, what is typed or piped in
         script: Option<PathBuf>,
     },
     /// List the versions of a design

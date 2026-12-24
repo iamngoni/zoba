@@ -117,6 +117,13 @@ impl Ready {
         Ok(own)
     }
 
+    /// What kind of layer it is, as designs say it.
+    #[must_use]
+    pub fn kind(&self) -> &str {
+        let kind = self.layer.get("type").and_then(Json::as_str);
+        kind.unwrap_or_default()
+    }
+
     /// How big what it goes into has to be at least.
     pub(crate) const fn needs(&self) -> (f64, f64) {
         if self.shrinks { (0.0, 0.0) } else { self.size }

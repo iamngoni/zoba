@@ -109,7 +109,8 @@ fn wanted(command: Command) -> Result<Option<Use>, String> {
         }
         Command::Check { what } => ("check", of(&what)?, None),
         Command::Edit { file, script } => {
-            let code = match script {
+            // As in other commands, `-` is what is typed or piped in.
+            let code = match script.filter(|script| script.as_os_str() != "-") {
                 Some(script) => fs::read_to_string(&script)
                     .map_err(|error| format!("{}: {error}", script.display()))?,
                 None => typed().map_err(|error| error.to_string())?,

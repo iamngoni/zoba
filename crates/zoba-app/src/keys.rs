@@ -58,6 +58,12 @@ actions!(
         Import,
         /// Pictures to put on the page.
         PlacePicture,
+        /// The icons there are.
+        Icons,
+        /// The components there are.
+        Components,
+        /// The same in a menu, because its shortcut is a letter.
+        ComponentsFromMenu,
         /// Gives the file another name or place.
         MoveDesign,
         /// Makes another file with the same in it.
@@ -360,7 +366,7 @@ fn shortcuts() -> Vec<Shortcut> {
     }
     for (key, action) in own_shortcuts() {
         let place = match key {
-            "cmd-shift-r" | "cmd-r" | "cmd-alt-c" | "cmd-alt-v" => Some(LAYERS),
+            "cmd-shift-r" | "cmd-r" | "cmd-alt-c" | "cmd-alt-v" | "shift-i" => Some(LAYERS),
             "cmd-z" | "cmd-shift-z" | "cmd-c" | "cmd-x" | "cmd-v" | "cmd-shift-v"
             | "cmd-shift-c" => Some(PAGE),
             _ => None,
@@ -371,7 +377,7 @@ fn shortcuts() -> Vec<Shortcut> {
 }
 
 /// The shortcuts of what isn't in the hand's list.
-fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 30] {
+fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 32] {
     [
         ("cmd-z", Box::new(Undo)),
         ("cmd-shift-z", Box::new(Redo)),
@@ -391,6 +397,8 @@ fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 30] {
         ("cmd-n", Box::new(NewDesign)),
         ("cmd-o", Box::new(OpenDesign)),
         ("cmd-shift-k", Box::new(PlacePicture)),
+        ("cmd-shift-i", Box::new(Icons)),
+        ("shift-i", Box::new(Components)),
         ("cmd-w", Box::new(CloseDesign)),
         ("cmd-s", Box::new(Save)),
         ("cmd-shift-s", Box::new(CopyDesign)),
@@ -502,7 +510,17 @@ pub fn menus() -> Vec<Bar> {
             .chain(acts(Menu::Select))
             .collect(),
         ),
-        bar("Draw", tools.into()),
+        bar(
+            "Draw",
+            tools
+                .into_iter()
+                .chain([
+                    MenuItem::separator(),
+                    MenuItem::action("Icons…", Icons),
+                    MenuItem::action("Components…", ComponentsFromMenu),
+                ])
+                .collect(),
+        ),
         bar("Arrange", acts(Menu::Arrange).collect()),
         bar("Shape", acts(Menu::Shape).collect()),
         bar("Text", acts(Menu::Text).collect()),

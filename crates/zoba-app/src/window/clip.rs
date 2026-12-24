@@ -142,13 +142,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (bounds, at) = (self.canvas.read(cx).bounds(), window.mouse_position());
-        let spot = if self.board().is_some() && bounds.contains(&at) {
-            let at = at - bounds.origin;
-            Spot::At(f64::from(at.x), f64::from(at.y))
-        } else {
-            Spot::Usual
-        };
+        let spot = self.spot_at_mouse(window, cx).unwrap_or(Spot::Usual);
         self.take_in(paths.paths().to_vec(), spot, window, cx);
     }
 

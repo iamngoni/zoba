@@ -14,6 +14,7 @@ mod clip;
 pub(crate) mod files;
 mod foot;
 mod life;
+mod picks;
 mod prefs;
 mod tabs;
 mod tools;
@@ -40,7 +41,9 @@ use crate::{
     left::{self, Agents, Layers, Pages},
     look::{Look, SIZE, Wearing},
     menus,
+    pick::Carried,
     ui::{
+        Spot,
         floats::{self, Floats, Place, open_menu},
         known,
     },
@@ -72,6 +75,13 @@ struct Message {
     number: usize,
 }
 
+/// Where the buttons of the strip are that open something.
+#[derive(Debug, Default)]
+struct Strip {
+    icons: Spot,
+    parts: Spot,
+}
+
 /// The window.
 pub struct Shell {
     desk: Desk,
@@ -85,6 +95,7 @@ pub struct Shell {
     pub(crate) home: Entity<Home>,
     connect: Entity<Connect>,
     floats: Entity<Floats>,
+    strip: Strip,
     focus: FocusHandle,
     has_panels: bool,
     message: Option<(Message, Task<()>)>,
@@ -175,6 +186,7 @@ impl Shell {
             home,
             connect,
             floats,
+            strip: Strip::default(),
             focus,
             has_panels: true,
             message: None,
@@ -559,6 +571,9 @@ impl Render for Shell {
             .drag_over::<ExternalPaths>(move |own, _, _, _| own.border_2().border_color(look.pick))
             .on_drop(cx.listener(|shell, paths: &ExternalPaths, window, cx| {
                 shell.dropped(paths, window, cx);
+            }))
+            .on_drop(cx.listener(|shell, carried: &Carried, window, cx| {
+                shell.put_down(carried, window, cx);
             }));
         if !has_board {
             let home = div().relative().flex_1().min_h_0().child(self.home.clone());

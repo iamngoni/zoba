@@ -72,7 +72,7 @@ fn agents_get_the_app_out_of_the_way_and_people_in_front() {
     start.open(&designs).unwrap();
     assert_eq!(
         fs::read_to_string(log).unwrap(),
-        "-g -j /Applications/Zoba.app\n-a /Applications/Zoba.app /a/home.zob /a/due.zob\n"
+        "-g -j /Applications/Zoba.app --args --behind\n-a /Applications/Zoba.app /a/home.zob /a/due.zob\n"
     );
 }
 

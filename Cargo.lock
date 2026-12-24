@@ -9800,6 +9800,7 @@ dependencies = [
 name = "zoba-panel"
 version = "0.1.0"
 dependencies = [
+ "csscolorparser",
  "jiff 1.1.1",
  "proptest",
  "serde_json",

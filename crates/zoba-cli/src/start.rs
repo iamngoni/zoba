@@ -67,7 +67,10 @@ impl Start {
         let Some(app) = &self.app else {
             return self.serve(places);
         };
-        finish(Command::new(&self.opener).args(["-g", "-j"]).arg(app))
+        // The app opens its window behind the others only when it is told to.
+        let mut open = Command::new(&self.opener);
+        open.args(["-g", "-j"]).arg(app);
+        finish(open.args(["--args", "--behind"]))
     }
 
     /// Starts a Zoba without a window, which goes on when this program is

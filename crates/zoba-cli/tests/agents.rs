@@ -262,14 +262,20 @@ fn people_can_do_it_all_from_the_command_line() {
     let made = mac.told(&["edit", "designs/home.zob", "make.js"]);
     assert!(made.starts_with("Made 1 layer."), "{made}");
     // A script can be typed in too.
-    let mut edit = mac.zoba(&["edit", "designs/home.zob"]);
-    let edit = edit.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let mut editing = edit.spawn().unwrap();
-    let mut keys = editing.stdin.take().unwrap();
-    keys.write_all(b"update('Home', {h: 48})").unwrap();
-    drop(keys);
-    let said = String::from_utf8(editing.wait_with_output().unwrap().stdout).unwrap();
-    assert!(said.starts_with("Changed 1."), "{said}");
+    let typed: [&[&str]; 2] = [
+        &["edit", "designs/home.zob"],
+        &["edit", "designs/home.zob", "-"],
+    ];
+    for (line, height) in typed.into_iter().zip([44, 48]) {
+        let mut edit = mac.zoba(line);
+        let edit = edit.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut editing = edit.spawn().unwrap();
+        let mut keys = editing.stdin.take().unwrap();
+        write!(keys, "update('Home', {{h: {height}}})").unwrap();
+        drop(keys);
+        let said = String::from_utf8(editing.wait_with_output().unwrap().stdout).unwrap();
+        assert!(said.starts_with("Changed 1."), "{line:?}: {said}");
+    }
     let read = mac.told(&["read", "designs/home.zob"]);
     assert!(read.starts_with("\"Bills\" in "), "{read}");
     mac.told(&["screenshot", "designs/home.zob", "Home", "-o", "home.png"]);

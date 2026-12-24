@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
+use skia_safe::{AlphaType, ColorType, ImageInfo, image::CachingHint};
 
 /// A picture from its pixels, with blue first.
 #[must_use]
@@ -19,6 +20,22 @@ pub fn from_pixels(pixels: Vec<u8>, width: u32, height: u32) -> Option<Arc<Rende
     // The window wants blue first as well, whatever the type is called.
     let image = RgbaImage::from_raw(width, height, pixels)?;
     Some(Arc::new(RenderImage::new([Frame::new(image)])))
+}
+
+/// A picture that Skia has made.
+#[must_use]
+pub fn from_image(image: &skia_safe::Image) -> Option<Arc<RenderImage>> {
+    let info = ImageInfo::new(
+        image.dimensions(),
+        ColorType::BGRA8888,
+        AlphaType::Unpremul,
+        None,
+    );
+    let (width, height) = (image.width(), image.height());
+    let row = usize::try_from(width).ok()? * 4;
+    let mut pixels = vec![0; row * usize::try_from(height).ok()?];
+    let is_read = image.read_pixels(&info, &mut pixels, row, (0, 0), CachingHint::Allow);
+    is_read.then(|| from_pixels(pixels, width.try_into().ok()?, height.try_into().ok()?))?
 }
 
 /// A picture from what is in a file, such as a PNG.

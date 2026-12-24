@@ -11,7 +11,7 @@
 
 use std::borrow::Cow;
 
-use gpui_kit::{AssetSource, Result, SharedString, assets::Assets};
+use gpui_kit::{AssetSource, Global, Result, SharedString, assets::Assets};
 use zoba_draw::{Fonts, icon_svg};
 use zoba_file::Pack;
 
@@ -49,6 +49,12 @@ impl Shelf {
         icon_svg(Pack::from_word(pack)?, name, 400.0, &self.fonts)
     }
 }
+
+/// A font has arrived, and with it perhaps the icons that are in it.
+#[derive(Clone, Copy, Debug)]
+pub struct Arrived;
+
+impl Global for Arrived {}
 
 /// Where an icon of a collection is.
 #[must_use]

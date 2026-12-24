@@ -25,7 +25,21 @@ pub fn tool(
     is_on: bool,
     cx: &App,
 ) -> Known {
+    tool_in(Look::of(cx).mute, id, name, title, key, is_on, cx)
+}
+
+/// The same in a colour of its own.
+pub fn tool_in(
+    ink: Hsla,
+    id: impl Into<ElementId>,
+    name: &str,
+    title: &'static str,
+    key: Option<String>,
+    is_on: bool,
+    cx: &App,
+) -> Known {
     let look = Look::of(cx);
+    let near = if ink == look.mute { look.text } else { ink };
     known(id)
         .role(Role::Button)
         .aria_label(title)
@@ -41,11 +55,13 @@ pub fn tool(
             if is_on {
                 own.bg(look.pick).text_color(look.on_pick)
             } else {
-                own.text_color(look.mute)
-                    .hover(move |own| own.bg(look.raise).text_color(look.text))
+                own.text_color(ink)
+                    .hover(move |own| own.bg(look.raise).text_color(near))
             }
         })
-        .tooltip(tip(title, key))
+        // Somebody who has it knows what it is, and it may have opened a list
+        // right there.
+        .when(!is_on, |own| own.tooltip(tip(title, key)))
         .child(icon(name, 17.0))
 }
 

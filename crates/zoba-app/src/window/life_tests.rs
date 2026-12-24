@@ -21,17 +21,11 @@ fn time_passes() {
     let design = shot.open("dueo.zob", &dueo());
     have_claude_work(&design);
     assert!(!shot.has(("agent", 0_usize)));
-    let turn = |shot: &mut Shot| {
-        let board = shot.board();
-        shot.with(|_, _, cx| board.read(cx).turn())
-    };
-    let before = turn(&mut shot);
     shot.with(|shell, _, cx| shell.update(cx, crate::window::Shell::tick));
     assert!(
         shot.has(("agent", 0_usize)),
         "nobody said so, but it is seen"
     );
-    let _ = before;
 }
 
 #[test]

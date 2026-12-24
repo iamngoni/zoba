@@ -89,6 +89,17 @@ impl Shell {
         .on_action(cx.listener(|shell, _: &keys::PlacePicture, window, cx| {
             shell.choose_pictures(window, cx);
         }))
+        .on_action(cx.listener(|shell, _: &keys::Icons, window, cx| {
+            shell.open_icons(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &keys::Components, window, cx| {
+            shell.open_parts(window, cx);
+        }))
+        .on_action(
+            cx.listener(|shell, _: &keys::ComponentsFromMenu, window, cx| {
+                shell.open_parts(window, cx);
+            }),
+        )
         .on_action(cx.listener(|shell, _: &keys::MoveDesign, window, cx| {
             shell.move_design(window, cx);
         }))

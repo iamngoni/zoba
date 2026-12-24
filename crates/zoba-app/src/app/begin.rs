@@ -31,7 +31,7 @@ use crate::{
     assets::Shelf,
     connect::Ways,
     keys, look, settings,
-    ui::{swatch::Swatches, typist},
+    ui::swatch::Swatches,
     window::{Drawn, files::paths_of},
 };
 
@@ -113,7 +113,7 @@ pub fn run() -> ExitCode {
 /// Everything a window needs before it opens.
 pub(crate) fn prepare(desk: &Desk, cx: &mut App) {
     gpui_kit::init(cx);
-    typist::init(cx);
+    crate::ui::init(cx);
     keys::init(cx);
     let places = desk.engine().places();
     settings::open(places.data.join("settings.json"), cx);

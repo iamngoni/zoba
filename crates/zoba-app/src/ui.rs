@@ -13,6 +13,7 @@ pub mod floats;
 pub mod follow;
 pub mod icon;
 pub mod press;
+pub mod seek;
 pub mod swatch;
 pub mod tip;
 pub mod typist;
@@ -27,6 +28,12 @@ use gpui_kit::{
 };
 
 pub use self::icon::icon;
+
+/// Lets the keys work that mean something of their own in fields.
+pub fn init(cx: &mut gpui_kit::App) {
+    typist::init(cx);
+    seek::init(cx);
+}
 
 /// Something with a name, by which tests find it.
 pub type Known = ObservedElement<Stateful<Div>>;
