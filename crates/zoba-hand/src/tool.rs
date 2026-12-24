@@ -66,6 +66,8 @@ pub struct Ready {
     pub size: (f64, f64),
     /// Pictures and scripts that it needs.
     assets: Vec<Asset>,
+    /// Whether it gets smaller to fit in what it is put in.
+    shrinks: bool,
 }
 
 impl Ready {
@@ -78,6 +80,7 @@ impl Ready {
             layer,
             size,
             assets: Vec::new(),
+            shrinks: false,
         }
     }
 
@@ -109,12 +112,38 @@ impl Ready {
             Json::Object(map) => map,
             _ => JsonMap::new(),
         };
-        Ok(Self::new(name, layer, size).with(asset))
+        let mut own = Self::new(name, layer, size).with(asset);
+        own.shrinks = true;
+        Ok(own)
     }
 
-    /// The layer, once the design has everything it needs.
-    pub(crate) fn layer(&self, draft: &mut Draft) -> JsonMap {
+    /// How big what it goes into has to be at least.
+    pub(crate) const fn needs(&self) -> (f64, f64) {
+        if self.shrinks { (0.0, 0.0) } else { self.size }
+    }
+
+    /// How big it is in something with this much room.
+    pub(crate) fn size_in(&self, room: Option<(f64, f64)>) -> (f64, f64) {
+        let (w, h) = self.size;
+        match room.filter(|_| self.shrinks) {
+            Some(room) => self.scaled((room.0 / w).min(room.1 / h).min(1.0)),
+            None => self.size,
+        }
+    }
+
+    /// How big it is when it is so many times as big. It never vanishes.
+    pub(crate) fn scaled(&self, share: f64) -> (f64, f64) {
+        let side = |own: f64| (own * share).round().max(1.0);
+        (side(self.size.0), side(self.size.1))
+    }
+
+    /// The layer in a certain size, once the design has everything it needs.
+    pub(crate) fn layer(&self, draft: &mut Draft, size: (f64, f64)) -> JsonMap {
         let mut layer = Json::Object(self.layer.clone());
+        if self.shrinks {
+            layer["w"] = json!(size.0);
+            layer["h"] = json!(size.1);
+        }
         for asset in &self.assets {
             let here = draft.add_asset(asset.clone());
             if here != asset.id {

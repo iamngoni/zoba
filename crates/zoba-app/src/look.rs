@@ -18,6 +18,7 @@ use gpui_kit::{
     component::{Theme, ThemeMode},
     px, rgba,
 };
+use serde::{Deserialize, Serialize};
 use zoba_file::Color;
 use zoba_hand::Inks;
 
@@ -158,7 +159,8 @@ impl Look {
 }
 
 /// How somebody wants the window to look.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Wanted {
     /// As the Mac does.
     #[default]
@@ -181,22 +183,6 @@ impl Wanted {
             Self::Light => "Light",
             Self::Dark => "Dark",
         }
-    }
-
-    /// The word for it in the settings.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::System => "system",
-            Self::Light => "light",
-            Self::Dark => "dark",
-        }
-    }
-
-    /// What a word in the settings means.
-    #[must_use]
-    pub fn from_word(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|own| own.word() == word)
     }
 
     /// Whether that is dark now.

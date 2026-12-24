@@ -8,9 +8,12 @@
 
 //! What everything in the menus and on the keyboard does.
 
-use gpui_kit::{AppContext as _, Context, Div, InteractiveElement as _, Stateful, Window};
+use gpui_kit::{
+    AppContext as _, Context, Div, InteractiveElement as _, Stateful, Window,
+    prelude::FluentBuilder as _,
+};
 use zoba_engine::Author;
-use zoba_hand::Act;
+use zoba_hand::{Act, Spot};
 
 use super::Shell;
 use crate::{board::Board, keys};
@@ -68,6 +71,60 @@ impl Shell {
             ))
             .on_action(cx.listener(|shell, _: &keys::Save, _, cx| shell.save(cx)))
             .on_action(|_: &keys::Minimize, window, _| window.minimize_window())
+            .map(|own| Self::hear_files(own, cx))
+            .map(|own| Self::hear_clipboard(own, cx))
+    }
+
+    /// What is about files, and about Zoba itself.
+    fn hear_files(own: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        own.on_action(cx.listener(|shell, _: &keys::NewDesign, window, cx| {
+            shell.new_design(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &keys::OpenDesign, window, cx| {
+            shell.choose_files(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &keys::Import, window, cx| {
+            shell.choose_files(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &keys::PlacePicture, window, cx| {
+            shell.choose_pictures(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &keys::MoveDesign, window, cx| {
+            shell.move_design(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &keys::CopyDesign, window, cx| {
+            shell.copy_design(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &keys::ShowFile, _, cx| {
+            if let Some(board) = shell.board() {
+                let path = board.read(cx).design().path();
+                cx.reveal_path(&path);
+            }
+        }))
+        .on_action(cx.listener(|shell, _: &keys::Settings, window, cx| {
+            shell.open_settings(window, cx);
+        }))
+    }
+
+    /// What is about the clipboard.
+    fn hear_clipboard(own: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        own.on_action(cx.listener(|shell, _: &keys::Copy, _, cx| shell.copy(false, cx)))
+            .on_action(cx.listener(|shell, _: &keys::Cut, _, cx| shell.copy(true, cx)))
+            .on_action(cx.listener(|shell, _: &keys::Paste, window, cx| {
+                shell.paste(Spot::Usual, window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &keys::PasteOver, window, cx| {
+                shell.paste(Spot::Over, window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &keys::PasteInstead, window, cx| {
+                shell.paste(Spot::Instead, window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &keys::CopyLook, _, cx| shell.copy_look(cx)))
+            .on_action(cx.listener(|shell, _: &keys::PasteLook, _, cx| shell.paste_look(cx)))
+            .on_action(cx.listener(|shell, _: &keys::CopyPicture, _, cx| shell.copy_picture(cx)))
+            .on_action(
+                cx.listener(|shell, _: &keys::CopyReference, _, cx| shell.copy_reference(cx)),
+            )
     }
 
     fn with_board(
@@ -137,6 +194,8 @@ impl Shell {
             self.say(format!("This stays open. {trouble}."), true, cx);
             return;
         }
+        self.cover(&board, true, cx);
+        self.covered.remove(&board.entity_id());
         drop(self.boards.remove(at));
         self.layers
             .update(cx, |layers, _| layers.forget(board.entity_id()));

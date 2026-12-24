@@ -10,26 +10,32 @@
 //! in the menus does.
 
 mod acts;
+mod clip;
+pub(crate) mod files;
 mod foot;
+mod life;
+mod prefs;
 mod tabs;
 mod tools;
 
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Entity, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
+    AnyElement, App, AppContext as _, Context, Entity, EntityId, ExternalPaths, FocusHandle,
+    Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div,
     prelude::FluentBuilder as _, px,
 };
 use zoba_draw::Stock;
-use zoba_engine::{Design, Event};
+use zoba_engine::{Author, Design, Event};
 use zoba_file::Path;
 use zoba_mcp::Desk;
 
 use crate::{
     board::{Board, Said},
     canvas::{self, CanvasView, Easel, Sheet},
+    connect::{Connect, Told},
+    home::{Home, Open},
     inspector::Inspector,
     left::{self, Agents, Layers, Pages},
     look::{Look, SIZE, Wearing},
@@ -76,11 +82,17 @@ pub struct Shell {
     layers: Entity<Layers>,
     agents: Entity<Agents>,
     inspector: Entity<Inspector>,
+    pub(crate) home: Entity<Home>,
+    connect: Entity<Connect>,
     floats: Entity<Floats>,
     focus: FocusHandle,
     has_panels: bool,
     message: Option<(Message, Task<()>)>,
     said: usize,
+    /// What a copied layer looks like.
+    look: Option<String>,
+    /// Which version of a design has a cover, and when that was made.
+    covered: HashMap<EntityId, (u64, i64)>,
     _watches: Vec<Subscription>,
 }
 
@@ -111,12 +123,18 @@ impl Shell {
             }
             Drawn::Blind => CanvasView::on(Easel::Blind, Sheet::default(), window, cx),
         });
-        let home = canvas.focus_handle(cx);
+        let keyboard = canvas.focus_handle(cx);
         let floats = floats::floats(cx);
+        let connect = cx.new(|_| Connect::default());
+        let home = cx.new(|cx| {
+            let mut home = Home::new(desk, connect.clone());
+            home.refresh(cx);
+            home
+        });
         let pages = cx.new(|cx| Pages::new(floats.clone(), window, cx));
         let layers = cx.new(|cx| Layers::new(floats.clone(), window, cx));
         let agents = cx.new(|_| Agents::new(desk));
-        let inspector = cx.new(|cx| Inspector::new(floats.clone(), home, window, cx));
+        let inspector = cx.new(|cx| Inspector::new(floats.clone(), keyboard, window, cx));
         let watches = vec![
             cx.subscribe_in(&canvas, window, Self::canvas_wishes),
             cx.subscribe_in(
@@ -133,8 +151,18 @@ impl Shell {
             ),
             cx.subscribe_in(&agents, window, Self::agents_wish),
             cx.subscribe_in(&inspector, window, Self::cells_wish),
+            cx.subscribe_in(&home, window, |shell, _, Open(path), window, cx| {
+                shell.open_design(path.clone(), window, cx);
+            }),
+            cx.subscribe(&connect, |shell, _, Told(words), cx| {
+                shell.say(words.clone(), false, cx);
+            }),
+            cx.observe_window_bounds(window, |_, window, cx| Self::keep_place(window, cx)),
             cx.observe_global::<Wearing>(|_, cx| cx.notify()),
         ];
+        // The shortcuts need somebody who has the keyboard.
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
         Self {
             desk: desk.clone(),
             boards: Vec::new(),
@@ -144,11 +172,15 @@ impl Shell {
             layers,
             agents,
             inspector,
+            home,
+            connect,
             floats,
-            focus: cx.focus_handle(),
+            focus,
             has_panels: true,
             message: None,
             said: 0,
+            look: None,
+            covered: HashMap::new(),
             _watches: watches,
         }
     }
@@ -159,6 +191,20 @@ impl Shell {
         self.front
             .and_then(|at| self.boards.get(at))
             .map(|(board, _)| board)
+    }
+
+    /// Which tab is in front.
+    #[must_use]
+    pub const fn front(&self) -> Option<usize> {
+        self.front
+    }
+
+    /// What the tabs say.
+    #[must_use]
+    pub fn titles(&self, cx: &App) -> Vec<String> {
+        let all = self.boards.iter();
+        all.map(|(board, _)| board.read(cx).title().to_string())
+            .collect()
     }
 
     /// The canvas.
@@ -200,6 +246,10 @@ impl Shell {
         let is_it = |(board, _): &(Entity<Board>, _)| *board.read(cx).design() == design;
         let at = self.boards.iter().position(is_it);
         let at = at.unwrap_or_else(|| {
+            // An agent may have opened it. When that leaves, it stays.
+            let (engine, path) = (self.desk.engine().clone(), design.path());
+            cx.background_spawn(async move { drop(engine.open(&path, &Author::User)) })
+                .detach();
             let board = cx.new(|cx| Board::new(&self.desk, design, cx));
             let watches = [
                 cx.subscribe_in(&board, window, Self::board_said),
@@ -228,6 +278,10 @@ impl Shell {
         self.agents.update(cx, |agents, cx| agents.show(design, cx));
         self.inspector
             .update(cx, |inspector, cx| inspector.show(board, cx));
+        if self.boards.is_empty() {
+            self.home.update(cx, Home::refresh);
+        }
+        self.keep_tabs(cx);
         self.go_home(window, cx);
         cx.notify();
     }
@@ -252,11 +306,29 @@ impl Shell {
                 cx.notify();
             }
             Event::Joined(_) | Event::Left(_) => self.agents.update(cx, Agents::refresh),
-            Event::Opened(_) | Event::Closed(_) => {
+            Event::Opened(design) => {
+                self.agents.update(cx, Agents::refresh);
+                if self.boards.is_empty() {
+                    // Somebody who looks at the start screen wants to see what
+                    // an agent begins with.
+                    self.show(design.clone(), window, cx);
+                }
+                cx.notify();
+            }
+            Event::Closed(_) => {
                 self.agents.update(cx, Agents::refresh);
                 cx.notify();
             }
-            Event::Saved(_) | Event::Moved(_) => cx.notify(),
+            Event::Saved(design) => {
+                if let Some(board) = own(design, cx) {
+                    self.cover(&board, false, cx);
+                }
+                cx.notify();
+            }
+            Event::Moved(_) => {
+                self.keep_tabs(cx);
+                cx.notify();
+            }
             Event::Trouble(design) => {
                 if let Some(board) = own(design, cx) {
                     self.tell_troubles(&board, cx);
@@ -265,7 +337,6 @@ impl Shell {
             }
             Event::Selected(_) => {}
         }
-        let _ = window;
     }
 
     /// Says what has gone wrong with a design.
@@ -379,7 +450,7 @@ impl Shell {
                         board.update(cx, |board, cx| board.take_back(&worker.who, cx));
                     }
                     None => {
-                        design.take_back(&zoba_engine::Author::User, &worker.who);
+                        design.take_back(&Author::User, &worker.who);
                     }
                 }
             }
@@ -460,7 +531,8 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
-        let has_panels = self.has_panels && self.board().is_some();
+        let has_board = self.board().is_some();
+        let has_panels = self.has_panels && has_board;
         let floats = self.floats.clone();
         let own = div()
             .id("zoba")
@@ -469,6 +541,7 @@ impl Render for Shell {
             .capture_any_mouse_down(move |_, _, cx| {
                 floats.update(cx, |floats, _| floats.pressed());
             })
+            .relative()
             .flex()
             .flex_col()
             .size_full()
@@ -476,9 +549,25 @@ impl Render for Shell {
             .text_color(look.text)
             .text_size(px(SIZE))
             .line_height(px(SIZE * 1.35));
-        Self::hear_actions(own, cx)
-            .child(self.draw_tabs(look, window, cx))
-            .child(self.draw_tools(look, cx))
+        let own = Self::hear_actions(own, cx).child(self.draw_tabs(look, window, cx));
+        // Over everything, because the canvas keeps the mouse to itself. This
+        // lets it through.
+        let drops = div()
+            .id("drops")
+            .absolute()
+            .inset_0()
+            .drag_over::<ExternalPaths>(move |own, _, _, _| own.border_2().border_color(look.pick))
+            .on_drop(cx.listener(|shell, paths: &ExternalPaths, window, cx| {
+                shell.dropped(paths, window, cx);
+            }));
+        if !has_board {
+            let home = div().relative().flex_1().min_h_0().child(self.home.clone());
+            return own
+                .child(home.children(self.draw_message(look)))
+                .child(drops)
+                .child(self.floats.clone());
+        }
+        own.child(self.draw_tools(look, cx))
             .child(
                 div()
                     .flex()
@@ -497,6 +586,7 @@ impl Render for Shell {
                     .when(has_panels, |own| own.child(self.draw_right(look))),
             )
             .child(self.draw_foot(look, cx))
+            .child(drops)
             .child(self.floats.clone())
     }
 }

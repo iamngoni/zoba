@@ -48,7 +48,7 @@ impl Drawing {
         let base = hand.base();
         let mut cargo = Cargo::default();
         if let Tool::Put(ready) = &hand.tool {
-            cargo.size = ready.size;
+            cargo.size = ready.needs();
         }
         let page = hand.camera.page(at);
         let landing = Landing::at(&base.view, hand.page, page, &cargo);
@@ -74,7 +74,7 @@ impl Drawing {
         let mut is_caught = (false, false);
         // What is ready is held by its middle, and its sides catch.
         let (spots, size) = match &self.tool {
-            Tool::Put(ready) => (Spots::ALL, ready.size),
+            Tool::Put(ready) => (Spots::ALL, ready.size_in(self.landing.room)),
             _ => (Spots::START, (0.0, 0.0)),
         };
         let (half_w, half_h) = (size.0 / 2.0, size.1 / 2.0);
@@ -155,7 +155,7 @@ impl Drawing {
     ) -> Result<Path, EditError> {
         let area = between(from, to);
         let mut layer = match &self.tool {
-            Tool::Put(ready) => ready.layer(draft),
+            Tool::Put(ready) => ready.layer(draft, ready.size_in(self.landing.room)),
             Tool::Draw(shape) => shape.layer(),
             _ => JsonMap::new(),
         };
@@ -237,7 +237,7 @@ impl Drawing {
     pub fn end(mut self, hand: &mut Hand) {
         if self.made.is_none() {
             let (w, h) = match &self.tool {
-                Tool::Put(ready) => ready.size,
+                Tool::Put(ready) => ready.size_in(self.landing.room),
                 Tool::Draw(shape) => shape.usual_size(),
                 _ => return,
             };

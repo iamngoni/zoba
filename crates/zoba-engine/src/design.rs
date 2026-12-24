@@ -19,7 +19,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
 
-use zoba_doc::{Document, LibraryDocs};
+use zoba_doc::{Document, Draft, LibraryDocs};
 use zoba_file::{Id, Name};
 
 use crate::{
@@ -342,6 +342,62 @@ impl Design {
     /// Says why it can't be saved.
     pub fn save_over(&self) -> Result<(), Trouble> {
         self.save_as(Saving::Over)
+    }
+
+    /// Gives its file another name or place, and saves it there. Everything
+    /// that is known about it goes along. A file that is there is replaced.
+    ///
+    /// # Errors
+    ///
+    /// Says why it can't be moved.
+    pub fn move_to(&self, to: &Path) -> Result<(), Trouble> {
+        let failed = |error: std::io::Error| Trouble::Unsaved(error.to_string().into());
+        let from = self.path();
+        self.save()?;
+        let mut disk = lock(&self.0.disk);
+        match std::fs::rename(&from, to) {
+            Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+                std::fs::copy(&from, to).map_err(failed)?;
+                // It is in both places if the old one can't be removed.
+                let _ = std::fs::remove_file(&from);
+            }
+            done => done.map_err(failed)?,
+        }
+        let to = std::fs::canonicalize(to).unwrap_or_else(|_| to.to_owned());
+        (*disk, _) = Disk::read(&to).map_err(failed)?;
+        self.follow(&mut disk, to.clone());
+        drop(disk);
+        if let (Some(old), Some(new)) = (from.parent(), to.parent())
+            && old != new
+        {
+            self.keep_libraries(old, new);
+        }
+        self.tell(&Event::Moved(self.clone()));
+        Ok(())
+    }
+
+    /// Its libraries are named from the folder it is in, so they need other
+    /// names when that is another.
+    fn keep_libraries(&self, old: &Path, new: &Path) {
+        for _ in 0..TRIES {
+            let from = self.now();
+            let mut draft = Draft::new(&from.doc);
+            for library in from.doc.libraries() {
+                let file = zoba_file::absolute(old, &library.file);
+                let file = zoba_file::relative(new, &file);
+                // It is one of its own, so it is there.
+                let _ = draft.move_library(&library.name, &file);
+            }
+            let edit = Edit {
+                doc: draft.finish().0,
+                from,
+                what: "Moved the file".into(),
+                group: None,
+            };
+            if !matches!(self.commit(&Author::Zoba, &edit), Err(Stopped::Stale)) {
+                return;
+            }
+        }
     }
 
     /// Saves the design, but doesn't put a file back that was deleted.

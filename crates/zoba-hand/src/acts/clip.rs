@@ -32,6 +32,9 @@ use crate::{
 /// The space between screens when there aren't two to measure it from.
 const APART: f64 = 100.0;
 
+/// The space between pictures that come together.
+const BETWEEN: f64 = 20.0;
+
 /// What goes on the clipboard.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Copied {
@@ -346,6 +349,7 @@ impl Hand {
         let is_own = clip.doc.id() == view.doc().id();
         let source = Source {
             bounds: clip.bounds,
+            needs: (clip.bounds.w, clip.bounds.h),
             is_screen: clip.is_screen,
             tops: if is_own {
                 clip.tops.clone()
@@ -374,25 +378,54 @@ impl Hand {
 
     /// Puts in something that is ready, where a paste would go.
     pub fn put(&mut self, ready: &Ready, spot: Spot) {
-        let (w, h) = ready.size;
+        self.put_pictures(std::slice::from_ref(ready), spot);
+    }
+
+    /// Puts in several pictures at once, side by side.
+    pub fn put_pictures(&mut self, all: &[Ready], spot: Spot) {
+        let what = match all {
+            [] => return,
+            [only] => format!("Added {}", only.name),
+            many => format!("Added {} pictures", many.len()),
+        };
+        let between = |own: usize| if own + 1 < all.len() { BETWEEN } else { 0.0 };
+        let sides = all.iter().enumerate();
+        let w: f64 = sides.map(|(at, own)| own.size.0 + between(at)).sum();
+        let h = all.iter().map(|own| own.size.1).fold(0.0, f64::max);
+        let shrinks = all.iter().all(|own| own.needs() == (0.0, 0.0));
         let source = Source {
             bounds: Rect::new(0.0, 0.0, w, h),
+            needs: if shrinks { (0.0, 0.0) } else { (w, h) },
             is_screen: false,
             tops: Vec::new(),
             origin: None,
             area: None,
         };
-        let what = format!("Added {}", ready.name);
         self.put_down(&what, &source, spot, |draft, landing, by| {
-            let mut layer = ready.layer(draft);
-            if !landing.flows {
-                let back = landing.way.back().unwrap_or_default();
-                let (x, y) = back.apply(by.0 + w / 2.0, by.1 + h / 2.0);
-                layer.insert("x".into(), neat((x - w / 2.0).round()));
-                layer.insert("y".into(), neat((y - h / 2.0).round()));
+            let room = landing.room.filter(|_| shrinks);
+            let share = room.map_or(1.0, |own| (own.0 / w).min(own.1 / h).min(1.0));
+            let back = landing.way.back().unwrap_or_default();
+            let (x, y) = back.apply(by.0 + w / 2.0, by.1 + h / 2.0);
+            let (mut x, y) = (x - w * share / 2.0, y - h * share / 2.0);
+            let mut made = Vec::new();
+            let mut at = landing.at;
+            for (number, ready) in all.iter().enumerate() {
+                let size = if landing.flows {
+                    ready.size_in(landing.room)
+                } else {
+                    ready.scaled(share)
+                };
+                let mut layer = ready.layer(draft, size);
+                if !landing.flows {
+                    layer.insert("x".into(), neat(x.round()));
+                    layer.insert("y".into(), neat(y.round()));
+                }
+                x += (ready.size.0 + between(number)) * share;
+                let id = draft.insert_json(&landing.into, at, &Json::Object(layer))?;
+                at = At::After(id);
+                made.push(id.into());
             }
-            let id = draft.insert_json(&landing.into, landing.at, &Json::Object(layer))?;
-            Ok(vec![id.into()])
+            Ok(made)
         });
     }
 
@@ -479,7 +512,7 @@ impl Hand {
         let (w, h) = (bounds.w, bounds.h);
         let to = |x: f64, y: f64| ((x - bounds.x).round(), (y - bounds.y).round());
         let cargo = Cargo {
-            size: (w, h),
+            size: source.needs,
             is_screen: source.is_screen,
             ..Cargo::default()
         };
@@ -769,6 +802,8 @@ impl Hand {
 struct Source<'a> {
     /// Where it is on its own page.
     bounds: Rect,
+    /// How big what it goes into has to be at least.
+    needs: (f64, f64),
     is_screen: bool,
     /// The layers of this design that it is a copy of.
     tops: Vec<Id>,

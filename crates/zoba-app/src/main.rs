@@ -6,6 +6,10 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! Starts Zoba.
+//! The Zoba app.
 
-fn main() {}
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    zoba_app::app::run()
+}

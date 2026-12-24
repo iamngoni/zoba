@@ -14,6 +14,7 @@ zoba-draw = { path = "crates/zoba-draw" }
 zoba-engine = { path = "crates/zoba-engine" }
 zoba-fonts = { path = "crates/zoba-fonts" }
 zoba-hand = { path = "crates/zoba-hand" }
+zoba-image = { path = "crates/zoba-image" }
 zoba-file = { path = "crates/zoba-file" }
 zoba-layout = { path = "crates/zoba-layout" }
 zoba-mcp = { path = "crates/zoba-mcp" }
@@ -29,7 +30,7 @@ fastrand = "2"
 # Packs screenshots 1.4 times as fast this way as with what it uses by itself.
 flate2 = { version = "1", features = ["zlib-rs"] }
 # The version GPUI uses.
-image = { version = "0.25", default-features = false }
+image = { version = "0.25", default-features = false, features = ["png"] }
 imagesize = "0.15"
 imbl = "7"
 jiff = "1"

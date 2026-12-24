@@ -9625,6 +9625,7 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "proptest",
+ "serde",
  "serde_json",
  "skia-safe",
  "tempfile",
@@ -9634,6 +9635,7 @@ dependencies = [
  "zoba-engine",
  "zoba-file",
  "zoba-hand",
+ "zoba-image",
  "zoba-mcp",
  "zoba-panel",
  "zoba-view",
@@ -9752,6 +9754,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoba-image"
+version = "0.1.0"
+dependencies = [
+ "imagesize",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "zoba-layout"
 version = "0.1.0"
 dependencies = [
@@ -9779,6 +9790,7 @@ dependencies = [
  "zoba-draw",
  "zoba-engine",
  "zoba-file",
+ "zoba-image",
  "zoba-pen",
  "zoba-script",
  "zoba-view",

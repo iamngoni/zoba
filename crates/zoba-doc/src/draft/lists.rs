@@ -942,6 +942,20 @@ impl Draft {
         Ok(())
     }
 
+    /// Says where the file of a library is now.
+    ///
+    /// # Errors
+    ///
+    /// Says when there is no such library.
+    pub fn move_library(&mut self, name: &str, file: &str) -> Result<(), EditError> {
+        let libraries = Arc::make_mut(&mut self.doc.libraries);
+        let own = libraries.iter_mut().find(|own| &*own.name == name);
+        let own =
+            own.ok_or_else(|| EditError::not_found(format!("there is no library `{name}`")))?;
+        own.file = file.into();
+        Ok(())
+    }
+
     /// Tells it which designs are behind its libraries, so that one that was
     /// just added can be used at once.
     pub fn link(&mut self, linked: Arc<LibraryDocs>) {

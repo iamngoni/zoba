@@ -65,10 +65,11 @@ fn a_window_is_as_dark_as_somebody_wants() {
     assert!(Wanted::System.is_dark(Dark) && !Wanted::System.is_dark(Light));
     assert!(Wanted::Dark.is_dark(Light) && !Wanted::Light.is_dark(Dark));
     for wanted in Wanted::ALL {
-        assert_eq!(Wanted::from_word(wanted.word()), Some(wanted));
+        let word = serde_json::to_value(wanted).unwrap();
+        assert_eq!(serde_json::from_value::<Wanted>(word).unwrap(), wanted);
         assert!(!wanted.title().is_empty());
     }
-    assert_eq!(Wanted::from_word("pink"), None);
+    assert!(serde_json::from_str::<Wanted>("\"pink\"").is_err());
 }
 
 #[gpui_kit::test]

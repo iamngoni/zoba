@@ -21,6 +21,7 @@ mod agent;
 mod args;
 mod bring;
 mod camera;
+pub mod connect;
 mod desk;
 mod door;
 mod export;

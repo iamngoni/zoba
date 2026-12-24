@@ -58,6 +58,12 @@ actions!(
         Import,
         /// Pictures to put on the page.
         PlacePicture,
+        /// Gives the file another name or place.
+        MoveDesign,
+        /// Makes another file with the same in it.
+        CopyDesign,
+        /// Shows the file in the Finder.
+        ShowFile,
         /// Closes the design.
         CloseDesign,
         /// Writes the file now.
@@ -365,7 +371,7 @@ fn shortcuts() -> Vec<Shortcut> {
 }
 
 /// The shortcuts of what isn't in the hand's list.
-fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 29] {
+fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 30] {
     [
         ("cmd-z", Box::new(Undo)),
         ("cmd-shift-z", Box::new(Redo)),
@@ -387,6 +393,7 @@ fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 29] {
         ("cmd-shift-k", Box::new(PlacePicture)),
         ("cmd-w", Box::new(CloseDesign)),
         ("cmd-s", Box::new(Save)),
+        ("cmd-shift-s", Box::new(CopyDesign)),
         ("cmd-shift-e", Box::new(Export)),
         ("cmd-shift-]", Box::new(NextTab)),
         ("cmd-shift-[", Box::new(PreviousTab)),
@@ -462,6 +469,9 @@ pub fn menus() -> Vec<Bar> {
                 MenuItem::action("Export…", Export),
                 MenuItem::separator(),
                 MenuItem::action("Save", Save),
+                MenuItem::action("Save a copy…", CopyDesign),
+                MenuItem::action("Rename or move…", MoveDesign),
+                MenuItem::action("Show in Finder", ShowFile),
                 MenuItem::action("History", History),
                 MenuItem::separator(),
                 MenuItem::action("Close", CloseDesign),

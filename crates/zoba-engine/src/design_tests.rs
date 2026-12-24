@@ -205,6 +205,33 @@ fn follows_a_file_that_is_moved() {
 }
 
 #[test]
+fn a_file_is_moved_with_its_libraries() {
+    let mac = Mac::new();
+    let kit = mac.create("kit.zob");
+    let design = mac.create("bills.zob");
+    let link = |draft: &mut zoba_doc::Draft| draft.add_library("kit", "kit.zob");
+    crate::testing::edit(&design, &USER, link).unwrap();
+    update(&design, &USER, "card0001", json!({"x": 10}));
+    fs::create_dir(mac.at("deep")).unwrap();
+    design.move_to(&mac.at("deep/rent.zob")).unwrap();
+    assert_eq!(design.path(), mac.at("deep/rent.zob"));
+    assert!(!mac.at("bills.zob").exists());
+    let doc = design.now().doc;
+    assert_eq!(&*doc.libraries()[0].file, "../kit.zob");
+    assert!(doc.linked().contains_key("kit"));
+    // The user's last change is still the one to undo.
+    design.undo(&USER).unwrap();
+    assert_eq!(x(&design), json!(5));
+    // Nothing happens to what can't be moved.
+    let why = design.move_to(&mac.at("gone/rent.zob")).unwrap_err();
+    assert!(why.to_string().contains("can't be saved"), "{why}");
+    assert_eq!(design.path(), mac.at("deep/rent.zob"));
+    design.save().unwrap();
+    assert!(mac.read("deep/rent.zob").contains("../kit.zob"));
+    drop(kit);
+}
+
+#[test]
 fn a_deleted_file_stays_deleted_until_it_is_saved_on_purpose() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");

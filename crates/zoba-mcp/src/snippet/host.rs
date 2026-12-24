@@ -941,6 +941,7 @@ pub(crate) fn edited(text: &str, edits: &Json) -> Answer<String> {
 pub(crate) fn read_picture(path: &FilePath) -> Answer<Asset> {
     let wrong = |error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
     let content = std::fs::read(path).map_err(|error| wrong(&error))?;
+    let content = zoba_image::take_in(content).map_err(|error| wrong(&error))?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     Asset::from_picture(&name, content).map_err(|error| wrong(&error))
 }

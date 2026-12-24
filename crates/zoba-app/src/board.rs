@@ -22,7 +22,7 @@ use std::{
 
 use gpui_kit::{AppContext as _, Context, EventEmitter, SharedString, Task};
 use skia_safe::{PictureRecorder, Rect as Bounds};
-use zoba_doc::{Delta, Document};
+use zoba_doc::{Delta, Document, Rect};
 use zoba_engine::{Author, Design, Edit, Moment, Selection, Stopped, Undone, Worker};
 use zoba_file::{Color, Id, Path, Theme};
 use zoba_hand::{Act, Busy, Deed, Extras, Hand, Inks, Made, Showing, Tool};
@@ -199,6 +199,12 @@ impl Board {
         self.turn
     }
 
+    /// The part of the page that can be seen.
+    #[must_use]
+    pub fn seen(&self) -> Rect {
+        self.hand.camera().seen(self.size)
+    }
+
     /// Whether the page can be seen. A big one takes a moment the first time.
     #[must_use]
     pub const fn is_ready(&self) -> bool {
@@ -294,6 +300,14 @@ impl Board {
         }
     }
 
+    /// Some time has passed, so an agent may not be at work any more.
+    pub fn stir(&mut self, cx: &mut Context<Self>) {
+        if !self.workers.is_empty() {
+            self.turn += 1;
+            cx.notify();
+        }
+    }
+
     /// Has everything drawn again that shows something else now.
     fn show(&mut self, cx: &mut Context<Self>) {
         self.turn += 1;
@@ -311,7 +325,7 @@ impl Board {
     /// What agents are told when they ask what is selected.
     fn selection(&self) -> Selection {
         let camera = self.hand.camera();
-        let seen = camera.seen(self.size);
+        let seen = self.seen();
         Selection {
             page: Some(self.hand.page()),
             layers: self.hand.picked().to_vec(),
