@@ -16,7 +16,7 @@ use zoba_file::AssetData;
 use super::*;
 use crate::{Spot, testing::Table};
 
-const DRAWING: &[u8] = b"<svg viewBox=\"0 0 400 100\"/>";
+const DRAWING: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 400 100\"/>";
 
 fn put(table: &mut Table, ready: &Ready) -> String {
     table.hand.put(ready, Spot::At(500.0, 400.0));

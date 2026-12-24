@@ -9790,6 +9790,7 @@ dependencies = [
 name = "zoba-image"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "fastrand",
  "imagesize",
  "objc2 0.6.5",
@@ -9798,11 +9799,17 @@ dependencies = [
  "objc2-vision",
  "proptest",
  "rayon",
+ "resvg",
+ "serde_json",
  "skia-safe",
  "tempfile",
  "thiserror 2.0.24",
+ "zoba-doc",
  "zoba-draw",
  "zoba-file",
+ "zoba-fonts",
+ "zoba-layout",
+ "zoba-view",
 ]
 
 [[package]]

@@ -19,6 +19,7 @@ use thiserror::Error;
 
 use crate::{
     AssetId, Axis, Comment, Expected, Id, JsonMap, Layer, Name, Page, Path, Var, json::text, size,
+    svg::whole_svg,
 };
 
 /// The version of the format this code writes.
@@ -149,6 +150,7 @@ impl Asset {
         let start = String::from_utf8_lossy(&content[..content.len().min(1000)]).into_owned();
         if is_svg || start.contains("<svg") {
             let text = String::from_utf8(content).map_err(|_| NotAPicture::NotText)?;
+            let text = whole_svg(&text);
             return Ok(Self {
                 size: size::of_svg(&text),
                 ..Self::text(name, "image/svg+xml", &text)

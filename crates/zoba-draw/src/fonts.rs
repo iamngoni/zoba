@@ -29,7 +29,8 @@ use skia_safe::{
 use zoba_doc::{FONT, TextStyle};
 use zoba_file::Real;
 
-const INTER: [&[u8]; 2] = [
+/// Zoba's own font, upright and slanted.
+pub(crate) const INTER: [&[u8]; 2] = [
     include_bytes!("../assets/Inter.ttf"),
     include_bytes!("../assets/Inter-Italic.ttf"),
 ];
@@ -653,7 +654,7 @@ fn read_faces(files: &[Arc<[u8]>]) -> Vec<Face> {
 
 /// The Mac's own name for a family. CoreText hides the ones it draws its
 /// windows with, but designs name them all the time.
-fn mac_name(name: &str) -> &str {
+pub(crate) fn mac_name(name: &str) -> &str {
     let lower = name.to_lowercase();
     match lower.as_str() {
         "sf pro" | "sf pro text" | "sf pro display" | "san francisco" | "system-ui"

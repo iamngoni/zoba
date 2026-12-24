@@ -19,8 +19,9 @@ use serde_json::{Value as Json, json};
 
 use super::*;
 use crate::{
+    look::Look,
     shape::rounded,
-    testing::{Photo, photo},
+    testing::{Photo, photo, photo_with},
 };
 
 /// A 60 by 60 box in the middle, with a border.
@@ -130,6 +131,40 @@ fn an_ellipse_has_the_same_border_all_the_way_round() {
 }
 
 #[test]
+fn a_flat_ellipse_has_the_same_border_all_the_way_round() {
+    let look = Look {
+        snap: false,
+        ..Look::default()
+    };
+    for (align, middle) in [("inside", -4.0), ("center", 0.0), ("outside", 4.0)] {
+        let layer = json!({"type": "ellipse", "x": 32, "y": 18, "w": 36, "h": 64,
+            "stroke": {"paint": "#000000", "width": 8, "align": align}});
+        let photo = photo_with(&[layer], 4.0, &look);
+        for step in 0..24 {
+            let (sin, cos) = (f64::from(step) * std::f64::consts::TAU / 24.0).sin_cos();
+            // Straight out from the ellipse, and how much of the way is dark.
+            let long = f64::hypot(32.0 * cos, 18.0 * sin);
+            let (across, down) = (32.0 * cos / long, 18.0 * sin / long);
+            let dark: f64 = (-100..=100)
+                .map(|away| {
+                    let away = middle + f64::from(away) / 10.0;
+                    let x = 50.0 + 18.0 * cos + across * away;
+                    let y = 50.0 + 32.0 * sin + down * away;
+                    #[expect(
+                        clippy::cast_possible_truncation,
+                        clippy::cast_sign_loss,
+                        reason = "a place in the picture"
+                    )]
+                    let (x, y) = ((x * 4.0) as usize, (y * 4.0) as usize);
+                    f64::from(photo.dark(x, y)) / 2550.0
+                })
+                .sum();
+            assert!((dark - 8.0).abs() < 0.25, "{align}, {step}: {dark}");
+        }
+    }
+}
+
+#[test]
 fn borders_follow_paths_too() {
     let square = |align: &str| {
         photo(&[json!({"type": "path", "x": 20, "y": 20, "w": 60, "h": 60,
@@ -206,6 +241,24 @@ fn dashes_go_round_corners() {
         .collect::<Vec<_>>();
     let changes = round.windows(2).filter(|pair| pair[0] != pair[1]).count();
     assert!((26..=32).contains(&changes), "15 dashes: {changes}");
+}
+
+#[test]
+fn a_ring_starts_on_the_right_and_is_as_long_as_it_says() {
+    let quarter = std::f64::consts::PI * 25.0 / 2.0;
+    for dash in [json!([quarter, 1000]), json!([quarter, 1000, 0])] {
+        let ring = photo(&[
+            json!({"type": "ellipse", "x": 20, "y": 20, "w": 60, "h": 60,
+            "stroke": {"paint": "#000000", "width": 10, "align": "inside", "dash": dash}}),
+        ]);
+        assert!(
+            ring.dark(74, 52) == 255 && ring.dark(52, 74) == 255,
+            "{dash}"
+        );
+        assert!(ring.dark(67, 67) == 255, "on the way down");
+        assert!(ring.dark(74, 47) == 0 && ring.dark(47, 74) == 0, "{dash}");
+        assert!(ring.dark(32, 32) == 0 && ring.dark(67, 32) == 0, "{dash}");
+    }
 }
 
 #[test]
@@ -312,6 +365,8 @@ fn a_border_as_a_shape_looks_the_same() {
     let boxes = [
         Outline::Box(rounded(60.0, 60.0, [0.0; 4])),
         Outline::Box(rounded(60.0, 60.0, [20.0, 4.0, 12.0, 0.0])),
+        Outline::Box(RRect::new_oval(SkRect::from_wh(60.0, 60.0))),
+        Outline::Box(RRect::new_oval(SkRect::from_wh(60.0, 36.0))),
         {
             let mut star = PathBuilder::new();
             star.move_to((0.0, 60.0));

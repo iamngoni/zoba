@@ -58,7 +58,7 @@ pub(crate) fn of_svg(text: &str) -> Option<(u32, u32)> {
 }
 
 /// What comes after `<svg`, wherever that starts outside a comment.
-fn svg_tag(mut text: &str) -> Option<&str> {
+pub(crate) fn svg_tag(mut text: &str) -> Option<&str> {
     loop {
         let start = text.find("<svg")?;
         match text.find("<!--").filter(|comment| *comment < start) {
@@ -72,7 +72,7 @@ fn svg_tag(mut text: &str) -> Option<&str> {
 }
 
 /// The attributes of a tag, from right after its name.
-fn attributes(mut rest: &str) -> impl Iterator<Item = (&str, &str)> {
+pub(crate) fn attributes(mut rest: &str) -> impl Iterator<Item = (&str, &str)> {
     std::iter::from_fn(move || {
         let (name, after) = rest.split_once('=')?;
         let name = name.trim();

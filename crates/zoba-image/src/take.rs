@@ -34,6 +34,9 @@ pub enum CantTake {
     /// It is damaged, or something else.
     #[error("it isn't a picture Zoba can read")]
     Unknown,
+    /// It is an SVG with a mistake in it.
+    #[error("the SVG can't be read: {0}")]
+    Svg(String),
     /// The work on it can't be done.
     #[error("it can't be worked on: {0}")]
     Disk(#[from] io::Error),

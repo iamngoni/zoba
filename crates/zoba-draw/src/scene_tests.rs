@@ -127,6 +127,24 @@ fn a_solid_mask_cuts_along_its_edge() {
 }
 
 #[test]
+fn a_mask_has_its_borders() {
+    let masked = |mask: Json| {
+        photo(&[json!({"type": "frame", "w": 100, "h": 100, "children": [
+            mask, rect(0.0, 0.0, 100.0, 100.0, "#FF0000"),
+        ]})])
+    };
+    let round = |fill: Json| {
+        json!({"type": "ellipse", "mask": true, "x": 20, "y": 20, "w": 60, "h": 60, "fill": fill,
+            "stroke": {"paint": "#000000", "width": 10, "align": "outside"}})
+    };
+    let whole = masked(round(json!("#FFFFFF")));
+    assert!(whole.is((50, 50), "#FF0000") && whole.is((15, 50), "#FF0000"));
+    assert!(whole.is((5, 50), "#FFFFFF"));
+    let ring = masked(round(json!([])));
+    assert!(ring.is((50, 50), "#FFFFFF") && ring.is((15, 50), "#FF0000"));
+}
+
+#[test]
 fn a_faded_mask_lets_part_of_it_through() {
     let fade = json!({"paint": "linear", "from": [0, 0], "to": [1, 0],
         "stops": [["#000000", 0], ["#00000000", 1]]});

@@ -23,6 +23,7 @@ mod paint;
 mod real;
 mod refs;
 mod size;
+mod svg;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod text;
@@ -46,6 +47,7 @@ pub use paint::{
 };
 pub use real::Real;
 pub use refs::Refs;
+pub use svg::whole_svg;
 pub use text::{Case, Run, TextAlign, TextValue, VAlign};
 pub use value::{
     Align, Bind, Combine, Corners, Device, Edges, FillRule, Flip, Gap, Justify, LayoutMode,

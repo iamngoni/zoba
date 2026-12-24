@@ -16,12 +16,21 @@ objc2-core-video.workspace = true
 objc2-foundation.workspace = true
 objc2-vision.workspace = true
 rayon.workspace = true
+resvg.workspace = true
+serde_json.workspace = true
 skia-safe.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+zoba-doc.workspace = true
 zoba-draw.workspace = true
+zoba-file.workspace = true
+zoba-fonts.workspace = true
+zoba-layout.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 fastrand.workspace = true
 proptest.workspace = true
+zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }
+zoba-view.workspace = true

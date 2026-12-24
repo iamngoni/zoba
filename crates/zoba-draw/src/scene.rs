@@ -682,9 +682,10 @@ impl Artist {
     }
 
     /// Whether a mask cuts along its edge. Any other lets as much through as
-    /// it is solid.
+    /// it is solid, with its borders.
     pub fn cuts(&mut self, mask: &Node, look: &Look<'_>) -> bool {
-        let is_whole = mask.opacity >= 1.0 && mask.effects.is_empty();
+        let has_borders = mask.borders.iter().any(|border| !border.fills.is_empty());
+        let is_whole = mask.opacity >= 1.0 && mask.effects.is_empty() && !has_borders;
         let has_shape = !matches!(
             mask.shape,
             Shape::Group { combine: None } | Shape::Script { .. }

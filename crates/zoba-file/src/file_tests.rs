@@ -337,7 +337,10 @@ fn a_photo_that_is_stored_on_its_side_is_as_big_as_it_looks() {
 fn a_drawing_is_kept_as_text() {
     for (name, content) in [
         ("logo.SVG", "<svg/>"),
-        ("logo", "<?xml version=\"1.0\"?>\n<svg width=\"3\"/>"),
+        (
+            "logo",
+            "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"3\"/>",
+        ),
     ] {
         let asset = Asset::from_picture(name, content.into()).unwrap();
         assert_eq!(&*asset.mime, "image/svg+xml");

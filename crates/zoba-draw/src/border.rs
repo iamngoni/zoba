@@ -12,7 +12,7 @@ use std::borrow::Cow;
 
 use skia_safe::{
     Canvas, ClipOp, Contains, ContourMeasureIter, Paint, PaintCap, PaintJoin, PaintStyle, Path,
-    PathBuilder, PathEffect, PathFillType, PathOp, RRect, Rect as SkRect,
+    PathBuilder, PathDirection, PathEffect, PathFillType, PathOp, RRect, Rect as SkRect,
 };
 use zoba_doc::{Border, Sides};
 use zoba_file::{Cap, Join, StrokeAlign};
@@ -36,7 +36,8 @@ pub(crate) fn draw(
     if border.width.most() <= 0.0 {
         return;
     }
-    match outline {
+    let flat = flat(outline, border);
+    match flat.as_ref().unwrap_or(outline) {
         Outline::Box(shape) if border.dash.is_empty() => {
             let (outer, inner) = band(shape, border, pixels);
             for paint in paints {
@@ -48,7 +49,7 @@ pub(crate) fn draw(
             }
         }
         Outline::Box(shape) if border.width.is_even() && !shape.is_rect() => {
-            let line = Path::rrect(middle(shape, border), None);
+            let line = middle(shape, border);
             stroke(canvas, &line, border, px(border.width.top), paints, true);
         }
         Outline::Box(shape) => {
@@ -91,7 +92,8 @@ pub(crate) fn shape(outline: &Outline, border: &Border, pixels: Option<Pixels>) 
     let line = |path: &Path, width: f32, fit: bool| {
         stroked(path, &pen(&Paint::default(), path, border, width, fit))
     };
-    Some(match outline {
+    let flat = flat(outline, border);
+    Some(match flat.as_ref().unwrap_or(outline) {
         Outline::Box(shape) if border.dash.is_empty() => {
             let (outer, inner) = band(shape, border, pixels);
             let mut path = PathBuilder::new();
@@ -103,8 +105,7 @@ pub(crate) fn shape(outline: &Outline, border: &Border, pixels: Option<Pixels>) 
             path.detach()
         }
         Outline::Box(shape) if border.width.is_even() && !shape.is_rect() => {
-            let middle = Path::rrect(middle(shape, border), None);
-            line(&middle, px(border.width.top), true)
+            line(&middle(shape, border), px(border.width.top), true)
         }
         Outline::Box(shape) => {
             let (outer, inner) = band(shape, border, pixels);
@@ -187,14 +188,39 @@ pub(crate) fn band(shape: &RRect, border: &Border, pixels: Option<Pixels>) -> (R
     (outer, inner)
 }
 
+/// An ellipse that isn't a circle, as a path. A border between two ellipses
+/// would be thinner in places.
+fn flat(outline: &Outline, border: &Border) -> Option<Outline> {
+    let Outline::Box(shape) = outline else {
+        return None;
+    };
+    let is_flat = shape.is_oval() && !is_circle(shape) && border.width.is_even();
+    is_flat.then(|| Outline::from(oval(*shape.rect())))
+}
+
+pub(crate) fn is_circle(shape: &RRect) -> bool {
+    shape.is_oval() && (shape.width() - shape.height()).abs() < 0.001
+}
+
+/// An ellipse that starts on its right, as in an SVG.
+pub(crate) fn oval(place: SkRect) -> Path {
+    let mut line = PathBuilder::new();
+    line.add_oval(place, PathDirection::CW, 1);
+    line.detach()
+}
+
 /// The line through the middle of a border that is as thick all the way round.
-fn middle(shape: &RRect, border: &Border) -> RRect {
+fn middle(shape: &RRect, border: &Border) -> Path {
     let out = match border.align {
         StrokeAlign::Inside => -0.5,
         StrokeAlign::Center => 0.0,
         StrokeAlign::Outside => 0.5,
     };
-    grown(shape, Sides::all(border.width.top * out))
+    let middle = grown(shape, Sides::all(border.width.top * out));
+    if middle.is_oval() {
+        return oval(*middle.rect());
+    }
+    Path::rrect(middle, None)
 }
 
 /// The dashes of a box with sharp corners, as one shape. Each side has dashes
@@ -316,7 +342,12 @@ pub(crate) fn dashes_along(line: &Path, border: &Border, fit: bool) -> Option<(V
         return None;
     }
     let parts = ContourMeasureIter::new(line, false, None);
-    dashes(&border.dash, parts.map(|part| part.length()).sum(), fit)
+    let length = parts.map(|part| part.length()).sum();
+    // Dashes that only go round once are as long as they say, as in a ring
+    // that shows how much is done.
+    let whole = border.dash.iter().sum::<f32>();
+    let times = if border.dash.len() % 2 == 1 { 0.5 } else { 1.0 };
+    dashes(&border.dash, length, fit && length * times > 1.5 * whole)
 }
 
 /// The dashes and gaps for a line, and how far into them it starts. There are

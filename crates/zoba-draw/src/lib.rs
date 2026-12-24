@@ -43,6 +43,7 @@ mod svg;
 mod text;
 mod touch;
 mod typing;
+mod vector;
 
 pub use coat::Stir;
 pub use curve::{Bond, Curve, Knot, Near, Piece, Place, Spot, Strand};
@@ -61,6 +62,7 @@ pub use shader::{InputKind, ShaderError, ShaderInput, shader_inputs};
 pub use svg::{Letters, css_name};
 pub use text::{Glyphs, Line, SetText, TextCache, Typesetter, font_feature, line_height};
 pub use typing::Caret;
+pub use vector::{has_font, read_svg};
 
 #[cfg(test)]
 mod testing;

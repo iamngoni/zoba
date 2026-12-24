@@ -766,7 +766,22 @@ fn moved(mut tag: Tag, x: f32, y: f32) -> Tag {
 /// it.
 fn line(outline: &Outline, border: &Border) -> Option<Tag> {
     let width = px(border.width.most());
+    // How far the middle of the line is outside the shape.
+    let out = match border.align {
+        StrokeAlign::Inside => -width / 2.0,
+        StrokeAlign::Center => 0.0,
+        StrokeAlign::Outside => width / 2.0,
+    };
     match outline {
+        Outline::Box(shape) if shape.is_oval() && border.width.is_even() => {
+            let place = shape.rect().with_outset((out, out));
+            let has_room = place.width() > width && place.height() > width;
+            if !has_room || border.align != StrokeAlign::Center && !border::is_circle(shape) {
+                return None;
+            }
+            let tag = rounded(&RRect::new_oval(place));
+            Some(drawn_along(tag, &border::oval(place), border, true))
+        }
         Outline::Box(shape) => {
             if !border.dash.is_empty() || !border.width.is_even() {
                 return None;
@@ -775,12 +790,6 @@ fn line(outline: &Outline, border: &Border) -> Option<Tag> {
             let radius = shape.radii_ref()[0];
             let is_even = shape.radii_ref().iter().all(|own| *own == radius);
             let is_round = (radius.x - radius.y).abs() < 0.001;
-            // How far the middle of the line is outside the shape.
-            let out = match border.align {
-                StrokeAlign::Inside => -width / 2.0,
-                StrokeAlign::Center => 0.0,
-                StrokeAlign::Outside => width / 2.0,
-            };
             let turn = radius.x + out;
             let has_room = rect.width() + out * 2.0 > width && rect.height() + out * 2.0 > width;
             if !(is_even && is_round && has_room) || radius.x > 0.0 && turn < width / 2.0 {
@@ -795,29 +804,31 @@ fn line(outline: &Outline, border: &Border) -> Option<Tag> {
             if border.align != StrokeAlign::Center && !open {
                 return None;
             }
-            let mut tag = Tag::new("path").with("d", data(path, Fine::Very)).unless(
-                1.0,
-                "stroke-width",
-                width,
-            );
-            match border.cap {
-                Cap::Butt => {}
-                Cap::Round => tag.put("stroke-linecap", "round"),
-                Cap::Square => tag.put("stroke-linecap", "square"),
-            }
-            match border.join {
-                Join::Miter => {}
-                Join::Round => tag.put("stroke-linejoin", "round"),
-                Join::Bevel => tag.put("stroke-linejoin", "bevel"),
-            }
-            if let Some((dashes, start)) = border::dashes_along(path, border, !open) {
-                let dashes: Vec<String> = dashes.into_iter().map(number).collect();
-                tag.put("stroke-dasharray", dashes.join(" "));
-                tag = tag.unless(0.0, "stroke-dashoffset", start);
-            }
-            Some(tag)
+            let tag = Tag::new("path").with("d", data(path, Fine::Very));
+            Some(drawn_along(tag, path, border, !open))
         }
     }
+}
+
+/// How a border is drawn along a line that a tag has.
+fn drawn_along(tag: Tag, line: &skia_safe::Path, border: &Border, fit: bool) -> Tag {
+    let mut tag = tag.unless(1.0, "stroke-width", px(border.width.most()));
+    match border.cap {
+        Cap::Butt => {}
+        Cap::Round => tag.put("stroke-linecap", "round"),
+        Cap::Square => tag.put("stroke-linecap", "square"),
+    }
+    match border.join {
+        Join::Miter => {}
+        Join::Round => tag.put("stroke-linejoin", "round"),
+        Join::Bevel => tag.put("stroke-linejoin", "bevel"),
+    }
+    if let Some((dashes, start)) = border::dashes_along(line, border, fit) {
+        let dashes: Vec<String> = dashes.into_iter().map(number).collect();
+        tag.put("stroke-dasharray", dashes.join(" "));
+        tag = tag.unless(0.0, "stroke-dashoffset", start);
+    }
+    tag
 }
 
 /// A group with one element in it as only that element, unless that would

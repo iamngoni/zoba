@@ -23,15 +23,14 @@ use std::{
     },
 };
 
-use resvg::{
-    tiny_skia::{Pixmap, Transform},
-    usvg::{ImageHrefResolver, Options, Tree},
-};
+use resvg::tiny_skia::{Pixmap, Transform};
 use skia_safe::{
     AlphaType, ColorSpace, ColorType, CubicResampler, Data, Image, ImageInfo, SamplingOptions,
     images,
 };
 use zoba_file::{Asset, AssetData, AssetId};
+
+use crate::vector::read_svg;
 
 /// The longest side a picture keeps. Larger ones are made smaller, because no
 /// screen can show more.
@@ -244,15 +243,7 @@ pub(crate) fn looks_like_svg(bytes: &[u8]) -> bool {
 /// Draws an SVG large enough to stay sharp.
 fn drawn(bytes: &[u8]) -> Option<Image> {
     const SIDE: f32 = 2048.0;
-    // An SVG may point at files on the disk. Those stay unread.
-    let options = Options {
-        image_href_resolver: ImageHrefResolver {
-            resolve_string: Box::new(|_, _| None),
-            ..ImageHrefResolver::default()
-        },
-        ..Options::default()
-    };
-    let tree = Tree::from_data(bytes, &options).ok()?;
+    let tree = read_svg(bytes).ok()?;
     let (w, h) = (tree.size().width(), tree.size().height());
     let scale = SIDE / w.max(h);
     let side = |length: f32| (length * scale).round().max(1.0);

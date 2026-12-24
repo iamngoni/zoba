@@ -257,6 +257,44 @@ fn borders_are_lines_where_that_looks_the_same() {
 }
 
 #[test]
+fn a_ring_is_a_circle_with_dashes() {
+    let ring = |x: i32, y: i32, stroke: Json| json!({"type": "ellipse", "x": x, "y": y, "w": 40, "h": 40, "stroke": stroke});
+    let svg = looks_right(
+        &[],
+        &[
+            ring(
+                5,
+                5,
+                json!({"paint": "#00F", "width": 6, "align": "inside", "cap": "round",
+                "dash": [60, 1000]}),
+            ),
+            ring(
+                55,
+                5,
+                json!({"paint": "#00F", "width": 2, "align": "center", "dash": [4, 3]}),
+            ),
+            json!({"type": "ellipse", "x": 5, "y": 60, "w": 40, "h": 20,
+                "stroke": {"paint": "#00F", "width": 4, "align": "center"}}),
+        ],
+    );
+    let lines = inside(&svg);
+    assert_eq!(
+        lines[0],
+        r##"<circle cx="25" cy="25" r="17" stroke-width="6" stroke-linecap="round" stroke-dasharray="60 1000" stroke="#00F"/>"##
+    );
+    assert!(
+        lines[1]
+            .starts_with(r#"<circle cx="75" cy="25" r="20" stroke-width="2" stroke-dasharray=""#),
+        "{}",
+        lines[1]
+    );
+    assert_eq!(
+        lines[2],
+        r##"<ellipse cx="25" cy="70" rx="20" ry="10" stroke-width="4" stroke="#00F"/>"##
+    );
+}
+
+#[test]
 fn a_drawn_line_keeps_its_line() {
     let svg = looks_right(
         &[],
@@ -377,6 +415,12 @@ fn masks_hide_what_is_outside_them() {
                 photo,
                 {"type": "ellipse", "w": 30, "h": 30, "fill": "#FF0"},
             ]}),
+            // What its border covers can be seen too.
+            json!({"type": "group", "x": 60, "y": 60, "children": [
+                {"type": "ellipse", "w": 30, "h": 30, "fill": "#000", "mask": true,
+                    "stroke": {"paint": "#000", "width": 6, "align": "center"}},
+                photo,
+            ]}),
             // A mask with nothing after it shows nothing.
             json!({"type": "group", "x": 5, "y": 55, "children": [
                 {"type": "ellipse", "w": 30, "h": 30, "fill": "#000", "mask": true},
@@ -384,8 +428,8 @@ fn masks_hide_what_is_outside_them() {
         ],
     );
     assert_eq!(svg.matches("<g clip-path=").count(), 1);
-    assert_eq!(svg.matches("<mask ").count(), 1);
-    assert_eq!(svg.matches("mask-type:alpha").count(), 1);
+    assert_eq!(svg.matches("<mask ").count(), 2);
+    assert_eq!(svg.matches("mask-type:alpha").count(), 2);
 }
 
 #[test]
