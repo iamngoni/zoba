@@ -18,7 +18,7 @@ use zoba_file::{JsonMap, Path};
 use super::style::Trying;
 use crate::{
     drag::{Part, settled},
-    hand::Hand,
+    hand::{Deed, Hand},
     landing::{Cargo, Landing},
 };
 
@@ -142,6 +142,46 @@ impl Hand {
         change: impl FnOnce(&mut Draft) -> Result<(), EditError>,
     ) -> bool {
         self.change(what, |draft, _| change(draft))
+    }
+
+    /// Shows what such a change would come to, until [`Self::keep_tried`] or
+    /// the next try.
+    pub fn try_edit(
+        &mut self,
+        what: impl Into<String>,
+        change: impl FnOnce(&mut Draft) -> Result<(), EditError>,
+    ) {
+        self.try_with(what.into(), |draft, _| change(draft));
+    }
+
+    /// Uses the components and variables of another design from now on. `file`
+    /// is where that is, seen from this one. The library is called like it.
+    pub fn use_library(&mut self, file: &str) -> bool {
+        let libraries = self.view().doc().libraries();
+        if let Some(own) = libraries.iter().find(|own| *own.file == *file) {
+            let words = format!("This design uses that already. It is called {}.", own.name);
+            self.tell(Deed::Told(words));
+            return false;
+        }
+        let stem = file.rsplit('/').next().unwrap_or(file);
+        let stem = stem.strip_suffix(".zob").unwrap_or(stem);
+        let is_odd = |letter: char| letter == ':' || letter.is_whitespace();
+        let words = stem.split(is_odd).filter(|word| !word.is_empty());
+        let name = words.collect::<Vec<_>>().join("-");
+        let name = if name.is_empty() { "library" } else { &name };
+        let more = (2..).map(|count| format!("{name}-{count}"));
+        let mut names = std::iter::once(name.to_owned()).chain(more);
+        let is_free = |name: &String| !libraries.iter().any(|own| *own.name == **name);
+        let name = names.find(is_free).unwrap_or_default();
+        self.change(format!("Started using the library {name}"), |draft, _| {
+            draft.add_library(&name, file)
+        })
+    }
+
+    /// Takes a library out of another file from now on.
+    pub fn move_library(&mut self, name: &str, file: &str) -> bool {
+        let what = format!("Used another file for the library {name}");
+        self.change(what, |draft, _| draft.move_library(name, file))
     }
 
     /// Moves what is selected into something else, or to another place in

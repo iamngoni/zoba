@@ -459,12 +459,7 @@ pub(super) fn section(chosen: &Chosen) -> Section {
             }
         }
     }
-    Section {
-        id: "place",
-        title: Arc::from("Size and place"),
-        adds: Vec::new(),
-        cells,
-    }
+    Section::new("place", "Size and place", cells)
 }
 
 #[cfg(test)]

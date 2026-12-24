@@ -61,7 +61,7 @@ impl Busy {
 
     /// The colour of words on a colour: `paper` where that can be read.
     #[must_use]
-    pub(crate) fn ink_on(color: Color, paper: Color) -> Color {
+    pub fn ink_on(color: Color, paper: Color) -> Color {
         if color.contrast(paper) >= 3.0 {
             paper
         } else {

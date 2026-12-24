@@ -35,6 +35,7 @@ fn question(shot: &mut Shot, place: Place) {
             words: "Old".into(),
             hint: "Name".into(),
             yes: "Rename".into(),
+            ..Question::default()
         };
         ask(&floats, place, question, window, cx, move |name, _, cx| {
             board.update(cx, |board, cx| {
@@ -70,6 +71,21 @@ fn a_question_is_answered_or_left() {
     shot.write("Third");
     shot.click("answer");
     assert_eq!(shot.keys("one00000")["name"], json!("Third"));
+}
+
+#[test]
+fn what_is_chosen_in_a_menu_can_ask_for_more() {
+    let mut shot = one();
+    shot.click_right("fill.0");
+    shot.choose("Make a variable of it…");
+    assert!(has(&mut shot, "ask") && !has(&mut shot, "links"));
+    shot.write("mint");
+    shot.press("enter");
+    assert!(!has(&mut shot, "ask"));
+    assert_eq!(shot.keys("one00000")["fill"], json!("$mint"));
+    // The keyboard is back where it was before the menu.
+    shot.press("right");
+    assert_eq!(shot.keys("one00000")["x"], json!(1));
 }
 
 #[test]

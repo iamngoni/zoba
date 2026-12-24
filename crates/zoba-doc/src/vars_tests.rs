@@ -28,13 +28,20 @@ fn doc() -> Document {
             "gap": {"value": 8, "when": [{"size": "lg", "value": 12}, {"size": "lg", "mode": "dark", "value": 16}]},
             "on": true,
             "font": "Inter",
-            "loop": "#000000",
         })))
         .expect("variables");
-    draft
-        .set_vars(&map(&json!({"loop": "$loop"})))
-        .expect("a loop");
-    draft.finish().0
+    // A draft never makes one that follows itself, but a file can say that.
+    let ring = json!({"var": "loop", "type": "color", "value": "$loop"});
+    with(&draft.finish().0, &ring)
+}
+
+/// A design as if its file said this about a variable.
+fn with(doc: &Document, line: &serde_json::Value) -> Document {
+    let new = Var::from_json(&map(line)).expect("a variable");
+    let mut file = doc.to_file(|_| true);
+    file.vars.retain(|var| var.name != new.name);
+    file.vars.push(new);
+    Document::from_file(file)
 }
 
 fn theme(pairs: &[(&str, &str)]) -> Theme {
@@ -112,4 +119,20 @@ fn reads_a_librarys_variables() {
         Some("#EEEEEE")
     );
     assert_eq!(table.value("kit:nope", &dark), None);
+}
+
+#[test]
+fn sees_when_one_follows_itself() {
+    let ink = json!({"var": "ink", "type": "color", "value": "#111111",
+        "when": [{"mode": "dark", "value": "$text"}]});
+    let doc = with(&doc(), &ink);
+    let table = VarTable::new(&doc);
+    let light = table.theme(&Theme::default());
+    let dark = table.theme(&theme(&[("mode", "dark")]));
+    assert!(!table.is_ring("text", &light));
+    assert!(table.is_ring("text", &dark));
+    assert!(table.is_ring("ink", &dark));
+    assert!(table.is_ring("loop", &light));
+    assert!(!table.is_ring("nope", &dark));
+    assert_eq!(table.value("text", &dark), None);
 }

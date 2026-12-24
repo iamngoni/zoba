@@ -34,6 +34,7 @@ pub(crate) use self::{
 };
 use crate::{
     coat::Dye,
+    comments::Carrying,
     event::{Button, Press},
     frame::{Grip, Hold},
     guiding::Guiding,
@@ -82,6 +83,8 @@ pub(crate) enum Drag {
     Space(Box<Spacing>),
     /// A guide is moved, or pulled out of a ruler.
     Guide(Box<Guiding>),
+    /// The mark of a comment is pressed, and may go elsewhere.
+    Pin(Box<Carrying>),
 }
 
 /// What there is to see of a drag, besides the change itself.
@@ -211,6 +214,10 @@ impl Drag {
                 own.moved(hand, to);
                 Self::Guide(own)
             }
+            Self::Pin(mut own) => {
+                own.moved(hand, to);
+                Self::Pin(own)
+            }
         }
     }
 
@@ -243,6 +250,7 @@ impl Drag {
             Self::Dye(own) => own.end(hand),
             Self::Space(own) => own.end(hand),
             Self::Guide(own) => own.end(hand),
+            Self::Pin(own) => own.end(hand),
         }
     }
 
@@ -328,7 +336,8 @@ impl Hand {
             return;
         }
         if is_left && let Some(comment) = self.comment_at(press.at) {
-            self.tell(Deed::Read(comment));
+            let own = Carrying::new(self, comment, press.at);
+            self.drag = own.map(|own| Drag::Pin(Box::new(own)));
             return;
         }
         let is_plain = is_left && title.is_none() && press.clicks < 2 && !press.keys.command;
@@ -509,28 +518,8 @@ impl Hand {
                 self.drag = Some(Drag::Sketch(Box::new(Sketch::new(self, press.at))));
             }
             Tool::Comment => {
-                let at = self.camera.page(press.at);
-                let chain = self.chain(press.at);
-                let deed = chain
-                    .last()
-                    .and_then(|path| {
-                        // Comments are on layers of the design, not on the
-                        // parts of a use.
-                        let own = zoba_file::Path::from(path.first());
-                        let laid = self.view().holder(&own)?;
-                        let (x, y) = laid.find(&own)?.way.back()?.apply(at.0, at.1);
-                        Some(Deed::Comment {
-                            on: own.first(),
-                            x,
-                            y,
-                        })
-                    })
-                    .unwrap_or(Deed::Comment {
-                        on: self.page,
-                        x: at.0,
-                        y: at.1,
-                    });
-                self.tell(deed);
+                let (on, x, y) = self.remark_at(press.at);
+                self.tell(Deed::Comment { on, x, y });
                 self.tool = Tool::Move;
             }
             Tool::Draw(_) | Tool::Put(_) => {

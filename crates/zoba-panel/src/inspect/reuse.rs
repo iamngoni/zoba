@@ -210,13 +210,8 @@ pub(super) fn of_use(chosen: &Chosen) -> Option<Section> {
     chosen.agree(|one| shown(doc, one).map(|own| own.layer.id))??;
     let mut cells = variants(chosen);
     cells.extend(parts(chosen));
-    (!cells.is_empty()).then(|| Section {
-        id: "use",
-        // The panel says what it is a use of above everything else.
-        title: Arc::from(""),
-        adds: Vec::new(),
-        cells,
-    })
+    // The panel says what it is a use of above everything else.
+    (!cells.is_empty()).then(|| Section::new("use", "", cells))
 }
 
 /// What a part of a component is called in a list of what uses can change.
@@ -391,12 +386,7 @@ pub(super) fn of_component(chosen: &Chosen) -> Option<Section> {
         cells.push(chosen.topic(Key::Props, label, "component").note());
     }
     cells.extend(own);
-    Some(Section {
-        id: "component",
-        title: "What each use can change".into(),
-        adds: Vec::new(),
-        cells,
-    })
+    Some(Section::new("component", "What each use can change", cells))
 }
 
 #[cfg(test)]

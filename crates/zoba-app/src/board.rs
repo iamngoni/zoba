@@ -25,7 +25,7 @@ use skia_safe::{PictureRecorder, Rect as Bounds};
 use zoba_doc::{Delta, Document, Rect};
 use zoba_engine::{Author, Design, Edit, Moment, Selection, Stopped, Undone, Worker};
 use zoba_file::{Color, Id, Path, Theme};
-use zoba_hand::{Act, Busy, Deed, Extras, Hand, Inks, Made, Showing, Tool};
+use zoba_hand::{Act, Busy, Deed, Extras, Hand, Inks, Made, Remark, Showing, Tool};
 use zoba_mcp::Desk;
 use zoba_view::{Scene, View};
 
@@ -74,6 +74,8 @@ struct Seen {
     /// Whether it is typing, changing points, or changing paint, and which
     /// colour of that.
     deep: (bool, bool, bool, Option<usize>),
+    /// The comment that somebody reads, and where its mark is.
+    remark: Option<(Remark, Option<Rect>)>,
 }
 
 impl Seen {
@@ -92,6 +94,7 @@ impl Seen {
                 hand.coat().is_some(),
                 hand.stop(),
             ),
+            remark: hand.remark().map(|own| (own, hand.comment_place(own))),
         }
     }
 
@@ -104,6 +107,7 @@ impl Seen {
             && (self.zoom - other.zoom).abs() < f64::EPSILON
             && self.extras == other.extras
             && self.deep == other.deep
+            && self.remark == other.remark
     }
 }
 

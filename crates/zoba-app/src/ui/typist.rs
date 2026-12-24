@@ -17,7 +17,10 @@ use gpui_kit::{
     IntoElement as _, KeyBinding, MouseButton, ParentElement as _, Pixels, Point, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, UniformListScrollHandle, Window,
     actions, anchored,
-    component::input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    component::{
+        Sizable as _, Size,
+        input::{Input, InputEvent, InputState, Textarea, TextareaState},
+    },
     deferred, div, point,
     prelude::FluentBuilder as _,
     px, uniform_list,
@@ -25,7 +28,7 @@ use gpui_kit::{
 use zoba_panel::inspect::Offer;
 
 use super::{Spot, known, swatch::swatch};
-use crate::look::{FIELD, Look, SMALL};
+use crate::look::{FIELD, Look, SIZE, SMALL};
 
 /// How many offers are seen at once.
 const SEEN: usize = 9;
@@ -444,12 +447,14 @@ impl Typist {
             // A press in it is for the text, and not for what it is in.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         let own = if now.start.is_long {
-            own.key_context("Lines").child(
+            // It has a little space of its own at the sides.
+            own.key_context("Lines").mx(px(-4.0)).child(
                 Textarea::new(&self.lines)
                     .appearance(false)
                     .bordered(false)
                     .aria_label(label.clone())
-                    .p_0(),
+                    .with_size(Size::XSmall)
+                    .text_size(px(SIZE)),
             )
         } else {
             own.key_context("Field").child(

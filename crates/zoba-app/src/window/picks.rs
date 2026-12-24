@@ -8,7 +8,7 @@
 
 //! The lists that open from the strip of tools, and what is picked from them.
 
-use gpui_kit::{AppContext as _, Context, Entity, EventEmitter, Focusable, Render, Window};
+use gpui_kit::{AppContext as _, Context, Entity, EventEmitter, Window};
 use zoba_hand::{Spot as Where, Tool};
 
 use super::Shell;
@@ -16,7 +16,7 @@ use crate::{
     pick::{Carried, Icons, Parts, Picked},
     ui::{
         Spot,
-        floats::{Leave, Place},
+        floats::{Floating, Place},
     },
 };
 
@@ -53,7 +53,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) where
-        V: Render + Focusable + EventEmitter<Leave> + EventEmitter<Picked>,
+        V: Floating + EventEmitter<Picked>,
     {
         cx.subscribe_in(view, window, |shell, _, picked: &Picked, window, cx| {
             shell.picked(picked, window, cx);

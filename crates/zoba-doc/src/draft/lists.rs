@@ -17,11 +17,11 @@ use std::{
 use serde_json::{Value as Json, json};
 use zoba_file::{
     Asset, AssetId, Axis, Bind, Color, Comment, Expected, Guides, Id, JsonMap, Key, Layer, Library,
-    Name, Page, Real, Refs, Reply, Theme, Value, Var, VarValue,
+    Name, Page, Real, Ref, Refs, Reply, Theme, Value, Var, VarValue,
 };
 
 use super::{Draft, Users};
-use crate::{EditError, LibraryDocs, Why, names::did_you_mean};
+use crate::{EditError, LibraryDocs, VarTable, Why, names::did_you_mean};
 
 /// A variable's name without what marks it as one.
 fn bare(name: &str) -> &str {
@@ -63,6 +63,33 @@ impl Refs for Rename<'_> {
     }
 }
 
+/// Gives what comes from a library the library's new name.
+struct Relabel<'a> {
+    from: &'a str,
+    to: &'a str,
+}
+
+impl Relabel<'_> {
+    fn name(&self, name: &str) -> Option<Name> {
+        let rest = name.strip_prefix(self.from)?;
+        let is_all = rest.is_empty() || rest.starts_with(':');
+        is_all.then(|| format!("{}{rest}", self.to).into())
+    }
+}
+
+impl Refs for Relabel<'_> {
+    fn var(&mut self, name: &Name) -> Option<Name> {
+        name.contains(':').then(|| self.name(name))?
+    }
+
+    fn component(&mut self, of: &Ref) -> Option<Ref> {
+        Some(Ref {
+            library: Some(self.name(of.library.as_ref()?)?),
+            id: of.id,
+        })
+    }
+}
+
 /// Puts one asset in another's place.
 struct Swap<'a> {
     from: &'a AssetId,
@@ -75,16 +102,29 @@ impl Refs for Swap<'_> {
     }
 }
 
-/// Sees whether one variable is used.
-struct Looks<'a> {
-    name: &'a str,
-    found: bool,
+/// Gives an axis, or one of its values, another name in every theme.
+struct Recall<'a> {
+    axis: &'a str,
+    /// The value, or the axis itself when there is none.
+    value: Option<&'a str>,
+    to: &'a Name,
 }
 
-impl Refs for Looks<'_> {
-    fn var(&mut self, name: &Name) -> Option<Name> {
-        self.found |= **name == *self.name;
-        None
+impl Refs for Recall<'_> {
+    fn theme(&mut self, theme: &Theme) -> Option<Theme> {
+        let own = theme.0.get(self.axis)?;
+        let mut new = theme.clone();
+        match self.value {
+            Some(value) if **own != *value => return None,
+            Some(_) => {
+                new.0.insert(self.axis.into(), self.to.clone());
+            }
+            None => {
+                new.0.remove(self.axis);
+                new.0.insert(self.to.clone(), own.clone());
+            }
+        }
+        Some(new)
     }
 }
 
@@ -223,12 +263,96 @@ impl Draft {
             }
             waiting = later;
         }
+        for name in map.keys() {
+            self.refuse_ring(bare(name))?;
+        }
         // They are listed in the order they were given in.
         let vars = Arc::make_mut(&mut self.doc.vars);
         if let Some(first) = vars.iter().position(|var| !old.contains(&var.name)) {
             vars[first..].sort_by_key(|var| map.keys().position(|name| bare(name) == &*var.name));
         }
         Ok(())
+    }
+
+    /// Refuses a variable that follows one that isn't there, or that is
+    /// something else than it is.
+    fn follows_well(&self, var: &Var) -> Result<(), EditError> {
+        let own = var.value.type_name();
+        let all = std::iter::once(&var.value).chain(var.when.iter().map(|(_, value)| value));
+        for name in all.filter_map(VarValue::follows) {
+            let kind = self.followed(name)?.type_name();
+            if kind != own {
+                return Err(EditError::new(
+                    Why::Value,
+                    format!("`{name}` is a {kind}, so a {own} can't follow it"),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses a variable that follows itself in the end, in any theme.
+    fn refuse_ring(&self, name: &str) -> Result<(), EditError> {
+        let table = VarTable::new(&self.doc);
+        let vars = self.doc.vars().iter();
+        let said = vars.flat_map(|var| var.when.iter().map(|(theme, _)| theme));
+        let usual = Theme::default();
+        let mut themes = std::iter::once(&usual)
+            .chain(said)
+            .map(|theme| table.theme(theme));
+        if themes.any(|theme| table.is_ring(name, &theme)) {
+            return Err(EditError::new(
+                Why::Loop,
+                format!("variable `{name}` would follow itself, and come to nothing"),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Says what a variable is in one theme. The empty theme is for when no
+    /// other one applies. `None` takes that back, so that the variable is what
+    /// it is otherwise.
+    ///
+    /// # Errors
+    ///
+    /// Says when it isn't there, or when the value isn't of its type.
+    pub fn set_value(
+        &mut self,
+        name: &str,
+        theme: &Theme,
+        value: Option<&Json>,
+    ) -> Result<(), EditError> {
+        let name = bare(name);
+        let old = self.doc.var(name).cloned();
+        let old = old.ok_or_else(|| self.no_var(name))?;
+        let mut var = (*old).clone();
+        let at = var.when.iter().position(|(when, _)| when == theme);
+        let Some(json) = value else {
+            // What it usually is can only become something else.
+            if let Some(at) = at {
+                var.when.remove(at);
+                self.put_var(var);
+            }
+            return Ok(());
+        };
+        let new = self
+            .value_as(old.value.type_name(), json)
+            .map_err(|error| error.on(&format!("variable `{name}`")))?;
+        match at {
+            _ if theme.0.is_empty() => var.value = new,
+            Some(at) => var.when[at].1 = new,
+            None => {
+                // What is said for this and something else as well goes on
+                // counting more.
+                let closer = var.when.iter().position(|(when, _)| theme.holds_in(when));
+                let at = closer.unwrap_or(var.when.len());
+                var.when.insert(at, (theme.clone(), new));
+            }
+        }
+        self.follows_well(&var)
+            .map_err(|error| error.on(&format!("variable `{name}`")))?;
+        self.put_var(var);
+        self.refuse_ring(name)
     }
 
     fn set_var(&mut self, name: &str, json: &Json) -> Result<(), EditError> {
@@ -246,6 +370,7 @@ impl Draft {
         let old = self.doc.var(name).cloned();
         let var = self
             .var_from(name, json, old.as_deref())
+            .and_then(|var| self.follows_well(&var).map(|()| var))
             .map_err(|error| error.on(&format!("variable `{name}`")))?;
         if let Some(old) = &old
             && old.value.type_name() != var.value.type_name()
@@ -383,14 +508,16 @@ impl Draft {
             Json::Object(_) => VarValue::read("text", json)?,
             Json::String(words) => {
                 if let Some(name) = words.strip_prefix('$') {
-                    let followed = self.doc.var(name).ok_or_else(|| {
-                        let names = self.doc.vars().iter().map(|var| &*var.name);
-                        EditError::not_found(format!(
-                            "there is no variable `{name}` to follow{}",
-                            did_you_mean(name, names)
-                        ))
+                    let followed = self.followed(name).map_err(|mut error| {
+                        // It may be a price, and not a variable at all.
+                        if wanted.is_none() {
+                            let line = json!({"type": "text", "value": words});
+                            let hint = format!(". Words that start with `$` are written {line}");
+                            error.what.push_str(&hint);
+                        }
+                        error
                     })?;
-                    return Ok(match followed.value {
+                    return Ok(match followed {
                         VarValue::Color(_) => VarValue::Color(Bind::Var(name.into())),
                         VarValue::Number(_) => VarValue::Number(Bind::Var(name.into())),
                         VarValue::Toggle(_) => VarValue::Toggle(Bind::Var(name.into())),
@@ -414,6 +541,25 @@ impl Draft {
                     Expected::new("a colour, a number, words, or true or false", json).into(),
                 );
             }
+        })
+    }
+
+    /// What a variable is that something is to follow, here or in a library.
+    fn followed(&self, name: &str) -> Result<&VarValue, EditError> {
+        let own = self.doc.var(name).map(|var| &var.value);
+        let table = VarTable::new(&self.doc);
+        let found = own.or_else(|| table.value(name, &table.theme(&Theme::default())));
+        found.ok_or_else(|| {
+            let own = self.doc.vars().iter().map(|var| var.name.to_string());
+            let borrowed = self.doc.linked().iter().flat_map(|(library, linked)| {
+                let vars = linked.vars().iter();
+                vars.map(move |var| format!("{library}:{}", var.name))
+            });
+            let names: Vec<String> = own.chain(borrowed).collect();
+            EditError::not_found(format!(
+                "there is no variable `{name}` to follow{}",
+                did_you_mean(name, names.iter().map(String::as_str))
+            ))
         })
     }
 
@@ -536,6 +682,69 @@ impl Draft {
         Ok(())
     }
 
+    /// Gives an axis another name, everywhere it is used.
+    ///
+    /// # Errors
+    ///
+    /// Says when it isn't there or the new name is taken.
+    pub fn rename_axis(&mut self, from: &str, to: &str) -> Result<(), EditError> {
+        self.recall(from, None, to)
+    }
+
+    /// Gives one of the values of an axis another name, everywhere it is used.
+    ///
+    /// # Errors
+    ///
+    /// Says when it isn't there or the new name is taken.
+    pub fn rename_axis_value(&mut self, axis: &str, from: &str, to: &str) -> Result<(), EditError> {
+        self.recall(axis, Some(from), to)
+    }
+
+    fn recall(&mut self, axis: &str, value: Option<&str>, to: &str) -> Result<(), EditError> {
+        let to = to.trim();
+        let axes = Arc::make_mut(&mut self.doc.axes);
+        let is_taken = value.is_none() && axes.iter().any(|own| &*own.name == to);
+        let known: Vec<Name> = axes.iter().map(|own| own.name.clone()).collect();
+        let Some(own) = axes.iter_mut().find(|own| &*own.name == axis) else {
+            let names = known.iter().map(|name| &**name);
+            return Err(EditError::not_found(format!(
+                "there is no theme axis `{axis}`{}",
+                did_you_mean(axis, names)
+            )));
+        };
+        let from = value.unwrap_or(axis);
+        if to == from {
+            return Ok(());
+        }
+        // `value` is a word of its own where the file says what counts when.
+        if to.is_empty() || (value.is_none() && to == "value") {
+            let what = format!("`{to}` can't be the name of a theme");
+            return Err(EditError::new(Why::Value, what));
+        }
+        if is_taken || (value.is_some() && own.values.iter().any(|own| &**own == to)) {
+            let what = format!("there is already a theme `{to}`");
+            return Err(EditError::new(Why::Taken, what));
+        }
+        let to: Name = to.into();
+        match value {
+            None => own.name = to.clone(),
+            Some(value) => {
+                let place = own.values.iter_mut().find(|own| &***own == value);
+                let place = place.ok_or_else(|| {
+                    EditError::not_found(format!("`{axis}` has no value `{value}`"))
+                })?;
+                *place = to.clone();
+            }
+        }
+        let mut recall = Recall {
+            axis,
+            value,
+            to: &to,
+        };
+        self.map_refs(&mut recall);
+        Ok(())
+    }
+
     fn each_var(&mut self, change: impl Fn(&mut Var)) {
         for var in Arc::make_mut(&mut self.doc.vars) {
             let mut new = (**var).clone();
@@ -565,6 +774,11 @@ impl Draft {
             {
                 if let Some(changed) = value.map_refs(refs) {
                     *value = changed;
+                }
+            }
+            for (theme, _) in &mut new.when {
+                if let Some(changed) = refs.theme(theme) {
+                    *theme = changed;
                 }
             }
             if new != **var {
@@ -652,16 +866,9 @@ impl Draft {
             .cloned()
             .ok_or_else(|| self.no_var(name))?;
         let value = var.value.to_json();
-        let uses = |layer: &Layer| {
-            let mut looks = Looks { name, found: false };
-            layer.map_refs(&mut looks);
-            looks.found
-        };
-        let users: Vec<Layer> = self
-            .doc
-            .layers()
-            .filter(|layer| uses(layer))
-            .map(|layer| (**layer).clone())
+        let users = self.doc.followers(name).into_iter();
+        let users: Vec<Layer> = users
+            .filter_map(|id| Some((**self.doc.layer(id)?).clone()))
             .collect();
         let count = users.len();
         for mut layer in users {
@@ -953,6 +1160,40 @@ impl Draft {
         let own =
             own.ok_or_else(|| EditError::not_found(format!("there is no library `{name}`")))?;
         own.file = file.into();
+        Ok(())
+    }
+
+    /// Calls a library something else, everywhere something of it is used.
+    ///
+    /// # Errors
+    ///
+    /// Says when it isn't there, or the new name is taken or can't be used.
+    pub fn rename_library(&mut self, from: &str, to: &str) -> Result<(), EditError> {
+        let to = to.trim();
+        let libraries = Arc::make_mut(&mut self.doc.libraries);
+        let is_taken = libraries.iter().any(|own| &*own.name == to);
+        let own = libraries.iter_mut().find(|own| &*own.name == from);
+        let own =
+            own.ok_or_else(|| EditError::not_found(format!("there is no library `{from}`")))?;
+        if from == to {
+            return Ok(());
+        }
+        if to.is_empty() || to.contains([':', '/']) {
+            let what = format!("`{to}` can't be a library's name");
+            return Err(EditError::new(Why::Value, what));
+        }
+        if is_taken {
+            let what = format!("there is already a library `{to}`");
+            return Err(EditError::new(Why::Taken, what));
+        }
+        own.name = to.into();
+        let mut linked = self.doc.linked().clone();
+        if let Some(design) = linked.remove(from) {
+            linked.insert(to.into(), design);
+        }
+        self.doc.link(linked.into());
+        self.named = None;
+        self.map_refs(&mut Relabel { from, to });
         Ok(())
     }
 

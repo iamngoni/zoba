@@ -346,55 +346,6 @@ fn the_line_around_somebodys_work_follows_its_corners() {
 }
 
 #[test]
-fn comments_have_marks_one_can_press() {
-    let mut table = table(&[rect("one00000", 100, 100, 100, 60)]);
-    let mut ids = Vec::new();
-    table.edit(|draft| {
-        for (on, x) in [("one00000", 20.0), ("AAAAAAAA", 30.0)] {
-            let on = if on == "AAAAAAAA" {
-                crate::testing::page()
-            } else {
-                on.parse().unwrap()
-            };
-            let first = zoba_file::Reply {
-                by: "Rudo".into(),
-                agent: false,
-                at: "2026-12-24T03:00:00Z".into(),
-                text: "Too close".into(),
-            };
-            ids.push(draft.add_comment(zoba_doc::NewComment {
-                on,
-                x,
-                y: 30.0,
-                first,
-            })?);
-        }
-        Ok(())
-    });
-    let color = Busy::color_of("Rudo");
-    let image = shot(&mut table, &plain());
-    assert_eq!(at(&image, 124.0, 126.0), color, "on the layer");
-    assert_eq!(at(&image, 34.0, 26.0), color, "on the page");
-    assert_eq!(table.hand.comment_at((130.0, 120.0)), Some(ids[0]));
-    assert_eq!(
-        table.hand.comment_place(ids[1]),
-        Some(Rect::new(30.0, 4.0, 26.0, 26.0))
-    );
-    table.hand.point((130.0, 120.0), Keys::default());
-    assert_eq!(table.hand.hovered(), None);
-    table.click((130.0, 120.0));
-    assert_eq!(table.asked, [format!("read {}", ids[0])]);
-    assert_eq!(table.picked(), [""; 0]);
-    table.edit(|draft| draft.resolve(ids[0], true));
-    assert_eq!(table.hand.comment_at((130.0, 120.0)), None);
-    table.hand.show_extras(Extras {
-        comments: false,
-        ..Extras::default()
-    });
-    assert_eq!(table.hand.comment_at((36.0, 20.0)), None);
-}
-
-#[test]
 fn rulers_guides_and_units_help_with_measuring() {
     let mut table = table(&[rect("one00000", 100, 100, 100, 60)]);
     table.edit(|draft| {

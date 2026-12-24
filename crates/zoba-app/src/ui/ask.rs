@@ -19,13 +19,13 @@ use gpui_kit::{
 };
 
 use super::{
-    floats::{Floats, Leave, Place},
+    floats::{Floating, Floats, Leave, Place},
     press,
 };
 use crate::look::{FIELD, Look};
 
 /// What to ask.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Question {
     /// What stands over the field.
     pub title: SharedString,
@@ -35,6 +35,8 @@ pub struct Question {
     pub hint: SharedString,
     /// What the button says.
     pub yes: SharedString,
+    /// Whether nothing is an answer as well.
+    pub can_be_empty: bool,
 }
 
 /// Hears the answer.
@@ -49,6 +51,8 @@ struct Ask {
 
 impl EventEmitter<Leave> for Ask {}
 
+impl Floating for Ask {}
+
 impl Focusable for Ask {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.input.focus_handle(cx)
@@ -58,7 +62,7 @@ impl Focusable for Ask {
 impl Ask {
     fn answer(&self, window: &mut Window, cx: &mut Context<Self>) {
         let words = self.input.read(cx).value().trim().to_owned();
-        if words.is_empty() {
+        if words.is_empty() && !self.question.can_be_empty {
             return;
         }
         cx.emit(Leave);

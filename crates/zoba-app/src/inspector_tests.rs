@@ -50,8 +50,39 @@ fn it_says_who_changed_a_layer_last() {
     let all = told(&mut shot);
     assert_eq!(all[1], "Claude Changed something", "{all:?}");
     assert!(all[0].ends_with("Moved a rectangle"), "{all:?}");
+    // Without any layer it is about all of the design.
     shot.hand(|hand| hand.pick(Vec::new()));
-    assert!(told(&mut shot).is_empty());
+    assert_eq!(told(&mut shot), all);
+    // Another design has other changes.
+    shot.open("other.zob", &[]);
+    let other = told(&mut shot);
+    assert!(other.iter().all(|own| !own.contains("Moved")), "{other:?}");
+}
+
+#[test]
+fn it_is_about_the_page_when_nothing_is_selected() {
+    let mut shot = Shot::with_design(&dueo());
+    assert!(shot.says("Page 1"));
+    assert_eq!(shot.label("export/these"), "Export all screens");
+    assert_eq!(shot.value("page.background"), "");
+    shot.click("page.background/color");
+    assert!(shot.has("paintbox"));
+    shot.click("paint.tint");
+    shot.write("#101418");
+    shot.press("enter");
+    let background = |shot: &mut Shot| {
+        let page = shot.doc().pages()[0].clone();
+        page.background
+            .map(|own| own.literal().unwrap().to_string())
+    };
+    assert_eq!(background(&mut shot).as_deref(), Some("#101418"));
+    shot.press("escape");
+    assert!(!shot.has("paintbox"));
+    shot.hover("page.background");
+    shot.click("page.background/remove");
+    assert_eq!(background(&mut shot), None);
+    shot.pick(&["billrent"]);
+    assert!(!shot.has("page.background"));
 }
 
 #[test]

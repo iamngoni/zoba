@@ -32,7 +32,7 @@ use crate::{
     look::{Look, SMALL, paint},
     picture::from_image,
     ui::{
-        floats::Leave,
+        floats::{Floating, Leave},
         known,
         seek::{Seek, Sought},
     },
@@ -80,6 +80,8 @@ pub struct Parts {
 }
 
 impl EventEmitter<Leave> for Parts {}
+
+impl Floating for Parts {}
 impl EventEmitter<Picked> for Parts {}
 
 impl std::fmt::Debug for Parts {

@@ -176,12 +176,7 @@ pub(super) fn section(chosen: &Chosen) -> Option<Section> {
         let title = super::capital(stem(id));
         new(&chosen, &title, json!({"effect": "shader", "asset": id}))
     }));
-    Some(Section {
-        id: "effects",
-        title: "Effects".into(),
-        adds,
-        cells,
-    })
+    Some(Section::new("effects", "Effects", cells).adding(adds))
 }
 
 #[cfg(test)]

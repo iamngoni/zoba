@@ -16,8 +16,10 @@ mod foot;
 mod life;
 mod picks;
 mod prefs;
+mod remarks;
 mod tabs;
 mod tools;
+mod ways;
 
 use std::{collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
@@ -30,11 +32,13 @@ use gpui_kit::{
 use zoba_draw::Stock;
 use zoba_engine::{Author, Design, Event};
 use zoba_file::Path;
+use zoba_hand::Remark;
 use zoba_mcp::Desk;
 
 use crate::{
     board::{Board, Said},
     canvas::{self, CanvasView, Easel, Sheet},
+    cells::Wish,
     connect::{Connect, Told},
     home::{Home, Open},
     inspector::Inspector,
@@ -95,6 +99,8 @@ pub struct Shell {
     pub(crate) home: Entity<Home>,
     connect: Entity<Connect>,
     floats: Entity<Floats>,
+    /// What is open about a comment.
+    remark: Option<remarks::Open>,
     strip: Strip,
     focus: FocusHandle,
     has_panels: bool,
@@ -145,7 +151,7 @@ impl Shell {
         let pages = cx.new(|cx| Pages::new(floats.clone(), window, cx));
         let layers = cx.new(|cx| Layers::new(floats.clone(), window, cx));
         let agents = cx.new(|_| Agents::new(desk));
-        let inspector = cx.new(|cx| Inspector::new(floats.clone(), keyboard, window, cx));
+        let inspector = cx.new(|cx| Inspector::new(desk, floats.clone(), keyboard, window, cx));
         let watches = vec![
             cx.subscribe_in(&canvas, window, Self::canvas_wishes),
             cx.subscribe_in(
@@ -162,6 +168,7 @@ impl Shell {
             ),
             cx.subscribe_in(&agents, window, Self::agents_wish),
             cx.subscribe_in(&inspector, window, Self::cells_wish),
+            cx.subscribe_in(&floats, window, Self::float_closed),
             cx.subscribe_in(&home, window, |shell, _, Open(path), window, cx| {
                 shell.open_design(path.clone(), window, cx);
             }),
@@ -186,6 +193,7 @@ impl Shell {
             home,
             connect,
             floats,
+            remark: None,
             strip: Strip::default(),
             focus,
             has_panels: true,
@@ -265,7 +273,10 @@ impl Shell {
             let board = cx.new(|cx| Board::new(&self.desk, design, cx));
             let watches = [
                 cx.subscribe_in(&board, window, Self::board_said),
-                cx.observe(&board, |_, _, cx| cx.notify()),
+                cx.observe_in(&board, window, |shell, _, window, cx| {
+                    shell.follow_remark(window, cx);
+                    cx.notify();
+                }),
             ];
             self.boards.push((board, watches));
             self.boards.len() - 1
@@ -402,7 +413,15 @@ impl Shell {
                 self.layers
                     .update(cx, |layers, cx| layers.begin_to_name(&path, window, cx));
             }
-            Said::Comment { .. } | Said::Read(_) => {}
+            Said::Comment { on, x, y } => {
+                let new = Remark::New {
+                    on: *on,
+                    x: *x,
+                    y: *y,
+                };
+                self.open_remark(new, window, cx);
+            }
+            Said::Read(id) => self.open_remark(Remark::Old(*id), window, cx),
         }
         let _ = board;
     }
@@ -472,15 +491,17 @@ impl Shell {
     fn cells_wish(
         &mut self,
         _: &Entity<Inspector>,
-        wish: &crate::cells::Wish,
+        wish: &Wish,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match wish {
-            crate::cells::Wish::Leave => self.go_home(window, cx),
-            crate::cells::Wish::Paint(name, _, at) | crate::cells::Wish::Color(name, at) => {
+            Wish::Leave | Wish::Look => self.go_home(window, cx),
+            Wish::Paint(name, _, at) | Wish::Color(name, at) => {
                 self.open_paint(name, *at, window, cx);
             }
+            Wish::Go(goes) => self.go(goes, window, cx),
+            Wish::All => {}
         }
     }
 

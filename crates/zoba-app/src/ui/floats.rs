@@ -22,6 +22,7 @@ use gpui_kit::{
     point, prelude::FluentBuilder as _, px,
 };
 
+use super::known;
 use crate::look::Look;
 
 /// How far floating things stay from the edges of the window.
@@ -42,6 +43,8 @@ pub enum Place {
     Over(Bounds<Pixels>),
     /// Left of something, from its top down.
     LeftOf(Bounds<Pixels>),
+    /// Right of something, from its top down.
+    RightOf(Bounds<Pixels>),
     /// In the middle, with everything else darker.
     Middle,
 }
@@ -49,8 +52,18 @@ pub enum Place {
 /// Says that something floating wants to go.
 pub struct Leave;
 
+/// Something that can float over the window.
+pub trait Floating: Render + Focusable + EventEmitter<Leave> {
+    /// It goes now, for whatever reason. When that is a press of the mouse
+    /// beside it, whoever is pressed there hears of that after this.
+    fn going(&mut self, _: &mut Context<Self>) {}
+}
+
 /// Says when a press beside something floating leaves it there.
 type Keep = Rc<dyn Fn(Point<Pixels>, &App) -> bool>;
+
+/// Tells something that it goes.
+type Going = Rc<dyn Fn(&mut App)>;
 
 struct Float {
     key: SharedString,
@@ -59,6 +72,7 @@ struct Float {
     place: Place,
     is_menu: bool,
     keep: Option<Keep>,
+    going: Option<Going>,
     /// Where it is.
     bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Who had the keyboard before it.
@@ -138,23 +152,24 @@ impl Floats {
                 floats.close(&own, window, cx);
             },
         );
-        let focus = menu.focus_handle(cx);
-        self.add(
+        let own = Float {
             key,
-            menu.into(),
-            focus,
+            focus: menu.focus_handle(cx),
+            view: menu.into(),
             place,
-            true,
-            None,
-            watch,
-            window,
-            cx,
-        );
+            is_menu: true,
+            keep: None,
+            going: None,
+            bounds: Rc::default(),
+            before: None,
+            _watch: watch,
+        };
+        self.add(own, window, cx);
     }
 
     /// Opens a panel. When it is open already, that closes it. It closes when
     /// somebody presses beside it.
-    pub fn show<V: Render + Focusable + EventEmitter<Leave>>(
+    pub fn show<V: Floating>(
         &mut self,
         key: impl Into<SharedString>,
         place: Place,
@@ -166,7 +181,7 @@ impl Floats {
     }
 
     /// The same, and it stays when somebody presses where `keep` says so.
-    pub fn show_while<V: Render + Focusable + EventEmitter<Leave>>(
+    pub fn show_while<V: Floating>(
         &mut self,
         key: impl Into<SharedString>,
         place: Place,
@@ -183,9 +198,31 @@ impl Floats {
         let watch = cx.subscribe_in(view, window, move |floats, _, _: &Leave, window, cx| {
             floats.close(&own, window, cx);
         });
-        let focus = view.focus_handle(cx);
-        let any = view.clone().into();
-        self.add(key, any, focus, place, false, keep, watch, window, cx);
+        let going = view.downgrade();
+        let own = Float {
+            key,
+            view: view.clone().into(),
+            focus: view.focus_handle(cx),
+            place,
+            is_menu: false,
+            keep,
+            going: Some(Rc::new(move |cx| {
+                going.update(cx, V::going).ok();
+            })),
+            bounds: Rc::default(),
+            before: None,
+            _watch: watch,
+        };
+        self.add(own, window, cx);
+    }
+
+    /// Puts something that floats elsewhere.
+    pub fn put(&mut self, key: &str, place: Place, cx: &mut Context<Self>) {
+        let own = self.open.iter_mut().find(|own| own.key == key);
+        if let Some(own) = own.filter(|own| own.place != place) {
+            own.place = place;
+            cx.notify();
+        }
     }
 
     fn is_a_second_press(
@@ -202,32 +239,15 @@ impl Floats {
         was_closed
     }
 
-    #[expect(clippy::too_many_arguments, reason = "it is all there is to a float")]
-    fn add(
-        &mut self,
-        key: SharedString,
-        view: AnyView,
-        focus: FocusHandle,
-        place: Place,
-        is_menu: bool,
-        keep: Option<Keep>,
-        watch: Subscription,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn add(&mut self, own: Float, window: &mut Window, cx: &mut Context<Self>) {
+        // Nothing belongs to a menu: whatever is chosen in one comes after it.
+        let menu = self.open.iter().find(|own| own.is_menu);
+        if let Some(menu) = menu.map(|own| own.key.clone()) {
+            self.close(&menu, window, cx);
+        }
         let before = window.focused(cx);
-        window.focus(&focus, cx);
-        self.open.push(Float {
-            key,
-            view,
-            focus,
-            place,
-            is_menu,
-            keep,
-            bounds: Rc::default(),
-            before,
-            _watch: watch,
-        });
+        window.focus(&own.focus, cx);
+        self.open.push(Float { before, ..own });
         cx.notify();
     }
 
@@ -237,6 +257,9 @@ impl Floats {
             return;
         };
         let gone = self.open.split_off(at);
+        for going in gone.iter().rev().filter_map(|own| own.going.as_ref()) {
+            going(cx);
+        }
         // The keyboard goes back to who had it, unless somebody else has it by
         // now.
         let had_it = gone
@@ -358,8 +381,7 @@ impl Render for Floats {
         for (at, own) in self.open.iter().enumerate() {
             let inner = Self::draw(own, look, cx);
             let element = if own.place == Place::Middle {
-                let shade = div()
-                    .id("shade")
+                let shade = known("shade")
                     .occlude()
                     .flex()
                     .items_center()
@@ -379,6 +401,7 @@ impl Render for Floats {
                     }
                     Place::Over(own) => (Anchor::BottomLeft, own.origin - point(px(0.0), gap)),
                     Place::LeftOf(own) => (Anchor::TopRight, own.origin - point(gap, px(0.0))),
+                    Place::RightOf(own) => (Anchor::TopLeft, own.top_right() + point(gap, px(0.0))),
                     Place::Middle => (Anchor::TopLeft, Point::default()),
                 };
                 anchored()

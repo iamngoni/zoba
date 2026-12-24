@@ -6,8 +6,8 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! The panel on the right: what is selected, its last changes, and a way to
-//! make a file of it.
+//! The panel on the right: what is selected or, when that is nothing, the
+//! page; the last changes; and a way to make files of it.
 
 use std::{rc::Rc, sync::Arc, time::Duration};
 
@@ -20,12 +20,13 @@ use gpui_kit::{
 use jiff::tz::TimeZone;
 use zoba_engine::Note;
 use zoba_file::Id;
-use zoba_hand::{Act, Busy, Hand};
+use zoba_hand::{Act, Busy};
+use zoba_mcp::Desk;
 use zoba_panel::{inspect::Panel, when::when};
 
 use crate::{
     board::Board,
-    cells::{self, Cells},
+    cells::{self, Cells, Source},
     keys::Export,
     look::{Look, SIDE, paint},
     ui::{floats::Floats, known, press},
@@ -41,10 +42,10 @@ pub struct Inspector {
     board: Option<Entity<Board>>,
     watch: Option<Subscription>,
     cells: Entity<Cells>,
-    /// The last changes, and what they are of: layers, and the version of the
-    /// design.
+    /// The last changes, and what they are of: layers, or all of the design
+    /// when there are none, and which version of that.
     changes: Vec<Note>,
-    of: (Vec<Id>, u64),
+    of: Option<(Vec<Id>, u64)>,
     looking: Option<Task<()>>,
     _heard: Subscription,
 }
@@ -59,29 +60,36 @@ impl std::fmt::Debug for Inspector {
     }
 }
 
-/// What there is to say about what a hand has selected.
-fn panel_of(hand: &mut Hand) -> Option<Panel> {
-    let letters = hand.text_style();
-    Panel::of(hand, letters)
+/// What there is to say about what a hand has selected, or about the page it
+/// is on.
+fn source(desk: &Desk) -> Source {
+    let (desk, zone) = (desk.clone(), TimeZone::system());
+    Rc::new(move |hand, _| {
+        let letters = hand.text_style();
+        let own = Panel::of(hand, letters);
+        let now = desk.engine().now() / 1000;
+        Some(own.unwrap_or_else(|| Panel::of_page(hand, now, &zone)))
+    })
 }
 
 impl Inspector {
     /// Without a design yet. `home` gets the keyboard back when somebody is
     /// done typing.
     pub fn new(
+        desk: &Desk,
         floats: Entity<Floats>,
         home: FocusHandle,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let cells = cx.new(|cx| Cells::new(Rc::new(panel_of), floats, home, window, cx));
+        let cells = cx.new(|cx| Cells::new(source(desk), floats, home, window, cx));
         let heard = cx.subscribe(&cells, |_, _, wish: &cells::Wish, cx| cx.emit(wish.clone()));
         Self {
             board: None,
             watch: None,
             cells,
             changes: Vec::new(),
-            of: (Vec::new(), 0),
+            of: None,
             looking: None,
             _heard: heard,
         }
@@ -101,17 +109,20 @@ impl Inspector {
         self.cells
             .update(cx, |cells, cx| cells.show(board.clone(), cx));
         self.board = board;
+        self.changes.clear();
+        self.of = None;
         self.refresh(cx);
     }
 
-    fn refresh(&mut self, cx: &mut Context<Self>) {
+    /// Looks at the design again.
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.cells.update(cx, Cells::refresh);
         self.look_up_changes(cx);
         cx.notify();
     }
 
-    /// Finds the last changes of what is selected. The history may have to be
-    /// read for that, so it is done beside the window.
+    /// Finds the last changes of what is selected, or of the design. The
+    /// history may have to be read for that, so it is done beside the window.
     fn look_up_changes(&mut self, cx: &mut Context<Self>) {
         let Some(board) = &self.board else {
             self.changes.clear();
@@ -122,23 +133,25 @@ impl Inspector {
         let mut ids: Vec<Id> = picked.iter().map(zoba_file::Path::first).collect();
         ids.dedup();
         let design = board.design().clone();
-        let of = (ids, design.now().revision);
+        let of = Some((ids.clone(), design.now().revision));
         if self.of == of {
             return;
         }
-        if self.of.0 != of.0 {
+        if self.of.as_ref().is_none_or(|(before, _)| *before != ids) {
             self.changes.clear();
         }
-        self.of = of.clone();
-        if of.0.is_empty() {
-            self.looking = None;
-            return;
-        }
+        self.of.clone_from(&of);
         self.looking = Some(cx.spawn(async move |inspector, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let ids = of.0.clone();
-            let found = cx.background_spawn(async move { design.changes_of(&ids, TOLD) });
-            let found = found.await;
+            let found = cx.background_spawn(async move {
+                if ids.is_empty() {
+                    let all = design.history(None, TOLD).into_iter();
+                    all.filter_map(|own| own.note).collect()
+                } else {
+                    design.changes_of(&ids, TOLD)
+                }
+            });
+            let found: Vec<Note> = found.await;
             let done = inspector.update(cx, |inspector, cx| {
                 if inspector.of == of && inspector.changes != found {
                     inspector.changes = found;
@@ -245,10 +258,10 @@ impl Inspector {
     }
 
     fn draw_export(count: usize, look: &'static Look, cx: &mut Context<Self>) -> AnyElement {
-        let words = if count == 1 {
-            "Export this layer".to_owned()
-        } else {
-            format!("Export these {count} layers")
+        let words = match count {
+            0 => "Export all screens".to_owned(),
+            1 => "Export this layer".to_owned(),
+            _ => format!("Export these {count} layers"),
         };
         div()
             .flex()
@@ -300,8 +313,8 @@ impl Render for Inspector {
                     cx.emit(cells::Wish::Leave);
                 }),
             )
-            .when_some(panel, |own, panel| {
-                own.child(Self::draw_heading(&panel, look, cx)).child(
+            .when_some(panel.as_ref(), |own, panel| {
+                own.child(Self::draw_heading(panel, look, cx)).child(
                     div()
                         .id("cells")
                         .flex()
@@ -309,11 +322,12 @@ impl Render for Inspector {
                         .flex_1()
                         .min_h_0()
                         .overflow_y_scroll()
+                        .track_scroll(self.cells.read(cx).scroll())
                         .child(self.cells.clone())
                         .children(self.draw_changes(look, cx)),
                 )
             })
-            .when(count > 0, |own| {
+            .when(panel.is_some(), |own| {
                 own.child(Self::draw_export(count, look, cx))
             })
     }

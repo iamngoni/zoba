@@ -496,12 +496,7 @@ pub(super) fn section(chosen: &Chosen) -> Option<Section> {
             adds.push(Add::new(extra.title, move || topic.put_all(&extra.first)));
         }
     }
-    Some(Section {
-        id: "text",
-        title: "Text".into(),
-        adds,
-        cells,
-    })
+    Some(Section::new("text", "Text", cells).adding(adds))
 }
 
 #[cfg(test)]

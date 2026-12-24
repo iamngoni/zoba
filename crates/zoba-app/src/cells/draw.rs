@@ -8,29 +8,27 @@
 
 //! What each kind of cell looks like.
 
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    MouseButton, MouseDownEvent, ParentElement as _, Pixels, Point, Render, Role, SharedString,
+    MouseButton, MouseDownEvent, ParentElement as _, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window,
     accesskit::Toggled,
+    canvas,
     component::menu::{PopupMenu, PopupMenuItem},
     div,
     prelude::FluentBuilder as _,
     px,
 };
 use zoba_hand::Act;
-use zoba_panel::inspect::{
-    Add, Button, Cell, Coat, Did, Field, Links, Room, Section, Shows, Spots,
-};
+use zoba_panel::inspect::{Add, Button, Cell, Coat, Did, Field, Form, Room, Section, Shows, Spots};
 
 use super::{Cells, Wish, sections, share_of, spots};
 use crate::{
     look::{FIELD, Look, SIDE},
     ui::{
         Known, Spot,
-        ask::Question,
         floats::{Place, open_menu},
         follow::follow,
         icon, known, press,
@@ -47,8 +45,11 @@ impl Render for Cells {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
         let mut all = div().flex().flex_col();
-        for (at, section) in sections(self.panel()).iter().enumerate() {
-            all = all.child(self.draw_section(at, section, look, window, cx));
+        let sections = sections(self.panel());
+        for (at, section) in sections.iter().enumerate() {
+            let is_last = self.is_alone && at + 1 == sections.len();
+            let own = self.draw_section(at, section, look, window, cx);
+            all = all.child(own.when(!is_last, |own| own.border_b_1().border_color(look.line)));
         }
         let own = cx.entity();
         all.when(self.is_scrubbing(), |all| {
@@ -70,6 +71,49 @@ impl Cells {
         cx: &mut Context<Self>,
     ) -> Div {
         let is_first = at == 0;
+        let cells = match &section.form {
+            Form::Fields => self.draw_fields(section, look, window, cx),
+            Form::List => self.draw_list(section, look, cx),
+            Form::Table(titles) => self.draw_table(at, section, titles, look, window, cx),
+        };
+        let has_title = !section.title.is_empty();
+        // In a list the words have the space of their line around them.
+        let under = if section.form == Form::Fields {
+            9.0
+        } else {
+            4.0
+        };
+        div()
+            .px(px(SIDE))
+            .pt(px(if is_first && !has_title { 2.0 } else { 12.0 }))
+            .pb(px(12.0))
+            .when(has_title, |own| {
+                own.child(
+                    div()
+                        .flex()
+                        .gap(px(12.0))
+                        .when(!section.cells.is_empty(), |own| own.mb(px(under)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(SharedString::from(Arc::clone(&section.title))),
+                        )
+                        .children(Self::draw_more(section, cx))
+                        .children(Self::draw_add(section, cx)),
+                )
+            })
+            .when(!section.cells.is_empty(), |own| own.child(cells))
+    }
+
+    /// Cells in boxes, two beside each other.
+    fn draw_fields(
+        &mut self,
+        section: &Section,
+        look: &'static Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let mut cells = div().grid().grid_cols(2).gap(px(7.0));
         for cell in &section.cells {
             let drawn = self.draw_cell(cell, look, window, cx);
@@ -80,28 +124,40 @@ impl Cells {
                     .child(drawn),
             );
         }
-        let has_title = !section.title.is_empty();
-        div()
-            .px(px(SIDE))
-            .pt(px(if is_first && !has_title { 2.0 } else { 12.0 }))
-            .pb(px(12.0))
-            .border_b_1()
-            .border_color(look.line)
-            .when(has_title, |own| {
-                own.child(
-                    div()
-                        .flex()
-                        .justify_between()
-                        .when(!section.cells.is_empty(), |own| own.mb(px(9.0)))
-                        .child(
-                            div()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(SharedString::from(Arc::clone(&section.title))),
-                        )
-                        .children(Self::draw_add(section, cx)),
-                )
-            })
-            .when(!section.cells.is_empty(), |own| own.child(cells))
+        cells
+    }
+
+    /// What else there is about a section.
+    fn draw_more(section: &Section, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (words, goes) = section.more.clone()?;
+        let id = SharedString::from(format!("more/{}", section.id));
+        let own = press::word(id, SharedString::from(words), cx).on_click(cx.listener(
+            move |cells, _, _, cx| {
+                cells.finish(cx);
+                cx.emit(Wish::Go(goes.clone()));
+            },
+        ));
+        Some(own.into_any_element())
+    }
+
+    /// Goes into the field that is typed in, which has to be `relative`. It
+    /// brings that into view when somebody begins there.
+    pub(super) fn mark(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (is_wanted, own) = (Rc::clone(&self.is_wanted), cx.weak_entity());
+        canvas(
+            move |field, window, cx| {
+                if is_wanted.take() {
+                    window.defer(cx, move |_, cx| {
+                        let done = own.update(cx, |cells, cx| cells.bring_into_view(field, cx));
+                        // The panel may be gone by now.
+                        done.ok();
+                    });
+                }
+            },
+            |_, (), _, _| {},
+        )
+        .absolute()
+        .inset_0()
     }
 
     /// What can be added, at the end of a section's heading.
@@ -124,7 +180,7 @@ impl Cells {
             .on_click(cx.listener(move |cells, _, window, cx| {
                 cells.finish(cx);
                 if let [one] = &adds[..] {
-                    cells.add(one, cx);
+                    cells.add(one, window, cx);
                     return;
                 }
                 let (adds, own) = (adds.clone(), cx.entity());
@@ -154,6 +210,7 @@ impl Cells {
             Shows::Spots(own) => Self::draw_spots(cell, own, look, window, cx),
             Shows::Head { is_hidden } => Self::draw_head(cell, *is_hidden, look, cx),
             Shows::Acts(acts) => Self::draw_acts(cell, acts, look, cx),
+            Shows::Line(_) => self.draw_line(cell, look, cx),
             Shows::Note => div()
                 .text_color(look.mute)
                 .child(SharedString::from(Arc::clone(&cell.label)))
@@ -217,7 +274,7 @@ impl Cells {
     }
 
     /// What a field says while nobody types in it.
-    fn draw_said(field: &Field, look: &'static Look) -> Div {
+    pub(super) fn draw_said(field: &Field, look: &'static Look) -> Div {
         let (words, ink) = if field.is_mixed {
             (SharedString::from(MIXED), look.faint)
         } else if field.text.is_empty() {
@@ -227,6 +284,32 @@ impl Cells {
             (SharedString::from(Arc::clone(&field.text)), ink)
         };
         div().min_w_0().truncate().text_color(ink).child(words)
+    }
+
+    /// The colour that a field stands for, which opens a box to change it.
+    pub(super) fn draw_square(
+        cell: &Cell,
+        field: &Field,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let square = swatch(&field.swatch.as_ref()?.0, 15.0, cx);
+        let (spot, id) = (Spot::default(), Arc::clone(&cell.id));
+        let is_off = field.is_off;
+        let own = known(SharedString::from(format!("{}/color", cell.id)))
+            .role(Role::Button)
+            .aria_label("Choose a colour")
+            .relative()
+            .flex_none()
+            .child(square)
+            .child(spot.mark())
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |cells, _, _, cx| {
+                if !is_off {
+                    cells.finish(cx);
+                    cx.emit(Wish::Color(Arc::clone(&id), spot.bounds()));
+                }
+            }));
+        Some(own.into_any_element())
     }
 
     fn draw_field(
@@ -239,27 +322,16 @@ impl Cells {
         let id = SharedString::from(Arc::clone(&cell.id));
         let about = SharedString::from(Arc::clone(&cell.about));
         let step = field.step.filter(|_| !field.is_off);
-        let square = field.swatch.as_ref().map(|own| {
-            let square = swatch(&own.0, 15.0, cx);
-            let (spot, id) = (Spot::default(), Arc::clone(&cell.id));
-            let is_off = field.is_off;
-            known(SharedString::from(format!("{}/color", cell.id)))
-                .role(Role::Button)
-                .aria_label("Choose a colour")
-                .relative()
-                .flex_none()
-                .child(square)
-                .child(spot.mark())
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    if !is_off {
-                        cx.emit(Wish::Color(Arc::clone(&id), spot.bounds()));
-                    }
-                }))
-        });
+        let square = Self::draw_square(cell, field, cx);
         let typed = typist::editor(&self.typist, &id, &about, cx);
         let is_typed = typed.is_some();
         let says_more = !field.is_mixed && !field.text.is_empty() && !field.hint.is_empty();
+        let ends = (cell.can_go && !is_typed).then(|| {
+            div()
+                .ml_auto()
+                .flex_none()
+                .child(Self::draw_ends(cell, None, cx))
+        });
         let chevron = (cell.has_offers() && !field.is_off && !is_typed)
             .then(|| Self::draw_chevron(cell, look, cx));
         let begin = id.clone();
@@ -280,7 +352,10 @@ impl Cells {
                     )
             })
             .when(is_typed, |own| {
-                own.border_1().border_color(look.pick).px(px(8.0))
+                own.border_1()
+                    .border_color(look.pick)
+                    .px(px(8.0))
+                    .child(self.mark(cx))
             })
             .children(square)
             .children(Self::draw_label(cell, step, look, cx))
@@ -298,6 +373,7 @@ impl Cells {
                     }),
             })
             .children(chevron)
+            .children(ends)
             .when(!is_typed && cell.label.is_empty(), |own| {
                 own.tooltip(tip(about.clone(), None))
             });
@@ -305,7 +381,7 @@ impl Cells {
     }
 
     /// A cell and what it offers while somebody types in it.
-    fn with_offers(
+    pub(super) fn with_offers(
         own: Known,
         typist: &Entity<typist::Typist>,
         id: &str,
@@ -384,6 +460,7 @@ impl Cells {
                     .border_color(look.pick)
                     .px(px(8.0))
                     .py(px(5.0))
+                    .child(self.mark(cx))
             })
             .children(Self::draw_label(cell, None, look, cx))
             .map(|own| match typed {
@@ -556,7 +633,7 @@ impl Cells {
 
     /// The eye and the bin at the end of a line, which show with the pointer
     /// over it. The eye stays when something isn't shown.
-    fn draw_ends(cell: &Cell, is_hidden: Option<bool>, cx: &mut Context<Self>) -> Div {
+    pub(super) fn draw_ends(cell: &Cell, is_hidden: Option<bool>, cx: &mut Context<Self>) -> Div {
         let group = SharedString::from(Arc::clone(&cell.id));
         let (see, go) = (Arc::clone(&cell.id), Arc::clone(&cell.id));
         let hidden = is_hidden == Some(true);
@@ -670,7 +747,10 @@ impl Cells {
             .aria_label(about)
             .aria_value(said(&coat.field))
             .when(is_typed || is_share, |own| {
-                own.border_1().border_color(look.pick).px(px(8.0))
+                own.border_1()
+                    .border_color(look.pick)
+                    .px(px(8.0))
+                    .child(self.mark(cx))
             })
             .hover(move |own| own.bg(look.over))
             .when(coat.is_hidden, |own| own.text_color(look.faint))
@@ -773,7 +853,7 @@ impl Cells {
 }
 
 /// What a field says, for whoever can't see it.
-fn said(field: &Field) -> SharedString {
+pub(super) fn said(field: &Field) -> SharedString {
     if field.is_mixed {
         MIXED.into()
     } else {
@@ -825,87 +905,12 @@ fn adds_menu(menu: PopupMenu, adds: Vec<Add>, cells: &Entity<Cells>) -> PopupMen
         let cells = cells.clone();
         menu.item(
             PopupMenuItem::new(SharedString::from(Arc::clone(&add.title))).on_click(
-                move |_, _, cx| {
-                    cells.update(cx, |cells, cx| cells.add(&add, cx));
+                move |_, window, cx| {
+                    cells.update(cx, |cells, cx| cells.add(&add, window, cx));
                 },
             ),
         )
     })
-}
-
-/// What a cell has to do with variables and components.
-pub(super) fn links_menu(
-    menu: PopupMenu,
-    cell: &Cell,
-    links: Links,
-    cells: &Entity<Cells>,
-    at: Point<Pixels>,
-) -> PopupMenu {
-    let id = Arc::clone(&cell.id);
-    let answers = |did: Did| {
-        let (cells, id) = (cells.clone(), Arc::clone(&id));
-        move |_: &gpui_kit::ClickEvent, _: &mut Window, cx: &mut App| {
-            cells.update(cx, |cells, cx| cells.answer(&id, &did, cx));
-        }
-    };
-    let mut menu = menu;
-    if cell.can_follow() {
-        let (cells, id) = (cells.clone(), Arc::clone(&id));
-        menu = menu.item(PopupMenuItem::new("Follow a variable…").on_click(
-            move |_, window, cx| {
-                cells.update(cx, |cells, cx| cells.begin_with_variables(&id, window, cx));
-            },
-        ));
-    }
-    if links.can_name {
-        let (cells, id) = (cells.clone(), Arc::clone(&id));
-        let name = cell.about.to_lowercase();
-        menu = menu.item(PopupMenuItem::new("Make a variable of it…").on_click(
-            move |_, window, cx| {
-                let question = Question {
-                    title: "A new variable".into(),
-                    words: name.clone().into(),
-                    hint: "Its name".into(),
-                    yes: "Make it".into(),
-                };
-                cells.update(cx, |cells, cx| {
-                    cells.ask_name(&id, question, at, Did::Named, window, cx);
-                });
-            },
-        ));
-    }
-    if let Some(name) = &cell.follows {
-        let words = format!("Stop following {name}");
-        menu = menu.item(PopupMenuItem::new(words).on_click(answers(Did::Unfollow)));
-    }
-    if links.can_promise {
-        let (cells, id) = (cells.clone(), Arc::clone(&id));
-        let name = cell.about.to_lowercase();
-        let words = "Let each use have its own…";
-        menu = menu.item(PopupMenuItem::new(words).on_click(move |_, window, cx| {
-            let question = Question {
-                title: "A property of the component".into(),
-                words: name.clone().into(),
-                hint: "Its name".into(),
-                yes: "Add it".into(),
-            };
-            cells.update(cx, |cells, cx| {
-                cells.ask_name(&id, question, at, Did::Promised, window, cx);
-            });
-        }));
-    }
-    if links.can_reset {
-        let words = "Back to what the component says";
-        menu = menu.item(PopupMenuItem::new(words).on_click(answers(Did::Reset)));
-    }
-    if cell.can_go {
-        menu = menu
-            .separator()
-            .item(PopupMenuItem::new("Move up").on_click(answers(Did::Moved(1))))
-            .item(PopupMenuItem::new("Move down").on_click(answers(Did::Moved(-1))))
-            .item(PopupMenuItem::new("Remove").on_click(answers(Did::Removed)));
-    }
-    menu
 }
 
 /// The icon of something that lines layers up or spaces them out.

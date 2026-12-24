@@ -11,16 +11,21 @@
 //! is for: that is in `zoba-panel`.
 
 mod draw;
+mod lines;
+mod links;
 mod spots;
 
-use std::{rc::Rc, sync::Arc};
+use std::{cell::Cell as Kept, collections::HashSet, rc::Rc, sync::Arc};
 
 use gpui_kit::{
     App, AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle, Modifiers, Pixels,
-    Point, SharedString, Subscription, Window,
+    Point, ScrollHandle, ScrollStrategy, SharedString, Subscription, UniformListScrollHandle,
+    Window, point, px,
 };
 use zoba_hand::{Coat, Hand};
-use zoba_panel::inspect::{Add, Cell, Change, Did, Panel, Section, Shows};
+use zoba_panel::inspect::{Add, Cell, Change, Did, Form, Goes, Panel, Section, Shows};
+
+pub use self::lines::wide;
 
 use crate::{
     board::Board,
@@ -37,8 +42,9 @@ const STEP: f32 = 2.0;
 /// How far it goes before that is dragging, and not a click.
 const STILL: f32 = 3.0;
 
-/// Gives what there is to show of a design.
-pub type Source = Rc<dyn Fn(&mut Hand) -> Option<Panel>>;
+/// Gives what there is to show of a design, and only what fits these words
+/// when somebody looks for something.
+pub type Source = Rc<dyn Fn(&mut Hand, &str) -> Option<Panel>>;
 
 /// Something somebody wants that isn't in the cells.
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +53,12 @@ pub enum Wish {
     Paint(Arc<str>, Option<Coat>, Bounds<Pixels>),
     /// To change a colour, whose square is there.
     Color(Arc<str>, Bounds<Pixels>),
+    /// To go where something leads.
+    Go(Goes),
+    /// To look at the canvas, where something else is selected now.
+    Look,
+    /// To see everything again, and not only what they looked for.
+    All,
     /// To leave the panel, with the keyboard.
     Leave,
 }
@@ -66,6 +78,8 @@ struct Scrub {
 /// Shows sections of cells, and makes the changes that come of them.
 pub struct Cells {
     source: Source,
+    /// What somebody looks for.
+    words: SharedString,
     board: Option<Entity<Board>>,
     panel: Option<Panel>,
     typist: Entity<Typist>,
@@ -73,6 +87,22 @@ pub struct Cells {
     scrub: Option<Scrub>,
     /// Who has the keyboard when nobody types.
     home: FocusHandle,
+    /// The lists of which every line is shown, however long they are.
+    open: HashSet<&'static str>,
+    /// A cell that somebody gave another name, by which it goes in code as
+    /// well: the old one and the new one.
+    renamed: Option<(Arc<str>, Arc<str>)>,
+    /// The line of a table that the keyboard is on.
+    at_row: Option<usize>,
+    /// Goes with what the cells are in, when that is longer than what shows
+    /// of it.
+    scroll: ScrollHandle,
+    /// The same for the lines of a table.
+    rows: UniformListScrollHandle,
+    /// Whether the field that somebody types in still has to come into view.
+    is_wanted: Rc<Kept<bool>>,
+    /// Whether nothing is under the last section.
+    is_alone: bool,
     _watches: [Subscription; 2],
 }
 
@@ -86,9 +116,37 @@ impl std::fmt::Debug for Cells {
     }
 }
 
+/// Which part of a cell somebody types in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Part {
+    /// What it is.
+    Value,
+    /// How solid it is, when that is a coat.
+    Share,
+    /// What it is called.
+    Name,
+}
+
+impl Part {
+    /// What typing in it comes to.
+    fn typed(self, words: &str) -> Did {
+        let words = words.to_owned();
+        match self {
+            Self::Value => Did::Typed(words),
+            Self::Share => Did::Share(words),
+            Self::Name => Did::Renamed(words),
+        }
+    }
+}
+
 /// The name of the field that says how solid a coat is.
 fn share_of(id: &str) -> SharedString {
     format!("{id}/share").into()
+}
+
+/// The name of the field that says what a cell is called.
+fn name_of(id: &str) -> SharedString {
+    format!("{id}:name").into()
 }
 
 impl Cells {
@@ -108,13 +166,30 @@ impl Cells {
         ];
         Self {
             source,
+            words: SharedString::default(),
             board: None,
             panel: None,
             typist,
             floats,
             scrub: None,
             home,
+            open: HashSet::new(),
+            renamed: None,
+            at_row: None,
+            scroll: ScrollHandle::new(),
+            rows: UniformListScrollHandle::new(),
+            is_wanted: Rc::default(),
+            is_alone: false,
             _watches: watches,
+        }
+    }
+
+    /// The same with nothing under them, so that no line is needed there.
+    #[must_use]
+    pub fn alone(self) -> Self {
+        Self {
+            is_alone: true,
+            ..self
         }
     }
 
@@ -136,6 +211,24 @@ impl Cells {
         &self.floats
     }
 
+    /// Goes with what the cells are in, when that is longer than what shows
+    /// of it.
+    #[must_use]
+    pub const fn scroll(&self) -> &ScrollHandle {
+        &self.scroll
+    }
+
+    /// Says which line of a table the keyboard is on, if any.
+    pub fn stand_on(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
+        if self.at_row != row {
+            self.at_row = row;
+            if let Some(row) = row {
+                self.rows.scroll_to_item(row, ScrollStrategy::Nearest);
+            }
+            cx.notify();
+        }
+    }
+
     /// Is about another design from now on, or none.
     pub fn show(&mut self, board: Option<Entity<Board>>, cx: &mut Context<Self>) {
         self.board = board;
@@ -144,21 +237,38 @@ impl Cells {
 
     /// Looks at the design again.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        let source = Rc::clone(&self.source);
+        let (source, words) = (&self.source, &self.words);
         let panel = self
             .board
             .as_ref()
-            .and_then(|board| board.update(cx, |board, _| board.look(|hand| source(hand))));
-        let order = panel.as_ref().map_or_default(order_of);
+            .and_then(|board| board.update(cx, |board, _| board.look(|hand| source(hand, words))));
         self.panel = panel;
-        self.typist.update(cx, |typist, _| typist.set_order(order));
+        self.set_order(cx);
         cx.notify();
+    }
+
+    /// Says which fields the tab key goes through.
+    fn set_order(&self, cx: &mut Context<Self>) {
+        let now = self.typist.read(cx).id().cloned();
+        let order = self.panel.as_ref();
+        let order = order.map_or_default(|panel| order_of(panel, now.as_deref()));
+        self.typist.update(cx, |typist, _| typist.set_order(order));
+    }
+
+    /// Only shows what fits some words from now on.
+    pub fn look_for(&mut self, words: &SharedString, cx: &mut Context<Self>) {
+        self.words = words.clone();
+        self.refresh(cx);
     }
 
     /// Makes the change that an answer comes to.
     pub fn answer(&mut self, id: &str, did: &Did, cx: &mut Context<Self>) {
         let change = self.cell(id).and_then(|cell| cell.write(did));
+        let is_made = change.is_some();
         self.make(change, cx);
+        if is_made && *did == Did::Found {
+            cx.emit(Wish::Look);
+        }
     }
 
     /// Shows what an answer would come to, until [`Self::keep`].
@@ -187,9 +297,20 @@ impl Cells {
         self.refresh(cx);
     }
 
-    /// Adds something to a section.
-    pub fn add(&mut self, add: &Add, cx: &mut Context<Self>) {
+    /// Adds something to a section, and goes on with it.
+    pub fn add(&mut self, add: &Add, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.words.is_empty() {
+            // What is new doesn't have to fit what somebody looked for.
+            self.words = SharedString::default();
+            cx.emit(Wish::All);
+        }
         self.make(add.add(), cx);
+        if let Some(goes) = &add.goes {
+            cx.emit(Wish::Go(goes.clone()));
+        }
+        if let Some(then) = &add.then {
+            self.begin(SharedString::from(Arc::clone(then)), false, window, cx);
+        }
     }
 
     /// Whether this field is typed in.
@@ -215,16 +336,45 @@ impl Cells {
         }
     }
 
+    /// Which cell a field belongs to, and which part of that it is.
+    fn part_of<'a>(&self, id: &'a str) -> (&'a str, Part) {
+        // The name of a variable can end in the same letters.
+        if self.cell(id).is_some() {
+            return (id, Part::Value);
+        }
+        if let Some(own) = id.strip_suffix("/share") {
+            return (own, Part::Share);
+        }
+        match id.strip_suffix(":name") {
+            Some(own) => (own, Part::Name),
+            None => (id, Part::Value),
+        }
+    }
+
+    /// Where a cell is: in which section, and the how manieth of that.
+    fn place_of(&self, id: &str) -> Option<(usize, usize)> {
+        let sections = self.panel.as_ref()?.sections.iter();
+        sections.enumerate().find_map(|(section, own)| {
+            let at = own.cells.iter().position(|cell| *cell.id == *id)?;
+            Some((section, at))
+        })
+    }
+
     /// Takes what was typed in a field.
     fn take(&mut self, id: &str, words: &str, cx: &mut Context<Self>) {
-        match id.strip_suffix("/share") {
-            Some(id) => self.answer(id, &Did::Share(words.to_owned()), cx),
-            None => self.answer(id, &Did::Typed(words.to_owned()), cx),
+        let (id, part) = self.part_of(id);
+        let place = self.place_of(id).filter(|_| part == Part::Name);
+        self.answer(id, &part.typed(words), cx);
+        if let Some((section, at)) = place {
+            let sections = self.panel.as_ref().map(|panel| &panel.sections);
+            let cell = sections.and_then(|all| all.get(section)?.cells.get(at));
+            let new = cell.map(|cell| Arc::clone(&cell.id));
+            self.renamed = new.map(|new| (id.into(), new));
         }
     }
 
     /// Starts to type in a cell, once what is typed now has been heard.
-    fn begin(
+    pub fn begin(
         &mut self,
         id: impl Into<SharedString>,
         is_listed: bool,
@@ -233,8 +383,51 @@ impl Cells {
     ) {
         self.finish(cx);
         if let Some(start) = self.start(&id.into(), is_listed) {
-            self.typist
-                .update(cx, |typist, cx| typist.begin(start, window, cx));
+            self.go_in(start, window, cx);
+        }
+    }
+
+    /// Types there from now on. The field comes into view if it isn't.
+    fn go_in(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
+        let place = self.place_of(self.part_of(&start.id).0);
+        let sections = self.panel.as_ref().map(|panel| &panel.sections);
+        if let Some((section, at)) = place
+            && let Some(section) = sections.and_then(|all| all.get(section))
+        {
+            match &section.form {
+                Form::Fields => {}
+                Form::List => {
+                    if at >= lines::shown(section, false) {
+                        self.open.insert(section.id);
+                    }
+                }
+                Form::Table(titles) => {
+                    let row = at / titles.len().max(1);
+                    self.rows.scroll_to_item(row, ScrollStrategy::Nearest);
+                }
+            }
+        }
+        self.is_wanted.set(true);
+        self.typist
+            .update(cx, |typist, cx| typist.begin(start, window, cx));
+        self.set_order(cx);
+    }
+
+    /// Moves what shows until a field that is there can be seen.
+    fn bring_into_view(&self, field: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let all = self.scroll.bounds();
+        let space = px(10.0);
+        let by = if field.top() < all.top() + space {
+            all.top() + space - field.top()
+        } else if field.bottom() > all.bottom() - space {
+            all.bottom() - space - field.bottom()
+        } else {
+            return;
+        };
+        if all.size.height > px(0.0) {
+            let to = self.scroll.offset() + point(px(0.0), by);
+            self.scroll.set_offset(to.min(&Point::default()));
+            cx.notify();
         }
     }
 
@@ -254,25 +447,30 @@ impl Cells {
             offers: Some(offers),
             ..start
         };
-        self.typist
-            .update(cx, |typist, cx| typist.begin(start, window, cx));
+        self.go_in(start, window, cx);
     }
 
     /// What typing in a field starts from.
     fn start(&self, id: &SharedString, is_listed: bool) -> Option<Start> {
-        let (name, is_share) = match id.strip_suffix("/share") {
-            Some(name) => (name, true),
-            None => (&**id, false),
-        };
+        let (name, part) = self.part_of(id);
         let cell = self.cell(name)?;
+        if part == Part::Name {
+            return cell.links().can_rename.then(|| Start {
+                id: id.clone(),
+                words: SharedString::from(Arc::clone(&cell.label)),
+                hint: "Its name".into(),
+                ..Start::default()
+            });
+        }
         let field = match &cell.shows {
-            Shows::Coat(coat) if is_share => &coat.share,
+            Shows::Coat(coat) if part == Part::Share => &coat.share,
             _ => cell.field()?,
         };
         if field.is_off {
             return None;
         }
-        let offers = (!is_share && (cell.has_offers() || cell.can_follow())).then(|| {
+        let has_offers = cell.has_offers() || cell.can_follow();
+        let offers = (part == Part::Value && has_offers).then(|| {
             let cell = cell.clone();
             let offers: Offers = Rc::new(move |words: &str| match words.strip_prefix('$') {
                 Some(words) => cell.variables(words),
@@ -305,17 +503,25 @@ impl Cells {
         match event {
             Typed::Done { id, words } => self.take(id, words, cx),
             Typed::Step { id, by } => {
-                match id.strip_suffix("/share") {
-                    Some(id) => self.answer(id, &Did::ShareBy(*by), cx),
-                    None => self.answer(id, &Did::By(*by), cx),
-                }
+                let (name, part) = self.part_of(id);
+                let did = if part == Part::Share {
+                    Did::ShareBy(*by)
+                } else {
+                    Did::By(*by)
+                };
+                self.answer(name, &did, cx);
                 if let Some(start) = self.start(id, false) {
                     self.typist.update(cx, |typist, cx| {
                         typist.rewrite(start.words, window, cx);
                     });
                 }
             }
-            Typed::Next { id } => self.begin(id.clone(), false, window, cx),
+            Typed::Next { id } => {
+                let renamed = self.renamed.take();
+                let new = renamed.filter(|(old, _)| **old == **id);
+                let id = new.map_or_else(|| id.clone(), |(_, new)| SharedString::from(new));
+                self.begin(id, false, window, cx);
+            }
             Typed::Over { .. } => {
                 window.focus(&self.home, cx);
                 cx.emit(Wish::Leave);
@@ -412,17 +618,10 @@ impl Cells {
         let Some(cell) = self.cell(id).cloned() else {
             return;
         };
-        let links = cell.links();
-        let cells = cx.entity();
-        let has_any = cell.can_follow()
-            || cell.follows.is_some()
-            || cell.can_go
-            || links.can_name
-            || links.can_reset
-            || links.can_promise;
-        if !has_any {
+        if !links::has_any(&cell) {
             return;
         }
+        let cells = cx.entity();
         let floats = self.floats.clone();
         open_menu(
             &floats,
@@ -430,12 +629,12 @@ impl Cells {
             Place::At(at),
             window,
             cx,
-            move |menu, _, _| draw::links_menu(menu, &cell, links, &cells, at),
+            move |menu, _, _| links::menu(menu, &cell, &cells, at),
         );
     }
 
-    /// Asks for a name, and does something with it.
-    fn ask_name(
+    /// Asks for some words, and does something with them.
+    fn ask(
         &mut self,
         id: &Arc<str>,
         question: Question,
@@ -445,31 +644,31 @@ impl Cells {
         cx: &mut Context<Self>,
     ) {
         let (id, cells) = (Arc::clone(id), cx.weak_entity());
-        let floats = self.floats.clone();
-        // The menu this came from has to go first.
-        window.defer(cx, move |window, cx| {
-            ask(
-                &floats,
-                Place::At(at),
-                question,
-                window,
-                cx,
-                move |name, _, cx| {
-                    let answer = did(name);
-                    cells
-                        .update(cx, |cells, cx| cells.answer(&id, &answer, cx))
-                        .ok();
-                },
-            );
-        });
+        let place = Place::At(at);
+        ask(
+            &self.floats,
+            place,
+            question,
+            window,
+            cx,
+            move |name, _, cx| {
+                let answer = did(name);
+                cells
+                    .update(cx, |cells, cx| cells.answer(&id, &answer, cx))
+                    .ok();
+            },
+        );
     }
 }
 
-/// The fields of a panel in the order of the tab key.
-fn order_of(panel: &Panel) -> Vec<SharedString> {
+/// The fields of a panel in the order of the tab key. The name of something
+/// is only one of them while somebody is typing in it: `now`.
+fn order_of(panel: &Panel, now: Option<&str>) -> Vec<SharedString> {
     let mut order = Vec::new();
     for cell in panel.sections.iter().flat_map(|own| &own.cells) {
         let id = SharedString::from(Arc::clone(&cell.id));
+        let name = now.filter(|now| now.strip_suffix(":name") == Some(&*id));
+        order.extend(name.map(SharedString::new));
         match &cell.shows {
             Shows::Coat(coat) => {
                 let share = share_of(&id);

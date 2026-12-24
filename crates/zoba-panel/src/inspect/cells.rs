@@ -12,8 +12,8 @@
 use std::{rc::Rc, sync::Arc};
 
 use serde_json::{Value as Json, json};
-use zoba_doc::{EditError, Fill, FillKind, VarTable, Why};
-use zoba_file::{Color, Id, JsonMap, Key, Name, Value, VarValue};
+use zoba_doc::{Document, EditError, Fill, FillKind, VarTable, Why};
+use zoba_file::{Color, Id, JsonMap, Key, Name, Theme, Value, VarValue};
 
 use super::{
     Button, Cell, Change, Did, Field, Links, Offer, Offers, Opens, Room, Shows, Swatch, capital,
@@ -183,6 +183,11 @@ pub(super) fn solid(color: Color, share: f64) -> Color {
     color.with_alpha((share.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
+/// How solid a colour is, in whole hundredths. Its 255 steps don't fit those.
+pub(super) fn share_of(color: Color) -> f64 {
+    (f64::from(color.alpha()) * 100.0).round() / 100.0
+}
+
 /// A swatch of one colour.
 pub(super) fn swatch(color: Color) -> Swatch {
     Swatch(vec![Fill {
@@ -197,7 +202,7 @@ pub(super) fn read_color(words: &str) -> Option<Color> {
     words.trim().parse().ok()
 }
 
-fn color_of(value: &Json) -> Option<Color> {
+pub(super) fn color_of(value: &Json) -> Option<Color> {
     value.as_str()?.parse().ok()
 }
 
@@ -247,10 +252,13 @@ pub(super) fn fitting(all: Vec<Offer>, words: &str) -> Vec<Offer> {
     fits.into_iter().map(|(offer, _)| offer).collect()
 }
 
-/// The variables of a type, the design's own first.
+/// The variables of a type, as they are for the first of some layers.
 pub(super) fn variables(chosen: &Chosen, kind: &str) -> Vec<Offer> {
-    let doc = chosen.doc();
-    let theme = chosen.theme(chosen.first());
+    variables_in(chosen.doc(), &chosen.theme(chosen.first()), kind)
+}
+
+/// The variables of a type in a theme, the design's own first.
+pub(super) fn variables_in(doc: &Document, theme: &Theme, kind: &str) -> Vec<Offer> {
     let table = VarTable::new(doc);
     let own = doc.vars().iter().map(|var| var.name.to_string());
     let borrowed = doc.linked().iter().flat_map(|(library, linked)| {
@@ -259,7 +267,7 @@ pub(super) fn variables(chosen: &Chosen, kind: &str) -> Vec<Offer> {
     });
     own.chain(borrowed)
         .filter_map(|name| {
-            let value = table.value(&name, &theme)?;
+            let value = table.value(&name, theme)?;
             if value.type_name() != kind {
                 return None;
             }
@@ -459,6 +467,7 @@ impl Topic {
             can_name: is_plain && self.kind.is_some(),
             can_reset: all.any(|one| self.chosen.is_changed(one, key)),
             can_promise: component.is_some() && !is_promised,
+            ..Links::default()
         }
     }
 
@@ -513,6 +522,8 @@ impl Topic {
             variables,
             opens: None,
             can_go: false,
+            goes: None,
+            note: None,
             links: {
                 let topic = Rc::clone(&topic);
                 Rc::new(move || topic.links())
@@ -746,10 +757,7 @@ impl Topic {
     }
 
     fn how_solid(self, usual: Color) -> Cell {
-        let share = |one: &One| {
-            let own = self.color_in(one, usual)?;
-            Some((f64::from(own.alpha()) * 100.0).round() / 100.0)
-        };
+        let share = |one: &One| Some(share_of(self.color_in(one, usual)?));
         let now = self.chosen.agree(share).flatten();
         let shows = Shows::Field(Number::SHARE.field(now.map(|now| Number::SHARE.show(now))));
         let own = Self {
@@ -761,7 +769,7 @@ impl Topic {
         let mut cell = own.cell(shows, None, move |topic, did| {
             topic.put(|one| {
                 let own = topic.color_in(one, usual)?;
-                let now = f64::from(own.alpha());
+                let now = share_of(own);
                 let new = match did {
                     Did::Typed(words) => Number::SHARE.read(words, Some(now))?,
                     Did::By(by) => Number::SHARE.fit(now + by / 100.0),

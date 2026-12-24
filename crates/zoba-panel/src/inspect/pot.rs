@@ -194,12 +194,7 @@ fn panel(title: &str, cells: Vec<Cell>) -> Panel {
         title: title.into(),
         mark: None,
         of: None,
-        sections: vec![Section {
-            id: "paint",
-            title: "".into(),
-            adds: Vec::new(),
-            cells,
-        }],
+        sections: vec![Section::new("paint", "", cells)],
     }
 }
 

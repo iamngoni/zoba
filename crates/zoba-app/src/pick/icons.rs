@@ -26,7 +26,7 @@ use crate::{
     assets::{Arrived, path_of},
     look::Look,
     ui::{
-        floats::Leave,
+        floats::{Floating, Leave},
         icon::icon_at,
         known,
         seek::{Seek, Sought},
@@ -65,6 +65,8 @@ pub struct Icons {
 }
 
 impl EventEmitter<Leave> for Icons {}
+
+impl Floating for Icons {}
 impl EventEmitter<Picked> for Icons {}
 
 impl std::fmt::Debug for Icons {

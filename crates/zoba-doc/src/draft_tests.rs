@@ -6,8 +6,9 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
+use proptest::prelude::*;
 use serde_json::json;
-use zoba_file::{Asset, IdMaker, Real, Reply};
+use zoba_file::{Asset, IdMaker, Name, Real, Reply, Theme};
 
 use super::*;
 use crate::testing::{PAGE, blank, design, id, map, path};
@@ -1401,6 +1402,252 @@ fn sets_axes() {
     );
 }
 
+/// A design with variables for light and dark, and for two sizes.
+fn themed() -> Draft {
+    let mut draft = draft(&blank());
+    let axes = json!({"mode": ["light", "dark"], "size": ["md", "lg"]});
+    draft.set_axes(&map(&axes)).expect("axes");
+    let vars = json!({
+        "ink": {"light": "#111111", "dark": "#EEEEEE"},
+        "text": "$ink",
+        "gap": {"value": 8, "when": [{"size": "lg", "mode": "dark", "value": 16}]},
+    });
+    draft.set_vars(&map(&vars)).expect("variables");
+    draft
+}
+
+fn theme(pairs: &[(&str, &str)]) -> Theme {
+    let own = pairs.iter();
+    Theme(
+        own.map(|(axis, value)| ((*axis).into(), (*value).into()))
+            .collect(),
+    )
+}
+
+fn line(draft: &Draft, name: &str) -> Json {
+    Json::Object(draft.doc().var(name).expect("a variable").to_json())
+}
+
+#[test]
+fn a_variable_is_something_else_in_one_theme() {
+    let mut draft = themed();
+    let dark = theme(&[("mode", "dark")]);
+    let set = |draft: &mut Draft, name: &str, theme: &Theme, value: Json| {
+        let value = Some(&value).filter(|value| !value.is_null());
+        draft.set_value(name, theme, value)
+    };
+    set(&mut draft, "ink", &dark, json!("#FFFFFF")).expect("a colour");
+    set(&mut draft, "$ink", &Theme::default(), json!("black")).expect("a colour");
+    assert_eq!(
+        line(&draft, "ink"),
+        json!({"var": "ink", "type": "color", "value": "#000000",
+            "when": [{"mode": "dark", "value": "#FFFFFF"}]})
+    );
+    // What is said for dark and large goes on counting more than dark does.
+    set(&mut draft, "gap", &dark, json!(10)).expect("a number");
+    set(&mut draft, "gap", &theme(&[("size", "lg")]), json!(12)).expect("a number");
+    let gap = |mode: &str, size: &str| {
+        let theme = theme(&[("mode", mode), ("size", size)]);
+        let var = draft.doc().var("gap").expect("it");
+        var.value_in(&theme).to_json()
+    };
+    let all = [
+        gap("light", "md"),
+        gap("dark", "md"),
+        gap("light", "lg"),
+        gap("dark", "lg"),
+    ];
+    assert_eq!(all, [json!(8), json!(10), json!(12), json!(16)]);
+    // Taking it back leaves what is so otherwise.
+    set(&mut draft, "ink", &dark, Json::Null).expect("it is gone");
+    set(&mut draft, "ink", &dark, Json::Null).expect("nothing to do");
+    assert_eq!(line(&draft, "ink").get("when"), None);
+    let why = |draft: &mut Draft, name: &str, value: Json| {
+        let error = set(draft, name, &dark, value);
+        error.expect_err("it can't be done").why
+    };
+    assert_eq!(why(&mut draft, "ink", json!(4)), Why::Value);
+    assert_eq!(why(&mut draft, "nope", json!(4)), Why::NotFound);
+}
+
+#[test]
+fn a_variable_never_follows_itself() {
+    for rings in [
+        json!({"ink": "$ink"}),
+        json!({"ink": "$text"}),
+        json!({"ink": {"light": "#111111", "dark": "$text"}}),
+        json!({"a": {"type": "color", "value": "$text"}, "ink": "$a"}),
+    ] {
+        let mut draft = themed();
+        let error = draft.set_vars(&map(&rings)).expect_err("a ring");
+        assert_eq!(error.why, Why::Loop, "{rings}");
+    }
+    let mut draft = themed();
+    let dark = theme(&[("mode", "dark")]);
+    let error = draft
+        .set_value("ink", &dark, Some(&json!("$text")))
+        .expect_err("a ring");
+    assert_eq!(error.why, Why::Loop);
+    // Nor one that isn't there, or that is something else.
+    let mut draft = themed();
+    for (value, why) in [(json!("$nope"), Why::NotFound), (json!("$gap"), Why::Value)] {
+        let error = draft.set_value("ink", &dark, Some(&value));
+        assert_eq!(error.expect_err("it can't").why, why);
+        for all in [
+            json!({"ink": {"type": "color", "value": value}}),
+            json!({"ink": {"light": "#111111", "dark": value}}),
+        ] {
+            let error = draft.set_vars(&map(&all));
+            assert_eq!(error.expect_err("it can't").why, why, "{all}");
+        }
+    }
+    // One that goes another way in each theme is none.
+    let mut draft = themed();
+    let vars = json!({
+        "a": {"light": "#111111", "dark": "$ink"},
+        "b": {"light": "$a", "dark": "#222222"},
+    });
+    draft.set_vars(&map(&vars)).expect("no ring");
+    let vars = json!({"ink": {"light": "$b", "dark": "#EEEEEE"}});
+    draft.set_vars(&map(&vars)).expect("no ring");
+}
+
+#[test]
+fn renames_themes_everywhere() {
+    let mut draft = themed();
+    let card = json!({"id": "card0001", "type": "frame", "component": true, "theme": "dark",
+        "children": [{"id": "t1tle001", "type": "text", "text": "Rent"}]});
+    draft
+        .insert_json(&path(PAGE), At::End, &card)
+        .expect("a component");
+    let user = json!({"id": "use00001", "type": "use", "of": "card0001",
+        "theme": {"mode": "dark", "size": "lg"}, "override": {"t1tle001": {"theme": "dark"}}});
+    draft
+        .insert_json(&path(PAGE), At::End, &user)
+        .expect("a use");
+    draft
+        .rename_axis_value("mode", "dark", "night")
+        .expect("another name");
+    draft.rename_axis("mode", " look ").expect("another name");
+    let axes = draft.doc().axes();
+    assert_eq!(&*axes[0].name, "look");
+    assert_eq!(axes[0].values, ["light".into(), "night".into()]);
+    assert_eq!(
+        line(&draft, "gap")["when"],
+        json!([{"look": "night", "size": "lg", "value": 16}])
+    );
+    assert_eq!(
+        get(draft.doc(), id("card0001"), Key::Theme),
+        json!({"look": "night"})
+    );
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Theme),
+        json!({"look": "night", "size": "lg"})
+    );
+    assert_eq!(
+        get(draft.doc(), id("use00001"), Key::Override),
+        json!({"t1tle001": {"theme": {"look": "night"}}})
+    );
+    let mut why = |axis: &str, value: Option<&str>, to: &str| {
+        let done = match value {
+            Some(value) => draft.rename_axis_value(axis, value, to),
+            None => draft.rename_axis(axis, to),
+        };
+        done.expect_err("it can't be done").why
+    };
+    assert_eq!(why("nope", None, "a"), Why::NotFound);
+    assert_eq!(why("look", Some("nope"), "a"), Why::NotFound);
+    assert_eq!(why("look", None, "size"), Why::Taken);
+    assert_eq!(why("look", Some("night"), "light"), Why::Taken);
+    assert_eq!(why("look", None, "  "), Why::Value);
+    assert_eq!(why("look", None, "value"), Why::Value);
+    draft.rename_axis("look", "look").expect("nothing to do");
+}
+
+#[test]
+fn finds_who_follows_a_variable() {
+    let mut draft = themed();
+    let layers = [
+        json!({"id": "a0000001", "type": "rect", "fill": "$ink"}),
+        json!({"id": "b0000001", "type": "rect", "fill": "$text"}),
+        json!({"id": "c0000001", "type": "frame", "gap": "$gap", "children": [
+            {"id": "d0000001", "type": "text", "text": "$ink", "fill": [{"paint": "linear",
+                "stops": [["$ink", 0], ["#FFFFFF", 1]]}]}]}),
+    ];
+    for layer in &layers {
+        draft
+            .insert_json(&path(PAGE), At::End, layer)
+            .expect("a layer");
+    }
+    let found = |name: &str| {
+        let mut all = draft.doc().followers(name);
+        all.sort();
+        all
+    };
+    assert_eq!(found("ink"), [id("a0000001"), id("d0000001")]);
+    assert_eq!(found("text"), [id("b0000001")]);
+    assert_eq!(found("gap"), [id("c0000001")]);
+    assert_eq!(found("nope"), []);
+}
+
+proptest! {
+    #![proptest_config(zoba_file::testing::config(128))]
+
+    /// Whatever is said for one theme is what counts there, and nothing
+    /// changes where it doesn't apply.
+    #[test]
+    fn a_value_counts_where_it_is_said(
+        said in prop::collection::vec((0..3_usize, 0..3_usize, 0..100_i32), 1..8),
+    ) {
+        let mut draft = themed();
+        for (mode, size, value) in said {
+            // Nothing said about an axis is the third choice.
+            let mut own = Theme::default();
+            if let Some(mode) = ["light", "dark"].get(mode) {
+                own.0.insert("mode".into(), (*mode).into());
+            }
+            if let Some(size) = ["md", "lg"].get(size) {
+                own.0.insert("size".into(), (*size).into());
+            }
+            let before = draft.doc().var("gap").expect("it").clone();
+            draft.set_value("gap", &own, Some(&json!(value))).expect("a number");
+            let after = draft.doc().var("gap").expect("it").clone();
+            prop_assert_eq!(
+                after.when.iter().filter(|(when, _)| *when == own).count(),
+                usize::from(!own.0.is_empty())
+            );
+            for mode in ["light", "dark"] {
+                for size in ["md", "lg"] {
+                    let now = theme(&[("mode", mode), ("size", size)]);
+                    if !own.holds_in(&now) {
+                        prop_assert_eq!(before.value_in(&now), after.value_in(&now));
+                    }
+                }
+            }
+            // In the theme that is meant, unless more is said about it.
+            if own.0.len() == 2 {
+                let now = after.value_in(&own).to_json();
+                prop_assert_eq!(now, json!(value));
+            }
+        }
+    }
+
+    /// Another name and back again is as if nothing had happened.
+    #[test]
+    fn themes_get_their_names_back(name in "[a-z]{1,8}") {
+        prop_assume!(!matches!(&*name, "mode" | "size" | "light" | "dark" | "value"));
+        let mut draft = themed();
+        let layer = json!({"type": "frame", "theme": {"mode": "dark", "size": "lg"}});
+        draft.insert_json(&path(PAGE), At::End, &layer).expect("a layer");
+        let before = draft.doc().to_file(|_| true);
+        draft.rename_axis("mode", &name).expect("another name");
+        draft.rename_axis_value(&name, "dark", &name).expect("another name");
+        draft.rename_axis_value(&name, &name, "dark").expect("the old name");
+        draft.rename_axis(&name, "mode").expect("the old name");
+        prop_assert_eq!(draft.doc().to_file(|_| true), before);
+    }
+}
+
 #[test]
 fn renames_and_removes_variables_everywhere() {
     let doc = design(&[row()]);
@@ -1726,6 +1973,74 @@ fn a_library_that_uses_a_library_comes_apart_too() {
         .remove_library("kit", Users::Detach)
         .expect("a removal");
     assert!(draft.doc().layers().all(|layer| layer.kind != Kind::Use));
+}
+
+#[test]
+fn a_library_gets_another_name_everywhere() {
+    let linked = |name: &str, doc: Document| {
+        std::sync::Arc::new([(Name::from(name), std::sync::Arc::new(doc))].into())
+    };
+    let mut kit = blank();
+    kit.link(linked("base", design(&[row()])));
+    let mut kit = Draft::with_ids(&kit, IdMaker::seeded(9));
+    kit.add_library("base", "base.zob").expect("a library");
+    kit.set_vars(&map(&json!({"ink": "#000001"})))
+        .expect("a variable");
+    let card = json!({"id": "card0001", "type": "frame", "name": "Card", "component": true,
+        "fill": "$ink"});
+    kit.insert_json(&path(PAGE), At::End, &card)
+        .expect("a component");
+    let mut doc = blank();
+    doc.link(linked("kit", kit.finish().0));
+    let mut draft = draft(&doc);
+    draft.add_library("kit", "kit.zob").expect("a library");
+    draft
+        .add_library("kitchen", "kitchen.zob")
+        .expect("a library");
+    draft
+        .set_vars(&map(&json!({"text": "$kit:ink"})))
+        .expect("a variable");
+    let slip = draft.set_vars(&map(&json!({"text": "$kit:inc"})));
+    let slip = slip.expect_err("a slip").what;
+    assert!(slip.ends_with("Did you mean `kit:ink`?"), "{slip}");
+    let price = draft.set_vars(&map(&json!({"price": "$450.00"})));
+    let price = price.expect_err("it may be a price").what;
+    assert!(
+        price.ends_with("are written {\"type\":\"text\",\"value\":\"$450.00\"}"),
+        "{price}"
+    );
+    let mut insert = |layer: Json| {
+        draft
+            .insert_json(&path(PAGE), At::End, &layer)
+            .expect("a layer")
+    };
+    let card = insert(json!({"type": "use", "of": "Card"}));
+    let row = insert(json!({"type": "use", "of": "kit:base:r0w00001"}));
+    let own = insert(json!({"type": "rect", "fill": "$kit:ink", "stroke": "$kitchen:ink"}));
+    let before = look(draft.doc(), card);
+    draft.rename_library("kit", " ui ").expect("another name");
+    let names = draft.doc().libraries().iter().map(|own| &*own.name);
+    assert_eq!(names.collect::<Vec<_>>(), ["ui", "kitchen"]);
+    let doc = draft.doc();
+    assert_eq!(get(doc, card, Key::Of), json!("ui:card0001"));
+    assert_eq!(get(doc, row, Key::Of), json!("ui:base:r0w00001"));
+    assert_eq!(get(doc, own, Key::Fill), json!("$ui:ink"));
+    assert_eq!(get(doc, own, Key::Stroke)["paint"], json!("$kitchen:ink"));
+    assert_eq!(
+        line(&draft, "text")["value"],
+        json!("$ui:ink"),
+        "variables come along"
+    );
+    assert_eq!(look(doc, card), before);
+    let mut why = |from: &str, to: &str| {
+        let done = draft.rename_library(from, to);
+        done.expect_err("it can't be done").why
+    };
+    assert_eq!(why("kit", "a"), Why::NotFound);
+    assert_eq!(why("ui", "kitchen"), Why::Taken);
+    assert_eq!(why("ui", "a:b"), Why::Value);
+    assert_eq!(why("ui", " "), Why::Value);
+    draft.rename_library("ui", "ui").expect("nothing to do");
 }
 
 #[test]

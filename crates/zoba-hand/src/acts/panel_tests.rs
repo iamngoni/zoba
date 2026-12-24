@@ -232,6 +232,73 @@ fn other_things_of_the_design_are_changed() {
 }
 
 #[test]
+fn a_change_that_is_not_about_layers_can_be_tried() {
+    let mut table = places();
+    let color = |value: &str| json!({"ink": value}).as_object().unwrap().clone();
+    table
+        .hand
+        .edit("Added a colour", |draft| draft.set_vars(&color("#111111")));
+    table.take_in();
+    for value in ["#222222", "#333333"] {
+        table
+            .hand
+            .try_edit("Changed ink", |draft| draft.set_vars(&color(value)));
+        table.take_in();
+    }
+    let shown = |table: &Table| {
+        let ink = table.hand.view().doc().var("ink").unwrap();
+        ink.value.to_json().as_str().unwrap().to_owned()
+    };
+    assert_eq!(shown(&table), "#333333");
+    assert_eq!(table.made, ["Added a colour"]);
+    table.hand.keep_tried();
+    table.take_in();
+    assert_eq!(table.made, ["Added a colour", "Changed ink"]);
+    assert_eq!(shown(&table), "#333333");
+}
+
+#[test]
+fn another_design_becomes_a_library() {
+    let mut table = places();
+    for file in ["../kits/My kit.zob", "other/My:kit.zob", "kits/.zob"] {
+        assert!(table.hand.use_library(file));
+        table.take_in();
+    }
+    let all = |table: &Table| -> Vec<String> {
+        let all = table.doc.libraries().iter();
+        all.map(|own| format!("{} {}", own.name, own.file))
+            .collect()
+    };
+    assert_eq!(
+        all(&table),
+        [
+            "My-kit ../kits/My kit.zob",
+            "My-kit-2 other/My:kit.zob",
+            "library kits/.zob"
+        ]
+    );
+    // It is there once, whatever it is called.
+    assert!(!table.hand.use_library("../kits/My kit.zob"));
+    table.take_in();
+    assert_eq!(
+        table.told,
+        ["This design uses that already. It is called My-kit."]
+    );
+    assert!(table.hand.move_library("My-kit-2", "new.zob"));
+    table.take_in();
+    assert_eq!(all(&table)[1], "My-kit-2 new.zob");
+    assert_eq!(
+        table.made,
+        [
+            "Started using the library My-kit",
+            "Started using the library My-kit-2",
+            "Started using the library library",
+            "Used another file for the library My-kit-2",
+        ]
+    );
+}
+
+#[test]
 fn layers_move_to_another_place_in_the_list() {
     let mut table = places();
     let put = |table: &mut Table, ids: &[&str], into: &str, at: At| {

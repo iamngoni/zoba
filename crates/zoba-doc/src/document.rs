@@ -732,6 +732,29 @@ impl Document {
             .collect()
     }
 
+    /// Every layer that follows a variable, in no useful order. Those that
+    /// follow one that follows it are not among them.
+    #[must_use]
+    pub fn followers(&self, name: &str) -> Vec<Id> {
+        struct Looks<'a> {
+            name: &'a str,
+            found: bool,
+        }
+        impl Refs for Looks<'_> {
+            fn var(&mut self, name: &Name) -> Option<Name> {
+                self.found |= **name == *self.name;
+                None
+            }
+        }
+        let follows = |layer: &&Arc<Layer>| {
+            let mut looks = Looks { name, found: false };
+            layer.map_refs(&mut looks);
+            looks.found
+        };
+        let all = self.layers.values().filter(follows);
+        all.map(|layer| layer.id).collect()
+    }
+
     /// Everything the layers, pages and variables refer to.
     #[must_use]
     pub fn references(&self) -> References {

@@ -24,7 +24,7 @@ use crate::{
     look::{FIELD, Look},
     ui::{
         Spot,
-        floats::{Leave, Place, open_menu},
+        floats::{Floating, Leave, Place, open_menu},
         icon, known,
     },
 };
@@ -40,6 +40,8 @@ struct Places {
 }
 
 impl EventEmitter<Leave> for Places {}
+
+impl Floating for Places {}
 
 impl Focusable for Places {
     fn focus_handle(&self, _: &App) -> FocusHandle {

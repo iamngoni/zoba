@@ -8,7 +8,7 @@
 
 //! How a frame places what is in it: `Layout`.
 
-use std::{rc::Rc, sync::Arc};
+use std::rc::Rc;
 
 use serde_json::{Value as Json, json};
 use zoba_file::{JsonMap, Key, Kind, LayoutMode};
@@ -239,12 +239,7 @@ pub(super) fn section(chosen: &Chosen) -> Option<Section> {
     }
     let clip = chosen.topic(Key::Clip, "Clip", "cutting off");
     cells.push(clip.switch(false).half());
-    Some(Section {
-        id: "layout",
-        title: Arc::from("Layout"),
-        adds: Vec::new(),
-        cells,
-    })
+    Some(Section::new("layout", "Layout", cells))
 }
 
 #[cfg(test)]

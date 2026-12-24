@@ -20,7 +20,7 @@ use crate::{
     look::{self, FIELD, Look, Wanted},
     settings::{self, Painter},
     ui::{
-        floats::{Leave, Place},
+        floats::{Floating, Leave, Place},
         known, press,
     },
 };
@@ -35,6 +35,8 @@ pub(super) struct Prefs {
 }
 
 impl EventEmitter<Leave> for Prefs {}
+
+impl Floating for Prefs {}
 
 impl Focusable for Prefs {
     fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle {

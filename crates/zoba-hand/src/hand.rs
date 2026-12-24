@@ -18,6 +18,7 @@ use zoba_view::{Camera, Studio, View, Views};
 use crate::{
     acts::Trying,
     coat::Painting,
+    comments::Remark,
     drag::{Drag, Shows},
     event::{Button, Keys, Press},
     frame::{Frame, Handles, Hold},
@@ -119,6 +120,8 @@ pub struct Hand {
     pub(crate) painting: Option<Painting>,
     /// The guide that is selected, when no layer is.
     pub(crate) guide: Option<Guide>,
+    /// The comment that somebody reads or writes.
+    pub(crate) remark: Option<Remark>,
     /// Keys somebody is still trying out.
     pub(crate) trying: Option<Trying>,
     /// Copies that were made, and what they are copies of.
@@ -167,6 +170,7 @@ impl Hand {
             points: None,
             painting: None,
             guide: None,
+            remark: None,
             trying: None,
             copied: None,
             again: None,

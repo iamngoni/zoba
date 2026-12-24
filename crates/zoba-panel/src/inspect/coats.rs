@@ -421,12 +421,7 @@ pub(super) fn fills(chosen: &Chosen) -> Option<Section> {
             Some(Json::Array(all))
         })
     });
-    Some(Section {
-        id: "fill",
-        title: "Fill".into(),
-        adds: std::iter::once(add).chain(alike).collect(),
-        cells,
-    })
+    Some(Section::new("fill", "Fill", cells).adding(std::iter::once(add).chain(alike).collect()))
 }
 
 const SIDES: &[(&str, &str)] = &[
@@ -513,12 +508,9 @@ pub(super) fn borders(chosen: &Chosen) -> Option<Section> {
             Some(Json::Array(all))
         })
     });
-    Some(Section {
-        id: "border",
-        title: "Border".into(),
-        adds: std::iter::once(add).chain(alike).collect(),
-        cells,
-    })
+    Some(
+        Section::new("border", "Border", cells).adding(std::iter::once(add).chain(alike).collect()),
+    )
 }
 
 #[cfg(test)]

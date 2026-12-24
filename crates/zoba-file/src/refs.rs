@@ -16,9 +16,9 @@ use std::sync::Arc;
 use serde_json::Value as Json;
 
 use crate::{
-    AssetId, Bind, Corners, Edges, Effect, EffectKind, Gap, Input, Inputs, Layer, Name, Overrides,
-    Paint, PaintKind, Paints, Props, Ref, Run, Size, Stop, Stroke, TextValue, Track, Tracks, Value,
-    VarValue, key::SetValues,
+    AssetId, Bind, Corners, Edges, Effect, EffectKind, Gap, Input, Inputs, Key, Layer, Name,
+    Overrides, Paint, PaintKind, Paints, Props, Ref, Run, Size, Stop, Stroke, TextValue, Theme,
+    Track, Tracks, Value, VarValue, key::SetValues,
 };
 
 /// Is shown each thing a value refers to. Giving something back puts it in
@@ -40,6 +40,11 @@ pub trait Refs {
 
     /// Sees a component.
     fn component(&mut self, _of: &Ref) -> Option<Ref> {
+        None
+    }
+
+    /// Sees the theme that something is shown in.
+    fn theme(&mut self, _theme: &Theme) -> Option<Theme> {
         None
     }
 }
@@ -314,7 +319,14 @@ impl Props {
     pub fn map_refs(&self, refs: &mut dyn Refs) -> Option<Self> {
         let mut new = None;
         for (key, value) in self.iter() {
-            if let Some(value) = value.map_refs(refs) {
+            let changed = match value {
+                // What a variant is looks the same, and isn't about a theme.
+                Value::Theme(theme) if key == Key::Theme => {
+                    refs.theme(theme).map(|theme| Value::Theme(theme.into()))
+                }
+                value => value.map_refs(refs),
+            };
+            if let Some(value) = changed {
                 new.get_or_insert_with(|| self.clone()).set(key, value);
             }
         }

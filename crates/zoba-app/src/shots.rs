@@ -14,21 +14,23 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, ElementId, Entity, HeadlessAppContext,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role,
-    Window, WindowAppearance, point, px, size,
+    TestAppContext, VisualTestContext, Window, WindowAppearance, point, px, size,
     test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _},
 };
 use image::RgbaImage;
 use serde_json::{Value as Json, json};
-use zoba_doc::testing::path;
+use zoba_doc::{Document, NewComment, testing::path};
 use zoba_draw::Fonts;
 use zoba_engine::{Design, Edit};
-use zoba_hand::Hand;
+use zoba_file::{Id, Reply};
+use zoba_hand::{Hand, YOU};
 
 use crate::{
     assets::Shelf,
     board::Board,
     keys,
     look::{self, Wanted},
+    settings,
     testing::{Room, claude},
     ui::swatch::Swatches,
     window::{Drawn, Shell},
@@ -49,6 +51,23 @@ pub(crate) fn prepare(room: &Room, wanted: Wanted, cx: &mut App) {
     keys::init(cx);
     look::wear(wanted, WindowAppearance::Light, cx);
     cx.set_global(Swatches::new(room.desk.studio().stock()));
+}
+
+/// A window that can be asked for files, which a [`Shot`] can't.
+pub(crate) fn asked(room: &Room, cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
+    cx.update(|cx| {
+        prepare(room, Wanted::Dark, cx);
+        settings::open(room.folder.join("settings.json"), cx);
+    });
+    let desk = room.desk.clone();
+    let mut shell = None;
+    let window = cx.add_window(|window, cx| {
+        let own = cx.new(|cx| Shell::new(&desk, Drawn::Blind, window, cx));
+        shell = Some(own.clone());
+        gpui_kit::component::Root::new(own, window, cx)
+    });
+    let own = VisualTestContext::from_window(window.into(), cx);
+    (shell.unwrap(), own)
 }
 
 impl Shot {
@@ -125,12 +144,32 @@ impl Shot {
         })
     }
 
+    /// Whether this is in what covers the rest of the window.
+    fn is_over(&mut self, id: &ElementId) -> bool {
+        // No time goes by for this: what the window says doesn't stay long.
+        let look = |_, window: &mut Window, cx: &mut App| {
+            window.render_frame(cx);
+            let is_covered = window.try_find("shade").is_some();
+            is_covered && window.within("shade").try_find(id.clone()).is_some()
+        };
+        self.cx.update_window(self.window, look).unwrap()
+    }
+
     pub fn click(&mut self, id: impl Into<ElementId>) {
-        self.window(|window, cx| window.click(id, cx));
+        self.click_with(id, Modifiers::default());
     }
 
     pub fn click_with(&mut self, id: impl Into<ElementId>, keys: Modifiers) {
-        self.window(|window, cx| window.click_with_modifiers(id, keys, cx));
+        let id = id.into();
+        let is_over = self.is_over(&id);
+        self.window(|window, cx| {
+            if is_over {
+                let mut over = window.within("shade");
+                over.click_with_modifiers(id, keys, cx);
+            } else {
+                window.click_with_modifiers(id, keys, cx);
+            }
+        });
     }
 
     pub fn click_twice(&mut self, id: impl Into<ElementId>) {
@@ -142,11 +181,27 @@ impl Shot {
     }
 
     pub fn click_right(&mut self, id: impl Into<ElementId>) {
-        self.window(|window, cx| window.right_click(id, cx));
+        let id = id.into();
+        let is_over = self.is_over(&id);
+        self.window(|window, cx| {
+            if is_over {
+                window.within("shade").right_click(id, cx);
+            } else {
+                window.right_click(id, cx);
+            }
+        });
     }
 
     pub fn hover(&mut self, id: impl Into<ElementId>) {
-        self.window(|window, cx| window.hover(id, cx));
+        let id = id.into();
+        let is_over = self.is_over(&id);
+        self.window(|window, cx| {
+            if is_over {
+                window.within("shade").hover(id, cx);
+            } else {
+                window.hover(id, cx);
+            }
+        });
     }
 
     /// Clicks what says this, such as something in a menu.
@@ -220,13 +275,21 @@ impl Shot {
         });
     }
 
-    /// What is drawn under a name.
+    /// What is drawn under a name, first of all in what covers the window.
     pub fn find(&mut self, id: impl Into<ElementId>) -> ElementSnapshot {
-        self.window(|window, _| window.find(id))
+        let id = id.into();
+        let is_over = self.is_over(&id);
+        self.window(|window, _| {
+            if is_over {
+                window.within("shade").find(id)
+            } else {
+                window.find(id)
+            }
+        })
     }
 
     pub fn has(&mut self, id: impl Into<ElementId>) -> bool {
-        self.window(|window, _| window.try_find(id).is_some_and(|own| own.visible()))
+        self.window(|window, _| window.find_all(id).iter().any(ElementSnapshot::visible))
     }
 
     /// Whether something says this.
@@ -241,6 +304,31 @@ impl Shot {
     /// Where the canvas is.
     pub fn canvas(&mut self) -> Bounds<Pixels> {
         self.with(|shell, _, cx| shell.read(cx).canvas().read(cx).bounds())
+    }
+
+    /// A point of the canvas, in the window.
+    #[expect(clippy::cast_possible_truncation, reason = "a window isn't that large")]
+    pub fn on_canvas(&mut self, (x, y): (f64, f64)) -> Point<Pixels> {
+        self.canvas().origin + point(px(x as f32), px(y as f32))
+    }
+
+    /// Has somebody comment on a layer or a page.
+    pub fn remark(&mut self, on: &str, (x, y): (f64, f64), by: &str, words: &str) -> Id {
+        let mut made = None;
+        let first = Reply {
+            by: by.into(),
+            agent: by != YOU,
+            at: "2026-12-24T09:12:00Z".into(),
+            text: words.into(),
+        };
+        let on = on.parse().unwrap();
+        self.hand(|hand| {
+            hand.edit("Commented", |draft| {
+                made = Some(draft.add_comment(NewComment { on, x, y, first })?);
+                Ok(())
+            })
+        });
+        made.unwrap()
     }
 
     /// What a field or a list has in it.
@@ -284,6 +372,26 @@ impl Shot {
         let board = self.board();
         let design = self.with(|_, _, cx| board.read(cx).design().clone());
         crate::testing::keys(&design, layer)
+    }
+
+    /// The design as it is by now, without what is only tried.
+    pub fn doc(&mut self) -> Document {
+        let board = self.board();
+        self.with(|_, _, cx| board.read(cx).design().now().doc)
+    }
+
+    /// What the design says about a variable.
+    pub fn var(&mut self, name: &str) -> Json {
+        let own = self.doc().var(name).map(|own| own.to_json());
+        own.map_or(Json::Null, Json::Object)
+    }
+
+    /// Whether somebody types in a field of the panel on the right.
+    pub fn types_in_panel(&mut self) -> bool {
+        self.with(|shell, _, cx| {
+            let cells = shell.read(cx).inspector().read(cx).cells().clone();
+            cells.read(cx).is_typing(cx)
+        })
     }
 
     /// Lets everything happen that is on its way.

@@ -243,6 +243,35 @@ fn a_layer_with_nothing_to_change_stays_as_it_is() {
     assert_eq!(layer.map_refs(&mut Prefix(true)), None);
 }
 
+/// Calls dark night.
+struct Night;
+
+impl Refs for Night {
+    fn theme(&mut self, theme: &Theme) -> Option<Theme> {
+        let dark = theme.0.get("mode").filter(|own| &***own == "dark")?;
+        let mut new = theme.clone();
+        new.0
+            .insert("mode".into(), dark.replace("dark", "night").into());
+        Some(new)
+    }
+}
+
+#[test]
+fn themes_are_seen_wherever_they_are() {
+    let layer = |mode: &str| {
+        let keys = json!({
+            "layer": "use00001", "in": "page0001", "type": "use", "of": "card0001",
+            "theme": {"mode": mode, "size": "big"}, "override": {"part0001": {"theme": {"mode": mode}}},
+            "variant": {"mode": "dark"},
+        });
+        let keys = keys.as_object().expect("an object");
+        Layer::from_json(keys, |odd| panic!("{odd}")).expect("a layer")
+    };
+    // The variants of a component have nothing to do with it.
+    assert_eq!(layer("dark").map_refs(&mut Night), Some(layer("night")));
+    assert_eq!(layer("light").map_refs(&mut Night), None);
+}
+
 #[test]
 fn follows_variables_that_follow_others() {
     for kind in ["color", "number", "toggle"] {

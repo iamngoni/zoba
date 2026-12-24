@@ -57,12 +57,7 @@ fn spoken(word: &str) -> String {
 }
 
 fn section(id: &'static str, title: impl Into<Arc<str>>, cells: Vec<Cell>) -> Section {
-    Section {
-        id,
-        title: title.into(),
-        adds: Vec::new(),
-        cells,
-    }
+    Section::new(id, title, cells)
 }
 
 fn whole(mut cell: Cell) -> Cell {

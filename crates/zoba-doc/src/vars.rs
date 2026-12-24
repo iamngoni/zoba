@@ -77,6 +77,23 @@ impl<'a> VarTable<'a> {
         None
     }
 
+    /// Whether a variable follows itself in the end, so that it comes to
+    /// nothing.
+    #[must_use]
+    pub fn is_ring(&self, name: &str, theme: &Theme) -> bool {
+        let mut seen: Vec<&str> = Vec::new();
+        let mut next = self.by_name.get(name).copied();
+        while let Some(var) = next {
+            if seen.contains(&&*var.name) {
+                return true;
+            }
+            seen.push(&var.name);
+            let name = var.value_in(theme).follows();
+            next = name.and_then(|name| self.by_name.get(&**name).copied());
+        }
+        false
+    }
+
     /// A colour, or the colour of its variable.
     #[must_use]
     pub fn color(&self, bind: &Bind<Color>, theme: &Theme) -> Option<Color> {

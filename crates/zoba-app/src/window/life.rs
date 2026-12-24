@@ -26,6 +26,8 @@ impl Shell {
     /// so is who is at work.
     pub fn tick(&mut self, cx: &mut Context<Self>) {
         self.agents.update(cx, crate::left::Agents::refresh);
+        self.inspector
+            .update(cx, crate::inspector::Inspector::refresh);
         if let Some(board) = self.board() {
             // An agent that has stopped loses its outline.
             board.update(cx, Board::stir);

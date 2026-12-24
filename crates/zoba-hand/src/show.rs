@@ -11,10 +11,10 @@
 
 use std::sync::Arc;
 
-use skia_safe::{BlurStyle, Canvas, MaskFilter, RRect};
+use skia_safe::Canvas;
 use zoba_doc::{Node, Rect, Shape};
 use zoba_draw::{Look, SetText};
-use zoba_file::{Color, Id, Kind, Path};
+use zoba_file::{Color, Kind, Path};
 use zoba_view::{Affine, View};
 
 use crate::{
@@ -35,8 +35,6 @@ const UNITS: f64 = 8.0;
 const ABOVE: f64 = 5.0;
 /// How narrow a screen can be on the canvas and still have a title.
 const NARROW: f64 = 28.0;
-/// How big the mark of a comment is.
-const PIN: f64 = 26.0;
 /// How far the line around what somebody is at is from it, in points.
 const AROUND: f64 = 2.0;
 /// How wide rulers are.
@@ -136,15 +134,6 @@ struct Title {
     is_reuse: bool,
 }
 
-/// The mark of a comment.
-struct Pin {
-    id: Id,
-    /// The point it is about, on the canvas.
-    at: (f64, f64),
-    letter: String,
-    color: Color,
-}
-
 /// Whether a layer directly on a page has its name above it.
 fn is_titled(node: &Node) -> bool {
     node.of.is_some() || matches!(node.shape, Shape::Frame | Shape::Web { .. })
@@ -211,56 +200,6 @@ impl Hand {
             .into_iter()
             .find(|title| title.path == *path)
             .map(|title| title.at)
-    }
-
-    fn pins(&self) -> Vec<Pin> {
-        if !self.extras.comments {
-            return Vec::new();
-        }
-        let view = self.view();
-        let doc = view.doc();
-        let place = |comment: &zoba_file::Comment| {
-            let (x, y) = (comment.x.get(), comment.y.get());
-            if comment.on == self.page {
-                return Some((x, y));
-            }
-            if doc.page_of(comment.on) != Some(self.page) {
-                return None;
-            }
-            let own = comment.on.into();
-            let laid = view.holder(&own)?;
-            Some(laid.find(&own)?.way.apply(x, y))
-        };
-        let open = doc.comments().filter(|comment| !comment.resolved);
-        open.filter_map(|comment| {
-            let letter = comment.first.by.chars().next().unwrap_or('?');
-            Some(Pin {
-                id: comment.id,
-                at: self.camera.canvas(place(comment)?),
-                letter: letter.to_uppercase().to_string(),
-                color: Busy::color_of(&comment.first.by),
-            })
-        })
-        .collect()
-    }
-
-    /// The comment whose mark is at a point of the canvas.
-    #[must_use]
-    pub fn comment_at(&self, (x, y): (f64, f64)) -> Option<Id> {
-        let pins = self.pins();
-        let found = pins
-            .iter()
-            .rev()
-            .find(|pin| Rect::new(pin.at.0, pin.at.1 - PIN, PIN, PIN).holds(x, y));
-        found.map(|pin| pin.id)
-    }
-
-    /// Where the mark of a comment is on the canvas.
-    #[must_use]
-    pub fn comment_place(&self, id: Id) -> Option<Rect> {
-        let pins = self.pins();
-        let pin = pins.iter().find(|pin| pin.id == id)?;
-        Some(Rect::new(pin.at.0, pin.at.1 - PIN, PIN, PIN))
     }
 
     /// Draws everything there is to see over the design. The canvas counts in
@@ -570,31 +509,6 @@ impl Hand {
             let at = (right - set.size.w - 9.0, top - AROUND - 4.0);
             let ink = Busy::ink_on(busy.color, inks.paper);
             easel.tag(&set, at, Hang::Above, busy.color, ink);
-        }
-    }
-
-    fn draw_pins(&mut self, easel: &Easel<'_>, inks: &Inks) {
-        for pin in self.pins() {
-            let own = Rect::new(pin.at.0, pin.at.1 - PIN, PIN, PIN);
-            let round = px(PIN / 2.0);
-            // Its sharp corner is at the point it is about.
-            let corners = [round, round, round, 2.0].map(|r| (r, r).into());
-            let shape = RRect::new_rect_radii(boxed(&own), &corners);
-            let mut shade = fill(Color::BLACK.with_alpha(60));
-            shade.set_mask_filter(MaskFilter::blur(BlurStyle::Normal, 2.0, None));
-            easel
-                .canvas
-                .draw_rrect(shape.with_offset((0.0, 1.0)), &shade);
-            easel.canvas.draw_rrect(shape, &fill(inks.paper));
-            let inner = RRect::new_rect_radii(
-                boxed(&own.grown(-2.5)),
-                &corners.map(|corner| corner * 0.85),
-            );
-            easel.canvas.draw_rrect(inner, &fill(pin.color));
-            let set = label(&mut self.artist, &pin.letter, 700.0, None);
-            let (x, y) = own.center();
-            let at = (x - set.size.w / 2.0, y - set.size.h / 2.0);
-            easel.words(&set, at, Busy::ink_on(pin.color, inks.paper));
         }
     }
 

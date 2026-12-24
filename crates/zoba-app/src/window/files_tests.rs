@@ -6,16 +6,13 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use gpui_kit::{Entity, TestAppContext, VisualTestContext, WindowAppearance};
+use gpui_kit::{TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::*;
 use crate::{
-    look,
-    shots::Shot,
+    shots::{Shot, asked},
     testing::{Room, rect},
-    ui::swatch::Swatches,
-    window::Drawn,
 };
 
 #[test]
@@ -91,27 +88,6 @@ fn a_design_of_pens_becomes_one_of_ours() {
     open(&mut shot, &["notes.txt"]);
     assert_eq!(message(&mut shot), "Zoba can't open notes.txt.");
     assert_eq!(tabs(&mut shot), ["app.zob"]);
-}
-
-/// A window that can be asked for files, which the others can't.
-fn asked(room: &Room, cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::ui::init(cx);
-        crate::keys::init(cx);
-        look::wear(look::Wanted::Dark, WindowAppearance::Light, cx);
-        cx.set_global(Swatches::new(room.desk.studio().stock()));
-        settings::open(room.folder.join("settings.json"), cx);
-    });
-    let desk = room.desk.clone();
-    let mut shell = None;
-    let window = cx.add_window(|window, cx| {
-        let own = cx.new(|cx| Shell::new(&desk, Drawn::Blind, window, cx));
-        shell = Some(own.clone());
-        gpui_kit::component::Root::new(own, window, cx)
-    });
-    let own = VisualTestContext::from_window(window.into(), cx);
-    (shell.unwrap(), own)
 }
 
 #[gpui_kit::test]

@@ -19,6 +19,9 @@ use crate::{
     args::{Answer, Args},
 };
 
+/// What the user is called in the comments of a design.
+const YOU: &str = "You";
+
 pub(super) const TOOL: Tool = Tool {
     name: "comments",
     title: "Comments",
@@ -213,7 +216,13 @@ fn list(design: &Design, is_all: bool) -> Reply {
             // Whoever wrote the file may have put anything there.
             let at = remark.at.parse::<Timestamp>();
             let at = at.map_or_else(|_| remark.at.to_string(), |at| when(at.as_millisecond()));
-            reply.say(&format!("  {} ({at}): {}", remark.by, remark.text));
+            // `You` is what the user is called there, and not the agent.
+            let by = if remark.agent || *remark.by != *YOU {
+                &*remark.by
+            } else {
+                "The user"
+            };
+            reply.say(&format!("  {by} ({at}): {}", remark.text));
         }
     }
     if all.is_empty() {

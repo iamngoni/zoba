@@ -21,17 +21,20 @@ mod effects;
 mod given;
 mod kinds;
 mod layout;
+mod own;
+mod page;
 mod place;
 mod pot;
 mod reuse;
 mod several;
 mod text;
+mod vars;
 mod way;
 
 use std::{fmt, rc::Rc, sync::Arc};
 
 use zoba_doc::Fill;
-use zoba_file::{Color, JsonMap, Name};
+use zoba_file::{Color, Id, JsonMap, Name};
 use zoba_hand::{Act, Hand, name_of};
 
 use self::chosen::Chosen;
@@ -63,8 +66,24 @@ pub struct Section {
     pub title: Arc<str>,
     /// What can be added to it. One is added at once, and several are a menu.
     pub adds: Vec<Add>,
+    /// What else there is about it, and what that is called.
+    pub more: Option<(Arc<str>, Goes)>,
+    /// How its cells stand.
+    pub form: Form,
     /// What is in it.
     pub cells: Vec<Cell>,
+}
+
+/// How the cells of a section stand.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Form {
+    /// Two beside each other, each in a box.
+    #[default]
+    Fields,
+    /// One under the other, as a list.
+    List,
+    /// As many beside each other as there are titles, which stand over them.
+    Table(Vec<Arc<str>>),
 }
 
 /// Something that can be added to a section.
@@ -72,7 +91,24 @@ pub struct Section {
 pub struct Add {
     /// What it is called.
     pub title: Arc<str>,
-    add: Rc<dyn Fn() -> Option<Change>>,
+    /// The field that somebody types in next, such as its name.
+    pub then: Option<Arc<str>>,
+    /// Where it leads, when something has to be chosen first.
+    pub goes: Option<Goes>,
+    make: Rc<dyn Fn() -> Option<Change>>,
+}
+
+/// Something that opens beside the panel, or instead of the design.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Goes {
+    /// All variables in every theme.
+    Variables,
+    /// A comment.
+    Comment(Id),
+    /// The design behind a library.
+    Library(Name),
+    /// The choice of another file for a library, or of the file of a new one.
+    File(Option<Name>),
 }
 
 /// One thing that is shown and can be changed.
@@ -93,6 +129,10 @@ pub struct Cell {
     pub follows: Option<Name>,
     /// Whether it can be taken away.
     pub can_go: bool,
+    /// What opens when somebody presses it.
+    pub goes: Option<Goes>,
+    /// What it is for, when somebody has said so.
+    pub note: Option<Arc<str>>,
     offers: Option<Offers>,
     variables: Option<Offers>,
     opens: Option<Opens>,
@@ -154,8 +194,32 @@ pub enum Shows {
     },
     /// Things from the menus, as small buttons.
     Acts(Vec<Act>),
+    /// One of a list, such as a variable, with its label as its name.
+    Line(Line),
     /// Something to read.
     Note,
+}
+
+/// One of a list: what stands in front of its name, and what it is.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    /// What stands in front, unless it has a colour to show there.
+    pub lead: Lead,
+    /// What it is.
+    pub field: Field,
+    /// Whether it is on, when that is all it can be.
+    pub is_on: Option<bool>,
+    /// Whether it is done with, or can't be used.
+    pub is_faint: bool,
+}
+
+/// What stands in front of a line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Lead {
+    /// A Lucide icon.
+    Icon(&'static str),
+    /// Somebody's first letter, in the colour they have everywhere.
+    Letter(char, Color),
 }
 
 /// Something that is typed.
@@ -229,7 +293,11 @@ pub struct Pick {
 }
 
 /// What else can be done with a cell.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a line of a menu, there or not"
+)]
 pub struct Links {
     /// Whether it can become a variable of its own.
     pub can_name: bool,
@@ -237,6 +305,14 @@ pub struct Links {
     pub can_reset: bool,
     /// Whether each use of the component could have its own.
     pub can_promise: bool,
+    /// Whether it has a name that can be changed.
+    pub can_rename: bool,
+    /// Whether somebody can say what it is for.
+    pub can_describe: bool,
+    /// Whether layers use it, which can be selected.
+    pub can_find: bool,
+    /// What it could be the same as again, such as in another theme.
+    pub same_as: Option<Arc<str>>,
 }
 
 /// Something a field offers.
@@ -289,6 +365,12 @@ pub enum Did {
     Reset,
     /// Said that each use can have its own, under this name.
     Promised(String),
+    /// Gave it another name.
+    Renamed(String),
+    /// Said what it is for.
+    Described(String),
+    /// Wanted to have the layers selected that use it.
+    Found,
 }
 
 impl Panel {
@@ -348,6 +430,33 @@ impl Panel {
     }
 }
 
+impl Section {
+    /// A title with cells under it.
+    fn new(id: &'static str, title: impl Into<Arc<str>>, cells: Vec<Cell>) -> Self {
+        Self {
+            id,
+            title: title.into(),
+            adds: Vec::new(),
+            more: None,
+            form: Form::Fields,
+            cells,
+        }
+    }
+
+    /// The same with something that can be added.
+    fn adding(self, adds: Vec<Add>) -> Self {
+        Self { adds, ..self }
+    }
+
+    /// The same as a list.
+    fn listed(self) -> Self {
+        Self {
+            form: Form::List,
+            ..self
+        }
+    }
+}
+
 impl Did {
     /// Whether it is about a variable or a component, and not about the value.
     const fn is_link(&self) -> bool {
@@ -365,17 +474,35 @@ impl fmt::Debug for Add {
 }
 
 impl Add {
-    fn new(title: impl Into<Arc<str>>, add: impl Fn() -> Option<Change> + 'static) -> Self {
+    fn new(title: impl Into<Arc<str>>, make: impl Fn() -> Option<Change> + 'static) -> Self {
         Self {
             title: title.into(),
-            add: Rc::new(add),
+            then: None,
+            goes: None,
+            make: Rc::new(make),
+        }
+    }
+
+    /// One that leads somewhere first.
+    fn going(title: impl Into<Arc<str>>, goes: Goes) -> Self {
+        Self {
+            goes: Some(goes),
+            ..Self::new(title, || None)
+        }
+    }
+
+    /// The same, and somebody types in a field after it.
+    fn and_then(self, field: impl Into<Arc<str>>) -> Self {
+        Self {
+            then: Some(field.into()),
+            ..self
         }
     }
 
     /// The change that adds it.
     #[must_use]
     pub fn add(&self) -> Option<Change> {
-        (self.add)()
+        (self.make)()
     }
 }
 
@@ -461,6 +588,7 @@ impl Cell {
         match &self.shows {
             Shows::Field(field) | Shows::Words(field) => Some(field),
             Shows::Coat(coat) => Some(&coat.field),
+            Shows::Line(line) if line.is_on.is_none() => Some(&line.field),
             _ => None,
         }
     }

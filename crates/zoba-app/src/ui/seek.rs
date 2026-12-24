@@ -142,6 +142,18 @@ impl Seek {
         self.at
     }
 
+    /// How many results there are.
+    #[must_use]
+    pub const fn count(&self) -> usize {
+        self.count
+    }
+
+    /// Looks for nothing any more.
+    pub fn start_again(&self, window: &mut Window, cx: &mut Context<Self>) {
+        self.line
+            .update(cx, |line, cx| line.set_value("", window, cx));
+    }
+
     /// Goes with the list of rows the results are in.
     #[must_use]
     pub const fn scroll(&self) -> &UniformListScrollHandle {

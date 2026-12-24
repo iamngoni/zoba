@@ -28,6 +28,7 @@ use gpui_kit::{
     Styled as _, Subscription, Window, div, point, prelude::FluentBuilder as _, px,
     transparent_black,
 };
+use jiff::tz::TimeZone;
 use zoba_file::{AssetId, Color};
 use zoba_hand::Hand;
 use zoba_panel::{
@@ -41,7 +42,7 @@ use crate::{
     look::{Look, SIDE},
     ui::{
         Spot,
-        floats::{Floats, Leave, Place},
+        floats::{Floating, Floats, Leave, Place},
         follow::{Dragged, follow},
         icon, known,
         swatch::patch,
@@ -131,6 +132,8 @@ pub struct Paintbox {
 }
 
 impl EventEmitter<Leave> for Paintbox {}
+
+impl Floating for Paintbox {}
 impl EventEmitter<Wrong> for Paintbox {}
 
 impl std::fmt::Debug for Paintbox {
@@ -148,13 +151,17 @@ impl Focusable for Paintbox {
     }
 }
 
-/// Finds a cell of the panel for what is selected.
+/// Finds a cell of the panel for what is selected, or for the page when that
+/// is nothing.
 #[must_use]
 pub fn in_panel(name: &Arc<str>) -> Finder {
     let name = Arc::clone(name);
     Rc::new(move |hand| {
         let letters = hand.text_style();
-        Panel::of(hand, letters)?.cell(&name).cloned()
+        let panel = Panel::of(hand, letters);
+        // Nobody sees here when something was.
+        let panel = panel.unwrap_or_else(|| Panel::of_page(hand, 0, &TimeZone::UTC));
+        panel.cell(&name).cloned()
     })
 }
 
@@ -193,7 +200,7 @@ pub fn open(
 
 /// What the cells in a box are made of. It notes what it finds on the way.
 fn source(find: Finder, stop: Rc<Cell<usize>>, found: Rc<RefCell<Found>>) -> Source {
-    Rc::new(move |hand| {
+    Rc::new(move |hand, _| {
         *found.borrow_mut() = Found::default();
         let cell = find(hand)?;
         let Some(pot) = cell.pot() else {

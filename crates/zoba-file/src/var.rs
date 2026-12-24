@@ -229,11 +229,15 @@ impl Var {
     /// The value for a theme.
     #[must_use]
     pub fn value_in(&self, theme: &Theme) -> &VarValue {
-        self.when
-            .iter()
-            .rev()
-            .find(|(when, _)| when.holds_in(theme))
-            .map_or(&self.value, |(_, value)| value)
+        self.entry_in(theme).map_or(&self.value, |(_, value)| value)
+    }
+
+    /// What says its value for a theme: one of `when`, unless that is its
+    /// usual value.
+    #[must_use]
+    pub fn entry_in(&self, theme: &Theme) -> Option<&(Theme, VarValue)> {
+        let mut last = self.when.iter().rev();
+        last.find(|(when, _)| when.holds_in(theme))
     }
 }
 

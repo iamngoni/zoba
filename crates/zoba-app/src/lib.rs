@@ -30,5 +30,7 @@ pub mod settings;
 mod shots;
 #[cfg(test)]
 mod testing;
+pub mod thread;
 pub mod ui;
+pub mod variables;
 pub mod window;

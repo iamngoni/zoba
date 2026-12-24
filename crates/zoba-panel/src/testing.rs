@@ -10,16 +10,21 @@
 
 use std::sync::LazyLock;
 
+use jiff::tz::TimeZone;
 use serde_json::Value as Json;
 use zoba_doc::{
     Delta, Document, Draft, EditError, Removing,
     testing::{design, path},
 };
 use zoba_draw::Stock;
+use zoba_file::Theme;
 use zoba_hand::{Deed, Hand};
 use zoba_view::Studio;
 
 use crate::inspect::{Cell, Did, Panel, Shows};
+
+/// Noon on 24 December 2026.
+pub(crate) const NOW: i64 = 1_798_113_600;
 
 /// One studio for all tests, because each has a thread for every core.
 static STUDIO: LazyLock<Studio> = LazyLock::new(|| Studio::with(Stock::default()).unwrap());
@@ -88,9 +93,24 @@ impl Table {
         assert_eq!(self.hand.picked().len(), layers.len());
     }
 
+    /// The panel for what is selected, or for the page.
     pub fn panel(&mut self) -> Panel {
         let letters = self.hand.text_style();
-        Panel::of(&self.hand, letters).expect("something is selected")
+        let own = Panel::of(&self.hand, letters);
+        own.unwrap_or_else(|| Panel::of_page(&self.hand, NOW, &TimeZone::UTC))
+    }
+
+    /// Looks at the design in another theme.
+    pub fn see_in(&mut self, theme: &[(&str, &str)]) {
+        let own = theme.iter();
+        let own = own.map(|(axis, value)| ((*axis).into(), (*value).into()));
+        self.hand.see_in(Theme(own.collect()));
+    }
+
+    /// The names of what an answer has to choose from.
+    pub fn follows(&mut self, id: &str) -> Vec<String> {
+        let all = self.cell(id).variables("");
+        all.iter().map(|own| own.title.to_string()).collect()
     }
 
     pub fn cell(&mut self, id: &str) -> Cell {
@@ -175,6 +195,14 @@ pub(crate) fn line(cell: &Cell) -> String {
         }
         .to_owned(),
         Shows::Acts(acts) => format!("{} buttons", acts.len()),
+        Shows::Line(line) => {
+            let faint = if line.is_faint { "~" } else { "" };
+            match line.is_on {
+                Some(true) => format!("{faint}[x]"),
+                Some(false) => format!("{faint}[ ]"),
+                None => format!("{faint}{}", field(&line.field)),
+            }
+        }
         Shows::Note => String::new(),
     };
     let follows = cell.follows.as_ref().map_or("", |_| "$");

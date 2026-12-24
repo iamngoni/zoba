@@ -33,6 +33,7 @@ pub use self::icon::icon;
 pub fn init(cx: &mut gpui_kit::App) {
     typist::init(cx);
     seek::init(cx);
+    crate::thread::init(cx);
 }
 
 /// Something with a name, by which tests find it.

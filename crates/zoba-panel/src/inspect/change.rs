@@ -12,7 +12,7 @@ use std::{fmt, rc::Rc, sync::Arc};
 
 use zoba_doc::{Draft, EditError, Rect};
 use zoba_file::{JsonMap, Path};
-use zoba_hand::{Act, Hand};
+use zoba_hand::{Act, Hand, Tool};
 use zoba_view::Axis;
 
 type Edit = Rc<dyn Fn(&mut Draft) -> Result<(), EditError>>;
@@ -37,6 +37,10 @@ pub enum Change {
     Act(Act),
     /// Shows another component.
     Swap(Arc<str>),
+    /// Selects other layers.
+    Pick(Vec<Path>),
+    /// Takes a tool.
+    Take(Tool),
     /// Any other change of the design.
     Edit {
         /// What it is called in the history.
@@ -59,6 +63,8 @@ impl fmt::Debug for Change {
             Self::Lay(axis) => f.debug_tuple("Lay").field(axis).finish(),
             Self::Act(act) => f.debug_tuple("Act").field(act).finish(),
             Self::Swap(of) => f.debug_tuple("Swap").field(of).finish(),
+            Self::Pick(paths) => f.debug_tuple("Pick").field(paths).finish(),
+            Self::Take(tool) => f.debug_tuple("Take").field(tool).finish(),
             Self::Edit { what, .. } => f.debug_tuple("Edit").field(what).finish(),
         }
     }
@@ -85,6 +91,8 @@ impl Change {
             Self::Lay(axis) => hand.lay_out(*axis),
             Self::Act(act) => hand.act(*act),
             Self::Swap(of) => hand.swap(of),
+            Self::Pick(paths) => hand.pick(paths.clone()),
+            Self::Take(tool) => hand.take(tool.clone()),
             Self::Edit { what, edit } => {
                 hand.edit(Arc::clone(what), |draft| edit(draft));
             }
@@ -97,6 +105,7 @@ impl Change {
         match self {
             Self::Keys { thing, each } => hand.try_each(thing, each),
             Self::Put(to) => hand.try_put_at(to),
+            Self::Edit { what, edit } => hand.try_edit(&**what, |draft| edit(draft)),
             _ => return false,
         }
         true

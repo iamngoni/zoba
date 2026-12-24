@@ -26,6 +26,7 @@
 
 mod acts;
 mod coat;
+mod comments;
 mod crowd;
 mod cursor;
 mod drag;
@@ -47,6 +48,7 @@ mod typing;
 
 pub use acts::{Act, Copied, Menu, Spot};
 pub use coat::{Coat, color_along, mixed, stops_mut, with_stop};
+pub use comments::{Remark, YOU};
 pub use crowd::Busy;
 pub use cursor::Cursor;
 pub use event::{Button, Keys, Press};

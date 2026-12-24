@@ -790,7 +790,7 @@ fn comments_are_answered() {
     // One that the user left.
     let by_user = |at: &str| {
         let first = zoba_file::Reply {
-            by: "the user".into(),
+            by: "You".into(),
             agent: false,
             at: at.into(),
             text: "Make it bigger".into(),
@@ -813,7 +813,7 @@ fn comments_are_answered() {
     let said = ask(json!({}));
     assert!(
         said.starts_with(&format!(
-            "{id} on text \"Rent\" (rent0001), 3 right and 4 down:\n  the user (24 Dec "
+            "{id} on text \"Rent\" (rent0001), 3 right and 4 down:\n  The user (24 Dec "
         )),
         "{said}"
     );
@@ -889,7 +889,7 @@ fn comments_are_answered() {
     assert!(ask(json!({"action": "burn"})).starts_with("`action` is list, add, reply"));
     // What another program wrote as a time is shown as it is.
     by_user("yesterday");
-    assert!(ask(json!({})).contains("the user (yesterday): "));
+    assert!(ask(json!({})).contains("The user (yesterday): "));
 }
 
 #[test]
