@@ -124,6 +124,8 @@ impl Order {
 pub struct Done {
     /// The files, ready to be written.
     pub files: Vec<Made>,
+    /// What those need beside them, such as the pictures on a page.
+    pub extras: Vec<Made>,
     /// What isn't quite as it is in the design.
     pub notes: Vec<String>,
 }
@@ -224,7 +226,7 @@ impl Order {
         };
         Ok(Done {
             files,
-            notes: Vec::new(),
+            ..Done::default()
         })
     }
 
@@ -242,10 +244,11 @@ impl Order {
         let pictures = made.pictures.into_iter().map(|picture| Made {
             path: folder.join(&picture.file),
             data: picture.data,
-            what: "a picture for it".to_owned(),
+            what: "a picture".to_owned(),
         });
         Ok(Done {
-            files: pages.chain(pictures).collect(),
+            files: pages.collect(),
+            extras: pictures.collect(),
             notes: made.notes,
         })
     }
@@ -297,6 +300,7 @@ impl Order {
                     if count == 1 { "variable" } else { "variables" }
                 ),
             }],
+            extras: Vec::new(),
             notes: written.notes,
         })
     }

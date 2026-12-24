@@ -18,7 +18,7 @@ Change the note in the same piece of work when a decision changes.
 | `zoba-fonts` | Google's fonts, downloaded when a design wants them | draw |
 | `zoba-script` | The sandbox for edits and script layers | doc, layout |
 | `zoba-view` | Designs laid out: pictures, what is where, the stage, `check` | draw, fonts, script |
-| `zoba-export` | Layers and variables as files for elsewhere | view |
+| `zoba-export` | Layers as pictures, web pages and CSS, and variables as code | view |
 | `zoba-pen` | `.pen` import | doc |
 | `zoba-web` | Web layers, and pages turned into layers | doc |
 | `zoba-image` | Pictures from elsewhere: taken in, made, found, traced, cut out | doc |

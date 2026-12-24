@@ -16,7 +16,7 @@ use std::{
 use serde_json::{Value as Json, json};
 use zoba_doc::{At, Delta, Document, Draft, EditError, LibraryDocs, Users};
 use zoba_engine::Selection;
-use zoba_export::Made;
+use zoba_export::Done;
 use zoba_file::{Asset, AssetData, AssetId, Id, JsonMap, Path, relative};
 use zoba_script::Host;
 use zoba_view::{Axis, LineUp, Room, Side, Views};
@@ -47,7 +47,7 @@ pub(crate) struct Hands<'a> {
     /// Assets the snippet changed, and what each is called since.
     changed: Vec<(AssetId, AssetId)>,
     shown: Reply,
-    files: Vec<Made>,
+    exports: Done,
 }
 
 /// What came of a snippet.
@@ -60,7 +60,7 @@ pub(crate) struct Work {
     /// The pictures it took.
     pub shown: Reply,
     /// The files it wants written.
-    pub files: Vec<Made>,
+    pub exports: Done,
 }
 
 fn said(error: EditError) -> String {
@@ -158,7 +158,7 @@ impl<'a> Hands<'a> {
             homeless: Vec::new(),
             changed: Vec::new(),
             shown: Reply::default(),
-            files: Vec::new(),
+            exports: Done::default(),
         }
     }
 
@@ -173,7 +173,7 @@ impl<'a> Hands<'a> {
             delta,
             warnings,
             shown: self.shown,
-            files: self.files,
+            exports: self.exports,
         })
     }
 
@@ -779,13 +779,18 @@ impl<'a> Hands<'a> {
             "format, to, scale, quality, background, theme, shadows and words",
         )?;
         self.settle()?;
-        let made = asked.make(&self.camera(), &paths)?.files;
-        if asked.is_shown {
-            return Ok(json!(export::show(&made)));
+        let done = asked.make(&self.camera(), &paths)?;
+        for note in &done.notes {
+            self.draft.warn(note.clone());
         }
-        let names = made.iter().map(|file| file.path.display().to_string());
+        if asked.is_shown {
+            return Ok(json!(export::show(&done)));
+        }
+        let names = done.files.iter();
+        let names = names.map(|file| file.path.display().to_string());
         let names = names.collect();
-        self.files.extend(made);
+        self.exports.files.extend(done.files);
+        self.exports.extras.extend(done.extras);
         Ok(names)
     }
 

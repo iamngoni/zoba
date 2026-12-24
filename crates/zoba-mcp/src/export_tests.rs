@@ -22,7 +22,7 @@ fn asked(json: &Json) -> Answer<Order> {
     read.map(|asked| asked.order)
 }
 
-const KNOWN: &str = "png, jpeg, webp, svg, pdf, tailwind, css, dart, swift, rust";
+const KNOWN: &str = "png, jpeg, webp, svg, pdf, html, tailwind, css, dart, swift, rust";
 
 #[test]
 fn the_ending_says_what_to_write() {
@@ -253,6 +253,103 @@ fn text_comes_back_when_nobody_says_where_to_write_it() {
     assert!(said.contains("\n\nFibre.svg (text \"Fibre\" (fibre001)):\n<svg "));
     let svg = agent.value("return exportTo('Card', 'svg')");
     assert!(svg.as_str().unwrap().starts_with("<svg "), "{svg}");
+}
+
+#[test]
+fn layers_can_be_read_as_web_pages() {
+    let (office, _, agent) = office(&[screen()]);
+    let page = export(&office, json!({"layers": "Home", "format": "html"}));
+    assert!(page.starts_with("<!doctype html>\n") && page.ends_with("</html>"));
+    assert!(page.contains("\n    .card {\n"), "{page}");
+    let page = export(&office, json!({"layers": "Card", "format": "tailwind"}));
+    assert!(page.contains(" class=\"flex flex-col "), "{page}");
+    let rules = export(&office, json!({"layers": "Rent", "format": "css"}));
+    assert!(
+        rules.starts_with(".rent {\n") && rules.ends_with('}'),
+        "{rules}"
+    );
+    // What isn't the same on a page is said.
+    agent.run("update('Rent', {font: 'Georgia'})");
+    let rent = json!({"layers": "Rent", "format": "html"});
+    let note = "\nWhat to know:\n- Google Fonts has no \"Georgia\", so it only shows where it is installed";
+    assert!(export(&office, rent).ends_with(note));
+    let said = agent.run("return exportTo('Rent', 'css').length > 50");
+    assert!(said.contains("true"), "{said}");
+    let said = agent.run("exportTo('Rent', 'html')");
+    assert!(
+        said.contains("\nTake note:\n- Google Fonts has no \"Georgia\""),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_page_that_is_too_long_to_read_goes_in_a_file() {
+    let (office, _, agent) = office(&[screen()]);
+    // Each says something else about itself, so each has its own rule.
+    agent.run(
+        "for (let n = 0; n < 400; n++) {
+            insert('Home', {kind: 'text', name: `Line ${n}`, text: 'Rent '.repeat(9), size: 8 + n / 10})
+        }",
+    );
+    let args = json!({"file": HOME, "layers": "Home", "format": "html"});
+    let reply = office.agent("Claude").ask("export", args);
+    assert!(reply.is_error);
+    let why = reply.words();
+    assert!(
+        why.starts_with("that is ") && why.contains(" KB of code, too much"),
+        "{why}"
+    );
+    assert!(
+        why.ends_with("Write it to a file with `to`, or ask for a smaller part of it"),
+        "{why}"
+    );
+    let written = export(&office, json!({"layers": "Home", "to": "home.html"}));
+    assert!(written.starts_with("Written:\n- home.html "), "{written}");
+}
+
+#[test]
+fn a_web_page_has_its_pictures_beside_it() {
+    let (office, _, agent) = office(&[screen()]);
+    agent.run("exportTo('Home', 'png', 'a.png', {scale: 1}); exportTo('Card', 'png', 'b.png')");
+    let shows = |file: &str, layer: &str| {
+        agent.run(&format!(
+            "update('{layer}', {{fill: {{paint: 'image', asset: addPicture('{file}'), fit: 'tile'}}}})"
+        ));
+    };
+    shows("a.png", "Home");
+    let read = export(&office, json!({"layers": "Home", "format": "html"}));
+    assert!(read.contains("url(\"assets/a-"), "{read}");
+    let note = "\nWhat to know:\n- The pictures in assets/ are only written when `to` says where";
+    assert!(read.ends_with(note), "{read}");
+    let one = export(&office, json!({"layers": "Home", "to": "web/index.html"}));
+    let [title, page, picture] = one.lines().collect::<Vec<_>>()[..] else {
+        panic!("{one}");
+    };
+    assert_eq!(title, "Written:");
+    assert!(
+        page.starts_with("- web/index.html (frame \"Home\" (screen01), "),
+        "{page}"
+    );
+    assert!(picture.starts_with("- web/assets/a-") && picture.contains(".png (a picture, "));
+    let file = picture[2..].split(' ').next().unwrap();
+    assert_eq!(
+        fs::read(office.at(file)).unwrap(),
+        fs::read(office.at("a.png")).unwrap()
+    );
+    // Several are counted, because the page names them.
+    shows("b.png", "Card");
+    let both = export(
+        &office,
+        json!({"layers": "Home", "to": "site/", "format": "tailwind"}),
+    );
+    assert!(
+        both.starts_with("Written:\n- site/home.html (frame"),
+        "{both}"
+    );
+    assert!(both.contains("\n- site/assets/ (2 pictures, "), "{both}");
+    let said = agent.run("return exportTo('Home', 'html', 'again/')");
+    assert!(said.contains("again/home.html\"]"), "{said}");
+    assert_eq!(fs::read_dir(office.at("again/assets")).unwrap().count(), 2);
 }
 
 #[test]

@@ -38,17 +38,13 @@ impl Asked {
         let written = args.text(&["to", "path", "output", "outputPath", "folder"])?;
         let written = written.filter(|written| !written.trim().is_empty());
         let path = written.as_deref().map(place);
-        let known = || {
-            let kinds = Kind::ALL.into_iter().filter(|kind| is_made(*kind));
-            kinds.map(Kind::name).collect::<Vec<_>>().join(", ")
-        };
-        let named = |name: &str| Kind::named(name).filter(|kind| is_made(*kind));
+        let known = || Kind::ALL.map(Kind::name).join(", ");
         let kind = match args.text(&["format", "as", "type"])? {
-            Some(name) => named(&name)
+            Some(name) => Kind::named(&name)
                 .ok_or_else(|| format!("there is no format `{name}`. There are {}", known()))?,
             None => path
                 .as_ref()
-                .and_then(|path| named(&path.extension()?.to_string_lossy()))
+                .and_then(|path| Kind::named(&path.extension()?.to_string_lossy()))
                 .ok_or_else(|| format!("`format` is missing. It is one of {}", known()))?,
         };
         let is_shown = path.is_none() && kind.is_text();
@@ -103,13 +99,13 @@ impl Asked {
         }
         let view = camera.settled(&layers, self.theme.as_ref())?;
         let done = self.order.make(&view, &layers, &camera.around.look());
-        done.map_err(|error| said(&error))
+        let mut done = done.map_err(|error| said(&error))?;
+        if self.is_shown && !done.extras.is_empty() {
+            let words = "The pictures in assets/ are only written when `to` says where";
+            done.notes.push(words.to_owned());
+        }
+        Ok(done)
     }
-}
-
-/// Whether agents can ask for it yet.
-const fn is_made(kind: Kind) -> bool {
-    !matches!(kind, Kind::Html)
 }
 
 /// What is wrong, in the words of the tool.
@@ -147,9 +143,9 @@ fn scales(args: &mut Args) -> Answer<Vec<f32>> {
 }
 
 /// Says what files have in them, for somebody who wants to read them.
-pub(crate) fn show(files: &[Made]) -> String {
+pub(crate) fn show(done: &Done) -> String {
     let one = |file: &Made| String::from_utf8_lossy(&file.data).trim_end().to_owned();
-    match files {
+    match &done.files[..] {
         [only] => one(only),
         files => {
             let titled =
@@ -160,13 +156,27 @@ pub(crate) fn show(files: &[Made]) -> String {
 }
 
 /// Writes files, and says what was written.
-pub(crate) fn write(files: &[Made]) -> Answer<Vec<String>> {
-    zoba_export::write(files).map_err(|error| error.to_string())?;
+pub(crate) fn write(done: &Done) -> Answer<Vec<String>> {
+    for files in [&done.files, &done.extras] {
+        zoba_export::write(files).map_err(|error| error.to_string())?;
+    }
     let line = |file: &Made| {
         let (path, size) = (file.path.display(), weight(file.data.len()));
         format!("{path} ({}, {size})", file.what)
     };
-    Ok(files.iter().map(line).collect())
+    let mut lines: Vec<String> = done.files.iter().map(line).collect();
+    match &done.extras[..] {
+        [] => {}
+        [only] => lines.push(line(only)),
+        // A page can have many, and all of them are named in it.
+        [first, others @ ..] => {
+            let folder = first.path.parent().unwrap_or(&first.path).display();
+            let size = weight(done.extras.iter().map(|file| file.data.len()).sum());
+            let count = others.len() + 1;
+            lines.push(format!("{folder}/ ({count} pictures, {size})"));
+        }
+    }
+    Ok(lines)
 }
 
 #[cfg(test)]

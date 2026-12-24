@@ -100,7 +100,8 @@ fn main() {
     };
     let done = done.unwrap_or_else(|why| panic!("{why}"));
     write(&done.files).unwrap();
-    for made in &done.files {
+    write(&done.extras).unwrap();
+    for made in done.files.iter().chain(&done.extras) {
         println!(
             "{} ({}, {})",
             made.path.display(),

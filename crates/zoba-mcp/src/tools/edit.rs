@@ -158,7 +158,7 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
     let mut reply = Reply::default();
     said(&ended, &mut reply);
     changed(&done, &ended, &mut reply);
-    match export::write(&ended.work.files) {
+    match export::write(&ended.work.exports) {
         Ok(written) => reply.list("Written:", written),
         Err(error) => reply.say(&format!("Not written: {error}")),
     }

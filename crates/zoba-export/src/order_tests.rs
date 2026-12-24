@@ -21,12 +21,13 @@ fn to(folder: &str) -> To {
     To::Folder(folder.into())
 }
 
-fn names(done: &Done) -> Vec<String> {
-    let names = done
-        .files
-        .iter()
-        .map(|file| file.path.display().to_string());
+fn named(files: &[Made]) -> Vec<String> {
+    let names = files.iter().map(|file| file.path.display().to_string());
     names.collect()
+}
+
+fn names(done: &Done) -> Vec<String> {
+    named(&done.files)
 }
 
 #[test]
@@ -151,18 +152,15 @@ fn pages_have_their_pictures_beside_them() {
         Order::new(kind, to).make(&view, layers, &Look::default())
     };
     let done = make(Kind::Html, to("site"), &both).unwrap();
-    let picture = format!("site/assets/{}.png", red.id);
-    assert_eq!(
-        names(&done),
-        ["site/sign-in.html", "site/sign-in-2.html", &*picture]
-    );
+    assert_eq!(names(&done), ["site/sign-in.html", "site/sign-in-2.html"]);
+    assert_eq!(named(&done.extras), [format!("site/assets/{}.png", red.id)]);
     assert_eq!(done.files[0].what, "frame \"Sign in\" (screen01)");
-    assert_eq!(done.files[2].what, "a picture for it");
+    assert_eq!(done.extras[0].what, "a picture");
     assert!(done.files[0].data.starts_with(b"<!doctype html>"));
     let AssetData::Bytes(bytes) = &red.data else {
         panic!("a picture has bytes");
     };
-    assert_eq!(done.files[2].data, **bytes);
+    assert_eq!(done.extras[0].data, **bytes);
     let note = "Google Fonts has no \"Georgia\", so it only shows where it is installed";
     assert_eq!(done.notes, [note]);
     // Into a file, the pictures go beside it.
@@ -173,9 +171,10 @@ fn pages_have_their_pictures_beside_them() {
     )
     .unwrap();
     let picture = format!("web/assets/{}.png", red.id);
-    assert_eq!(names(&one), ["web/index.html", &*picture]);
+    assert_eq!(names(&one), ["web/index.html"]);
+    assert_eq!(named(&one.extras), [picture]);
     let rules = make(Kind::Css, to("web"), &both[..1]).unwrap();
-    assert_eq!(names(&rules)[0], "web/sign-in.css");
+    assert_eq!(names(&rules), ["web/sign-in.css"]);
     assert!(rules.files[0].data.starts_with(b".sign-in {"));
     let why = make(Kind::Html, To::File("web/index.html".into()), &both).unwrap_err();
     assert_eq!(why.to_string(), "2 files need a folder, such as \"web/\"");
