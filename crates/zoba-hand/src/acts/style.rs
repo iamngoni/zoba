@@ -190,7 +190,8 @@ impl Hand {
     }
 
     /// The keys that layers really get. Stretches of a text with a style of
-    /// their own lose what the whole text gets now.
+    /// their own lose what the whole text gets now, unless the keys say what
+    /// each of them gets.
     pub(super) fn dressed(&self, each: &[(Path, JsonMap)]) -> Vec<(Path, JsonMap)> {
         let own = |path: &Path, keys: &JsonMap| {
             let letters: JsonMap = keys
@@ -200,7 +201,8 @@ impl Hand {
                 .collect();
             let mut own = keys.clone();
             let layer = self.layer_keys(path);
-            if layer.contains_key("runs") && !letters.is_empty() {
+            let is_said = keys.contains_key("runs");
+            if layer.contains_key("runs") && !letters.is_empty() && !is_said {
                 let shown = Words::plain("".into(), TextStyle::default());
                 let mut rich = Rich::of(&layer, &shown);
                 let all = rich.len();

@@ -18,7 +18,7 @@ use std::{
 use flate2::read::GzDecoder;
 use thiserror::Error;
 use zoba_doc::Document;
-use zoba_file::JsonMap;
+use zoba_file::{Id, JsonMap};
 
 use crate::{
     Note,
@@ -230,6 +230,25 @@ impl Past {
         Lines::of(&text)
             .filter_map(|line| match line {
                 Line::Change(note, _) => Some(note),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The changes in a part that some layers have a part in, oldest first.
+    pub fn notes_about(part: &Part, layers: &[Id]) -> Vec<Note> {
+        let Some(text) = part.log.as_deref().and_then(|log| text_of(log).ok()) else {
+            return Vec::new();
+        };
+        // This is how the lines of the layers start that a change wrote.
+        let wanted = layers.iter().map(|id| format!("\"layer\":\"{id}\""));
+        let wanted: Vec<String> = wanted.collect();
+        Lines::of(&text)
+            .filter_map(|line| match line {
+                Line::Change(note, change) => {
+                    let is_in = |own: &String| change.contains(&**own);
+                    wanted.iter().any(is_in).then_some(note)
+                }
                 _ => None,
             })
             .collect()

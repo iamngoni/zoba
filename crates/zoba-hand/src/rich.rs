@@ -163,7 +163,8 @@ impl Rich {
         }
     }
 
-    /// What the style of some of it has in common.
+    /// What the style of some of it has in common. A key in which it differs
+    /// is `null`.
     pub fn shared(&self, range: &Range<usize>) -> JsonMap {
         if range.is_empty() {
             return self.style_at(range.start);
@@ -176,13 +177,18 @@ impl Rich {
             if own.end <= range.start || own.start >= range.end {
                 continue;
             }
-            shared = Some(match shared {
-                None => style.clone(),
-                Some(mut shared) => {
-                    shared.retain(|key, value| style.get(key) == Some(value));
-                    shared
+            let Some(shared) = &mut shared else {
+                shared = Some(style.clone());
+                continue;
+            };
+            for (key, value) in shared.iter_mut() {
+                if style.get(key) != Some(value) {
+                    *value = Json::Null;
                 }
-            });
+            }
+            for key in style.keys() {
+                shared.entry(key).or_insert(Json::Null);
+            }
         }
         shared.unwrap_or_default()
     }

@@ -16,10 +16,11 @@ use std::{
     sync::Arc,
 };
 
+use smallvec::SmallVec;
 use zoba_file::{
-    AssetId, Bind, Case, Color, Effect, EffectKind, Flip, Id, Input, Inputs, Key, Kind, LayoutMode,
-    Name, Pack, Paint, PaintKind, Paints, Path, Place, Real, Run, Size, Stop, Stroke, TextAlign,
-    TextValue, Theme, Track, Tracks, VAlign, Value,
+    AssetId, Bind, Case, Color, Effect, EffectKind, Flip, Id, Input, Inputs, Key, Kind, Layer,
+    LayoutMode, Name, Pack, Paint, PaintKind, Paints, Path, Place, Real, Run, Size, Stop, Stroke,
+    TextAlign, TextValue, Theme, Track, Tracks, VAlign, Value,
 };
 
 use crate::{
@@ -221,6 +222,38 @@ impl<'a> Resolver<'a> {
                 .collect();
         }
         Some(node)
+    }
+
+    /// What one coat of paint comes to in a theme, also when it is left out.
+    /// This is for showing the paint by itself, so nothing that is wrong with
+    /// it is written down.
+    pub fn paint(&mut self, paint: &Paint, theme: &Theme) -> Option<Fill> {
+        let id = self.doc.id();
+        let part = Part {
+            path: id.into(),
+            layer: Arc::new(Layer::new(id, Path::from(id), Kind::Rect)),
+            of: None,
+            shows: SmallVec::new(),
+            doc: self.doc,
+            outer: Vec::new(),
+            children: Vec::new(),
+            problems: Vec::new(),
+        };
+        let known = self.troubles.len();
+        let mut around = Around {
+            resolver: self,
+            part: &part,
+            set: &Rc::new(theme.clone()),
+        };
+        let fill = around.paint(
+            Key::Fill,
+            &Paint {
+                hidden: false.into(),
+                ..paint.clone()
+            },
+        );
+        self.troubles.truncate(known);
+        fill
     }
 
     /// The value of a variable for the file itself, outside any theme.

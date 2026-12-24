@@ -545,6 +545,9 @@ impl Draft {
         let Some(id) = path.as_id() else {
             return self.set_part(path, key, value);
         };
+        if let Some(name) = self.name_on_use(id, key) {
+            return self.set_named(id, name, key, value);
+        }
         self.change(id, |layer| {
             // Words and runs both say what a text says. The last one set wins.
             match (key, &value) {

@@ -64,7 +64,8 @@ fn some_of_it_can_look_different() {
     let two = json!({"runs": [{"text": "Due on "}, {"text": "Friday", "weight": 700}]});
     assert_eq!(Json::Object(own.keys()), two);
     assert_eq!(own.shared(&(8..10)), map(&json!({"weight": 700})));
-    assert_eq!(own.shared(&(3..10)), JsonMap::new());
+    assert_eq!(own.shared(&(3..10)), map(&json!({"weight": null})));
+    assert_eq!(own.shared(&(0..5)), JsonMap::new());
     assert_eq!(own.shared(&(9..9)), map(&json!({"weight": 700})));
     // Back to what the layer says, one way or the other.
     let mut one = own.clone();

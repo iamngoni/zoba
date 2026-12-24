@@ -703,3 +703,28 @@ fn a_layer_without_a_fill_has_the_usual_one() {
     let again = Document::from_file(doc.to_file(|_| true));
     assert_eq!(again, doc);
 }
+
+#[test]
+fn a_paint_can_be_looked_at_by_itself() {
+    let draft = draft();
+    let mut resolver = Resolver::new(draft.doc());
+    let paints = |json: Json| match Key::Fill.read(&json).unwrap() {
+        Value::Paints(paints) => paints.0[0].clone(),
+        other => panic!("{other:?}"),
+    };
+    let dark = Theme([("mode".into(), "dark".into())].into());
+    let ink = paints(json!("$ink"));
+    let color = |fill: Option<Fill>| match fill.unwrap().kind {
+        FillKind::Solid(color) => color.to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(color(resolver.paint(&ink, &Theme::default())), "#111111");
+    assert_eq!(color(resolver.paint(&ink, &dark)), "#EEEEEE");
+    // One that is left out is shown all the same.
+    let hidden = paints(json!({"paint": "solid", "color": "#FF0000", "hidden": true}));
+    assert_eq!(color(resolver.paint(&hidden, &dark)), "#FF0000");
+    // What is wrong with it is for others to say.
+    let missing = paints(json!("$nobody"));
+    assert_eq!(color(resolver.paint(&missing, &dark)), "#000000");
+    assert_eq!(resolver.troubles, []);
+}

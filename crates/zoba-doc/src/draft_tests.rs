@@ -1927,6 +1927,23 @@ fn a_part_named_for_the_component_itself() {
         .update(&path("use00002"), &map(&json!({"set": {"tone": null}})))
         .expect("back to how it was");
     assert_eq!(get(draft.doc(), id("use00002"), Key::Set), Json::Null);
+    // Saying it for the use itself is the same as saying it by its name, so
+    // whoever says it last is heard.
+    for (keys, set) in [
+        (json!({"fill": "#111111"}), json!({"tone": "#111111"})),
+        (
+            json!({"set": {"tone": "#222222"}}),
+            json!({"tone": "#222222"}),
+        ),
+        (json!({"fill": "#333333"}), json!({"tone": "#333333"})),
+        (json!({"fill": null}), Json::Null),
+    ] {
+        draft
+            .update(&path("use00002"), &map(&keys))
+            .expect("a fill");
+        assert_eq!(get(draft.doc(), id("use00002"), Key::Set), set, "{keys}");
+        assert_eq!(get(draft.doc(), id("use00002"), Key::Fill), Json::Null);
+    }
     assert_eq!(
         draft.find("use00002/card0001"),
         Ok(path("use00002")),
@@ -2084,4 +2101,50 @@ fn a_part_goes_back_to_its_component() {
         error.what.contains("there is nothing to go back to"),
         "{error}"
     );
+}
+
+#[test]
+fn what_only_a_library_has_comes_along() {
+    let photo = Asset::text("photo", "image/svg+xml", "<svg/>");
+    let id_of = photo.id.clone();
+    let mut kit = crate::testing::design_with(
+        &[photo],
+        &[
+            json!({"id": "card0001", "type": "frame", "component": true, "children": [
+                {"id": "pic00001", "type": "rect", "w": 10, "h": 10,
+                    "fill": {"paint": "image", "asset": id_of.as_str()}},
+            ]}),
+        ],
+    );
+    // The library's library has another one.
+    let deep = Asset::text("deep", "image/svg+xml", "<svg id='deep'/>");
+    let base = crate::testing::design_with(std::slice::from_ref(&deep), &[]);
+    kit.link(std::sync::Arc::new(
+        [("base".into(), std::sync::Arc::new(base))].into(),
+    ));
+    let mut draft = draft(&blank());
+    draft.link(std::sync::Arc::new(
+        [("kit".into(), std::sync::Arc::new(kit))].into(),
+    ));
+    let user = draft
+        .insert_json(
+            &path(PAGE),
+            At::End,
+            &json!({"type": "use", "of": "kit:card0001"}),
+        )
+        .unwrap();
+    let part = Path::from(user).join(id("pic00001"));
+    let faint = json!({"paint": "image", "asset": id_of.as_str(), "opacity": 0.5});
+    draft.update(&part, &map(&json!({"fill": faint}))).unwrap();
+    assert!(draft.doc().asset(&id_of).is_none());
+    draft.bring_assets(user);
+    assert!(draft.doc().asset(&id_of).is_some());
+    let own = json!({"paint": "image", "asset": deep.id.as_str()});
+    draft.update(&part, &map(&json!({"fill": own}))).unwrap();
+    draft.bring_assets(user);
+    assert!(draft.doc().asset(&deep.id).is_some());
+    // Where there are no libraries, there is nothing to look for.
+    let mut plain = Draft::new(&blank());
+    plain.bring_assets(user);
+    assert_eq!(plain.doc().assets().count(), 0);
 }

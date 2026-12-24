@@ -845,6 +845,33 @@ impl Draft {
         id
     }
 
+    /// Takes over what a layer refers to and only a library has, such as the
+    /// picture of a component's part that got another look here.
+    pub fn bring_assets(&mut self, id: Id) {
+        #[derive(Default)]
+        struct Seen(Vec<AssetId>);
+        impl Refs for Seen {
+            fn asset(&mut self, id: &AssetId) -> Option<AssetId> {
+                self.0.push(id.clone());
+                None
+            }
+        }
+        if self.doc.linked().is_empty() {
+            return;
+        }
+        let mut seen = Seen::default();
+        if let Some(layer) = self.doc.layer(id) {
+            layer.map_refs(&mut seen);
+        }
+        for id in seen.0 {
+            if self.doc.asset(&id).is_none()
+                && let Some(asset) = self.doc.asset_anywhere(&id).cloned()
+            {
+                self.doc.assets.insert(id, asset);
+            }
+        }
+    }
+
     /// Puts a new version of an asset in the old one's place, everywhere it
     /// is used. Gives back how many layers that changed.
     ///

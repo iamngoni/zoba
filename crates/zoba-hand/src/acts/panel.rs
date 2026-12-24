@@ -200,8 +200,12 @@ fn put_all(draft: &mut Draft, parts: &[(Part, Rect)]) -> Result<(), EditError> {
 }
 
 pub(super) fn update_all(draft: &mut Draft, each: &[(Path, JsonMap)]) -> Result<(), EditError> {
-    each.iter()
-        .try_for_each(|(path, keys)| draft.update(path, keys))
+    each.iter().try_for_each(|(path, keys)| {
+        draft.update(path, keys)?;
+        // The picture of a part may only be in its library.
+        draft.bring_assets(path.first());
+        Ok(())
+    })
 }
 
 #[cfg(test)]

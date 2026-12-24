@@ -12,7 +12,11 @@
 //! only knows a few kinds of rows and fields, and asks here what to put in
 //! them and what somebody's answer means for the design.
 
+pub mod inspect;
 pub mod number;
 pub mod rows;
 pub mod search;
 pub mod when;
+
+#[cfg(test)]
+mod testing;

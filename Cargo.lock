@@ -9794,6 +9794,7 @@ dependencies = [
  "zoba-draw",
  "zoba-file",
  "zoba-hand",
+ "zoba-script",
  "zoba-view",
 ]
 

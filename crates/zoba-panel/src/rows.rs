@@ -338,27 +338,30 @@ pub fn holders(doc: &Document, path: &Path) -> Vec<Path> {
     all
 }
 
-/// The parts of a use that hold another part, without the use.
-fn inside(doc: &Document, path: &Path) -> Vec<Path> {
-    fn line(part: &Part<'_>, path: &Path, way: &mut Vec<Path>) -> bool {
-        if part.path == *path {
-            return true;
-        }
-        way.push(part.path.clone());
-        if part.children.iter().any(|child| line(child, path, way)) {
+/// A use and the parts of it on the way to another part, which is the last.
+/// Empty when it isn't there.
+pub(crate) fn chain<'p, 'a>(whole: &'p Part<'a>, path: &Path) -> Vec<&'p Part<'a>> {
+    fn line<'p, 'a>(part: &'p Part<'a>, path: &Path, way: &mut Vec<&'p Part<'a>>) -> bool {
+        way.push(part);
+        if part.path == *path || part.children.iter().any(|child| line(child, path, way)) {
             return true;
         }
         way.pop();
         false
     }
     let mut way = Vec::new();
-    if let Some(whole) = expand(doc, path.first()) {
-        line(&whole, path, &mut way);
-    }
-    if !way.is_empty() {
-        way.remove(0);
-    }
+    line(whole, path, &mut way);
     way
+}
+
+/// The parts of a use that hold another part, without the use.
+fn inside(doc: &Document, path: &Path) -> Vec<Path> {
+    let Some(whole) = expand(doc, path.first()) else {
+        return Vec::new();
+    };
+    let mut way = chain(&whole, path);
+    way.pop();
+    way.iter().skip(1).map(|part| part.path.clone()).collect()
 }
 
 /// Which part of a row the pointer is over while something is dragged.

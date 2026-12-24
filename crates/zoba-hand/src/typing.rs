@@ -563,8 +563,8 @@ impl Hand {
         }
     }
 
-    /// The style of what is selected in the text, where it differs from the
-    /// whole layer: what all of it has in common.
+    /// The style of what is selected in the text, where it isn't what the
+    /// layer says: what all of it has in common, and `null` where it differs.
     pub fn text_style(&mut self) -> Option<JsonMap> {
         let page = self.sheet()?;
         let typing = self.typing.as_ref()?;

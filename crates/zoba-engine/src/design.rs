@@ -663,6 +663,37 @@ impl Design {
         all
     }
 
+    /// The latest changes of some layers, newest first. It may have to read
+    /// some of the history for this, which takes a moment.
+    #[must_use]
+    pub fn changes_of(&self, layers: &[Id], most: usize) -> Vec<Note> {
+        /// How much of the history is read. A part is a day, or 4 MB of one.
+        const PARTS: usize = 4;
+        let (mut all, oldest) = {
+            let state = lock(&self.0.state);
+            let concerns = |made: &&Made| made.delta.layers().any(|(id, _)| layers.contains(&id));
+            let own = state.since(0).rev().filter(concerns).take(most);
+            let own: Vec<Note> = own.map(|made| made.note.clone()).collect();
+            let first = state.since(0).next().map(|made| made.note.revision);
+            (own, first.unwrap_or(state.now().revision + 1))
+        };
+        let parts = if all.len() < most {
+            Past::of(&self.room()).map_or_default(|past| past.parts)
+        } else {
+            Vec::new()
+        };
+        let older = parts.iter().rev().filter(|part| part.from < oldest);
+        for part in older.take(PARTS) {
+            let own = Past::notes_about(part, layers).into_iter().rev();
+            all.extend(own.filter(|note| note.revision < oldest));
+            if all.len() >= most {
+                break;
+            }
+        }
+        all.truncate(most);
+        all
+    }
+
     /// The design as it was at a version.
     ///
     /// # Errors

@@ -241,6 +241,24 @@ impl Document {
         }
     }
 
+    /// A picture, script or shader of the design, or else of one of its
+    /// libraries.
+    #[must_use]
+    pub fn asset_anywhere(&self, id: &AssetId) -> Option<&Arc<Asset>> {
+        /// Libraries of libraries are looked through this far.
+        const DEEPEST: usize = 4;
+        fn find<'a>(doc: &'a Document, id: &AssetId, depth: usize) -> Option<&'a Arc<Asset>> {
+            let own = doc.asset(id);
+            if own.is_some() || depth == 0 {
+                return own;
+            }
+            doc.linked()
+                .values()
+                .find_map(|own| find(own, id, depth - 1))
+        }
+        find(self, id, DEEPEST)
+    }
+
     /// The design's own ID.
     #[must_use]
     pub const fn id(&self) -> Id {

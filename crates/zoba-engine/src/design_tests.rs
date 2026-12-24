@@ -394,6 +394,42 @@ fn the_history_lists_every_version() {
 }
 
 #[test]
+fn the_latest_changes_of_a_layer_are_known() {
+    let mac = Mac::new();
+    let design = mac.create("bills.zob");
+    let claude = Author::Agent {
+        name: "Claude".into(),
+        session: "one".into(),
+    };
+    let (card, title) = ("card0001".parse().unwrap(), "t1tle001".parse().unwrap());
+    let revisions = |design: &Design, layers: &[Id], most: usize| -> Vec<u64> {
+        let all = design.changes_of(layers, most);
+        all.iter().map(|note| note.revision).collect()
+    };
+    update(&design, &claude, "card0001", json!({"x": 10}));
+    mac.clock.advance(86_400_000);
+    update(&design, &USER, "t1tle001", json!({"text": "Water"}));
+    update(&design, &USER, "card0001", json!({"x": 20}));
+    assert_eq!(revisions(&design, &[card], 9), [4, 2, 1]);
+    assert_eq!(revisions(&design, &[title], 9), [3, 1]);
+    assert_eq!(revisions(&design, &[card, title], 2), [4, 3]);
+    let latest = design.changes_of(&[card], 9);
+    assert_eq!((&latest[0].by, &latest[1].by), (&USER, &claude));
+    // The same is read from the history after opening it again, also what was
+    // written another day.
+    design.save().unwrap();
+    drop(design);
+    let mac = mac.crash();
+    let design = mac.open("bills.zob");
+    assert_eq!(revisions(&design, &[card], 9), [4, 2, 1]);
+    update(&design, &USER, "card0001", json!({"x": 30}));
+    assert_eq!(revisions(&design, &[card], 9), [5, 4, 2, 1]);
+    assert_eq!(revisions(&design, &[card], 3), [5, 4, 2]);
+    let nobody = "n0b0dy01".parse().unwrap();
+    assert!(revisions(&design, &[nobody], 9).is_empty());
+}
+
+#[test]
 fn an_old_version_can_be_had_and_put_back() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");

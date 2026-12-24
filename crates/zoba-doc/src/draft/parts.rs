@@ -25,7 +25,7 @@ use super::{Draft, Users, is_component_or_set};
 use crate::{
     Component, EditError, Part, Spec, Why,
     document::{axes_of, of, variant_of},
-    expand::{expand, props_of, replaces},
+    expand::{OWN, UNSHARED, expand, props_of, replaces},
     loose::{self, Setting},
     names::{a, did_you_mean},
 };
@@ -198,6 +198,41 @@ impl Draft {
             .into_iter()
             .find(|(_, def)| def.layer == *part && def.key == key)
             .map(|(name, _)| name)
+    }
+
+    /// The name a component gives to a key of its outermost layer, for a use
+    /// that shows it.
+    pub(super) fn name_on_use(&self, user: Id, key: Key) -> Option<Name> {
+        if OWN.contains(&key) || UNSHARED.contains(&key) {
+            return None;
+        }
+        let layer = self.doc.layer(user)?;
+        let shown = self.doc.shown_by(of(layer)?, variant_of(layer))?;
+        self.prop_for(user, &shown.layer.id.into(), key)
+    }
+
+    /// Says something for a name of a component's outermost layer. The use
+    /// could also say it for itself, but then nobody who goes by the name
+    /// could change it any more.
+    pub(super) fn set_named(
+        &mut self,
+        user: Id,
+        name: Name,
+        key: Key,
+        value: Option<Value>,
+    ) -> Result<(), EditError> {
+        self.change(user, |layer| {
+            layer.remove(key);
+            let mut set = match layer.get(Key::Set) {
+                Some(Value::Set(set)) => (**set).clone(),
+                _ => SetValues::default(),
+            };
+            match value {
+                Some(value) => set.0.insert(name, value.to_json()),
+                None => set.0.remove(&name),
+            };
+            layer.set(Key::Set, Value::Set(set.into()));
+        })
     }
 
     pub(super) fn set_part(
@@ -479,14 +514,7 @@ impl Draft {
                 // The use's own keys are for its outermost layer, but the
                 // name is what the component promises to keep.
                 match user.as_id() {
-                    Some(id) => self.change(id, |layer| {
-                        let mut set = match layer.get(Key::Set) {
-                            Some(Value::Set(set)) => (**set).clone(),
-                            _ => SetValues::default(),
-                        };
-                        set.0.insert(name.as_str().into(), value.to_json());
-                        layer.set(Key::Set, Value::Set(set.into()));
-                    })?,
+                    Some(id) => self.set_named(id, name.as_str().into(), key, Some(value))?,
                     None => self.set_part(user, key, Some(value))?,
                 }
             } else {
@@ -544,6 +572,9 @@ impl Draft {
         key: Key,
     ) -> Result<(), EditError> {
         if let Some(id) = user.as_id() {
+            if target == user {
+                return self.set_named(id, name.into(), key, None);
+            }
             self.change(id, |layer| {
                 if let Some(Value::Set(set)) = layer.get(Key::Set).cloned() {
                     let mut set = (*set).clone();
