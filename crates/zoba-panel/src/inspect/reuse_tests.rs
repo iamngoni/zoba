@@ -74,7 +74,7 @@ fn a_use_says_what_its_component_lets_it() {
     assert_eq!(panel.of.as_deref(), Some("Money row"));
     assert_eq!(panel.mark, Some(Mark::Use));
     let expected = [
-        "Money row",
+        "",
         "Label Rent",
         "Icon house",
         "Ground #FFFFFF, 100%",
@@ -135,7 +135,7 @@ fn a_use_shows_another_variant() {
     assert_eq!(table.panel().of.as_deref(), Some("Button"));
     assert_eq!(
         of_section(&mut table, "use"),
-        ["Button", "State [Idle]", "Size [Small]"]
+        ["", "State [Idle]", "Size [Small]"]
     );
     assert!(table.answer("variant.state", &Did::Chose(1)));
     assert_eq!(table.said("variant.state"), "State [Pressed]");

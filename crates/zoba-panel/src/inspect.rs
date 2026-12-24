@@ -374,6 +374,13 @@ impl fmt::Debug for Cell {
 }
 
 impl Cell {
+    /// The same on half a line.
+    #[must_use]
+    pub(crate) fn half(mut self) -> Self {
+        self.room = Room::Half;
+        self
+    }
+
     /// The change that an answer comes to. `None` when it means nothing here,
     /// such as a word where a number belongs.
     #[must_use]

@@ -21,7 +21,8 @@ use std::{
 
 use flate2::read::GzDecoder;
 use skia_safe::{
-    Font, Matrix, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, Rect as SkRect,
+    Font, Matrix, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, PathFillType,
+    Rect as SkRect,
 };
 use zoba_doc::{Icon, Node, Shape};
 use zoba_file::Pack;
@@ -411,6 +412,31 @@ impl Icons {
         let drawn = self.drawn.entry(key).or_insert(drawing.map(Arc::new));
         drawn.clone().map_or(Sketch::Unknown, Sketch::Ready)
     }
+}
+
+/// An icon as an SVG picture in black, for windows that show it themselves.
+/// Those of Material Symbols are in a font, which `fonts` may not have yet.
+#[must_use]
+pub fn icon_svg(pack: Pack, name: &str, weight: f32, fonts: &Fonts) -> Option<String> {
+    let found = look_up(pack, name)?;
+    let drawing = match family(found.pack) {
+        Some(family) => material(&found, family, weight, fonts)?,
+        None => packed(&found, weight),
+    };
+    let path = |path: &Path, opacity: f32| {
+        let rule = match path.fill_type() {
+            PathFillType::EvenOdd => "evenodd",
+            _ => "nonzero",
+        };
+        let data = path.to_svg();
+        format!("<path fill-rule=\"{rule}\" fill-opacity=\"{opacity}\" d=\"{data}\"/>")
+    };
+    let front = path(&drawing.front, 1.0);
+    let back = drawing.back.as_ref().map_or_default(|own| path(own, FAINT));
+    let side = drawing.side;
+    Some(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {side} {side}\">{back}{front}</svg>"
+    ))
 }
 
 /// The drawing of an icon that is part of Zoba.

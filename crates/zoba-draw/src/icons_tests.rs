@@ -371,3 +371,34 @@ fn no_two_icons_share_a_name() {
         }
     }
 }
+
+#[test]
+fn icons_can_be_svg_files() {
+    let fonts = Fonts::new(Symbols);
+    let svg = |pack: Pack, name: &str| icon_svg(pack, name, 400.0, &fonts);
+    let options = resvg::usvg::Options::default();
+    for (pack, name, side) in [
+        (Pack::Lucide, "house", 24.0),
+        (Pack::Feather, "github", 24.0),
+        (Pack::Phosphor, "heart-duotone", 256.0),
+        (Pack::MaterialRounded, "favorite", 960.0),
+    ] {
+        let svg = svg(pack, name).unwrap();
+        let tree = resvg::usvg::Tree::from_str(&svg, &options).unwrap();
+        assert!((tree.size().width() - side).abs() < 0.01, "{name}");
+        let drawn = tree.root().bounding_box();
+        assert!(
+            drawn.width() > side / 2.0 && drawn.width() <= side,
+            "{name}"
+        );
+    }
+    // The faint half is faint here too.
+    assert!(
+        svg(Pack::Phosphor, "heart-duotone")
+            .unwrap()
+            .contains("0.2")
+    );
+    assert_eq!(svg(Pack::Lucide, "no such icon"), None);
+    // Its font is on its way.
+    assert_eq!(svg(Pack::MaterialSharp, "favorite"), None);
+}

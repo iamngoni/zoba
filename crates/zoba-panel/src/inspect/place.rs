@@ -266,7 +266,30 @@ fn write_edge(topic: &Topic, edge: Edge, did: &Did) -> Option<Change> {
             return limit.put_all(&plain(number::read(words, None)?.max(0.0)));
         }
     }
-    resized(chosen, edge, |now| number::read(words, Some(now)))
+    let change = |now| number::read(words, Some(now));
+    settled(chosen, edge, change).or_else(|| resized(chosen, edge, change))
+}
+
+/// What hugs or fills, or follows a variable, and should be as big as it is
+/// now from now on. Its box doesn't change, only what it says.
+fn settled(chosen: &Chosen, edge: Edge, change: impl Fn(f64) -> Option<f64>) -> Option<Change> {
+    if !edge.is_size() {
+        return None;
+    }
+    let mut each = Vec::new();
+    for one in chosen.ones.iter() {
+        let now = edge.of(&chosen.rect(one)?);
+        let is_still = (change(now)? - now).abs() < 0.005;
+        if !is_still || one.kind == Kind::Group {
+            return None;
+        }
+        let size = (edge.key().name().to_owned(), plain(now));
+        each.push((one.path.clone(), JsonMap::from_iter([size])));
+    }
+    let says_more = |one: &One| said(one, edge) != Said::Number;
+    let thing = Arc::from(format!("the {}", edge.names().1));
+    let any = chosen.ones.iter().any(says_more);
+    any.then_some(Change::Keys { thing, each })
 }
 
 /// What a width or height can be besides a number.

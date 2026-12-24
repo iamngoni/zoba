@@ -28,7 +28,7 @@ use crate::{
         surface::{Hidden, Viewport},
         write::typed,
     },
-    look::{Look, paint},
+    look::{Look, Wearing, paint},
 };
 
 /// How long the caret can be seen, and then can't.
@@ -115,7 +115,7 @@ impl CanvasView {
             view.refresh(cx);
         })
         .detach();
-        cx.observe_global::<Look>(Self::refresh).detach();
+        cx.observe_global::<Wearing>(Self::refresh).detach();
         Self {
             board: None,
             watch: None,

@@ -18,4 +18,4 @@ mod write;
 
 pub use easel::Easel;
 pub use painter::{Brush, Sheet, Shown};
-pub use view::CanvasView;
+pub use view::{CanvasView, Wish};

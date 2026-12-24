@@ -127,6 +127,26 @@ fn sizes_have_words() {
 }
 
 #[test]
+fn the_size_something_has_now_can_be_kept() {
+    let mut table = table();
+    // It fills 380 of its frame, and that is what is typed.
+    table.pick(&["ful00001"]);
+    assert!(table.typed("w", "380"));
+    assert_eq!(table.keys("ful00001")["w"], json!(380));
+    // The same for what hugs, and for what follows a variable.
+    table.pick(&["row00001"]);
+    assert!(table.typed("h", "80"));
+    assert_eq!(table.keys("row00001")["h"], json!(80));
+    table.pick(&["one00001"]);
+    assert!(table.typed("w", "$column"));
+    assert!(table.typed("w", "320"));
+    assert_eq!(table.keys("one00001")["w"], json!(320));
+    // Each keeps its own when they differ.
+    table.pick(&["ful00001", "row00001"]);
+    assert!(table.typed("h", "fill") || table.typed("h", "hug"));
+}
+
+#[test]
 fn sizes_have_limits() {
     let mut table = table();
     table.pick(&["in000002"]);

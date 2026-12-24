@@ -17,6 +17,7 @@ use skia_safe::{
 use zoba_doc::{Rect, TextStyle, Words};
 use zoba_draw::{Artist, SetText};
 use zoba_file::Color;
+use zoba_view::Affine;
 
 /// The size of the letters of labels.
 const LETTERS: f32 = 11.0;
@@ -192,6 +193,41 @@ impl Easel<'_> {
         path.move_to(point(a)).line_to(point(b));
         path.line_to(point(c)).line_to(point(d)).close();
         self.shape(&path.detach(), pen, inside);
+    }
+
+    /// A line some way outside a box with round corners. `way` says where the
+    /// box is on the canvas.
+    pub fn ring(&self, way: &Affine, own: &Rect, radii: [f64; 4], far: f64, pen: Pen) {
+        // Sharp corners stay sharp.
+        let round = |radius: f64| if radius > 0.0 { radius + far } else { 0.0 };
+        let [a, b, c, _] = way.corners(own);
+        let is_upright = (a.1 - b.1).abs() < 0.01 && a.0 <= c.0 && a.1 <= c.1;
+        let zoom = way.scale();
+        if is_upright {
+            let place = |at: f64| self.crisp(at, pen.width);
+            let own = Box::new(
+                px(place(a.0 - far)),
+                px(place(a.1 - far)),
+                px(place(c.0 + far)),
+                px(place(c.1 + far)),
+            );
+            let radii = radii.map(|radius| {
+                let radius = px(round(radius * zoom));
+                Point::new(radius, radius)
+            });
+            self.canvas
+                .draw_rrect(RRect::new_rect_radii(own, &radii), &stroke(pen));
+            return;
+        }
+        let far = far / zoom.max(1e-6);
+        let round = |radius: f64| if radius > 0.0 { radius + far } else { 0.0 };
+        let radii = radii.map(|radius| {
+            let radius = px(round(radius));
+            Point::new(radius, radius)
+        });
+        let own = RRect::new_rect_radii(boxed(&own.grown(far)), &radii);
+        let path = Outline::rrect(own, None);
+        self.shape(&path.with_transform(&way.matrix()), pen, None);
     }
 
     pub fn area(&self, area: &Rect, pen: Pen, inside: Option<Color>) {

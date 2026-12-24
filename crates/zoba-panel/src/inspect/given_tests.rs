@@ -76,7 +76,7 @@ fn a_script_has_a_field_for_everything_it_takes() {
         "Shape [Bar]",
         "Photo",
         "Unit",
-        "Cut off what sticks out [ ]",
+        "Clip [ ]",
     ];
     assert_eq!(said, expected);
     assert_eq!(&*table.cell("inputs.count").about, "How many bars");

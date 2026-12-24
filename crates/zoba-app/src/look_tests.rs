@@ -75,14 +75,14 @@ fn a_window_is_as_dark_as_somebody_wants() {
 fn what_the_kit_draws_has_the_same_colours(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
-        assert_eq!(Look::of(cx), Look::light());
+        assert_eq!(*Look::of(cx), Look::light());
         for (wanted, look) in [
             (Wanted::Dark, Look::dark()),
             (Wanted::Light, Look::light()),
             (Wanted::Light, Look::light()),
         ] {
             wear(wanted, WindowAppearance::Light, cx);
-            assert_eq!(Look::of(cx), look);
+            assert_eq!(*Look::of(cx), look);
             assert_eq!(cx.theme().is_dark(), look.is_dark);
             assert_eq!(cx.theme().background, look.panel);
             assert_eq!(cx.theme().popover_foreground, look.text);

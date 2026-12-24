@@ -50,7 +50,7 @@ impl Agent {
     pub fn new(desk: &Desk, name: &str, project: Option<PathBuf>) -> Self {
         Self {
             desk: desk.clone(),
-            session: desk.engine().join(name),
+            session: desk.engine().join_from(name, project.as_deref()),
             project,
             benches: Mutex::default(),
         }

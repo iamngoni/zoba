@@ -11,6 +11,8 @@
 //! The greys have next to no hue, so that they don't change how the colours of
 //! a design look.
 
+use std::sync::LazyLock;
+
 use gpui_kit::{
     App, Global, Hsla, SharedString, WindowAppearance,
     component::{Theme, ThemeMode},
@@ -71,7 +73,14 @@ pub struct Look {
     pub shade: Hsla,
 }
 
-impl Global for Look {}
+static LIGHT: LazyLock<Look> = LazyLock::new(Look::light);
+static DARK: LazyLock<Look> = LazyLock::new(Look::dark);
+
+/// The look that every window has now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wearing(&'static Look);
+
+impl Global for Wearing {}
 
 impl Look {
     /// A light window.
@@ -126,8 +135,8 @@ impl Look {
 
     /// The look that is used now.
     #[must_use]
-    pub fn of(cx: &App) -> Self {
-        cx.try_global::<Self>().copied().unwrap_or_else(Self::light)
+    pub fn of(cx: &App) -> &'static Self {
+        cx.try_global::<Wearing>().map_or(&*LIGHT, |worn| worn.0)
     }
 
     /// The colours of what the hand shows over a design.
@@ -203,15 +212,12 @@ impl Wanted {
 
 /// Gives every window its colours.
 pub fn wear(wanted: Wanted, mac: WindowAppearance, cx: &mut App) {
-    let look = if wanted.is_dark(mac) {
-        Look::dark()
-    } else {
-        Look::light()
-    };
-    if cx.try_global::<Look>() == Some(&look) {
+    let look: &'static Look = if wanted.is_dark(mac) { &DARK } else { &LIGHT };
+    let worn = Wearing(look);
+    if cx.try_global::<Wearing>() == Some(&worn) {
         return;
     }
-    cx.set_global(look);
+    cx.set_global(worn);
     // The kit's menus, fields and tips look the same as everything else.
     Theme::update(cx, |theme| {
         theme.mode = if look.is_dark {

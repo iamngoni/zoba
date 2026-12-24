@@ -212,6 +212,11 @@ impl Board {
         result
     }
 
+    /// Asks the hand something, without doing anything with it.
+    pub fn look<R>(&mut self, look: impl FnOnce(&mut Hand) -> R) -> R {
+        look(&mut self.hand)
+    }
+
     /// Does one of the things in the menus.
     pub fn act(&mut self, act: Act, cx: &mut Context<Self>) {
         self.with(cx, |hand| hand.act(act));
@@ -441,10 +446,11 @@ impl Board {
             live: None,
             plays: frame.plays,
         });
+        let now = self.desk.engine().now();
         let others: Vec<Busy> = self
             .workers
             .iter()
-            .filter(|worker| !worker.who.is_user())
+            .filter(|worker| !worker.who.is_user() && worker.is_busy(now))
             .map(|worker| {
                 let name = worker.who.to_string();
                 Busy {

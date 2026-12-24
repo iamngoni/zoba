@@ -18,6 +18,7 @@ use zoba_file::{Color, Id, Kind, Path};
 use zoba_view::{Affine, View};
 
 use crate::{
+    crowd::Busy,
     drag::Drag,
     easel::{Easel, Hang, Pen, boxed, fill, label, number, px},
     frame::{Frame, Grip},
@@ -36,6 +37,8 @@ const ABOVE: f64 = 5.0;
 const NARROW: f64 = 28.0;
 /// How big the mark of a comment is.
 const PIN: f64 = 26.0;
+/// How far the line around what somebody is at is from it, in points.
+const AROUND: f64 = 2.0;
 /// How wide rulers are.
 pub(crate) const RULER: f64 = 20.0;
 
@@ -70,17 +73,6 @@ impl Default for Inks {
             scale: Color::rgb(0x8A, 0x8A, 0x86),
         }
     }
-}
-
-/// Somebody else at work, such as an agent.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Busy {
-    /// Who.
-    pub name: Arc<str>,
-    /// Their colour.
-    pub color: Color,
-    /// The layers they are at.
-    pub on: Vec<Id>,
 }
 
 /// What else there is to know before drawing.
@@ -151,29 +143,6 @@ struct Pin {
     at: (f64, f64),
     letter: String,
     color: Color,
-}
-
-/// Colours that can be told apart, for people and agents.
-const CROWD: [Color; 8] = [
-    Color::rgb(0xE8, 0x59, 0x0C),
-    Color::rgb(0x0C, 0x8C, 0x6A),
-    Color::rgb(0xC2, 0x25, 0x5C),
-    Color::rgb(0x1C, 0x7E, 0xD6),
-    Color::rgb(0x7A, 0x3F, 0xD9),
-    Color::rgb(0x5C, 0x94, 0x0D),
-    Color::rgb(0xB0, 0x6A, 0x00),
-    Color::rgb(0x0B, 0x72, 0x85),
-];
-
-impl Busy {
-    /// A colour for somebody, which is always the same for the same name.
-    #[must_use]
-    pub fn color_of(name: &str) -> Color {
-        let sum = name.bytes().fold(7_usize, |sum, letter| {
-            sum.wrapping_mul(31).wrapping_add(usize::from(letter))
-        });
-        CROWD[sum % CROWD.len()]
-    }
 }
 
 /// Whether a layer directly on a page has its name above it.
@@ -583,15 +552,24 @@ impl Hand {
     fn draw_other(&mut self, easel: &Easel<'_>, view: &View, busy: &Busy, inks: &Inks) {
         for id in &busy.on {
             let path = Path::from(*id);
-            let Some(corners) = self.corners(view, &path) else {
+            let Some(laid) = view.holder(&path) else {
                 continue;
             };
-            easel.quad(&corners, Pen::new(busy.color, 2.0), None);
+            let Some(placed) = laid.find(&path) else {
+                continue;
+            };
+            // Around the frame, so that the frame itself stays as it is.
+            let way = self.camera.way().after(&placed.way);
+            let radii = placed.node.radius.map(f64::from);
+            let pen = Pen::new(busy.color, 2.0);
+            easel.ring(&way, &placed.own(), radii, AROUND, pen);
+            let corners = way.corners(&placed.own());
             let right = corners.iter().map(|at| at.0).fold(f64::MIN, f64::max);
             let top = corners.iter().map(|at| at.1).fold(f64::MAX, f64::min);
             let set = label(&mut self.artist, &busy.name, 600.0, None);
-            let left = right - set.size.w - 9.0;
-            easel.tag(&set, (left, top - 3.0), Hang::Above, busy.color, inks.paper);
+            let at = (right - set.size.w - 9.0, top - AROUND - 4.0);
+            let ink = Busy::ink_on(busy.color, inks.paper);
+            easel.tag(&set, at, Hang::Above, busy.color, ink);
         }
     }
 
@@ -616,7 +594,7 @@ impl Hand {
             let set = label(&mut self.artist, &pin.letter, 700.0, None);
             let (x, y) = own.center();
             let at = (x - set.size.w / 2.0, y - set.size.h / 2.0);
-            easel.words(&set, at, inks.paper);
+            easel.words(&set, at, Busy::ink_on(pin.color, inks.paper));
         }
     }
 

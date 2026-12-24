@@ -59,7 +59,7 @@ pub(crate) struct Shared {
     opening: Mutex<()>,
     /// Libraries are linked one at a time, so the latest version stays.
     linking: Mutex<()>,
-    agents: Mutex<Vec<Author>>,
+    agents: Mutex<Vec<Member>>,
     listeners: Mutex<Vec<(u64, Listener)>>,
     front: Mutex<Option<Design>>,
     looked_for_libraries: Mutex<i64>,
@@ -122,6 +122,13 @@ impl fmt::Debug for Shared {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Shared")
     }
+}
+
+/// An agent that is connected.
+struct Member {
+    who: Author,
+    /// The folder it works in.
+    project: Option<PathBuf>,
 }
 
 impl Drop for Session {
@@ -284,6 +291,12 @@ impl Engine {
         self.0.sweep();
     }
 
+    /// What its clock says, in milliseconds since 1970.
+    #[must_use]
+    pub fn now(&self) -> i64 {
+        self.0.clock.now()
+    }
+
     /// Where it keeps things.
     #[must_use]
     pub fn places(&self) -> &Places {
@@ -310,8 +323,14 @@ impl Engine {
     /// gets a number.
     #[must_use]
     pub fn join(&self, name: &str) -> Session {
+        self.join_from(name, None)
+    }
+
+    /// The same for one that works in a project, which is a folder.
+    #[must_use]
+    pub fn join_from(&self, name: &str, project: Option<&Path>) -> Session {
         let mut agents = lock(&self.0.agents);
-        let is_taken = |name: &str| agents.iter().any(|agent| agent.to_string() == name);
+        let is_taken = |name: &str| agents.iter().any(|agent| agent.who.to_string() == name);
         let mut own = name.to_owned();
         let mut count = 1;
         while is_taken(&own) {
@@ -322,7 +341,10 @@ impl Engine {
             name: own.into(),
             session: IdMaker::default().next(|_| false).as_str().into(),
         };
-        agents.push(author.clone());
+        agents.push(Member {
+            who: author.clone(),
+            project: project.map(Path::to_owned),
+        });
         drop(agents);
         self.0.tell(&Event::Joined(author.clone()));
         Session {
@@ -334,7 +356,16 @@ impl Engine {
     /// The agents that are connected.
     #[must_use]
     pub fn agents(&self) -> Vec<Author> {
-        lock(&self.0.agents).clone()
+        let agents = lock(&self.0.agents);
+        agents.iter().map(|agent| agent.who.clone()).collect()
+    }
+
+    /// The folder an agent works in, when it said so.
+    #[must_use]
+    pub fn project_of(&self, who: &Author) -> Option<PathBuf> {
+        let agents = lock(&self.0.agents);
+        let own = agents.iter().find(|agent| agent.who == *who);
+        own.and_then(|agent| agent.project.clone())
     }
 
     /// The design the user is looking at.
@@ -564,7 +595,7 @@ impl Shared {
     }
 
     fn leave(&self, author: &Author) {
-        lock(&self.agents).retain(|agent| agent != author);
+        lock(&self.agents).retain(|agent| agent.who != *author);
         for design in self.designs() {
             design.release(author.key());
             design.forget(author);

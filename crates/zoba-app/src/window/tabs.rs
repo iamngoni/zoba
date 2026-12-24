@@ -1,0 +1,148 @@
+//
+//  Zoba
+//  tabs.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! The tabs at the top, one for each design.
+
+use gpui_kit::{
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, MouseButton, MouseDownEvent,
+    ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, prelude::FluentBuilder as _, px,
+};
+use zoba_hand::Busy;
+
+use super::Shell;
+use crate::{
+    keys::NewDesign,
+    look::{Look, paint},
+    ui::{known, press},
+};
+
+/// How tall the tabs are.
+pub const TALL: f32 = 40.0;
+/// Where the first tab starts, after the three buttons of the Mac.
+const START: f32 = 90.0;
+
+impl Shell {
+    pub(super) fn draw_tabs(
+        &self,
+        look: &'static Look,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let now = self.desk.engine().now();
+        let mut tabs = Vec::new();
+        for (at, (board, _)) in self.boards.iter().enumerate() {
+            let board = board.read(cx);
+            let worker = board
+                .workers()
+                .iter()
+                .find(|own| !own.who.is_user() && own.is_busy(now));
+            let dot = worker.map(|own| paint(Busy::color_of(&own.who.to_string())));
+            let title = board.title();
+            tabs.push(self.draw_tab(at, title, dot, look, cx));
+        }
+        let start = if window.is_fullscreen() { 12.0 } else { START };
+        div()
+            .id("tabs")
+            .flex()
+            .flex_none()
+            .h(px(TALL))
+            .pl(px(start))
+            .bg(look.chrome)
+            .border_b_1()
+            .border_color(look.line)
+            .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+                if event.click_count > 1 {
+                    window.titlebar_double_click();
+                } else {
+                    window.start_window_move();
+                }
+            })
+            .children(tabs)
+            .child(
+                div().flex().items_center().pl(px(8.0)).child(
+                    press::small("new", "plus", "A new design", cx)
+                        .size(px(24.0))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(Box::new(NewDesign), cx);
+                        }),
+                ),
+            )
+            .into_any_element()
+    }
+
+    fn draw_tab(
+        &self,
+        at: usize,
+        title: SharedString,
+        dot: Option<gpui_kit::Hsla>,
+        look: &'static Look,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let is_front = self.front == Some(at);
+        let id = SharedString::from(format!("tab/{at}"));
+        known(id.clone())
+            .group(id.clone())
+            .role(Role::Tab)
+            .aria_label(title.clone())
+            .aria_selected(is_front)
+            .relative()
+            .flex()
+            .min_w_0()
+            .max_w(px(240.0))
+            .items_center()
+            .gap(px(8.0))
+            // The line under the tabs doesn't go under this one.
+            .h(px(if is_front { TALL } else { TALL - 1.0 }))
+            .px(px(16.0))
+            .border_r_1()
+            .when(at == 0, gpui_kit::Styled::border_l_1)
+            .border_color(look.line)
+            .text_color(if is_front { look.text } else { look.mute })
+            .when(is_front, |own| own.bg(look.panel))
+            .when(!is_front, |own| {
+                own.hover(move |own| own.text_color(look.text))
+            })
+            .child(div().min_w_0().truncate().child(title))
+            .children(dot.map(|dot| div().flex_none().size(px(7.0)).rounded_full().bg(dot)))
+            .child(
+                press::small(
+                    SharedString::from(format!("tab/{at}/close")),
+                    "x",
+                    "Close",
+                    cx,
+                )
+                .absolute()
+                .right(px(2.0))
+                .size(px(16.0))
+                .bg(if is_front { look.panel } else { look.chrome })
+                .invisible()
+                .group_hover(id, gpui_kit::Styled::visible)
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |shell, _, window, cx| {
+                    cx.stop_propagation();
+                    shell.close(at, window, cx);
+                })),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |shell, _, window, cx| {
+                    cx.stop_propagation();
+                    if shell.front != Some(at) {
+                        shell.turn_to(at, window, cx);
+                    }
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |shell, _, window, cx| shell.close(at, window, cx)),
+            )
+            .into_any_element()
+    }
+}

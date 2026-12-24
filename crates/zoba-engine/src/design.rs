@@ -117,6 +117,8 @@ struct Desk {
     workers: Vec<Worker>,
     libraries: Vec<(Name, Design)>,
     backups: Backups,
+    /// When the file was last written, in milliseconds since 1970.
+    saved: i64,
     /// When the file was last looked at.
     looked: i64,
     /// When a save last went wrong.
@@ -152,6 +154,7 @@ impl Design {
         (state, notices): (State, Vec<Notice>),
     ) -> Self {
         let looked = clock.now();
+        let saved = disk.modified();
         Self(Arc::new(Open {
             id: state.now().doc.id(),
             clock,
@@ -167,6 +170,7 @@ impl Design {
                 workers: Vec::new(),
                 libraries: Vec::new(),
                 backups: Backups::of(room),
+                saved,
                 looked,
                 failed: None,
             }),
@@ -308,6 +312,18 @@ impl Design {
     #[must_use]
     pub fn is_saved(&self) -> bool {
         lock(&self.0.state).is_saved()
+    }
+
+    /// When its file was last written, in milliseconds since 1970.
+    #[must_use]
+    pub fn saved_at(&self) -> i64 {
+        lock(&self.0.desk).saved
+    }
+
+    /// When it was last copied to iCloud Drive, in milliseconds since 1970.
+    #[must_use]
+    pub fn backed_up_at(&self) -> Option<i64> {
+        lock(&self.0.desk).backups.made
     }
 
     /// Saves the design now. A file that was deleted is put back.
@@ -467,6 +483,7 @@ impl Design {
                 .map_err(|error| Trouble::Unsaved(error.to_string().into()))?;
         }
         lock(&self.0.state).given(doc, hash, revision, self.0.clock.now());
+        lock(&self.0.desk).saved = self.0.clock.now();
         later.push(Later::Tell(Event::Saved(self.clone())));
         Ok(true)
     }

@@ -47,7 +47,7 @@ pub use coat::Stir;
 pub use curve::{Bond, Curve, Knot, Near, Piece, Place, Spot, Strand};
 pub use export::{CantExport, Format, Shot, encode};
 pub use fonts::{FontSource, Fonts, NoSource, Supply, WeakFonts};
-pub use icons::{IconName, families, find_icons, icon};
+pub use icons::{IconName, families, find_icons, icon, icon_svg};
 pub use lean::Lean;
 pub use look::{Live, Look};
 pub use mesh::Net;

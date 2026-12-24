@@ -53,6 +53,17 @@ pub struct Worker {
     pub at: i64,
 }
 
+/// How long after a change somebody still counts as working.
+const BUSY: i64 = 3 * 60_000;
+
+impl Worker {
+    /// Whether they are likely to go on.
+    #[must_use]
+    pub const fn is_busy(&self, now: i64) -> bool {
+        now - self.at < BUSY
+    }
+}
+
 /// Something that happened.
 #[derive(Clone, Debug)]
 pub enum Event {

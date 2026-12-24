@@ -233,12 +233,12 @@ pub(super) fn section(chosen: &Chosen) -> Option<Section> {
         cells.push(padding);
         cells.push(spots(&chosen, own));
         if own == LayoutMode::Row {
-            let wrap = chosen.topic(Key::Wrap, "Go on in a new row when it is full", "wrapping");
-            cells.push(wrap.switch(false));
+            let wrap = chosen.topic(Key::Wrap, "Wrap", "wrapping");
+            cells.push(wrap.switch(false).half());
         }
     }
-    let clip = chosen.topic(Key::Clip, "Cut off what sticks out", "cutting off");
-    cells.push(clip.switch(false));
+    let clip = chosen.topic(Key::Clip, "Clip", "cutting off");
+    cells.push(clip.switch(false).half());
     Some(Section {
         id: "layout",
         title: Arc::from("Layout"),

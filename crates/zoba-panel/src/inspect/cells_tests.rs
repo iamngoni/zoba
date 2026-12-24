@@ -226,10 +226,10 @@ fn switches_picks_and_buttons() {
         ]}),
     ]);
     table.pick(&["one00001"]);
-    assert_eq!(table.said("wrap"), "Go on in a new row when it is full [ ]");
+    assert_eq!(table.said("wrap"), "Wrap [ ]");
     assert!(table.answer("wrap", &Did::Switched(true)));
     assert_eq!(table.keys("one00001")["wrap"], true);
-    assert_eq!(table.said("wrap"), "Go on in a new row when it is full [x]");
+    assert_eq!(table.said("wrap"), "Wrap [x]");
     assert!(!table.typed("wrap", "yes"));
 
     assert!(table.answer("blend", &Did::Chose(1)));

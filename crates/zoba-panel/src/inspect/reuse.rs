@@ -212,7 +212,8 @@ pub(super) fn of_use(chosen: &Chosen) -> Option<Section> {
     cells.extend(parts(chosen));
     (!cells.is_empty()).then(|| Section {
         id: "use",
-        title: component(chosen).unwrap_or_default(),
+        // The panel says what it is a use of above everything else.
+        title: Arc::from(""),
         adds: Vec::new(),
         cells,
     })

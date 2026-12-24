@@ -1,0 +1,151 @@
+//
+//  Zoba
+//  acts.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! What everything in the menus and on the keyboard does.
+
+use gpui_kit::{AppContext as _, Context, Div, InteractiveElement as _, Stateful, Window};
+use zoba_engine::Author;
+use zoba_hand::Act;
+
+use super::Shell;
+use crate::{board::Board, keys};
+
+impl Shell {
+    /// Hears everything from the menus.
+    pub(super) fn hear_actions(own: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        own.on_action(cx.listener(|shell, keys::Do(act), _, cx| shell.act(*act, cx)))
+            .on_action(cx.listener(|shell, keys::DoFromMenu(act), _, cx| shell.act(*act, cx)))
+            .on_action(cx.listener(|shell, keys::Take(kind), window, cx| {
+                shell.take(*kind, window, cx);
+            }))
+            .on_action(cx.listener(|shell, keys::TakeFromMenu(kind), window, cx| {
+                shell.take(*kind, window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &keys::Undo, _, cx| {
+                shell.with_board(cx, Board::undo);
+            }))
+            .on_action(cx.listener(|shell, _: &keys::Redo, _, cx| {
+                shell.with_board(cx, Board::redo);
+            }))
+            .on_action(cx.listener(|shell, _: &keys::FindLayer, window, cx| {
+                shell.has_panels = true;
+                shell
+                    .layers
+                    .update(cx, |layers, cx| layers.begin_to_find(window, cx));
+                cx.notify();
+            }))
+            .on_action(cx.listener(|shell, _: &keys::Rename, window, cx| {
+                let first = shell.board().and_then(|board| {
+                    let hand = board.read(cx).hand();
+                    hand.picked().first().cloned()
+                });
+                if let Some(path) = first {
+                    shell
+                        .layers
+                        .update(cx, |layers, cx| layers.begin_to_name(&path, window, cx));
+                }
+            }))
+            .on_action(cx.listener(|shell, _: &keys::Panels, _, cx| {
+                shell.has_panels = !shell.has_panels;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|shell, _: &keys::NextTab, window, cx| {
+                shell.turn_by(1, window, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &keys::PreviousTab, window, cx| {
+                shell.turn_by(-1, window, cx);
+            }))
+            .on_action(cx.listener(
+                |shell, _: &keys::CloseDesign, window, cx| match shell.front {
+                    Some(at) => shell.close(at, window, cx),
+                    None => window.remove_window(),
+                },
+            ))
+            .on_action(cx.listener(|shell, _: &keys::Save, _, cx| shell.save(cx)))
+            .on_action(|_: &keys::Minimize, window, _| window.minimize_window())
+    }
+
+    fn with_board(
+        &self,
+        cx: &mut Context<Self>,
+        work: impl FnOnce(&mut Board, &mut Context<Board>),
+    ) {
+        if let Some(board) = self.board() {
+            board.update(cx, work);
+        }
+    }
+
+    /// Does one of the things in the hand's list.
+    fn act(&self, act: Act, cx: &mut Context<Self>) {
+        self.canvas.update(cx, |canvas, cx| canvas.act(act, cx));
+    }
+
+    /// Takes a tool.
+    fn take(&mut self, kind: keys::Kind, window: &mut Window, cx: &mut Context<Self>) {
+        self.with_board(cx, |board, cx| {
+            board.with(cx, |hand| hand.take(kind.tool()));
+        });
+        self.go_home(window, cx);
+    }
+
+    fn turn_by(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.boards.len();
+        if let Some(at) = self.front.filter(|_| count > 1) {
+            let next = (at + count).saturating_add_signed(by) % count;
+            self.turn_to(next, window, cx);
+        }
+    }
+
+    fn save(&mut self, cx: &mut Context<Self>) {
+        let Some(board) = self.board().cloned() else {
+            return;
+        };
+        board.update(cx, |board, cx| {
+            board.with(cx, zoba_hand::Hand::keep_tried);
+        });
+        let design = board.read(cx).design().clone();
+        // Writing a big file takes a moment.
+        cx.spawn(async move |shell, cx| {
+            let saved = cx.background_spawn(async move { design.save() }).await;
+            let told = shell.update(cx, |shell, cx| {
+                if let Err(trouble) = saved {
+                    shell.say(format!("This wasn't saved: {trouble}."), true, cx);
+                }
+                cx.notify();
+            });
+            told.ok();
+        })
+        .detach();
+    }
+
+    /// Closes a tab. The design is saved first.
+    pub fn close(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((board, _)) = self.boards.get(at) else {
+            return;
+        };
+        let board = board.clone();
+        board.update(cx, |board, cx| {
+            board.with(cx, zoba_hand::Hand::keep_tried);
+        });
+        let design = board.read(cx).design().clone();
+        if let Err(trouble) = self.desk.engine().close(&design, &Author::User) {
+            self.say(format!("This stays open. {trouble}."), true, cx);
+            return;
+        }
+        drop(self.boards.remove(at));
+        self.layers
+            .update(cx, |layers, _| layers.forget(board.entity_id()));
+        let front = self.front.unwrap_or_default();
+        let next = if front > at || front == self.boards.len() {
+            front.saturating_sub(1)
+        } else {
+            front
+        };
+        self.turn_to(next, window, cx);
+    }
+}

@@ -117,6 +117,12 @@ impl Disk {
         })
     }
 
+    /// When it was written, in milliseconds since 1970.
+    pub const fn modified(&self) -> i64 {
+        let (seconds, parts) = self.stamp.modified;
+        seconds * 1000 + parts / 1_000_000
+    }
+
     /// Where the file is.
     pub fn path(&self) -> &Path {
         &self.path

@@ -1,0 +1,70 @@
+//
+//  Zoba
+//  ui.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! The small things the window is made of.
+
+pub mod ask;
+pub mod floats;
+pub mod follow;
+pub mod icon;
+pub mod press;
+pub mod swatch;
+pub mod tip;
+pub mod typist;
+
+use std::{cell::Cell, rc::Rc};
+
+use gpui_kit::{
+    Bounds, Div, ElementId, InteractiveElement as _, ParentElement as _, Pixels, Stateful,
+    Styled as _,
+    base::{ObservedElement, TestSupportExt as _},
+    canvas, div,
+};
+
+pub use self::icon::icon;
+
+/// Something with a name, by which tests find it.
+pub type Known = ObservedElement<Stateful<Div>>;
+
+/// An element with a name.
+pub fn known(id: impl Into<ElementId>) -> Known {
+    div().id(id).test_support()
+}
+
+/// Where something is in the window, once it has been drawn.
+#[derive(Clone, Debug, Default)]
+pub struct Spot(Rc<Cell<Bounds<Pixels>>>);
+
+impl Spot {
+    /// Where it is.
+    #[must_use]
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        self.0.get()
+    }
+
+    /// Goes into what it is about, which has to be `relative`.
+    #[must_use]
+    pub fn mark(&self) -> impl gpui_kit::IntoElement + use<> {
+        let own = self.0.clone();
+        canvas(move |bounds, _, _| own.set(bounds), |_, (), _, _| {})
+            .absolute()
+            .inset_0()
+    }
+}
+
+/// A thin line across.
+pub fn rule(cx: &gpui_kit::App) -> Div {
+    let look = crate::look::Look::of(cx);
+    div().h(gpui_kit::px(1.0)).flex_none().bg(look.line)
+}
+
+/// Takes the room that is left.
+#[must_use]
+pub fn rest() -> Div {
+    div().flex_1().children(None::<Div>)
+}

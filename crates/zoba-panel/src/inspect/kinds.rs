@@ -153,8 +153,8 @@ fn script(chosen: &Chosen) -> Option<Section> {
     };
     let own = chosen.agree(asset)??;
     let mut cells = given::cells(chosen, &own, &Way::from(Key::Inputs), false);
-    let clip = chosen.topic(Key::Clip, "Cut off what sticks out", "cutting off");
-    cells.push(clip.switch(false));
+    let clip = chosen.topic(Key::Clip, "Clip", "cutting off");
+    cells.push(clip.switch(false).half());
     Some(section("script", spoken(stem(&own)), cells))
 }
 

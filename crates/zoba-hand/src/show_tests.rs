@@ -310,13 +310,39 @@ fn others_are_seen_at_work() {
             ..plain()
         },
     );
-    assert_eq!(at(&image, 100.0, 40.0), color);
-    assert!(count(&image, Rect::new(140.0, 16.0, 60.0, 20.0), color) > 100);
-    assert_eq!(Busy::color_of("Claude"), Busy::color_of("Claude"));
-    let all: std::collections::HashSet<_> = ["Claude", "Codex", "Gemini", "Amp"]
-        .map(|name| format!("{:?}", Busy::color_of(name)))
-        .into();
-    assert!(all.len() > 1);
+    assert_eq!(at(&image, 100.0, 38.0), color, "above it");
+    assert_ne!(at(&image, 100.0, 40.0), color, "its own edge stays free");
+    assert_eq!(at(&image, 38.0, 38.0), color, "sharp corners stay sharp");
+    assert!(count(&image, Rect::new(140.0, 14.0, 60.0, 20.0), color) > 100);
+}
+
+#[test]
+fn the_line_around_somebodys_work_follows_its_corners() {
+    let mut round = rect("one00000", 60, 60, 160, 100);
+    round["radius"] = json!(30);
+    let mut turned = rect("two00000", 260, 60, 100, 100);
+    turned["radius"] = json!(20);
+    turned["rotate"] = json!(45);
+    let mut table = table(&[round, turned]);
+    let color = Color::rgb(12, 140, 106);
+    let others = [Busy {
+        name: "Claude".into(),
+        color,
+        on: vec!["one00000".parse().unwrap(), "two00000".parse().unwrap()],
+    }];
+    let showing = Showing {
+        others: &others,
+        ..plain()
+    };
+    let image = shot(&mut table, &showing);
+    assert_ne!(at(&image, 58.0, 58.0), color, "nothing in the corner");
+    // The middle of the round corner, two points outside the layer's own.
+    let far = 60.0 + 30.0 - 32.0 * std::f64::consts::FRAC_1_SQRT_2;
+    assert_eq!(at(&image, far, far), color);
+    assert_eq!(at(&image, 58.0, 110.0), color, "the left side");
+    // A quarter of a turn's half puts its top side at the upper right.
+    let side = 52.0 * std::f64::consts::FRAC_1_SQRT_2;
+    assert_eq!(at(&image, 310.0 + side, 110.0 - side), color);
 }
 
 #[test]

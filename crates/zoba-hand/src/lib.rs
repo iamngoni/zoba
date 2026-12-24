@@ -26,6 +26,7 @@
 
 mod acts;
 mod coat;
+mod crowd;
 mod cursor;
 mod drag;
 mod easel;
@@ -46,12 +47,13 @@ mod typing;
 
 pub use acts::{Act, Copied, Menu, Spot};
 pub use coat::Coat;
+pub use crowd::Busy;
 pub use cursor::Cursor;
 pub use event::{Button, Keys, Press};
 pub use frame::{Frame, Grip, Hold};
 pub use hand::{Deed, Hand, Made};
 pub use names::name_of;
-pub use show::{Busy, Extras, Inks, Showing};
+pub use show::{Extras, Inks, Showing};
 pub use tool::{Ready, Shape, Tool};
 pub use typing::{Step, Writing};
 

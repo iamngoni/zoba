@@ -131,6 +131,14 @@ fn agents_have_names_of_their_own() {
             "left Claude"
         ]
     );
+    // It is known where they work, when they say so.
+    let folder = Path::new("/Users/rudo/dueo");
+    let own = mac.engine.join_from("Claude", Some(folder));
+    assert_eq!(mac.engine.project_of(own.author()).as_deref(), Some(folder));
+    let other = mac.engine.join("Codex");
+    assert_eq!(mac.engine.project_of(other.author()), None);
+    assert_eq!(mac.engine.project_of(&USER), None);
+    drop((own, other));
     // One that outlives the engine is no trouble.
     let late = mac.engine.join("Late");
     let listening = mac.engine.listen(|_| {});

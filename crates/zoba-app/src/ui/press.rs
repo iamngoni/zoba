@@ -1,0 +1,139 @@
+//
+//  Zoba
+//  press.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! What one presses.
+
+use gpui_kit::{
+    App, ElementId, Hsla, InteractiveElement as _, ParentElement as _, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, prelude::FluentBuilder as _, px,
+};
+
+use super::{Known, icon, known, tip::tip};
+use crate::look::{FIELD, Look};
+
+/// A button of the tool strip.
+pub fn tool(
+    id: impl Into<ElementId>,
+    name: &str,
+    title: &'static str,
+    key: Option<String>,
+    is_on: bool,
+    cx: &App,
+) -> Known {
+    let look = Look::of(cx);
+    known(id)
+        .role(Role::Button)
+        .aria_label(title)
+        .aria_selected(is_on)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(px(32.0))
+        .h(px(30.0))
+        .rounded(px(7.0))
+        .map(|own| {
+            if is_on {
+                own.bg(look.pick).text_color(look.on_pick)
+            } else {
+                own.text_color(look.mute)
+                    .hover(move |own| own.bg(look.raise).text_color(look.text))
+            }
+        })
+        .tooltip(tip(title, key))
+        .child(icon(name, 17.0))
+}
+
+/// A small button with an icon, for the ends of rows and headings.
+pub fn small(
+    id: impl Into<ElementId>,
+    name: &str,
+    title: impl Into<SharedString>,
+    cx: &App,
+) -> Known {
+    keyed(id, name, title, None, cx)
+}
+
+/// The same for what a key does too.
+pub fn keyed(
+    id: impl Into<ElementId>,
+    name: &str,
+    title: impl Into<SharedString>,
+    key: Option<String>,
+    cx: &App,
+) -> Known {
+    let look = Look::of(cx);
+    let title = title.into();
+    known(id)
+        .role(Role::Button)
+        .aria_label(title.clone())
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(20.0))
+        .rounded(px(5.0))
+        .text_color(look.faint)
+        .hover(move |own| own.bg(look.over).text_color(look.text))
+        .tooltip(tip(title, key))
+        .child(icon(name, 13.0))
+}
+
+/// Words that do something.
+pub fn word(id: impl Into<ElementId>, words: impl Into<SharedString>, cx: &App) -> Known {
+    let look = Look::of(cx);
+    let words = words.into();
+    known(id)
+        .role(Role::Button)
+        .aria_label(words.clone())
+        .flex_none()
+        .text_color(look.faint)
+        .hover(move |own| own.text_color(look.text))
+        .child(words)
+}
+
+/// A button with words on it.
+pub fn button(id: impl Into<ElementId>, words: impl Into<SharedString>, cx: &App) -> Known {
+    let look = Look::of(cx);
+    faced(id, words, (look.raise, look.text), look.over)
+}
+
+/// The one somebody is most likely to press.
+pub fn main(id: impl Into<ElementId>, words: impl Into<SharedString>, cx: &App) -> Known {
+    let look = Look::of(cx);
+    faced(
+        id,
+        words,
+        (look.pick, look.on_pick),
+        look.pick.opacity(0.88),
+    )
+}
+
+fn faced(
+    id: impl Into<ElementId>,
+    words: impl Into<SharedString>,
+    (paper, ink): (Hsla, Hsla),
+    over: Hsla,
+) -> Known {
+    let words = words.into();
+    known(id)
+        .role(Role::Button)
+        .aria_label(words.clone())
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .gap(px(6.0))
+        .h(px(FIELD))
+        .px(px(12.0))
+        .rounded(px(7.0))
+        .bg(paper)
+        .text_color(ink)
+        .hover(move |own| own.bg(over))
+        .child(words)
+}

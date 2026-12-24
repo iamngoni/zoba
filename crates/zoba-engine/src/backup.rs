@@ -43,8 +43,11 @@ pub(crate) struct Backups {
     folder: Option<String>,
     /// The version that was copied last.
     pub revision: Option<u64>,
-    /// When, in milliseconds since 1970.
+    /// When it was last tried, in milliseconds since 1970.
     pub at: i64,
+    /// When the last copy was made.
+    #[serde(default)]
+    pub made: Option<i64>,
     /// Each copy, and the pictures it shows.
     copies: BTreeMap<String, Vec<String>>,
 }
@@ -79,6 +82,7 @@ impl Backups {
         next.copies.insert(name, pictures);
         next.revision = Some(design.revision);
         next.at = now;
+        next.made = Some(now);
         next.thin(&folder, day(now));
         fs::create_dir_all(room)?;
         write_whole(&room.join(LIST), &serde_json::to_vec_pretty(&next)?)?;

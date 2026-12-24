@@ -466,6 +466,10 @@ fn knows_what_is_selected_and_who_works_where() {
         (&workers[0].on, &*workers[0].what),
         (&card, "Adding the list")
     );
+    // Somebody who hasn't done anything for a while isn't at it any more.
+    let at = mac.engine.now();
+    assert!(workers[0].is_busy(at) && workers[0].is_busy(at + 179_000));
+    assert!(!workers[0].is_busy(at + 180_000));
     design.rest(claude.author());
     design.rest(claude.author());
     assert_eq!(design.workers(), []);
@@ -513,6 +517,35 @@ fn copies_go_to_icloud_every_ten_minutes_at_most() {
     mac.wait(600);
     assert_eq!(design.troubles(), []);
     assert_eq!(copies(), 1);
+}
+
+#[test]
+fn it_says_when_it_was_saved_and_copied() {
+    let mac = Mac::new();
+    let design = mac.create("bills.zob");
+    let first = design.saved_at();
+    assert_eq!(first, mac.clock.now());
+    assert_eq!(design.backed_up_at(), None);
+    mac.wait(5);
+    let copied = design.backed_up_at();
+    assert_eq!(copied, Some(mac.clock.now()));
+    assert_eq!(design.saved_at(), first, "nothing had changed");
+    update(&design, &USER, "card0001", json!({"x": 10}));
+    mac.wait(5);
+    assert_eq!(design.saved_at(), mac.clock.now());
+    assert_eq!(design.backed_up_at(), copied, "it isn't time yet");
+    // A copy is remembered, and a file says itself when it was written.
+    mac.engine.close(&design, &USER).unwrap();
+    let last = mac.clock.now();
+    let file = fs::File::options()
+        .write(true)
+        .open(mac.at("bills.zob"))
+        .unwrap();
+    let hour = std::time::Duration::from_secs(3_600);
+    file.set_modified(std::time::UNIX_EPOCH + hour).unwrap();
+    let design = mac.open("bills.zob");
+    assert_eq!(design.saved_at(), 3_600_000);
+    assert_eq!(design.backed_up_at(), Some(last));
 }
 
 #[test]
