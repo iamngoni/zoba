@@ -381,15 +381,65 @@ const TRIES: usize = 3;
 /// calls anything of its own this.
 const LAST: &str = "the last statement";
 
-/// The source with its last statement returned, for each place where that may
-/// start, the likeliest first. Those that make no sense don't compile: what is
-/// added has to fit between statements, and not in a string or a comment.
-fn last_returned(source: &str) -> Vec<String> {
-    let source = source.trim_end_matches(|letter: char| letter == ';' || letter.is_whitespace());
-    let mut starts = vec![0];
+/// Where a statement may start.
+struct Start {
+    /// Right after the one before.
+    at: usize,
+    /// Its first word, past blanks and comments.
+    word: Option<usize>,
+}
+
+/// What a statement declares, going by its first words. In brackets it would
+/// be an expression, which declares nothing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Declares {
+    Nothing,
+    /// A function, which is there from the start of the script.
+    Function,
+    Class,
+}
+
+impl Start {
+    fn declares(&self, source: &str) -> Declares {
+        let words = self.word.map_or("", |word| &source[word..]);
+        let after = |words: &str, word: &str| {
+            let rest = words.strip_prefix(word)?;
+            let is_whole =
+                !rest.starts_with(|next: char| next.is_alphanumeric() || "_$".contains(next));
+            is_whole.then(|| rest.trim_start().len())
+        };
+        let own = after(words, "async").map_or(words, |left| &words[words.len() - left..]);
+        if after(own, "function").is_some() {
+            Declares::Function
+        } else if after(words, "class").is_some() {
+            Declares::Class
+        } else {
+            Declares::Nothing
+        }
+    }
+
+    /// Whether the first `}` that closes everything is its end.
+    fn ends_at_brace(&self, source: &str) -> bool {
+        let is_block = self
+            .word
+            .is_some_and(|word| source[word..].starts_with('{'));
+        is_block || self.declares(source) != Declares::Nothing
+    }
+}
+
+/// The places where statements may start, the first one first.
+fn starts_of(source: &str) -> Vec<Start> {
+    let start = |at: usize| Start { at, word: None };
+    let mut starts = Vec::new();
+    let mut own = start(0);
     let mut depth = 0_i32;
     let mut letters = source.char_indices().peekable();
     while let Some((at, letter)) = letters.next() {
+        let is_comment =
+            letter == '/' && letters.peek().is_some_and(|(_, next)| "/*".contains(*next));
+        if !is_comment && !letter.is_whitespace() {
+            own.word.get_or_insert(at);
+        }
         match letter {
             '"' | '\'' | '`' => {
                 while let Some((_, inner)) = letters.next() {
@@ -419,21 +469,42 @@ fn last_returned(source: &str) -> Vec<String> {
                 // It may go on, as in `{…}.name` or `() => {…}` in a list.
                 let next = source[at + 1..].trim_start().chars().next();
                 let goes_on = next.is_none_or(|next| "([`.,?:+-*/%<>=&|^)]}".contains(next));
-                if depth == 0 && !goes_on {
-                    starts.push(at + 1);
+                if depth == 0 && (!goes_on || own.ends_at_brace(source)) {
+                    starts.push(std::mem::replace(&mut own, start(at + 1)));
                 }
             }
-            ';' if depth == 0 => starts.push(at + 1),
+            ';' if depth == 0 => starts.push(std::mem::replace(&mut own, start(at + 1))),
             _ => {}
         }
     }
+    starts.push(own);
+    starts
+}
+
+/// The source with its last statement returned, for each place where that may
+/// start, the likeliest first. Those that make no sense don't compile: what is
+/// added has to fit between statements, and not in a string or a comment.
+fn last_returned(source: &str) -> Vec<String> {
+    let mut starts = starts_of(source);
+    let mut end = source.len();
+    // Functions that are declared after everything else are there from the
+    // start, so the last statement is the one before them.
+    while let Some(last) = starts.pop_if(|own| {
+        own.word.is_none_or(|word| source[word..].starts_with(';'))
+            || own.declares(source) == Declares::Function
+    }) {
+        end = last.at;
+    }
     let starts = starts.into_iter().rev().take(TRIES);
     starts
-        .filter(|at| !source[*at..].trim().is_empty())
-        .map(|at| {
-            let (before, last) = source.split_at(at);
-            let end = if at == 0 { "" } else { ";" };
-            format!("{before}{end}return (globalThis[{LAST:?}] = 1, ({last}\n))")
+        .filter(|own| own.declares(source) == Declares::Nothing)
+        .map(|own| {
+            let (before, rest) = source.split_at(own.at);
+            let (last, after) = rest.split_at(end - own.at);
+            let last =
+                last.trim_end_matches(|letter: char| letter == ';' || letter.is_whitespace());
+            let gap = if own.at == 0 { "" } else { ";" };
+            format!("{before}{gap}return (globalThis[{LAST:?}] = 1, ({last}\n));{after}")
         })
         .collect()
 }

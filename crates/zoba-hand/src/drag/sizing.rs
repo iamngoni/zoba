@@ -31,7 +31,7 @@ use crate::{
 pub(crate) struct Sizing {
     base: Base,
     frame: Frame,
-    grip: Grip,
+    pub grip: Grip,
     parts: Vec<Part>,
     /// How far the pointer was from what it holds, in the box's own space.
     off: (f64, f64),

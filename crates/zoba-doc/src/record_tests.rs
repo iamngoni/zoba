@@ -6,7 +6,7 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use proptest::prelude::*;
+use proptest::{prelude::*, test_runner::RngSeed};
 use zoba_file::{AssetData, IdMaker};
 
 use super::*;
@@ -183,6 +183,11 @@ fn keeps_the_layers_of_a_filled_slot_in_order() {
 }
 
 proptest! {
+    #![proptest_config(ProptestConfig {
+        rng_seed: RngSeed::Fixed(24),
+        ..ProptestConfig::default()
+    })]
+
     /// Whatever is done to a design, its log gives every version again.
     #[test]
     fn a_log_gives_every_version(edits in edits(30), seed in any::<u64>()) {

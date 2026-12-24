@@ -43,7 +43,7 @@ pub(crate) struct Dye {
     base: Base,
     coat: Coat,
     swatch: Swatch,
-    knob: Knob,
+    pub knob: Knob,
     /// How the picture lies in the layer, when it is one.
     cut: Option<Cut>,
     /// Where the pointer went down on the canvas.

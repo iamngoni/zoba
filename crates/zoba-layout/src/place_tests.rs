@@ -28,7 +28,7 @@ fn resolved(json: &Json) -> Node {
         .expect("a layer to place")
 }
 
-fn placed(json: &Json) -> Node {
+pub(crate) fn placed(json: &Json) -> Node {
     let mut node = resolved(json);
     place(&mut node, &mut Plain::default());
     node
@@ -472,8 +472,21 @@ fn scripts_draw_once_their_size_is_known() {
     assert_eq!(script.children[1].rect, Rect::new(85.0, 37.5, 15.0, 12.5));
 }
 
+#[test]
+fn frames_on_a_shared_baseline_are_laid_out_like_any_other() {
+    let row = json!({"type": "row", "name": "R", "align": "baseline", "children": [
+        {"type": "grid", "name": "G", "columns": 1, "padding": 1, "children": [
+            {"name": "a", "w": 5, "h": 5}, {"name": "b", "w": 5, "h": 5}]},
+        {"type": "column", "name": "C", "w": 10, "h": 40, "padding": [20, 0, 0], "children": [
+            {"name": "c", "w": 4, "h": 10}, {"name": "d", "w": 4, "h": "fill"}]}]});
+    assert_eq!(
+        boxes(&row),
+        "R 0,0 17x40; G 0,28 7x12; a 1,1 5x5; b 1,6 5x5; C 7,0 10x40; c 0,20 4x10; d 0,30 4x10"
+    );
+}
+
 /// A tree of frames, texts and boxes.
-fn tree() -> impl Strategy<Value = Json> {
+pub(crate) fn tree() -> impl Strategy<Value = Json> {
     let side = prop_oneof![3 => (0..120u32).prop_map(|side| json!(side)), 2 => Just(json!("fill")), 2 => Just(json!("hug"))];
     let turn = prop_oneof![8 => Just(0), 1 => Just(90), 1 => -180..180i32];
     let limits = prop_oneof![6 => Just(json!({})), 1 => (0..50u32).prop_map(|least| json!({"minW": least, "minH": least})), 1 => (20..90u32).prop_map(|most| json!({"maxW": most, "maxH": most}))];

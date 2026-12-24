@@ -79,7 +79,7 @@ fn is_turned(node: &Node) -> bool {
 }
 
 /// Whether a frame places this child, rather than the child itself.
-const fn flows(parent: &Node, child: &Node) -> bool {
+pub(crate) const fn flows(parent: &Node, child: &Node) -> bool {
     !child.free && !matches!(parent.layout.mode, LayoutMode::Free)
 }
 
@@ -108,7 +108,7 @@ fn advance(parent: &Node, child: &Node, wide: bool) -> Option<f64> {
 }
 
 /// The least space around everything in a row or column.
-fn total(sizes: impl Iterator<Item = f64>, gap: f64) -> f64 {
+pub(crate) fn total(sizes: impl Iterator<Item = f64>, gap: f64) -> f64 {
     let (mut sum, mut count) = (0.0, 0_u32);
     for size in sizes {
         sum += size;
@@ -336,7 +336,7 @@ impl Placer<'_> {
     }
 
     /// How tall one line of a row is.
-    fn line_height(&mut self, node: &mut Node, line: Range<usize>) -> f64 {
+    fn line_height(&mut self, node: &Node, line: Range<usize>) -> f64 {
         let tallest = line
             .clone()
             .filter_map(|at| advance(node, &node.children[at], false))
@@ -349,12 +349,12 @@ impl Placer<'_> {
             if !flows(node, &node.children[at]) || node.children[at].h == Sizing::Fill {
                 continue;
             }
-            // Where its first line is depends on where things are in it.
-            let child = &mut node.children[at];
-            let (space, h) = ((child.rect.x, child.rect.y), child.rect.h);
-            self.give_height(child, h);
-            (child.rect.x, child.rect.y) = space;
-            let baseline = self.baseline(child);
+            // Where its first line is depends on where things are in it. They
+            // only get their places in the end, so this is tried on a copy.
+            let mut child = node.children[at].clone();
+            let h = child.rect.h;
+            self.give_height(&mut child, h);
+            let baseline = self.baseline(&child);
             above = above.max(baseline);
             below = below.max(child.rect.h - baseline);
         }
@@ -684,7 +684,7 @@ fn lines_of(node: &Node) -> Vec<Range<usize>> {
 }
 
 /// The cell of each child that is in the grid, and how many rows there are.
-fn cells_of(node: &Node) -> (Vec<Cell>, usize) {
+pub(crate) fn cells_of(node: &Node) -> (Vec<Cell>, usize) {
     let spans = node
         .children
         .iter()
@@ -813,4 +813,4 @@ fn place_line(
 
 #[cfg(test)]
 #[path = "place_tests.rs"]
-mod tests;
+pub(crate) mod tests;

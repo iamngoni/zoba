@@ -170,7 +170,7 @@ impl Hand {
     /// layout it changes places with what is beside it.
     pub fn nudge(&mut self, by: (f64, f64)) {
         let is_inside = self.is_in_points() && self.nudge_points(by);
-        if is_inside || self.nudge_paint(by) {
+        if is_inside || self.nudge_guide(by) || self.nudge_paint(by) {
             return;
         }
         let parts = self.parts();

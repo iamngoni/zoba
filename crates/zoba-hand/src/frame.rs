@@ -247,6 +247,18 @@ impl Frame {
     }
 }
 
+/// Which way a side or corner is from the middle of something, in degrees
+/// clockwise from the right. Corners count as those of a square.
+pub(crate) fn way_of(way: &Affine, grip: Grip) -> f64 {
+    let (from, to) = (
+        way.apply(0.0, 0.0),
+        way.apply(f64::from(grip.across), f64::from(grip.down)),
+    );
+    let angle = (to.1 - from.1).atan2(to.0 - from.0).to_degrees();
+    // Without the noise of sines, a flat line is flat.
+    (angle * 1e6).round() / 1e6
+}
+
 impl From<Rect> for Frame {
     fn from(rect: Rect) -> Self {
         Self {

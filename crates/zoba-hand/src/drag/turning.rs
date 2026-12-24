@@ -14,7 +14,7 @@ use zoba_file::{JsonMap, Path};
 
 use super::{moving::upright, neat, part::Part};
 use crate::{
-    frame::{Frame, Grip},
+    frame::{Frame, Grip, way_of},
     hand::{Base, Hand},
     pick,
 };
@@ -31,10 +31,12 @@ pub(crate) struct Turning {
     from: f64,
     /// How far they were turned already.
     start: f64,
+    /// Which way the corner was that somebody has hold of.
+    corner: f64,
 }
 
 impl Turning {
-    pub fn new(hand: &Hand, frame: &Frame, at: (f64, f64)) -> Self {
+    pub fn new(hand: &Hand, frame: &Frame, grip: Grip, at: (f64, f64)) -> Self {
         let base = hand.base();
         let picked = pick::outermost(&base.view, &hand.picked);
         let parts = Part::all(&base.view, hand.page, &picked);
@@ -49,7 +51,14 @@ impl Turning {
             parts,
             middle,
             start,
+            corner: way_of(&frame.way, grip),
         }
+    }
+
+    /// Which way that corner is now, in degrees clockwise from the right.
+    pub fn corner(&self, hand: &Hand) -> f64 {
+        let at = hand.pointer.unwrap_or_default();
+        self.corner + direction(self.middle, hand.camera.page(at)) - self.from
     }
 
     pub fn moved(&self, hand: &mut Hand, to: (f64, f64)) {

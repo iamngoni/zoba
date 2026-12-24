@@ -8,7 +8,7 @@
 
 use std::fmt::Write as _;
 
-use proptest::{collection::vec, prelude::*};
+use proptest::{collection::vec, prelude::*, test_runner::RngSeed};
 
 use super::*;
 
@@ -330,6 +330,11 @@ fn some_kind() -> impl Strategy<Value = (ScriptInputKind, String, Option<Input>,
 }
 
 proptest! {
+    #![proptest_config(ProptestConfig {
+        rng_seed: RngSeed::Fixed(24),
+        ..ProptestConfig::default()
+    })]
+
     /// Whatever is written down is read back.
     #[test]
     fn reads_what_was_written(all in vec((some_kind(), "[A-Z][a-z ]{0,20}[a-z]"), 0..6)) {

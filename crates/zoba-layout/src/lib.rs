@@ -26,12 +26,14 @@ mod flow;
 mod grid;
 mod place;
 mod share;
+mod space;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
 use zoba_doc::{Node, Rect, Words};
 
 pub use place::{NOTE_PADDING, note_words, place};
+pub use space::{Space, SpaceKind, spaces};
 
 /// How big some text is.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

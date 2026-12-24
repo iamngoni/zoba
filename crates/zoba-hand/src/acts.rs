@@ -249,6 +249,8 @@ acts! {
         Rulers = "Rulers", ["shift-r"], "guides measure show hide";
         /// The lines of guides, or none.
         Guides = "Guides", ["shift-g"], "rulers lines show hide";
+        /// The page without its guides.
+        NoGuides = "Remove all guides", [], "clear delete lines rulers";
         /// Lines between units when one is close, or none.
         UnitLines = "Pixel grid", ["cmd-'"], "unit lines show hide";
         /// Pins of comments, or none.
@@ -293,8 +295,9 @@ impl Hand {
             | Act::Guides
             | Act::UnitLines
             | Act::Comments => true,
+            Act::Remove => count > 0 || self.guide.is_some(),
+            Act::NoGuides => self.has_guides(),
             Act::Duplicate
-            | Act::Remove
             | Act::SelectRest
             | Act::SelectInside
             | Act::Group
@@ -411,6 +414,7 @@ impl Hand {
         match act {
             Act::Duplicate => self.duplicate(),
             Act::Remove if self.is_typing() => self.rub_out(crate::Step::Left),
+            Act::Remove if self.remove_guide() => {}
             Act::Remove if self.remove_points() || self.remove_stop() => {}
             Act::Remove => self.remove(),
             Act::SelectAll if self.is_typing() => self.select_text(),
@@ -501,6 +505,7 @@ impl Hand {
             Act::PreviousScreen => self.show_screen(-1),
             Act::Rulers => self.extras.rulers = !self.extras.rulers,
             Act::Guides => self.extras.guides = !self.extras.guides,
+            Act::NoGuides => self.clear_guides(),
             Act::UnitLines => self.extras.units = !self.extras.units,
             Act::Comments => self.extras.comments = !self.extras.comments,
         }

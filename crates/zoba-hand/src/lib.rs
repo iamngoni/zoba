@@ -26,10 +26,12 @@
 
 mod acts;
 mod coat;
+mod cursor;
 mod drag;
 mod easel;
 mod event;
 mod frame;
+mod guiding;
 mod hand;
 mod landing;
 mod names;
@@ -38,11 +40,13 @@ mod points;
 mod rich;
 mod show;
 mod snap;
+mod spacing;
 mod tool;
 mod typing;
 
 pub use acts::{Act, Copied, Menu, Spot};
 pub use coat::Coat;
+pub use cursor::Cursor;
 pub use event::{Button, Keys, Press};
 pub use frame::{Frame, Grip, Hold};
 pub use hand::{Deed, Hand, Made};

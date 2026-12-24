@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use proptest::prelude::*;
+use proptest::{prelude::*, test_runner::RngSeed};
 use serde_json::{Value as Json, json};
 use zoba_doc::{
     Document,
@@ -432,7 +432,7 @@ fn layers_get_the_same_space_between_them() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 48, rng_seed: RngSeed::Fixed(24), ..ProptestConfig::default() })]
 
     /// A frame that comes and goes leaves everything where it was.
     #[test]

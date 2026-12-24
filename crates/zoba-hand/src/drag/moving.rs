@@ -325,7 +325,8 @@ pub(crate) fn around(
         let beside = bounds.filter(|(node, bounds)| is_beside(node, bounds));
         around.boxes = beside.map(|(_, bounds)| bounds).collect();
     }
-    if let Some(page) = view.doc().page(hand.page) {
+    let page = view.doc().page(hand.page);
+    if let Some(page) = page.filter(|_| hand.extras.guides) {
         around.upright = page.guides.x.iter().copied().map(Real::get).collect();
         around.level = page.guides.y.iter().copied().map(Real::get).collect();
     }

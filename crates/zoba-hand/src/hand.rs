@@ -21,6 +21,7 @@ use crate::{
     drag::{Drag, Shows},
     event::{Button, Keys, Press},
     frame::{Frame, Handles, Hold},
+    guiding::{Guide, Guiding},
     names::mentioned,
     pick,
     points::Points,
@@ -116,6 +117,8 @@ pub struct Hand {
     pub(crate) points: Option<Points>,
     /// The paint that is being changed where it is.
     pub(crate) painting: Option<Painting>,
+    /// The guide that is selected, when no layer is.
+    pub(crate) guide: Option<Guide>,
     /// Keys somebody is still trying out.
     pub(crate) trying: Option<Trying>,
     /// Copies that were made, and what they are copies of.
@@ -163,6 +166,7 @@ impl Hand {
             typing: None,
             points: None,
             painting: None,
+            guide: None,
             trying: None,
             copied: None,
             again: None,
@@ -203,6 +207,7 @@ impl Hand {
         }
         self.settle_points();
         self.settle_coat();
+        self.settle_guide();
     }
 
     /// The design as it is shown: with the change that is being made.
@@ -347,6 +352,7 @@ impl Hand {
     /// Selects some layers and no others.
     pub fn pick(&mut self, picked: Vec<Path>) {
         self.picked = picked;
+        self.guide = None;
         self.forget_the_gone();
     }
 
@@ -384,6 +390,15 @@ impl Hand {
                 return;
             }
             self.stop_typing();
+        }
+        self.guide = None;
+        if self.is_under_ruler(press.at) {
+            let is_upright = self.ruler_at(press.at);
+            if let Some(is_upright) = is_upright.filter(|_| press.button == Button::Left) {
+                let own = Guiding::new(self, is_upright, None, press.at);
+                self.drag = Some(Drag::Guide(Box::new(own)));
+            }
+            return;
         }
         let has_space = press.keys.space && !is_typing;
         let pans = press.button == Button::Middle || has_space || self.tool == Tool::Hand;
@@ -431,6 +446,9 @@ impl Hand {
         self.pointer = Some(at);
         self.keys = keys;
         self.hovered = None;
+        if self.is_under_ruler(at) {
+            return;
+        }
         if self.points.is_some() {
             self.point_points(at);
             return;
@@ -443,7 +461,7 @@ impl Hand {
             return;
         }
         self.hovered = self.title_at(at);
-        if self.hovered.is_none() && self.hold_at(at).is_none() {
+        if self.hovered.is_none() && !self.is_on_handle(at) && self.guide_at(at).is_none() {
             let chain = self.chain(at);
             self.hovered = pick::meant(self.view(), &chain, &self.picked, keys.command);
         }
@@ -502,6 +520,17 @@ impl Hand {
     pub(crate) fn hold_at(&self, at: (f64, f64)) -> Option<Hold> {
         let frame = self.frame()?;
         frame.hold(&self.camera, at, &self.handles())
+    }
+
+    /// Whether a point of the canvas is on a handle of what is selected.
+    pub(crate) fn is_on_handle(&self, at: (f64, f64)) -> bool {
+        self.hold_at(at).is_some() || self.bar_at(at).is_some()
+    }
+
+    /// Whether a press would select whole layers.
+    pub(crate) fn is_selecting(&self) -> bool {
+        let is_inside = self.typing.is_some() || self.points.is_some() || self.painting.is_some();
+        self.tool == Tool::Move && !is_inside
     }
 
     /// Where a change that starts now starts from.
@@ -639,6 +668,7 @@ impl Hand {
         } else if self.painting.is_some() {
             self.stop_coat();
         } else if self.tool == Tool::Move {
+            self.guide = None;
             self.picked.clear();
         } else {
             self.take(Tool::Move);

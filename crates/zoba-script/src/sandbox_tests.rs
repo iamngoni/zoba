@@ -8,7 +8,7 @@
 
 use std::time::Instant;
 
-use proptest::prelude::*;
+use proptest::{prelude::*, test_runner::RngSeed};
 use serde_json::json;
 
 use super::*;
@@ -375,6 +375,31 @@ fn the_last_statement_can_be_the_result() {
 }
 
 #[test]
+fn functions_at_the_end_are_there_from_the_start() {
+    let helpers =
+        "\n\n// Helpers\nfunction twice(n) { return n * by; }\nasync function other() {}\n";
+    let main = "const by = 2; twice(4);";
+    assert_eq!(last(&format!("{main}{helpers}")), Some(json!(8)));
+    assert_eq!(
+        last(&format!("{main} twice(5);;{helpers};\n;")),
+        Some(json!(10))
+    );
+    assert_eq!(last(&format!("const by = 2;{helpers}")), None);
+    assert_eq!(last("function one() { return 1; }"), None);
+    assert_eq!(last("class A {}"), None);
+    assert_eq!(last("function one() { return 1; } one()"), Some(json!(1)));
+    // After a function there is always another statement.
+    assert_eq!(
+        last("let n = 0; function f() {}[1, 2].map((v) => v + 1)"),
+        Some(json!([2, 3]))
+    );
+    assert_eq!(last("let n = 1; { n = 2; } [n]"), Some(json!([2])));
+    // Words that only start like it are something else.
+    assert_eq!(last("const functions = 3; functions"), Some(json!(3)));
+    assert_eq!(last("const classes = 4; classes"), Some(json!(4)));
+}
+
+#[test]
 fn what_is_returned_on_purpose_is_told_apart() {
     let mut sandbox = sandbox();
     let mut ran = |source: &str, shows_last: bool| {
@@ -533,7 +558,7 @@ fn refuses_a_prelude_with_a_mistake() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 64, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 128, rng_seed: RngSeed::Fixed(24), ..ProptestConfig::default() })]
 
     /// Whatever is run, the next script isn't bothered by it.
     #[test]
@@ -556,6 +581,8 @@ proptest! {
             "print('a; b', n);", "print(`${n}; }`)\n", "// c; d {\n", "/* e; ( */", "{ const n2 = n; n = n2 + 3; }",
             "[1, 2].forEach((v) => { n += v; });", "function f() { return n; }", "n = f2(n);", "n\n", "({n});",
             "try { n.a.b; } catch (error) { n = 1; }", "if (n > 40) return n;", "'x\\'; y';",
+            "print(f());", "async function g() { return `}`; }", "class A { b() { return n; } }", "print(typeof g);",
+            "function* h(a = {}) { yield n; }", "functions = 3;", "do n += 1; while (n < 3)\n", "/* helpers */",
         ][..]), 0..9),
         gap in prop::sample::select(&["", " ", "\n"][..]),
     ) {

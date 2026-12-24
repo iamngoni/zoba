@@ -467,6 +467,7 @@ impl Hand {
                 easel.dot(at, 3.5, pen, inks.paper);
             }
         }
+        self.draw_spaces(easel, inks);
         self.draw_size(easel, &frame, color, inks);
     }
 
@@ -642,21 +643,6 @@ impl Hand {
             let at = px(self.camera.canvas((0.0, y)).1);
             easel.canvas.draw_line((0.0, at), (w, at), &paint);
             y += 1.0;
-        }
-    }
-
-    fn draw_guides(&self, easel: &Easel<'_>, inks: &Inks) {
-        let Some(page) = self.view().doc().page(self.page) else {
-            return;
-        };
-        let pen = Pen::new(inks.near.with_alpha(170), 1.0);
-        for x in &page.guides.x {
-            let at = self.camera.canvas((x.get(), 0.0)).0;
-            easel.line((at, 0.0), (at, self.size.1), pen);
-        }
-        for y in &page.guides.y {
-            let at = self.camera.canvas((0.0, y.get())).1;
-            easel.line((0.0, at), (self.size.0, at), pen);
         }
     }
 

@@ -583,3 +583,64 @@ fn a_picture_shows_where_it_is_cut_off() {
     table.start((200.0, 150.0), (180.0, 140.0), Keys::default());
     shot(&mut table, &plain());
 }
+
+#[test]
+fn a_layout_shows_the_handles_of_its_spaces() {
+    let boxed = |id: &str, w: i32| json!({"id": id, "type": "rect", "w": w, "h": 50, "fill": "#CFE7DD", "radius": 6});
+    let mut table = table(&[
+        json!({"id": "bills000", "type": "row", "x": 60, "y": 70, "w": 280,
+        "h": 140, "gap": 24, "padding": [20, 16], "fill": "#FFFFFF", "radius": 10,
+        "children": [boxed("one00000", 60), boxed("two00000", 60), boxed("three000", 60)]}),
+    ]);
+    table.pick(&["bills000"]);
+    let area = Rect::new(130.0, 100.0, 40.0, 80.0);
+    let image = shot(&mut table, &plain());
+    assert_eq!(
+        count(&image, area, INKS.near),
+        0,
+        "the pointer is elsewhere"
+    );
+    table.hand.point((250.0, 180.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 148.0, 140.0), INKS.near, "a gap");
+    assert_eq!(at(&image, 200.0, 80.0), INKS.near, "the padding above");
+    // Over one, both gaps are lit up, and it says how large they are.
+    table.hand.point((148.0, 140.0), Keys::default());
+    let lit = shot(&mut table, &plain());
+    assert!(count(&lit, area, INKS.near) > count(&image, area, INKS.near) + 100);
+    for x in [148.0, 232.0] {
+        assert_ne!(at(&lit, x - 6.0, 100.0), at(&image, x - 6.0, 100.0));
+    }
+    let alt = Keys {
+        alt: true,
+        ..Keys::default()
+    };
+    table.start((200.0, 80.0), (200.0, 96.0), alt);
+    let image = shot(&mut table, &plain());
+    assert_ne!(at(&image, 300.0, 200.0), INKS.paper, "the other side too");
+}
+
+#[test]
+fn guides_can_be_seen_and_taken_hold_of() {
+    let mut table = table(&[rect("card0000", 100, 60, 120, 80)]);
+    table.edit(|draft| {
+        let guides = json!({"guides": {"x": [300], "y": [200]}});
+        draft.update_page(crate::testing::page(), guides.as_object().unwrap())
+    });
+    table.hand.show_extras(Extras {
+        rulers: true,
+        ..Extras::default()
+    });
+    let column = |image: &Image, color| count(image, Rect::new(297.0, 100.0, 6.0, 50.0), color);
+    let image = shot(&mut table, &plain());
+    assert_eq!(column(&image, INKS.near), 0, "faint");
+    table.hand.point((301.0, 120.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert!(column(&image, INKS.near) > 100);
+    table.click((300.0, 120.0));
+    let image = shot(&mut table, &plain());
+    assert!(column(&image, INKS.pick) >= 100);
+    table.start((60.0, 10.0), (60.0, 141.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 350.0, 140.0), INKS.pick, "a new one");
+}

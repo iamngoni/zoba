@@ -36,10 +36,12 @@ use crate::{
     coat::Dye,
     event::{Button, Press},
     frame::{Grip, Hold},
+    guiding::Guiding,
     hand::{Deed, Hand, STILL},
     pick::{self, is_screen},
     points::{Pulling, Sketch},
     snap::Caught,
+    spacing::Spacing,
     tool::Tool,
     typing::{Marking, words_in},
 };
@@ -76,6 +78,10 @@ pub(crate) enum Drag {
     Sketch(Box<Sketch>),
     /// A gradient, a mesh or a picture is changed where it is.
     Dye(Box<Dye>),
+    /// A gap or some padding of a layout gets larger or smaller.
+    Space(Box<Spacing>),
+    /// A guide is moved, or pulled out of a ruler.
+    Guide(Box<Guiding>),
 }
 
 /// What there is to see of a drag, besides the change itself.
@@ -197,6 +203,14 @@ impl Drag {
                 own.moved(hand, to);
                 Self::Dye(own)
             }
+            Self::Space(mut own) => {
+                own.moved(hand, to);
+                Self::Space(own)
+            }
+            Self::Guide(mut own) => {
+                own.moved(hand, to);
+                Self::Guide(own)
+            }
         }
     }
 
@@ -227,6 +241,8 @@ impl Drag {
             Self::Pull(own) => own.end(hand),
             Self::Sketch(own) => own.end(hand),
             Self::Dye(own) => own.end(hand),
+            Self::Space(own) => own.end(hand),
+            Self::Guide(own) => own.end(hand),
         }
     }
 
@@ -237,6 +253,7 @@ impl Drag {
             Self::Move(own) => own.undone(hand),
             Self::Pull(own) => own.undone(hand),
             Self::Dye(own) => own.undone(hand),
+            Self::Guide(own) => own.undone(hand),
             Self::Rope { before, .. } => {
                 if let Some(points) = &mut hand.points {
                     points.picked = before;
@@ -312,6 +329,18 @@ impl Hand {
         }
         if is_left && let Some(comment) = self.comment_at(press.at) {
             self.tell(Deed::Read(comment));
+            return;
+        }
+        let is_plain = is_left && title.is_none() && press.clicks < 2 && !press.keys.command;
+        if is_plain && let Some(bar) = self.bar_at(press.at) {
+            let own = Spacing::new(self, bar.kind, press.at);
+            self.drag = own.map(|own| Drag::Space(Box::new(own)));
+            return;
+        }
+        if is_plain && let Some(guide) = self.guide_at(press.at) {
+            self.pick_guide(guide);
+            let own = Guiding::new(self, guide.is_upright, Some(guide.at), press.at);
+            self.drag = Some(Drag::Guide(Box::new(own)));
             return;
         }
         let view = Arc::clone(self.view());
@@ -442,7 +471,10 @@ impl Hand {
             Hold::Size(grip) => Some(Drag::Size(Box::new(Sizing::new(
                 self, frame, grip, press.at,
             )))),
-            Hold::Turn(_) => Some(Drag::Turn(Box::new(Turning::new(self, &frame, press.at)))),
+            Hold::Turn(grip) => {
+                let own = Turning::new(self, &frame, grip, press.at);
+                Some(Drag::Turn(Box::new(own)))
+            }
             Hold::Round(grip) => {
                 Rounding::new(self, frame, grip).map(|own| Drag::Round(Box::new(own)))
             }

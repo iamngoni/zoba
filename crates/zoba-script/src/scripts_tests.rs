@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use proptest::prelude::*;
+use proptest::{prelude::*, test_runner::RngSeed};
 use zoba_doc::{
     FillKind,
     testing::{PAGE, blank, id, map, path},
@@ -663,7 +663,7 @@ fn helps_with_charts() {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
+    #![proptest_config(ProptestConfig { cases: 48, rng_seed: RngSeed::Fixed(24), ..ProptestConfig::default() })]
 
     /// A curve through a chart's points never leaves the space between two
     /// neighbours, so it can't show a value that isn't there.
