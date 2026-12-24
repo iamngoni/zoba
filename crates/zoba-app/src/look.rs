@@ -259,6 +259,19 @@ fn ink(r: u8, g: u8, b: u8) -> Hsla {
     paint(Color::rgb(r, g, b))
 }
 
+/// A colour of the window, for a design.
+#[must_use]
+pub fn unpaint(ink: Hsla) -> Color {
+    let ink = gpui_kit::Rgba::from(ink);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "it is from 0 to 255"
+    )]
+    let byte = |own: f32| (own.clamp(0.0, 1.0) * 255.0).round() as u8;
+    Color::rgb(byte(ink.r), byte(ink.g), byte(ink.b)).with_alpha(byte(ink.a))
+}
+
 /// A colour of a design, for the window.
 #[must_use]
 pub fn paint(color: Color) -> Hsla {

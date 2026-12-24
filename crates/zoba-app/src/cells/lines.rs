@@ -12,19 +12,16 @@
 use std::{ops::Range, sync::Arc};
 
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement as _,
-    MouseButton, MouseDownEvent, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, accesskit::Toggled, div,
-    prelude::FluentBuilder as _, px, uniform_list,
+    AnyElement, ClickEvent, Context, Div, InteractiveElement as _, IntoElement as _, MouseButton,
+    MouseDownEvent, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, accesskit::Toggled, div, prelude::FluentBuilder as _, px, uniform_list,
 };
-use zoba_file::Color;
-use zoba_hand::Busy;
 use zoba_panel::inspect::{Cell, Did, Goes, Lead, Line, Section, Shows};
 
 use super::{Cells, Wish, draw::said, draw::switch, name_of};
 use crate::{
-    look::{FIELD, Look, ROW, SMALL, paint},
-    ui::{Known, icon, known, press, tip::tip, typist},
+    look::{FIELD, Look, ROW, SMALL},
+    ui::{Known, face::face_of, icon, known, press, tip::tip, typist},
 };
 
 /// How many lines of a list are shown before somebody wants to see them all.
@@ -213,17 +210,7 @@ impl Cells {
             .justify_center()
             .size(px(15.0));
         match line.lead {
-            Lead::Letter(letter, color) => {
-                let ink = Busy::ink_on(color, Color::WHITE);
-                place
-                    .rounded_full()
-                    .bg(paint(color))
-                    .text_color(paint(ink))
-                    .text_size(px(9.5))
-                    .font_weight(FontWeight::BOLD)
-                    .child(SharedString::from(letter.to_uppercase().to_string()))
-                    .into_any_element()
-            }
+            Lead::Letter(letter, color) => face_of(letter, color, 15.0).into_any_element(),
             Lead::Icon(name) => {
                 let place = place.text_color(look.faint).child(icon(name, 14.0));
                 if line.field.step.is_none() || line.field.is_off {

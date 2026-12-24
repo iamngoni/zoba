@@ -9,6 +9,7 @@
 //! The small things the window is made of.
 
 pub mod ask;
+pub mod face;
 pub mod floats;
 pub mod follow;
 pub mod icon;
@@ -34,6 +35,7 @@ pub fn init(cx: &mut gpui_kit::App) {
     typist::init(cx);
     seek::init(cx);
     crate::thread::init(cx);
+    crate::history::init(cx);
 }
 
 /// Something with a name, by which tests find it.

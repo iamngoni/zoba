@@ -20,15 +20,18 @@ use gpui_kit::{
 use jiff::tz::TimeZone;
 use zoba_engine::Note;
 use zoba_file::Id;
-use zoba_hand::{Act, Busy};
+use zoba_hand::{Act, Busy, YOU};
 use zoba_mcp::Desk;
-use zoba_panel::{inspect::Panel, when::when};
+use zoba_panel::{
+    inspect::{Goes, Panel},
+    when::when,
+};
 
 use crate::{
     board::Board,
     cells::{self, Cells, Source},
     keys::Export,
-    look::{Look, SIDE, paint},
+    look::{Look, SIDE, paint, unpaint},
     ui::{floats::Floats, known, press},
 };
 
@@ -209,18 +212,25 @@ impl Inspector {
             .as_ref()
             .map(|board| board.read(cx).desk().engine().now())?;
         let zone = TimeZone::system();
-        let rows = self.changes.iter().map(|note| {
+        let rows = self.changes.iter().enumerate().map(|(nth, note)| {
             let name = note.by.to_string();
             let (who, ink) = if note.by.is_user() {
-                ("You".to_owned(), look.text)
+                (YOU.to_owned(), look.text)
             } else {
-                let color = paint(Busy::color_of(&name));
-                (name, color)
+                let color = Busy::words_in(Busy::color_of(&name), unpaint(look.panel));
+                (name, paint(color))
             };
             let at = when(note.at / 1000, now / 1000, &zone);
-            let rest = format!(" {}, {at}", small_first(&note.what));
-            div()
+            let rest = format!(" {}, {at}", small_first(&note.says()));
+            let version = note.revision;
+            known(("last", nth))
+                .role(gpui_kit::Role::Link)
+                .aria_label(SharedString::from(format!("{who}{rest}")))
                 .flex()
+                .hover(|own| own.text_color(look.text))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    cx.emit(cells::Wish::Go(Goes::Change(version)));
+                }))
                 .child(
                     div()
                         .flex_none()

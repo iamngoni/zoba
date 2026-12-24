@@ -8,7 +8,7 @@
 
 //! Lets an agent look back, and go back.
 
-use zoba_engine::{Author, Design, NotMade, Undone, Version};
+use zoba_engine::{Author, Design, Lost, NotMade, Undone, Version};
 
 use super::{Run, Tool, when};
 use crate::{
@@ -18,16 +18,19 @@ use crate::{
 
 /// How many versions are listed when nobody says.
 const LISTED: usize = 25;
+/// What comes before the things that weren't taken back.
+const KEPT: &str = "This stayed, because it was changed since:";
 
 pub(super) const TOOL: Tool = Tool {
     name: "history",
     title: "Earlier versions",
     about: "\
 Every change is kept, with who made it. Alone it lists the latest ones. `undo` takes back your own \
-last change and `redo` makes it again; what others changed since stays. `name` marks how the design \
-is now, so that it is easy to find and is kept for good: do that before big changes. `restore` \
-brings back a version from the list, as a change of its own. `read` and `screenshot` can show an \
-earlier version without bringing it back.",
+last change and `redo` makes it again; with a `version` from the list, `undo` takes back just that \
+change, and everything since stays. `name` marks how the design is now, so that it is easy to find \
+and is kept for good: do that before big changes. `restore` makes the design as it was at a version, \
+as a change of its own. `read` and `screenshot` can show an earlier version without bringing it \
+back.",
     takes: r#"{
   "type": "object",
   "required": ["file"],
@@ -37,7 +40,7 @@ earlier version without bringing it back.",
     "steps": {"type": "number", "description": "How many changes to undo or redo. 1 without this"},
     "whose": {"type": "string", "description": "Undo somebody else's last change instead. Only when the user asks for it"},
     "name": {"type": "string", "description": "What to call the version, for `name`"},
-    "version": {"type": "number", "description": "The version to restore"},
+    "version": {"type": "number", "description": "The version to restore, to undo by itself or to name"},
     "before": {"type": "number", "description": "List the versions before this one"},
     "count": {"type": "number", "description": "How many to list"}
   }
@@ -55,6 +58,9 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
             Ok(list(design, before, most.clamp(1, 200)))
         }
         Some("undo") => {
+            if let Some(wanted) = args.count(&["version", "revision"])? {
+                return take_back(agent, design, revision(wanted));
+            }
             let steps = args.count(&["steps", "count"])?.unwrap_or(1).clamp(1, 100);
             let whose = args.text(&["whose", "by"])?;
             let whose = whose.map(|name| author(agent, design, &name)).transpose()?;
@@ -80,9 +86,12 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
         }
         Some("name") => {
             let name = args.need(&["name"], "what to call the version")?;
-            let named = design
-                .name_version(agent.author(), &name)
-                .map_err(|error| error.to_string())?;
+            let wanted = args.count(&["version", "revision"])?.map(revision);
+            let named = match wanted {
+                Some(wanted) => design.name_version_at(agent.author(), wanted, &name),
+                None => design.name_version(agent.author(), &name),
+            };
+            let named = named.map_err(|error| error.to_string())?;
             Ok(Reply::text(format!(
                 "Version {} is called \"{}\" now",
                 named.revision, named.name
@@ -93,17 +102,7 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
             let wanted = wanted.map(revision).ok_or_else(|| {
                 "`version` is missing. `history` alone lists the versions there are".to_owned()
             })?;
-            let old = design.version(wanted).map_err(|error| error.to_string())?;
-            let what = format!("Went back to version {wanted}");
-            let done = design.edit(agent.author(), &what, |now| {
-                let mut old = old.clone();
-                old.link(now.doc.linked().clone().into());
-                Ok::<_, String>(old)
-            });
-            let done = done.map_err(|error| match error {
-                NotMade::Failed(error) => error,
-                NotMade::Stopped(stopped) => stopped.to_string(),
-            })?;
+            let done = design.restore(agent.author(), wanted).map_err(why)?;
             Ok(Reply::text(done.made.map_or_else(
                 || format!("The design is as it was at version {wanted} already"),
                 |made| {
@@ -121,6 +120,31 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
     }
 }
 
+fn why(error: NotMade<Lost>) -> String {
+    match error {
+        NotMade::Failed(lost) => lost.to_string(),
+        NotMade::Stopped(stopped) => stopped.to_string(),
+    }
+}
+
+/// Takes back one change from the list.
+fn take_back(agent: &Agent, design: &Design, version: u64) -> Answer<Reply> {
+    let done = design.revert(agent.author(), version..=version);
+    let done = done.map_err(why)?;
+    let mut reply = Reply::default();
+    match done.made {
+        Some(made) => reply.say(&format!(
+            "{}. This is version {}",
+            made.note.what, made.note.revision
+        )),
+        None => reply.say(&format!(
+            "Nothing changed: there is nothing left of version {version} to take back"
+        )),
+    }
+    reply.list(KEPT, done.kept.iter().take(20));
+    Ok(reply)
+}
+
 /// Undoes or redoes a few steps, and says what they were.
 fn repeat(
     steps: usize,
@@ -135,10 +159,7 @@ fn repeat(
             "{verb}: {}. This is version {}",
             undone.made.note.what, undone.made.note.revision
         ));
-        reply.list(
-            "This stayed, because it was changed since:",
-            undone.kept.iter().take(20),
-        );
+        reply.list(KEPT, undone.kept.iter().take(20));
     }
     if reply.parts.is_empty() {
         reply.say(nothing);
@@ -208,7 +229,7 @@ fn list(design: &Design, before: Option<u64>, most: usize) -> Reply {
 fn line(version: &Version) -> String {
     let mut parts = vec![version.revision.to_string(), when(version.at)];
     if let Some(note) = &version.note {
-        parts.push(format!("{}: {}", note.by, note.what));
+        parts.push(format!("{}: {}", note.by, note.says()));
     }
     if let Some(name) = &version.name {
         parts.push(format!("called \"{name}\""));

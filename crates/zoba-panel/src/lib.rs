@@ -14,8 +14,10 @@
 
 pub mod inspect;
 pub mod number;
+pub mod past;
 pub mod rows;
 pub mod search;
+pub mod sight;
 pub mod tint;
 pub mod when;
 

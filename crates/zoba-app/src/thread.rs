@@ -25,15 +25,16 @@ use gpui_kit::{
     px,
 };
 use jiff::{Timestamp, Unit, tz::TimeZone};
-use zoba_file::{Color, Comment, Id, Reply};
-use zoba_hand::{Busy, Remark};
+use zoba_file::{Comment, Id, Reply};
+use zoba_hand::Remark;
 use zoba_panel::when::day_and_time;
 
 use crate::{
     board::Board,
-    look::{Look, SIZE, SMALL, paint},
+    look::{Look, SIZE, SMALL},
     ui::{
         Spot,
+        face::face,
         floats::{Floating, Floats, Leave, Place, open_menu},
         icon, known, press,
         tip::tip,
@@ -383,30 +384,16 @@ fn draw_reply(
     ends: Option<AnyElement>,
     look: &'static Look,
 ) -> AnyElement {
-    let color = Busy::color_of(&reply.by);
-    let letter = reply.by.chars().next().unwrap_or('?').to_uppercase();
     let then = reply.at.parse::<Timestamp>().ok();
     let then = then.map_or_default(|at| day_and_time(at.as_second(), now, zone));
     let words = SharedString::from(Arc::clone(&reply.text));
     let by = SharedString::from(Arc::clone(&reply.by));
-    let face = div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(px(18.0))
-        .rounded_full()
-        .bg(paint(color))
-        .text_color(paint(Busy::ink_on(color, Color::WHITE)))
-        .text_size(px(10.0))
-        .font_weight(FontWeight::BOLD)
-        .child(SharedString::from(letter.to_string()));
     known(("remark", at))
         .role(Role::ListItem)
         .aria_label(SharedString::from(format!("{by}: {words}")))
         .flex()
         .gap(px(8.0))
-        .child(face)
+        .child(face(&by, 18.0))
         .child(
             div()
                 .flex_1()

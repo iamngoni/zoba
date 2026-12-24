@@ -52,6 +52,41 @@ pub struct Note {
     pub turn: Turn,
 }
 
+/// What a change says that takes back another one.
+const TOOK: &str = "Took back";
+/// And one that makes it again.
+const BROUGHT: &str = "Brought back";
+
+/// What it is that was taken back, or brought back.
+fn within<'a>(says: &'a str, verb: &str) -> Option<&'a str> {
+    let rest = says.strip_prefix(verb)?.strip_prefix(" “")?;
+    rest.strip_suffix('”')
+}
+
+/// What to say of taking back a change that says this.
+pub(crate) fn took_back(says: &str) -> String {
+    if let Some(what) = within(says, TOOK) {
+        return format!("{BROUGHT} “{what}”");
+    }
+    let what = within(says, BROUGHT).unwrap_or(says);
+    format!("{TOOK} “{what}”")
+}
+
+impl Note {
+    /// What it did. Of a change that takes another one back, or makes it
+    /// again, [`Self::what`] is only what that one did.
+    #[must_use]
+    pub fn says(&self) -> Arc<str> {
+        match &self.turn {
+            Turn::Undo(_) | Turn::Back { .. } => took_back(&self.what).into(),
+            Turn::Redo(_) if within(&self.what, TOOK).is_none() => {
+                format!("{BROUGHT} “{}”", self.what).into()
+            }
+            Turn::New | Turn::More | Turn::Redo(_) => Arc::clone(&self.what),
+        }
+    }
+}
+
 /// How a change goes with its author's earlier ones.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

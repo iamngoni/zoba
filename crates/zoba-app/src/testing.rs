@@ -34,6 +34,8 @@ static STUDIO: LazyLock<Studio> = LazyLock::new(|| Studio::with(Stock::default()
 /// run on. They are gone when the test ends.
 pub(crate) struct Room {
     pub desk: Desk,
+    /// The time it is there, which only goes on when a test says so.
+    pub clock: Clock,
     pub folder: PathBuf,
     _kept: TempDir,
 }
@@ -43,8 +45,10 @@ impl Room {
         let kept = TempDir::new().unwrap();
         let folder = fs::canonicalize(kept.path()).unwrap();
         let places = Places::in_home(&folder.join("home"));
-        let engine = Engine::start(places, Clock::stopped_at(1_800_000_000)).unwrap();
+        let clock = Clock::stopped_at(1_800_000_000);
+        let engine = Engine::start(places, clock.clone()).unwrap();
         Self {
+            clock,
             desk: Desk::new(engine, STUDIO.clone()),
             folder,
             _kept: kept,
@@ -79,6 +83,24 @@ pub(crate) fn claude() -> Author {
         name: "Claude".into(),
         session: "one".into(),
     }
+}
+
+/// Another one.
+pub(crate) fn codex() -> Author {
+    Author::Agent {
+        name: "Codex".into(),
+        session: "two".into(),
+    }
+}
+
+/// Has somebody change keys of a layer, and says what that did.
+pub(crate) fn did(design: &Design, who: &Author, what: &str, layer: &str, keys: &Json) {
+    let done = design.edit(who, what, |now| {
+        let mut draft = Draft::new(&now.doc);
+        draft.update(&path(layer), &map(keys))?;
+        Ok::<_, EditError>(draft.finish().0)
+    });
+    assert!(done.unwrap().made.is_some(), "{what} changes nothing");
 }
 
 /// Has somebody change keys of a layer.

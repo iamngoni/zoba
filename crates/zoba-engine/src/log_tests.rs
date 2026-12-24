@@ -198,3 +198,32 @@ fn marks_say_what_the_file_may_hold() {
     };
     assert_eq!(marks, only);
 }
+
+#[test]
+fn a_change_says_what_it_did_to_another() {
+    let says = |what: &str, turn: Turn| {
+        let note = Note {
+            revision: 1,
+            at: 0,
+            by: Author::User,
+            what: what.into(),
+            turn,
+        };
+        note.says().to_string()
+    };
+    let back = || Turn::Back {
+        whose: "one".into(),
+        steps: 1,
+    };
+    assert_eq!(says("Moved it", Turn::New), "Moved it");
+    assert_eq!(says("Moved it", Turn::More), "Moved it");
+    assert_eq!(says("Moved it", Turn::Undo(1)), "Took back “Moved it”");
+    assert_eq!(says("Moved it", back()), "Took back “Moved it”");
+    assert_eq!(says("Moved it", Turn::Redo(1)), "Brought back “Moved it”");
+    // What takes something back can be taken back as well.
+    let took = "Took back “Moved it”";
+    assert_eq!(says(took, Turn::Undo(1)), "Brought back “Moved it”");
+    assert_eq!(says(took, Turn::Redo(1)), took);
+    assert_eq!(took_back("Brought back “Moved it”"), took);
+    assert_eq!(took_back(took), "Brought back “Moved it”");
+}

@@ -29,6 +29,10 @@ pub(crate) const NOW: i64 = 1_798_113_600;
 /// One studio for all tests, because each has a thread for every core.
 static STUDIO: LazyLock<Studio> = LazyLock::new(|| Studio::with(Stock::default()).unwrap());
 
+pub(crate) fn studio() -> Studio {
+    STUDIO.clone()
+}
+
 pub(crate) struct Table {
     pub hand: Hand,
     pub doc: Document,

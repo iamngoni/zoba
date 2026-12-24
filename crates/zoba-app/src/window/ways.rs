@@ -29,6 +29,7 @@ impl Shell {
             Goes::Comment(id) => self.read_comment(*id, window, cx),
             Goes::Library(name) => self.open_library(name, window, cx),
             Goes::File(name) => Self::choose_library(name.clone(), window, cx),
+            Goes::Change(version) => self.open_history(Some(*version), window, cx),
         }
     }
 

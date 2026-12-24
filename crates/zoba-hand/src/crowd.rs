@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 use zoba_file::{Color, Id};
 
+use crate::YOU;
+
 /// Somebody else at work, such as an agent.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Busy {
@@ -29,6 +31,9 @@ const KNOWN: [(&str, Color); 3] = [
     ("codex", Color::rgb(0x58, 0xBD, 0x92)),
     ("opencode", Color::rgb(0xD3, 0xB0, 0x4A)),
 ];
+
+/// The person at this Mac, in the blue of what they select.
+const OWN: Color = Color::rgb(0x3D, 0x7B, 0xFF);
 
 /// Colours that can be told apart, for everybody else.
 const CROWD: [Color; 8] = [
@@ -49,6 +54,9 @@ impl Busy {
     /// A colour for somebody, which is always the same for the same name.
     #[must_use]
     pub fn color_of(name: &str) -> Color {
+        if name == YOU {
+            return OWN;
+        }
         let spoken = name.to_lowercase();
         if let Some((_, color)) = KNOWN.iter().find(|(own, _)| spoken.starts_with(own)) {
             return *color;
@@ -57,6 +65,20 @@ impl Busy {
             sum.wrapping_mul(31).wrapping_add(usize::from(letter))
         });
         CROWD[sum % CROWD.len()]
+    }
+
+    /// A colour that words can have on this paper: the colour itself, or so
+    /// much darker or lighter that they can be read.
+    #[must_use]
+    pub fn words_in(color: Color, paper: Color) -> Color {
+        let end = if paper.luminance() > 0.4 {
+            INK
+        } else {
+            Color::WHITE
+        };
+        let steps = (0..=u8::MAX).step_by(16);
+        let mut all = steps.map(|step| end.with_alpha(step).over(color));
+        all.find(|own| own.contrast(paper) >= 4.5).unwrap_or(end)
     }
 
     /// The colour of words on a colour: `paper` where that can be read.

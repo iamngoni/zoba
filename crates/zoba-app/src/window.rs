@@ -10,6 +10,7 @@
 //! in the menus does.
 
 mod acts;
+mod ago;
 mod clip;
 pub(crate) mod files;
 mod finding;

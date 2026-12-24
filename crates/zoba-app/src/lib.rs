@@ -15,6 +15,7 @@ pub mod canvas;
 pub mod cells;
 pub mod connect;
 pub mod covers;
+pub mod history;
 pub mod home;
 pub mod inspector;
 pub mod keys;

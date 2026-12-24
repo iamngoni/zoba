@@ -50,6 +50,12 @@ fn it_says_who_changed_a_layer_last() {
     let all = told(&mut shot);
     assert_eq!(all[1], "Claude Changed something", "{all:?}");
     assert!(all[0].ends_with("Moved a rectangle"), "{all:?}");
+    // Each leads to what it did.
+    let label = shot.label(("last", 1_usize));
+    assert!(label.starts_with("Claude changed something, "), "{label}");
+    shot.click(("last", 1_usize));
+    assert_eq!(shot.label("history/title"), "Changed something");
+    shot.press("escape");
     // Without any layer it is about all of the design.
     shot.hand(|hand| hand.pick(Vec::new()));
     assert_eq!(told(&mut shot), all);

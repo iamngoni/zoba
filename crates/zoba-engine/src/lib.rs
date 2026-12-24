@@ -11,6 +11,7 @@
 mod backup;
 mod design;
 mod disk;
+mod earlier;
 mod engine;
 mod log;
 mod named;
@@ -28,7 +29,8 @@ mod tidy;
 mod trouble;
 mod who;
 
-pub use design::{Design, NotMade, Version};
+pub use design::{Design, NotMade};
+pub use earlier::{Reverted, Version};
 pub use engine::{Engine, Listening, Session};
 pub use log::{Note, Turn};
 pub use named::Named;

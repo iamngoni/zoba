@@ -109,6 +109,8 @@ pub enum Goes {
     Library(Name),
     /// The choice of another file for a library, or of the file of a new one.
     File(Option<Name>),
+    /// What was done to the design, from this version on.
+    Change(u64),
 }
 
 /// One thing that is shown and can be changed.

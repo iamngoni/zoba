@@ -931,7 +931,8 @@ fn history_can_be_gone_through() {
     assert!(said.starts_with("With names:\n- "), "{said}");
     assert!(said.contains("\"Good\", 15 Jan "), "{said}");
     assert!(said.contains("\nLatest first:\n- "), "{said}");
-    assert!(said.contains("Claude: Two, called \"Good\""), "{said}");
+    let line = "Claude: Brought back “Two”, called \"Good\"";
+    assert!(said.contains(line), "{said}");
     assert!(said.contains("` lists the ones before"), "{said}");
     let rest = ask(json!({"before": start + 2}));
     assert!(!rest.contains("Good"), "{rest}");
@@ -950,6 +951,28 @@ fn history_can_be_gone_through() {
     assert!(ask(json!({"action": "restore"})).starts_with("`version` is missing."));
     assert!(ask(json!({"action": "restore", "version": 999})).contains("999"));
     assert!(ask(json!({"action": "burn"})).starts_with("`action` is list, undo"));
+    // One change can be taken back by itself, wherever it is.
+    agent.run("update('Rent', {size: 40})");
+    let size = design.now().revision;
+    agent.run("update('Rent', {text: 'Water'})");
+    assert_eq!(
+        ask(json!({"action": "undo", "version": size})),
+        format!("Took back “Changed \"Rent\"”. This is version {}", size + 2)
+    );
+    let doc = design.now().doc;
+    let rent = doc.layer("rent0001".parse().unwrap()).unwrap().to_json();
+    assert_eq!((&rent["text"], rent.get("size")), (&json!("Water"), None));
+    let said = ask(json!({"action": "undo", "version": size}));
+    assert!(said.starts_with("Nothing changed: there is "), "{said}");
+    assert!(ask(json!({"action": "undo", "version": 999})).contains("999"));
+    assert_eq!(
+        ask(json!({"action": "name", "name": "Big", "version": size})),
+        format!("Version {size} is called \"Big\" now")
+    );
+    assert!(ask(json!({"count": 9})).contains("called \"Big\""));
+    ask(json!({"action": "undo", "steps": 3}));
+    let list = ask(json!({}));
+    assert!(list.contains("Claude: Brought back “Changed "), "{list}");
     // Somebody else's work is only undone when it is asked for.
     let codex = office.agent("Codex");
     codex.told(

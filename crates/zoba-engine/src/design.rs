@@ -13,7 +13,7 @@
 //! person in front of the window never hold each other up.
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::BTreeSet,
     fmt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
@@ -23,14 +23,12 @@ use zoba_doc::{Document, Draft, LibraryDocs};
 use zoba_file::{Id, Name};
 
 use crate::{
-    Author, Clock, Done, Edit, Event, Known, Lost, Made, Moment, Named, News, Note, Notice,
-    Selection, Stopped, Trouble, Undone, Worker,
+    Author, Clock, Done, Edit, Event, Known, Made, Moment, News, Notice, Selection, Stopped,
+    Trouble, Undone, Worker,
     backup::Backups,
     disk::{Disk, Look, settle},
     engine::Shared,
     log::Mark,
-    named,
-    past::Past,
     recorder::Base,
     rooms,
     shelf::{digest, text},
@@ -82,20 +80,6 @@ pub enum NotMade<E> {
     Stopped(Stopped),
 }
 
-/// A version in a design's history.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Version {
-    /// Its number.
-    pub revision: u64,
-    /// When it was made, in milliseconds since 1970.
-    pub at: i64,
-    /// The change that made it. Of old days only one version is kept,
-    /// without what led to it.
-    pub note: Option<Note>,
-    /// Its name, if it was given one.
-    pub name: Option<Arc<str>>,
-}
-
 /// How much a save may do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Saving {
@@ -134,10 +118,10 @@ enum Later {
 
 pub(crate) struct Open {
     id: Id,
-    clock: Clock,
+    pub(crate) clock: Clock,
     engine: Weak<Shared>,
     /// Never waits for the disk, except to write a line of the log.
-    state: Mutex<State>,
+    pub(crate) state: Mutex<State>,
     /// The file. Whoever reads or writes it has this, and takes it before
     /// `state`.
     disk: Mutex<Disk>,
@@ -685,132 +669,6 @@ impl Design {
             self.back_up(root, 0);
         }
         done
-    }
-
-    /// Where its history is.
-    fn room(&self) -> PathBuf {
-        lock(&self.0.state).recorder.folder().to_owned()
-    }
-
-    /// The versions before this one, or the latest, newest first.
-    #[must_use]
-    pub fn history(&self, before: Option<u64>, most: usize) -> Vec<Version> {
-        let before = before.unwrap_or(u64::MAX);
-        let room = self.room();
-        let names: HashMap<u64, Arc<str>> = named::all(&room)
-            .into_iter()
-            .map(|named| (named.revision, named.name))
-            .collect();
-        let version = |revision: u64, at: i64, note: Option<Note>| Version {
-            revision,
-            at,
-            name: names.get(&revision).cloned(),
-            note,
-        };
-        let of = |note: &Note| version(note.revision, note.at, Some(note.clone()));
-        let newest_first = |notes: &[Note]| -> Vec<Version> {
-            let notes = notes.iter().rev().filter(|note| note.revision < before);
-            notes.map(of).collect()
-        };
-        let (oldest, mut all) = {
-            let state = lock(&self.0.state);
-            let (oldest, notes) = state.notes();
-            (oldest, newest_first(notes))
-        };
-        let parts = Past::of(&room).map_or_default(|past| past.parts);
-        for (at, part) in parts.iter().enumerate().rev() {
-            if all.len() >= most {
-                break;
-            }
-            if part.from < oldest {
-                all.extend(newest_first(&Past::notes(part)));
-            }
-            // Nothing says what led to the first version there is, or to one
-            // that is all that is left of its day.
-            let led = at.checked_sub(1).is_some_and(|at| parts[at].log.is_some());
-            if !led && part.base.is_some() && part.from < before {
-                all.push(version(part.from, part.at, None));
-            }
-        }
-        all.truncate(most);
-        all
-    }
-
-    /// The latest changes of some layers, newest first. It may have to read
-    /// some of the history for this, which takes a moment.
-    #[must_use]
-    pub fn changes_of(&self, layers: &[Id], most: usize) -> Vec<Note> {
-        /// How much of the history is read. A part is a day, or 4 MB of one.
-        const PARTS: usize = 4;
-        let (mut all, oldest) = {
-            let state = lock(&self.0.state);
-            let concerns = |made: &&Made| made.delta.layers().any(|(id, _)| layers.contains(&id));
-            let own = state.since(0).rev().filter(concerns).take(most);
-            let own: Vec<Note> = own.map(|made| made.note.clone()).collect();
-            let first = state.since(0).next().map(|made| made.note.revision);
-            (own, first.unwrap_or(state.now().revision + 1))
-        };
-        let parts = if all.len() < most {
-            Past::of(&self.room()).map_or_default(|past| past.parts)
-        } else {
-            Vec::new()
-        };
-        let older = parts.iter().rev().filter(|part| part.from < oldest);
-        for part in older.take(PARTS) {
-            let own = Past::notes_about(part, layers).into_iter().rev();
-            all.extend(own.filter(|note| note.revision < oldest));
-            if all.len() >= most {
-                break;
-            }
-        }
-        all.truncate(most);
-        all
-    }
-
-    /// The design as it was at a version.
-    ///
-    /// # Errors
-    ///
-    /// Says when the history doesn't have it.
-    pub fn version(&self, revision: u64) -> Result<Document, Lost> {
-        let now = self.now();
-        if now.revision == revision {
-            return Ok(now.doc);
-        }
-        let past = Past::of(&self.room()).map_err(|_| Lost::Gone(revision))?;
-        past.version(revision)
-    }
-
-    /// Gives the version now a name, which keeps it for good.
-    ///
-    /// # Errors
-    ///
-    /// Says why it can't be written.
-    pub fn name_version(&self, by: &Author, name: &str) -> std::io::Result<Named> {
-        let now = self.now();
-        let named = Named {
-            revision: now.revision,
-            at: self.0.clock.now(),
-            name: name.into(),
-            by: by.clone(),
-        };
-        named::add(&self.room(), &now.doc, named.clone())?;
-        Ok(named)
-    }
-
-    /// Takes a version's name away. Says whether it had one.
-    ///
-    /// # Errors
-    ///
-    /// Says why it can't be written.
-    pub fn forget_name(&self, revision: u64) -> std::io::Result<bool> {
-        named::remove(&self.room(), revision)
-    }
-
-    /// The versions that have names, oldest first.
-    #[must_use]
-    pub fn named_versions(&self) -> Vec<Named> {
-        named::all(&self.room())
     }
 
     /// What the user has selected and is looking at.

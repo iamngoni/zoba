@@ -17,11 +17,7 @@ pub fn when(at: i64, now: i64, zone: &TimeZone) -> String {
     let (Some(at), Some(now)) = (zoned(at, zone), zoned(now, zone)) else {
         return String::new();
     };
-    let days = at
-        .date()
-        .until(now.date())
-        .map_or(0, |span| i64::from(span.get_days()));
-    match days {
+    match days_between(&at, &now) {
         // A clock that was set back doesn't make it tomorrow.
         ..=0 => at.strftime("%H:%M").to_string(),
         1 => at.strftime("Yesterday %H:%M").to_string(),
@@ -42,6 +38,33 @@ pub fn day_and_time(at: i64, now: i64, zone: &TimeZone) -> String {
         Some(at) => format!("{short}, {}", at.strftime("%H:%M")),
         None => short,
     }
+}
+
+/// The day something was on, over what was done then: `Today`, `Yesterday`,
+/// `Monday 21 December` in the last week, and else without the weekday.
+#[must_use]
+pub fn day(at: i64, now: i64, zone: &TimeZone) -> String {
+    let (Some(at), Some(now)) = (zoned(at, zone), zoned(now, zone)) else {
+        return String::new();
+    };
+    match days_between(&at, &now) {
+        ..=0 => "Today".to_owned(),
+        1 => "Yesterday".to_owned(),
+        2..=6 => at.strftime("%A %-d %B").to_string(),
+        _ if at.year() == now.year() => at.strftime("%-d %B").to_string(),
+        _ => at.strftime("%-d %B %Y").to_string(),
+    }
+}
+
+/// The time of day something was at.
+#[must_use]
+pub fn time(at: i64, zone: &TimeZone) -> String {
+    zoned(at, zone).map_or_default(|at| at.strftime("%H:%M").to_string())
+}
+
+fn days_between(at: &ZonedDateTime, now: &ZonedDateTime) -> i64 {
+    let span = at.date().until(now.date());
+    span.map_or(0, |span| i64::from(span.get_days()))
 }
 
 fn zoned(at: i64, zone: &TimeZone) -> Option<ZonedDateTime> {

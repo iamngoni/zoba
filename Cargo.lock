@@ -9807,6 +9807,7 @@ dependencies = [
  "serde_json",
  "zoba-doc",
  "zoba-draw",
+ "zoba-engine",
  "zoba-file",
  "zoba-hand",
  "zoba-script",
