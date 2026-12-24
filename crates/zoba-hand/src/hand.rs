@@ -16,12 +16,14 @@ use zoba_file::{Id, IdMaker, Kind, Path};
 use zoba_view::{Camera, Studio, View, Views};
 
 use crate::{
+    acts::Trying,
     drag::{Drag, Shows},
     event::{Button, Keys, Press},
     frame::{Frame, Handles, Hold},
     pick,
     show::Extras,
     tool::Tool,
+    typing::Typing,
 };
 
 /// How far the pointer may miss a thin line, in points.
@@ -65,6 +67,8 @@ pub enum Deed {
     Read(Id),
     /// Somebody wants to give a layer another name.
     Name(Id),
+    /// Something that is good to know about what was done.
+    Told(String),
     /// Something can't be done, and why.
     Refused(String),
 }
@@ -104,6 +108,13 @@ pub struct Hand {
     pub(crate) drag: Option<Drag>,
     pub(crate) shows: Shows,
     pub(crate) extras: Extras,
+    pub(crate) typing: Option<Typing>,
+    /// Keys somebody is still trying out.
+    pub(crate) trying: Option<Trying>,
+    /// Copies that were made, and what they are copies of.
+    pub(crate) copied: Option<(Vec<Path>, Vec<Path>)>,
+    /// What was last done again and again, to what, and as which group.
+    again: Option<(&'static str, Vec<Path>, Arc<str>)>,
     /// Knows how wide words are and how shapes go.
     pub(crate) artist: Artist,
     deeds: Vec<Deed>,
@@ -142,6 +153,10 @@ impl Hand {
             drag: None,
             shows: Shows::default(),
             extras: Extras::default(),
+            typing: None,
+            trying: None,
+            copied: None,
+            again: None,
             artist: Artist::new(studio.stock()),
             deeds: Vec::new(),
         }
@@ -158,14 +173,15 @@ impl Hand {
             self.page = page.id;
             self.picked.clear();
         }
-        if self.drag.is_none() {
+        if self.drag.is_none() && self.trying.is_none() {
             self.trial = None;
         }
         self.forget_the_gone();
+        self.settle_typing();
     }
 
     /// Lets go of layers that aren't there any more.
-    fn forget_the_gone(&mut self) {
+    pub(crate) fn forget_the_gone(&mut self) {
         let view = Arc::clone(self.view());
         let page = self.page;
         self.picked.retain(|path| is_there(&view, page, path));
@@ -204,6 +220,7 @@ impl Hand {
     /// Goes to another page.
     pub fn turn_to(&mut self, page: Id) {
         if self.page != page && self.now.doc().page(page).is_some() {
+            self.stop_typing();
             self.cancel();
             self.page = page;
             self.picked.clear();
@@ -293,6 +310,7 @@ impl Hand {
 
     /// Takes another tool.
     pub fn take(&mut self, tool: Tool) {
+        self.stop_typing();
         self.cancel();
         self.tool = tool;
         self.hovered = None;
@@ -329,13 +347,24 @@ impl Hand {
 
     /// A button goes down.
     pub fn press(&mut self, press: Press) {
+        self.keep_tried();
+        self.again = None;
         self.pointer = Some(press.at);
         self.keys = press.keys;
         if self.drag.is_some() {
             return;
         }
         self.shows = Shows::default();
-        let pans = press.button == Button::Middle || press.keys.space || self.tool == Tool::Hand;
+        let is_typing = self.typing.is_some();
+        if press.button == Button::Left && is_typing {
+            if let Some(marking) = self.press_text(press) {
+                self.drag = Some(Drag::Mark(marking));
+                return;
+            }
+            self.stop_typing();
+        }
+        let has_space = press.keys.space && !is_typing;
+        let pans = press.button == Button::Middle || has_space || self.tool == Tool::Hand;
         if pans && press.button != Button::Right {
             self.drag = Some(Drag::Pan { last: press.at });
         } else if press.button == Button::Right || self.tool == Tool::Move {
@@ -372,7 +401,8 @@ impl Hand {
         self.pointer = Some(at);
         self.keys = keys;
         self.hovered = None;
-        if self.tool != Tool::Move || self.comment_at(at).is_some() {
+        let is_busy = self.tool != Tool::Move || self.typing.is_some();
+        if is_busy || self.comment_at(at).is_some() {
             return;
         }
         self.hovered = self.title_at(at);
@@ -393,6 +423,7 @@ impl Hand {
         if let Some(drag) = self.drag.take() {
             drag.undone(self);
         }
+        self.trying = None;
         self.trial = None;
         self.shows = Shows::default();
         self.forget_the_gone();
@@ -489,11 +520,48 @@ impl Hand {
         what: impl Into<Arc<str>>,
         change: impl FnOnce(&mut Draft, &Views) -> Result<(), EditError>,
     ) -> bool {
+        self.stop_typing();
         self.cancel();
+        self.again = None;
+        self.change_in(what, None, change)
+    }
+
+    /// Makes a change of a kind that people make many of in a row, such as
+    /// moving something with the arrow keys. All of those are taken back as
+    /// one.
+    pub(crate) fn change_again(
+        &mut self,
+        kind: &'static str,
+        what: impl Into<Arc<str>>,
+        change: impl FnOnce(&mut Draft, &Views) -> Result<(), EditError>,
+    ) -> bool {
+        self.stop_typing();
+        self.cancel();
+        let group = match &self.again {
+            Some((own, picked, group)) if *own == kind && *picked == self.picked => {
+                Arc::clone(group)
+            }
+            _ => {
+                let group = new_group(kind);
+                self.again = Some((kind, self.picked.clone(), Arc::clone(&group)));
+                group
+            }
+        };
+        self.change_in(what, Some(group), change)
+    }
+
+    /// The same without giving up what is going on. Changes in a row with the
+    /// same group are taken back as one.
+    pub(crate) fn change_in(
+        &mut self,
+        what: impl Into<Arc<str>>,
+        group: Option<Arc<str>>,
+        change: impl FnOnce(&mut Draft, &Views) -> Result<(), EditError>,
+    ) -> bool {
         let base = self.base();
         match self.attempt(&base, change) {
             Ok(()) => {
-                self.keep(what, None);
+                self.keep(what, group);
                 self.forget_the_gone();
                 true
             }
@@ -504,9 +572,33 @@ impl Hand {
         }
     }
 
+    /// Gives up what is going on, one thing at a time: a drag, typing, a tool,
+    /// and last what is selected.
+    pub fn escape(&mut self) {
+        if self.drag.is_some() {
+            self.cancel();
+        } else if self.typing.is_some() {
+            self.stop_typing();
+        } else if self.tool == Tool::Move {
+            self.picked.clear();
+        } else {
+            self.take(Tool::Move);
+        }
+    }
+
     /// Says that something can't be done.
     pub(crate) fn refuse(&mut self, why: &EditError) {
         self.deeds.push(Deed::Refused(why.to_string()));
+    }
+
+    /// The same, in words of our own.
+    pub(crate) fn cannot(&mut self, why: impl Into<String>) {
+        self.deeds.push(Deed::Refused(why.into()));
+    }
+
+    /// Says something that is good to know.
+    pub(crate) fn told(&mut self, what: impl Into<String>) {
+        self.deeds.push(Deed::Told(what.into()));
     }
 
     pub(crate) fn tell(&mut self, deed: Deed) {
@@ -529,6 +621,12 @@ impl Hand {
             many => format!("{} layers", many.len()),
         }
     }
+}
+
+/// A name for changes that belong together.
+pub(crate) fn new_group(kind: &str) -> Arc<str> {
+    let id: Id = IdMaker::default().next(|_| false);
+    format!("{kind} {id}").into()
 }
 
 /// Whether a layer is on a page. One that is hidden still is.

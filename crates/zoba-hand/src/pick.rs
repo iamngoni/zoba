@@ -76,13 +76,21 @@ pub(crate) fn deeper(view: &View, chain: &[Path], picked: &[Path]) -> Option<Pat
 /// layer happens to everything in it anyway.
 pub(crate) fn outermost(view: &View, picked: &[Path]) -> Vec<Path> {
     let is_inside = |path: &Path| {
-        view.holder(path).is_some_and(|laid| {
+        if let Some(laid) = view.holder(path) {
             let line = laid.line(path);
-            let outer = line.len().saturating_sub(1);
-            line[..outer]
+            if !line.is_empty() {
+                let around = line[..line.len() - 1].iter();
+                let mut around = around.map(|placed| &placed.node.path);
+                return around.any(|outer| picked.contains(outer));
+            }
+        }
+        // What isn't shown is still in something.
+        let around = view.doc().above(path.first());
+        let mut around = around.map(|layer| Path::from(layer.id));
+        around.any(|outer| picked.contains(&outer))
+            || picked
                 .iter()
-                .any(|placed| picked.contains(&placed.node.path))
-        })
+                .any(|outer| outer != path && path.starts_with(outer))
     };
     picked
         .iter()

@@ -49,19 +49,26 @@ impl View {
     /// Where on a page there is room for something, with nothing else in it.
     #[must_use]
     pub fn room(&self, page: Id, room: &Room) -> (f64, f64) {
-        let mut tops = self.page(page);
-        let is_moving = |path: &Path| room.moving.contains(&path.first());
-        tops.retain(|top| !is_moving(&top.node.path));
         let near = room.near.as_ref().and_then(|path| {
             let holder = self.holder(path)?;
             Some(holder.find(path)?.bounds())
         });
-        let last = || tops.last().map(|top| top.node.bounds());
-        let Some(near) = near.or_else(last) else {
-            return (0.0, 0.0);
-        };
+        let tops = self.page(page).into_iter();
+        let last = tops
+            .filter(|top| !room.moving.contains(&top.node.path.first()))
+            .last();
+        let near = near.or_else(|| last.map(|top| top.node.bounds()));
+        near.map_or((0.0, 0.0), |near| self.room_beside(page, &near, room))
+    }
+
+    /// The same, next to a box instead of a layer.
+    #[must_use]
+    pub fn room_beside(&self, page: Id, near: &Rect, room: &Room) -> (f64, f64) {
+        let mut tops = self.page(page);
+        let is_moving = |path: &Path| room.moving.contains(&path.first());
+        tops.retain(|top| !is_moving(&top.node.path));
         let taken: Vec<Rect> = tops.iter().map(|top| top.node.bounds()).collect();
-        let (x, y) = beside(&near, room);
+        let (x, y) = beside(near, room);
         let mut found = Rect::new(x, y, room.w, room.h);
         // Each step leaves one of them behind for good, so this ends.
         while let Some(other) = taken

@@ -94,6 +94,18 @@ fn take_overrides(changes: &mut JsonMap, ids: &HashMap<Id, Id>) -> Option<Json> 
     Some(Json::Object(renamed.collect()))
 }
 
+impl Document {
+    /// How many layers deep a layer goes, counting itself.
+    pub(super) fn height_of(&self, id: Id) -> usize {
+        let mut deepest = 0;
+        self.walk_in(id, &mut |_, depth| {
+            deepest = deepest.max(depth + 1);
+            true
+        });
+        deepest + 1
+    }
+}
+
 impl Draft {
     /// Copies a layer with everything in it. Copying a component makes a use
     /// of it, unless `changes` says `component: true`. Copying a part of a
@@ -130,7 +142,7 @@ impl Draft {
                         .subtree(id)
                         .len()
                         .min(zoba_file::DEEPEST)
-                        .min(self.height(id)),
+                        .min(self.doc.height_of(id)),
                 )?;
                 // A new variant starts as a copy of another, in the same set.
                 let keeps = changes
@@ -219,16 +231,6 @@ impl Draft {
             self.copy(&child.into(), &new.into(), At::End, &JsonMap::new())?;
         }
         Ok(new)
-    }
-
-    /// How many layers deep a layer goes, counting itself.
-    fn height(&self, id: Id) -> usize {
-        let mut deepest = 0;
-        self.doc.walk_in(id, &mut |_, depth| {
-            deepest = deepest.max(depth + 1);
-            true
-        });
-        deepest + 1
     }
 
     /// Puts copies of a layer and everything inside it in the map, with new
@@ -352,7 +354,7 @@ impl Draft {
 
     /// Turns what is shown into plain layers of this file. The caller lists
     /// the outermost one.
-    fn flatten(&mut self, home: &Document, part: &Part<'_>, parent: &Path) -> Id {
+    pub(super) fn flatten(&mut self, home: &Document, part: &Part<'_>, parent: &Path) -> Id {
         let doc = &self.doc;
         let id = self.ids.next(|id| doc.knows(id));
         let mut layer = Layer::new(id, parent.clone(), part.layer.kind.clone());

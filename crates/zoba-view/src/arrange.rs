@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
-use zoba_doc::{At, Draft, EditError, Node, Rect, Sizing, Why};
+use zoba_doc::{At, Draft, EditError, Node, Rect, Shape, Sizing, Why};
 use zoba_file::{Id, JsonMap, Key, LayoutMode, Path, Pin, PinX, PinY, Value};
 
 use crate::{Affine, Laid, Views};
@@ -37,8 +37,19 @@ pub enum LineUp {
     End,
 }
 
+impl Axis {
+    /// The other one.
+    #[must_use]
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Across => Self::Down,
+            Self::Down => Self::Across,
+        }
+    }
+}
+
 /// A layer, as it was laid out.
-struct Found {
+pub(crate) struct Found {
     path: Path,
     id: Id,
     laid: Arc<Laid>,
@@ -51,26 +62,54 @@ struct Found {
 }
 
 impl Found {
-    fn node(&self) -> Option<&Node> {
+    pub(crate) fn node(&self) -> Option<&Node> {
         self.laid.find(&self.path).map(|placed| placed.node)
     }
 
     /// The box around it where it is placed, and on the page.
-    fn boxes(&self) -> (Rect, Rect) {
+    pub(crate) fn boxes(&self) -> (Rect, Rect) {
         self.laid.find(&self.path).map_or_default(|placed| {
             let around = Affine::of(placed.node).around(&placed.own());
             (around, placed.bounds())
         })
     }
+
+    /// Moves it, in the space it is placed in.
+    fn shift(&self, draft: &mut Draft, by: (f64, f64)) -> Result<(), EditError> {
+        if self.flows {
+            return Err(EditError::new(
+                Why::Place,
+                format!(
+                    "{} is placed by the layout of what it is in. Change that layout, or give the layer `place: \"free\"`",
+                    draft.called(&self.path)
+                ),
+            ));
+        }
+        let Some(node) = self.node() else {
+            return Ok(());
+        };
+        let keys = shifted(node, by);
+        if keys.is_empty() {
+            return Ok(());
+        }
+        draft.update(&self.path, &keys)
+    }
+
+    /// Moves it along the page, whichever way it is turned itself.
+    pub(crate) fn push(&self, draft: &mut Draft, (x, y): (f64, f64)) -> Result<(), EditError> {
+        let back = self.outside.back().unwrap_or_default();
+        let (from, to) = (back.apply(0.0, 0.0), back.apply(x, y));
+        self.shift(draft, (to.0 - from.0, to.1 - from.1))
+    }
 }
 
-fn union(boxes: impl IntoIterator<Item = Rect>) -> Rect {
+pub(crate) fn union(boxes: impl IntoIterator<Item = Rect>) -> Rect {
     let all = boxes.into_iter().reduce(|all, one| all.union(&one));
     all.unwrap_or_default()
 }
 
 /// A length without the noise that sums leave in it.
-fn neat(length: f64) -> Json {
+pub(crate) fn neat(length: f64) -> Json {
     json!((length * 1000.0).round() / 1000.0 + 0.0)
 }
 
@@ -118,7 +157,7 @@ pub fn shifted(node: &Node, (dx, dy): (f64, f64)) -> JsonMap {
 }
 
 impl Views {
-    fn look_up(&self, draft: &Draft, path: &Path) -> Result<Found, EditError> {
+    pub(crate) fn look_up(&self, draft: &Draft, path: &Path) -> Result<Found, EditError> {
         let doc = draft.doc();
         let id = path.last();
         let view = self.of(doc);
@@ -155,24 +194,7 @@ impl Views {
         path: &Path,
         (dx, dy): (f64, f64),
     ) -> Result<(), EditError> {
-        let found = self.look_up(draft, path)?;
-        if found.flows {
-            return Err(EditError::new(
-                Why::Place,
-                format!(
-                    "{} is placed by the layout of what it is in. Change that layout, or give the layer `place: \"free\"`",
-                    draft.called(path)
-                ),
-            ));
-        }
-        let Some(node) = found.node() else {
-            return Ok(());
-        };
-        let keys = shifted(node, (dx, dy));
-        if keys.is_empty() {
-            return Ok(());
-        }
-        draft.update(path, &keys)
+        self.look_up(draft, path)?.shift(draft, (dx, dy))
     }
 
     /// Lines layers up with each other, or a single one with what it is in.
@@ -210,7 +232,7 @@ impl Views {
             }
         };
         for (found, own) in found.iter().zip(&boxes) {
-            self.push(draft, found, axis, spot(&around) - spot(own))?;
+            found.push(draft, on(axis, spot(&around) - spot(own)))?;
         }
         Ok(())
     }
@@ -258,28 +280,56 @@ impl Views {
         let gap = gap.unwrap_or((end - start - sizes) / between);
         let mut at = start;
         for (found, (now, size)) in &found {
-            self.push(draft, found, axis, at - now)?;
+            found.push(draft, on(axis, at - now))?;
             at += size + gap;
         }
         Ok(())
     }
 
-    fn look_up_all(&self, draft: &Draft, paths: &[Path]) -> Result<Vec<Found>, EditError> {
+    pub(crate) fn look_up_all(
+        &self,
+        draft: &Draft,
+        paths: &[Path],
+    ) -> Result<Vec<Found>, EditError> {
         if paths.is_empty() {
             return Err(EditError::new(Why::Value, "there are no layers to move"));
         }
         paths.iter().map(|path| self.look_up(draft, path)).collect()
     }
 
-    /// Moves a layer along the page, whichever way it is turned itself.
-    fn push(&self, draft: &mut Draft, found: &Found, axis: Axis, by: f64) -> Result<(), EditError> {
-        let (x, y) = match axis {
-            Axis::Across => (by, 0.0),
-            Axis::Down => (0.0, by),
-        };
-        let back = found.outside.back().unwrap_or_default();
-        let (from, to) = (back.apply(0.0, 0.0), back.apply(x, y));
-        self.shift(draft, &found.path, (to.0 - from.0, to.1 - from.1))
+    /// Mirrors layers as they are seen, all of them about their middle.
+    ///
+    /// # Errors
+    ///
+    /// Says when one is hidden.
+    pub fn mirror(&self, draft: &mut Draft, paths: &[Path], axis: Axis) -> Result<(), EditError> {
+        let found = self.look_up_all(draft, paths)?;
+        let middle = union(found.iter().map(|found| found.boxes().1)).center();
+        let mirror = Affine::mirrored(axis, middle);
+        for found in &found {
+            let Some(placed) = found.laid.find(&found.path) else {
+                continue;
+            };
+            let node = placed.node;
+            let back = found.outside.back().unwrap_or_default();
+            let own = back.after(&mirror.after(&placed.way));
+            let (rotate, flip) = own.turned(node.flip);
+            let mut keys = JsonMap::from_iter([
+                ("rotate".to_owned(), neat(rotate)),
+                (
+                    "flip".to_owned(),
+                    flip.map_or(Json::Null, |flip| flip.word().into()),
+                ),
+            ]);
+            if !found.flows {
+                let (x, y) = own.apply(node.rect.w / 2.0, node.rect.h / 2.0);
+                let from = node.rect.center();
+                let by = (settle(x - from.0), settle(y - from.1));
+                keys.extend(shifted(node, by));
+            }
+            draft.update(&found.path, &keys)?;
+        }
+        Ok(())
     }
 
     /// Puts layers in a new frame or group, where they are now. `layer` says
@@ -421,6 +471,49 @@ impl Views {
         Ok(new)
     }
 
+    /// Turns a group into a frame around the same layers.
+    ///
+    /// # Errors
+    ///
+    /// Says when it isn't a group, or can't be changed.
+    pub fn enframe(&self, draft: &mut Draft, path: &Path) -> Result<(), EditError> {
+        let found = self.look_up(draft, path)?;
+        let group = found
+            .node()
+            .filter(|node| matches!(node.shape, Shape::Group { .. }));
+        let Some(group) = group else {
+            return Err(EditError::new(
+                Why::Place,
+                format!("{} isn't a group", draft.called(path)),
+            ));
+        };
+        let mut keys = JsonMap::from_iter([
+            ("type".to_owned(), json!("frame")),
+            ("combine".to_owned(), Json::Null),
+            ("w".to_owned(), neat(group.rect.w)),
+            ("h".to_owned(), neat(group.rect.h)),
+        ]);
+        // A group is where its layers are measured from, and a frame where it
+        // starts.
+        if !found.flows {
+            if group.pin.x == PinX::Left {
+                keys.insert("x".into(), neat(group.rect.x));
+            }
+            if group.pin.y == PinY::Top {
+                keys.insert("y".into(), neat(group.rect.y));
+            }
+        }
+        draft.update(path, &keys)?;
+        for child in &group.children {
+            let keys = JsonMap::from_iter([
+                ("x".to_owned(), neat(child.x + group.origin.0)),
+                ("y".to_owned(), neat(child.y + group.origin.1)),
+            ]);
+            draft.update(&child.path, &keys)?;
+        }
+        Ok(())
+    }
+
     /// Takes a frame or group away, and leaves what was in it where it is.
     ///
     /// # Errors
@@ -496,8 +589,21 @@ impl Views {
     }
 }
 
+/// A step along an axis.
+pub(crate) const fn on(axis: Axis, by: f64) -> (f64, f64) {
+    match axis {
+        Axis::Across => (by, 0.0),
+        Axis::Down => (0.0, by),
+    }
+}
+
+/// Nothing, when it is only the noise that turning leaves.
+fn settle(length: f64) -> f64 {
+    if length.abs() < 1e-6 { 0.0 } else { length }
+}
+
 /// Where a box starts along an axis, and how long it is.
-const fn along(rect: &Rect, axis: Axis) -> (f64, f64) {
+pub(crate) const fn along(rect: &Rect, axis: Axis) -> (f64, f64) {
     match axis {
         Axis::Across => (rect.x, rect.w),
         Axis::Down => (rect.y, rect.h),
@@ -513,9 +619,14 @@ fn place_in(draft: &Draft, parent: &Path, id: Id) -> usize {
 }
 
 /// The space there usually is between boxes that follow each other.
-fn gap_between(boxes: &[Rect], axis: Axis) -> f64 {
-    let mut gaps: Vec<f64> = boxes
-        .windows(2)
+pub(crate) fn gap_between(boxes: &[Rect], axis: Axis) -> f64 {
+    usual_gap([boxes], axis)
+}
+
+/// The same, over several lines of them.
+pub(crate) fn usual_gap<'a>(lines: impl IntoIterator<Item = &'a [Rect]>, axis: Axis) -> f64 {
+    let pairs = lines.into_iter().flat_map(|line| line.windows(2));
+    let mut gaps: Vec<f64> = pairs
         .map(|pair| {
             let ((start, size), (next, _)) = (along(&pair[0], axis), along(&pair[1], axis));
             (next - start - size).max(0.0)
@@ -526,11 +637,8 @@ fn gap_between(boxes: &[Rect], axis: Axis) -> f64 {
 }
 
 /// What boxes that follow each other are lined up by, across that.
-fn lined_up(boxes: &[Rect], axis: Axis) -> &'static str {
-    let across = match axis {
-        Axis::Across => Axis::Down,
-        Axis::Down => Axis::Across,
-    };
+pub(crate) fn lined_up(boxes: &[Rect], axis: Axis) -> &'static str {
+    let across = axis.other();
     let spread = |share: f64| {
         let spots = boxes.iter().map(|rect| {
             let (start, size) = along(rect, across);

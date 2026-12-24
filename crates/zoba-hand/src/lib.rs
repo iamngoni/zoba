@@ -24,6 +24,7 @@
     )
 )]
 
+mod acts;
 mod drag;
 mod easel;
 mod event;
@@ -31,15 +32,19 @@ mod frame;
 mod hand;
 mod landing;
 mod pick;
+mod rich;
 mod show;
 mod snap;
 mod tool;
+mod typing;
 
+pub use acts::{Act, Copied, Menu, Spot};
 pub use event::{Button, Keys, Press};
 pub use frame::{Frame, Grip, Hold};
 pub use hand::{Deed, Hand, Made};
 pub use show::{Busy, Extras, Inks, Showing};
 pub use tool::{Ready, Shape, Tool};
+pub use typing::{Step, Writing};
 
 #[cfg(test)]
 mod testing;

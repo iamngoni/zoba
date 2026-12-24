@@ -60,39 +60,10 @@ impl Turning {
         let step = if hand.keys.shift { STEP } else { 1.0 };
         let now = upright(((self.start + by) / step).round() * step);
         let by = now - self.start;
-        let _ = hand.attempt(&self.base, |draft, _| self.change(draft, by));
+        let _ = hand.attempt(&self.base, |draft, _| {
+            turned(draft, &self.parts, self.middle, by)
+        });
         hand.shows.says = Some(format!("{now}°"));
-    }
-
-    fn change(&self, draft: &mut Draft, by: f64) -> Result<(), EditError> {
-        for part in &self.parts {
-            let node = part.node();
-            let mut keys = JsonMap::new();
-            let own = if part.outside.is_mirrored() && self.parts.len() > 1 {
-                -by
-            } else {
-                by
-            };
-            keys.insert("rotate".into(), neat(upright(node.rotate + own)));
-            draft.update(&part.path, &keys)?;
-            if self.parts.len() == 1 {
-                continue;
-            }
-            // Together they turn about the middle of all of them.
-            let (x, y) = node.rect.center();
-            let (x, y) = part.outside.apply(x, y);
-            let (sin, cos) = by.to_radians().sin_cos();
-            let (x, y) = (x - self.middle.0, y - self.middle.1);
-            let (x, y) = (
-                self.middle.0 + x * cos - y * sin,
-                self.middle.1 + x * sin + y * cos,
-            );
-            let (x, y) = part.outside.back().unwrap_or_default().apply(x, y);
-            let Rect { w, h, .. } = node.rect;
-            let to = Rect::new(x - w / 2.0, y - h / 2.0, w, h);
-            part.put(draft, &to, (false, false))?;
-        }
-        Ok(())
     }
 
     pub fn end(self, hand: &mut Hand) {
@@ -100,6 +71,39 @@ impl Turning {
         let what = format!("Turned {}", hand.called(&paths));
         hand.keep(what, None);
     }
+}
+
+/// Turns layers by so many degrees about a point of the page.
+pub(crate) fn turned(
+    draft: &mut Draft,
+    parts: &[Part],
+    middle: (f64, f64),
+    by: f64,
+) -> Result<(), EditError> {
+    for part in parts {
+        let node = part.node();
+        let mut keys = JsonMap::new();
+        let own = if part.outside.is_mirrored() && parts.len() > 1 {
+            -by
+        } else {
+            by
+        };
+        keys.insert("rotate".into(), neat(upright(node.rotate + own)));
+        draft.update(&part.path, &keys)?;
+        if parts.len() == 1 {
+            continue;
+        }
+        let (x, y) = node.rect.center();
+        let (x, y) = part.outside.apply(x, y);
+        let (sin, cos) = by.to_radians().sin_cos();
+        let (x, y) = (x - middle.0, y - middle.1);
+        let (x, y) = (middle.0 + x * cos - y * sin, middle.1 + x * sin + y * cos);
+        let (x, y) = part.outside.back().unwrap_or_default().apply(x, y);
+        let Rect { w, h, .. } = node.rect;
+        let to = Rect::new(x - w / 2.0, y - h / 2.0, w, h);
+        part.put(draft, &to, (false, false))?;
+    }
+    Ok(())
 }
 
 /// Which way one point is from another, in degrees clockwise from the right.

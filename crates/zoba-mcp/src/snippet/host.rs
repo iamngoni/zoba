@@ -9,14 +9,14 @@
 //! Does what a snippet asks for, on a draft of the design.
 
 use std::{
-    path::{Component, Path as FilePath, PathBuf},
+    path::{Path as FilePath, PathBuf},
     sync::Arc,
 };
 
 use serde_json::{Value as Json, json};
 use zoba_doc::{At, Delta, Document, Draft, EditError, LibraryDocs, Users};
 use zoba_engine::Selection;
-use zoba_file::{Asset, AssetData, AssetId, Id, JsonMap, Path};
+use zoba_file::{Asset, AssetData, AssetId, Id, JsonMap, Path, relative};
 use zoba_script::Host;
 use zoba_view::{Axis, LineUp, Room, Side, Views};
 
@@ -963,26 +963,6 @@ pub(crate) fn mime_of(name: &str, text: &str) -> &'static str {
         }
         _ => "text/javascript",
     }
-}
-
-/// The way from a folder to a file, so that both can move together.
-fn relative(folder: &FilePath, file: &FilePath) -> String {
-    let parts = |path: &FilePath| -> Vec<String> {
-        path.components()
-            .filter(|part| !matches!(part, Component::CurDir))
-            .map(|part| part.as_os_str().to_string_lossy().to_string())
-            .collect()
-    };
-    let (from, to) = (parts(folder), parts(file));
-    let same = from.iter().zip(&to).take_while(|(one, other)| one == other);
-    let same = same.count();
-    // Only the disk itself is the same.
-    if same <= 1 {
-        return file.display().to_string();
-    }
-    let up = std::iter::repeat_n("..", from.len() - same);
-    let down = to[same..].iter().map(String::as_str);
-    up.chain(down).collect::<Vec<_>>().join("/")
 }
 
 impl Host for Hands<'_> {

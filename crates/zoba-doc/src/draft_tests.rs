@@ -1999,3 +1999,89 @@ fn a_layer_described_in_json_takes_the_place_of_another() {
     let gone = draft.replace_json(&path("gone0001"), &json!({"type": "rect"}));
     assert!(gone.is_err());
 }
+
+#[test]
+fn variables_can_be_given_in_any_order() {
+    let mut draft = Draft::new(&blank());
+    draft
+        .set_vars(&map(&json!({
+            "button": {"light": "$brand", "dark": "$soft"},
+            "$brand": "$green",
+            "soft": "#7FE0C4",
+            "green": "#2F9E80",
+        })))
+        .unwrap();
+    let names: Vec<_> = draft
+        .doc()
+        .vars()
+        .iter()
+        .map(|var| var.name.to_string())
+        .collect();
+    assert_eq!(names, ["button", "brand", "soft", "green"]);
+    // A ring can't be read, and says so.
+    let ring = json!({"one": "$two", "two": "$one"});
+    let error = draft.set_vars(&map(&ring)).unwrap_err();
+    assert!(
+        error.to_string().contains("there is no variable `two`"),
+        "{error}"
+    );
+}
+
+/// A use of [`row`] with something changed in every way there is.
+fn changed_use() -> Document {
+    let doc = design(&[
+        row(),
+        json!({"id": "use00001", "type": "use", "of": "Row", "name": "Mine", "x": 10, "y": 20, "w": 400, "fill": "#FF0000", "locked": true, "set": {"label": "Gas"}, "override": {"Label": {"fill": "#FF0000"}, "Icon": {"fill": "#00FF00"}}}),
+    ]);
+    let mut draft = draft(&doc);
+    draft
+        .insert_json(
+            &path("use00001/sl0t0001"),
+            At::End,
+            &json!({"id": "fill0001", "type": "text", "text": "Extra"}),
+        )
+        .unwrap();
+    draft
+        .replace(&path("use00001/ic0n0001"), &Spec::new(Kind::Ellipse))
+        .unwrap();
+    draft.finish().0
+}
+
+#[test]
+fn a_use_goes_back_to_its_component() {
+    let doc = changed_use();
+    let before = doc.layer_count();
+    let mut draft = draft(&doc);
+    draft.reset(&path("use00001")).unwrap();
+    let mut now = draft.doc().layer(id("use00001")).unwrap().to_json();
+    now.shift_remove("in");
+    assert_eq!(
+        Json::Object(now),
+        json!({"layer": "use00001", "type": "use", "name": "Mine", "x": 10, "y": 20, "of": "r0w00001", "locked": true})
+    );
+    assert_eq!(draft.doc().layer_count(), before - 2);
+    draft.doc().check().unwrap();
+}
+
+#[test]
+fn a_part_goes_back_to_its_component() {
+    let doc = changed_use();
+    let mut draft = draft(&doc);
+    draft.reset(&path("use00001/lab00001")).unwrap();
+    let user = id("use00001");
+    assert_eq!(get(draft.doc(), user, Key::Set), Json::Null);
+    assert_eq!(get(draft.doc(), user, Key::Fill), json!("#FF0000"));
+    assert!(draft.doc().layer(id("fill0001")).is_some());
+    draft.reset(&path("use00001/sl0t0001")).unwrap();
+    assert!(draft.doc().layer(id("fill0001")).is_none());
+    assert_eq!(draft.doc().children(&path("use00001")).len(), 1);
+    draft.reset(&path("use00001/ic0n0001")).unwrap();
+    assert!(draft.doc().children(&path("use00001")).is_empty());
+    assert_eq!(get(draft.doc(), user, Key::Override), Json::Null);
+    draft.doc().check().unwrap();
+    let error = draft.reset(&path("r0w00001")).unwrap_err();
+    assert!(
+        error.what.contains("there is nothing to go back to"),
+        "{error}"
+    );
+}

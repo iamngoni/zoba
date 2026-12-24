@@ -482,3 +482,52 @@ proptest! {
         prop_assert_eq!(back.children(&path(PAGE)), doc.children(&path(PAGE)));
     }
 }
+
+#[test]
+fn a_group_becomes_a_frame_around_the_same_layers() {
+    let doc = design(&[
+        json!({"id": "group001", "type": "group", "x": 100, "y": 50, "rotate": 30, "children": [
+            rect("one00001", [-20, 10, 30, 30]),
+            rect("two00001", [40, 60, 30, 30]),
+        ]}),
+    ]);
+    let framed = after(&doc, |views, draft| views.enframe(draft, &path("group001")));
+    let framed = framed.unwrap();
+    assert_eq!(boxes(&framed), boxes(&doc));
+    let keys = framed.layer(id("group001")).unwrap().to_json();
+    assert_eq!(keys["type"], "frame");
+    assert_eq!((&keys["w"], &keys["h"]), (&json!(90), &json!(80)));
+    let error = after(&framed, |views, draft| {
+        views.enframe(draft, &path("group001"))
+    });
+    assert!(error.unwrap_err().contains("isn't a group"));
+}
+
+#[test]
+fn mirroring_keeps_layers_in_a_layout_where_they_are() {
+    let doc = design(&[
+        json!({"id": "row00001", "type": "frame", "layout": "row", "gap": 10, "children": [
+            rect("one00001", [0, 0, 30, 30]), rect("two00001", [0, 0, 30, 30]),
+        ]}),
+        json!({"id": "right001", "type": "frame", "x": 200, "w": 100, "h": 100, "children": [
+            {"id": "pinned01", "type": "rect", "pin": "bottom-right", "x": 10, "y": 10, "w": 20, "h": 20},
+            {"id": "other001", "type": "rect", "x": 0, "y": 0, "w": 20, "h": 20},
+        ]}),
+    ]);
+    let flipped = after(&doc, |views, draft| {
+        views.mirror(draft, &paths(&["one00001", "two00001"]), Axis::Across)
+    })
+    .unwrap();
+    assert_eq!(boxes(&flipped), boxes(&doc));
+    assert_eq!(
+        flipped.layer(id("one00001")).unwrap().to_json()["flip"],
+        "x"
+    );
+    let flipped = after(&doc, |views, draft| {
+        views.mirror(draft, &paths(&["pinned01", "other001"]), Axis::Down)
+    })
+    .unwrap();
+    let now = boxes(&flipped);
+    assert_eq!(now["pinned01"], [270.0, 0.0, 20.0, 20.0]);
+    assert_eq!(now["other001"], [200.0, 70.0, 20.0, 20.0]);
+}

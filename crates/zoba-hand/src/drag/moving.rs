@@ -227,6 +227,7 @@ impl Moving {
     pub fn end(self, hand: &mut Hand) {
         let called = hand.called(&self.paths);
         let what = if self.copies {
+            hand.copied = Some((self.paths, hand.picked.clone()));
             format!("Copied {called}")
         } else {
             format!("Moved {called}")
@@ -246,8 +247,9 @@ fn is_free(part: &Part, landing: Option<&Landing>) -> bool {
     })
 }
 
-/// The keys of a layer that is somewhere else now.
-fn settled(part: &Part, landing: &Landing, by: (f64, f64)) -> JsonMap {
+/// The keys of a layer that is somewhere else now. `by` is how far it has
+/// moved on the page.
+pub(crate) fn settled(part: &Part, landing: &Landing, by: (f64, f64)) -> JsonMap {
     let node = part.node();
     let mut keys = JsonMap::new();
     for name in ["pin", "place", "x", "y"] {

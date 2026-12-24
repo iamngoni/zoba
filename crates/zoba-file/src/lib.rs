@@ -22,11 +22,13 @@ mod layer;
 mod paint;
 mod real;
 mod refs;
+mod size;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod text;
 mod value;
 mod var;
+mod way;
 
 pub use color::Color;
 pub use comment::{Comment, Reply};
@@ -51,3 +53,4 @@ pub use value::{
     VariantAxes,
 };
 pub use var::{Axis, Var, VarValue};
+pub use way::{absolute, relative};

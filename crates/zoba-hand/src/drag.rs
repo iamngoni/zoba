@@ -20,13 +20,16 @@ use zoba_doc::Rect;
 use zoba_file::Path;
 use zoba_view::{Laid, Placed};
 
-#[cfg(test)]
-pub(crate) use self::moving::upright;
 use self::{
     drawing::Drawing,
     moving::Moving,
     sizing::Sizing,
     turning::{Rounding, Turning},
+};
+pub(crate) use self::{
+    moving::{settled, upright},
+    part::Part,
+    turning::turned,
 };
 use crate::{
     event::{Button, Press},
@@ -35,6 +38,7 @@ use crate::{
     pick::{self, is_screen},
     snap::Caught,
     tool::Tool,
+    typing::{Marking, words_in},
 };
 
 /// What is going on while a button is down.
@@ -54,6 +58,8 @@ pub(crate) enum Drag {
     Turn(Box<Turning>),
     Round(Box<Rounding>),
     Draw(Box<Drawing>),
+    /// Words of a text are selected.
+    Mark(Marking),
 }
 
 /// What there is to see of a drag, besides the change itself.
@@ -153,13 +159,17 @@ impl Drag {
                 own.moved(hand, to);
                 Self::Draw(own)
             }
+            Self::Mark(marking) => {
+                hand.mark_text(&marking, to);
+                Self::Mark(marking)
+            }
         }
     }
 
     /// The button came up.
     pub fn end(self, hand: &mut Hand) {
         match self {
-            Self::Nothing | Self::Pan { .. } | Self::Select(_) => {}
+            Self::Nothing | Self::Pan { .. } | Self::Select(_) | Self::Mark(_) => {}
             Self::Wait(wait) => match wait.click {
                 Click::Nothing => {}
                 Click::Pick(path) => hand.picked = vec![path],
@@ -273,6 +283,19 @@ impl Hand {
             if let Some(target) = target.filter(|own| !self.picked.contains(own)) {
                 self.picked = vec![target];
             }
+            return;
+        }
+        // A double click on words that are selected already is for writing.
+        if is_double
+            && let Some(target) = &target
+            && self.picked.contains(target)
+            && view
+                .holder(target)
+                .and_then(|laid| words_in(laid.find(target)?.node))
+                .is_some()
+        {
+            let target = target.clone();
+            self.write_in(&target);
             return;
         }
         let at = self.camera.page(press.at);

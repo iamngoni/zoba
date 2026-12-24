@@ -42,7 +42,7 @@ pub struct Document {
     pub(crate) assets: OrdMap<AssetId, Arc<Asset>>,
     pub(crate) unknown: Arc<Vec<JsonMap>>,
     /// The designs behind `libraries` that are open. Not part of the file.
-    linked: Arc<LibraryDocs>,
+    pub(crate) linked: Arc<LibraryDocs>,
 }
 
 impl PartialEq for Document {

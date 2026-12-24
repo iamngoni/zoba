@@ -262,6 +262,93 @@ impl Draft {
         })
     }
 
+    /// Takes back what a use changes about its component: all of it, or what
+    /// it changes about one part and everything in that. Where the use is
+    /// stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// Says when the layer isn't a use of a component.
+    pub fn reset(&mut self, path: &Path) -> Result<(), EditError> {
+        const KEPT: &[Key] = &[
+            Key::Name,
+            Key::Of,
+            Key::Variant,
+            Key::Set,
+            Key::Override,
+            Key::X,
+            Key::Y,
+            Key::Place,
+            Key::Pin,
+            Key::Span,
+            Key::Replaces,
+            Key::Component,
+            Key::Props,
+            Key::Locked,
+            Key::Hidden,
+            Key::About,
+        ];
+        let id = path.first();
+        if self.layer(id)?.kind != Kind::Use {
+            return Err(EditError::new(
+                Why::Place,
+                format!(
+                    "{} isn't a use of a component, so there is nothing to go back to",
+                    self.called(&id.into())
+                ),
+            ));
+        }
+        let inner = path.inner();
+        let is_in = |part: &Path| inner.as_ref().is_none_or(|inner| part.starts_with(inner));
+        let user = self.layer(id)?;
+        let named: Vec<Name> = of(user)
+            .and_then(|of| self.doc.shown_by(of, variant_of(user)))
+            .map_or_else(Vec::new, |shown| {
+                let props = props_of(shown).0.into_iter();
+                props
+                    .filter(|(_, def)| is_in(&def.layer))
+                    .map(|(name, _)| name)
+                    .collect()
+            });
+        // Where something that fills a slot or stands in for a part is.
+        let spot = |guest: &Layer| match replaces(guest) {
+            Some(part) => part.inner(),
+            None => guest.parent.inner(),
+        };
+        let filled = self.doc.filled(id).flat_map(|(_, ids)| ids.iter());
+        let guests: Vec<Id> = filled
+            .chain(self.doc.children(&id.into()))
+            .copied()
+            .filter(|guest| {
+                let guest = self.doc.layer(*guest);
+                guest.is_some_and(|guest| {
+                    inner.is_none() || spot(guest).is_some_and(|part| is_in(&part))
+                })
+            })
+            .collect();
+        for guest in guests {
+            self.remove(&guest.into(), Users::Detach)?;
+        }
+        self.change(id, |layer| {
+            if inner.is_none() {
+                for key in Key::ALL.iter().filter(|key| !KEPT.contains(key)) {
+                    layer.remove(*key);
+                }
+            }
+            if let Some(Value::Set(set)) = layer.get(Key::Set).cloned() {
+                let mut set = (*set).clone();
+                set.0
+                    .retain(|name, _| inner.is_some() && !named.contains(name));
+                layer.set(Key::Set, Value::Set(set.into()));
+            }
+            if let Some(Value::Overrides(all)) = layer.get(Key::Override).cloned() {
+                let mut all = (*all).clone();
+                all.0.retain(|part, _| !is_in(part));
+                layer.set(Key::Override, Value::Overrides(all.into()));
+            }
+        })
+    }
+
     /// Sets a key whose value names other things in the design.
     pub(super) fn set_later(
         &mut self,

@@ -26,6 +26,7 @@ use crate::{
     landing::{Cargo, Landing},
     snap::{Caught, Spots, snap},
     tool::{Shape, Tool},
+    typing::Typing,
 };
 
 pub(crate) struct Drawing {
@@ -154,7 +155,7 @@ impl Drawing {
     ) -> Result<Path, EditError> {
         let area = between(from, to);
         let mut layer = match &self.tool {
-            Tool::Put(ready) => ready.layer.clone(),
+            Tool::Put(ready) => ready.layer(draft),
             Tool::Draw(shape) => shape.layer(),
             _ => JsonMap::new(),
         };
@@ -248,7 +249,15 @@ impl Drawing {
             Tool::Draw(shape) => format!("Drew {}", shape.name()),
             _ => return,
         };
+        let is_text = matches!(self.tool, Tool::Draw(Shape::Text | Shape::Note));
         hand.tool = Tool::Move;
-        hand.keep(what, None);
+        let made = self.made.filter(|_| is_text);
+        let group = made.is_some().then(Typing::group);
+        hand.keep(what, group.clone());
+        if let (Some(path), Some(group)) = (made, group) {
+            // What was made for words is ready for them.
+            let goes_when_empty = self.tool == Tool::Draw(Shape::Text);
+            hand.typing = Some(Typing::new(path, group, goes_when_empty));
+        }
     }
 }

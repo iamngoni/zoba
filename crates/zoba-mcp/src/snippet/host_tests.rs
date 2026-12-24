@@ -849,16 +849,6 @@ fn files_are_told_apart_by_their_names_and_content() {
 }
 
 #[test]
-fn the_way_to_another_file_moves_with_both() {
-    let way = |from: &str, to: &str| relative(FilePath::new(from), FilePath::new(to));
-    assert_eq!(way("/a/b", "/a/b/kit.zob"), "kit.zob");
-    assert_eq!(way("/a/b", "/a/kit/ui.zob"), "../kit/ui.zob");
-    assert_eq!(way("/a/b/c", "/a/ui.zob"), "../../ui.zob");
-    // Nothing is shared but the disk.
-    assert_eq!(way("/a/b", "/c/ui.zob"), "/c/ui.zob");
-}
-
-#[test]
 fn what_the_prelude_never_asks_for_is_refused() {
     let (office, design, agent) = office(&[screen()]);
     let around = office.desk.surroundings(&design);
@@ -902,26 +892,6 @@ proptest! {
         rng_seed: proptest::test_runner::RngSeed::Fixed(20_261_224),
         ..ProptestConfig::default()
     })]
-
-    /// The way from a folder to a file always leads there.
-    #[test]
-    fn a_way_leads_to_the_file(
-        from in proptest::collection::vec("[ab]", 1..5),
-        to in proptest::collection::vec("[ab]", 1..5),
-    ) {
-        let folder = PathBuf::from("/").join(from.join("/"));
-        let file = PathBuf::from("/").join(to.join("/")).join("ui.zob");
-        let way = relative(&folder, &file);
-        let mut at = folder;
-        for part in FilePath::new(&way).components() {
-            match part {
-                Component::ParentDir => prop_assert!(at.pop()),
-                Component::RootDir => at = PathBuf::from("/"),
-                part => at.push(part),
-            }
-        }
-        prop_assert_eq!(at, file);
-    }
 
     /// Edits to a text do what the same ones do one by one.
     #[test]

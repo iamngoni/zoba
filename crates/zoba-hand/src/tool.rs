@@ -11,7 +11,8 @@
 use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
-use zoba_file::JsonMap;
+use zoba_doc::Draft;
+use zoba_file::{Asset, JsonMap, NotAPicture};
 
 /// What a hand can do with the canvas.
 #[derive(Clone, Debug, PartialEq)]
@@ -50,15 +51,87 @@ pub enum Shape {
     Web,
 }
 
-/// Something that is ready to be put on a page.
+/// Something that is ready to be put on a page: an icon, a component, a
+/// picture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ready {
-    /// The layer.
-    pub layer: JsonMap,
-    /// How big it is.
-    pub size: (f64, f64),
     /// What to call it.
     pub name: Arc<str>,
+    layer: JsonMap,
+    /// How big it is.
+    pub size: (f64, f64),
+    /// Pictures and scripts that it needs.
+    assets: Vec<Asset>,
+}
+
+impl Ready {
+    /// A layer that is ready. How big it is can be found with
+    /// [`crate::Hand::size_of`].
+    #[must_use]
+    pub fn new(name: &str, layer: JsonMap, size: (f64, f64)) -> Self {
+        Self {
+            name: name.into(),
+            layer,
+            size,
+            assets: Vec::new(),
+        }
+    }
+
+    /// The same, with a picture or script that it refers to.
+    #[must_use]
+    pub fn with(mut self, asset: Asset) -> Self {
+        self.assets.push(asset);
+        self
+    }
+
+    /// A picture, as large as it is. One that is wider or higher than `most`
+    /// is made smaller, and a drawing that doesn't say how large it is gets
+    /// the size it would have in a browser.
+    ///
+    /// # Errors
+    ///
+    /// Says when it isn't one that a design can have.
+    pub fn picture(name: &str, bytes: Vec<u8>, most: f64) -> Result<Self, NotAPicture> {
+        let asset = Asset::from_picture(name, bytes)?;
+        let (w, h) = asset.size.unwrap_or((300, 150));
+        let (w, h) = (f64::from(w), f64::from(h));
+        let share = (most / w.max(h).max(1.0)).min(1.0);
+        let size = ((w * share).round().max(1.0), (h * share).round().max(1.0));
+        let layer = json!({
+            "type": "rect", "name": name, "w": size.0, "h": size.1,
+            "fill": {"paint": "image", "asset": asset.id.as_str()},
+        });
+        let layer = match layer {
+            Json::Object(map) => map,
+            _ => JsonMap::new(),
+        };
+        Ok(Self::new(name, layer, size).with(asset))
+    }
+
+    /// The layer, once the design has everything it needs.
+    pub(crate) fn layer(&self, draft: &mut Draft) -> JsonMap {
+        let mut layer = Json::Object(self.layer.clone());
+        for asset in &self.assets {
+            let here = draft.add_asset(asset.clone());
+            if here != asset.id {
+                rename(&mut layer, asset.id.as_str(), here.as_str());
+            }
+        }
+        match layer {
+            Json::Object(map) => map,
+            _ => JsonMap::new(),
+        }
+    }
+}
+
+/// Changes one word to another wherever it stands by itself.
+fn rename(json: &mut Json, from: &str, to: &str) {
+    match json {
+        Json::String(word) if word == from => to.clone_into(word),
+        Json::Array(items) => items.iter_mut().for_each(|item| rename(item, from, to)),
+        Json::Object(map) => map.values_mut().for_each(|item| rename(item, from, to)),
+        _ => {}
+    }
 }
 
 impl Shape {
@@ -107,3 +180,7 @@ impl Shape {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tool_tests.rs"]
+mod tests;

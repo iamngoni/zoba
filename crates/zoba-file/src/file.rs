@@ -18,7 +18,7 @@ use serde_json::{Value as Json, json};
 use thiserror::Error;
 
 use crate::{
-    AssetId, Axis, Comment, Expected, Id, JsonMap, Layer, Name, Page, Path, Var, json::text,
+    AssetId, Axis, Comment, Expected, Id, JsonMap, Layer, Name, Page, Path, Var, json::text, size,
 };
 
 /// The version of the format this code writes.
@@ -149,7 +149,10 @@ impl Asset {
         let start = String::from_utf8_lossy(&content[..content.len().min(1000)]).into_owned();
         if is_svg || start.contains("<svg") {
             let text = String::from_utf8(content).map_err(|_| NotAPicture::NotText)?;
-            return Ok(Self::text(name, "image/svg+xml", &text));
+            return Ok(Self {
+                size: size::of_svg(&text),
+                ..Self::text(name, "image/svg+xml", &text)
+            });
         }
         let kind = imagesize::image_type(&content).map_err(|_| NotAPicture::Unknown)?;
         let mime = match kind {
@@ -164,7 +167,12 @@ impl Asset {
         };
         let size = imagesize::blob_size(&content).map_err(|_| NotAPicture::Unknown)?;
         let side = |side: usize| u32::try_from(side).map_err(|_| NotAPicture::Unknown);
-        let size = (side(size.width)?, side(size.height)?);
+        let (w, h) = (side(size.width)?, side(size.height)?);
+        let size = if size::is_on_its_side(&content) {
+            (h, w)
+        } else {
+            (w, h)
+        };
         Ok(Self::picture(name, mime, size, content))
     }
 

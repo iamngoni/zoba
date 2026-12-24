@@ -128,6 +128,63 @@ fn crc(bytes: &[u8]) -> u32 {
     })
 }
 
+/// A camera's note that says how a photo has to be turned.
+fn way_up(way: u8) -> Vec<u8> {
+    let mut note = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+    note.extend([way, 0, 0, 0, 0, 0, 0, 0]);
+    note
+}
+
+#[test]
+fn a_photo_on_its_side_is_drawn_upright() {
+    let image = plain(30, 20);
+    let (upright, turned) = (way_up(1), way_up(6));
+    for note in [&upright, &turned] {
+        let long = |length: usize| u32::try_from(length).unwrap();
+        let photo = encode(&image, Format::Jpeg(80)).unwrap();
+        let mut jpeg = photo[..2].to_vec();
+        jpeg.extend(b"\xff\xe1");
+        jpeg.extend(u16::try_from(note.len() + 8).unwrap().to_be_bytes());
+        jpeg.extend(b"Exif\0\0");
+        jpeg.extend(note);
+        jpeg.extend(&photo[2..]);
+
+        // A PNG has it after its first chunk.
+        let photo = encode(&image, Format::Png).unwrap();
+        let mut png = photo[..33].to_vec();
+        let mut chunk = b"eXIf".to_vec();
+        chunk.extend(note);
+        png.extend(long(note.len()).to_be_bytes());
+        png.extend(&chunk);
+        png.extend(crc(&chunk).to_be_bytes());
+        png.extend(&photo[33..]);
+
+        // A WebP needs a chunk of its own to say that there are notes.
+        let photo = encode(&image, Format::Webp(80)).unwrap();
+        let mut webp = b"WEBPVP8X\x0a\0\0\0\x08\0\0\0\x1d\0\0\x13\0\0".to_vec();
+        webp.extend(&photo[12..]);
+        webp.extend(b"EXIF");
+        webp.extend(long(note.len()).to_le_bytes());
+        webp.extend(note);
+        let head = [b"RIFF".to_vec(), long(webp.len()).to_le_bytes().to_vec()].concat();
+        let webp = [head, webp].concat();
+
+        for (kind, file) in [("jpeg", jpeg), ("png", png), ("webp", webp)] {
+            let asset = Asset::from_picture("photo", file).unwrap();
+            let (w, h) = asset.size.unwrap();
+            let drawn = size(&Pictures::default().get(&asset, None, true));
+            assert_eq!(
+                drawn,
+                (i32::try_from(w).unwrap(), i32::try_from(h).unwrap()),
+                "{kind}"
+            );
+            // A PNG is drawn as it is, whatever its notes say.
+            let is_turned = std::ptr::eq(note, &raw const turned) && kind != "png";
+            assert_eq!(drawn, if is_turned { (20, 30) } else { (30, 20) }, "{kind}");
+        }
+    }
+}
+
 #[test]
 fn links_stay_near_the_design() {
     let folder = tempfile::tempdir().unwrap();

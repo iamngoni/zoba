@@ -50,6 +50,8 @@ pub(crate) struct Table {
     pub refused: Vec<String>,
     /// What the window should do.
     pub asked: Vec<String>,
+    /// What it should say.
+    pub told: Vec<String>,
 }
 
 impl Table {
@@ -65,6 +67,7 @@ impl Table {
             comments: Vec::new(),
             refused: Vec::new(),
             asked: Vec::new(),
+            told: Vec::new(),
         }
     }
 
@@ -81,6 +84,7 @@ impl Table {
                 }
                 Deed::Comment { on, x, y } => self.comments.push((on.to_string(), x, y)),
                 Deed::Refused(why) => self.refused.push(why),
+                Deed::Told(what) => self.told.push(what),
                 Deed::Read(id) => self.asked.push(format!("read {id}")),
                 Deed::Name(id) => self.asked.push(format!("name {id}")),
             }

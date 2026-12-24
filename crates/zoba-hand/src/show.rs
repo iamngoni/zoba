@@ -347,7 +347,11 @@ impl Hand {
                 easel.quad(&corners, pen, None);
             }
         }
-        self.draw_picked(&easel, &view, inks, is_moving);
+        if self.typing.is_some() {
+            self.draw_typing(&easel, inks, showing.caret);
+        } else {
+            self.draw_picked(&easel, &view, inks, is_moving);
+        }
         self.draw_ghosts(&easel, showing);
         if let Some(line) = self.shows.line {
             let [from, to] = line.map(|at| self.camera.canvas(at));

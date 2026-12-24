@@ -322,6 +322,18 @@ fn a_picture_is_known_by_its_content() {
 }
 
 #[test]
+fn a_photo_that_is_stored_on_its_side_is_as_big_as_it_looks() {
+    let plain = picture("jpeg");
+    let mut turned = plain[..2].to_vec();
+    turned.extend(b"\xff\xe1\x00\x22Exif\0\0MM\0*\0\0\0\x08\0\x01");
+    turned.extend(b"\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0");
+    turned.extend(&plain[2..]);
+    let size = |file: Vec<u8>| Asset::from_picture("photo", file).unwrap().size;
+    assert_eq!(size(plain), Some((3, 2)));
+    assert_eq!(size(turned), Some((2, 3)));
+}
+
+#[test]
 fn a_drawing_is_kept_as_text() {
     for (name, content) in [
         ("logo.SVG", "<svg/>"),
@@ -330,7 +342,11 @@ fn a_drawing_is_kept_as_text() {
         let asset = Asset::from_picture(name, content.into()).unwrap();
         assert_eq!(&*asset.mime, "image/svg+xml");
         assert_eq!(asset.data, AssetData::Text(content.into()));
+        assert_eq!(asset.size, None, "it doesn't say");
     }
+    let sized = b"<svg viewBox=\"0 0 40 10\"/>";
+    let asset = Asset::from_picture("logo", sized.to_vec()).unwrap();
+    assert_eq!(asset.size, Some((40, 10)));
 }
 
 #[test]

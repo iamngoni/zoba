@@ -16,6 +16,7 @@ unicode-segmentation.workspace = true
 zoba-doc.workspace = true
 zoba-draw.workspace = true
 zoba-file.workspace = true
+zoba-layout.workspace = true
 zoba-view.workspace = true
 
 [dev-dependencies]

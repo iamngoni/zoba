@@ -16,6 +16,8 @@ use skia_safe::Matrix;
 use zoba_doc::{Node, Rect};
 use zoba_file::Flip;
 
+use crate::Axis;
+
 /// The way from one space to another. It turns, mirrors, scales and moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Affine {
@@ -57,6 +59,23 @@ impl Affine {
             across: (by, 0.0),
             down: (0.0, by),
             ..Self::HERE
+        }
+    }
+
+    /// Mirrors about a point, left to right or top to bottom.
+    #[must_use]
+    pub const fn mirrored(axis: Axis, about: (f64, f64)) -> Self {
+        match axis {
+            Axis::Across => Self {
+                across: (-1.0, 0.0),
+                down: (0.0, 1.0),
+                start: (about.0 * 2.0, 0.0),
+            },
+            Axis::Down => Self {
+                across: (1.0, 0.0),
+                down: (0.0, -1.0),
+                start: (0.0, about.1 * 2.0),
+            },
         }
     }
 

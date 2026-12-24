@@ -9,7 +9,10 @@
 //! Edits to everything that isn't a layer: pages, variables, themes,
 //! comments, pictures, libraries and the design's name.
 
-use std::{collections::BTreeSet, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashSet},
+    sync::Arc,
+};
 
 use serde_json::{Value as Json, json};
 use zoba_file::{
@@ -19,6 +22,21 @@ use zoba_file::{
 
 use super::{Draft, Users};
 use crate::{EditError, LibraryDocs, Why, names::did_you_mean};
+
+/// A variable's name without what marks it as one.
+fn bare(name: &str) -> &str {
+    name.trim().trim_start_matches('$')
+}
+
+/// The variables a value follows, by name.
+fn follows(json: &Json) -> Vec<&str> {
+    match json {
+        Json::String(text) => text.strip_prefix('$').into_iter().collect(),
+        Json::Array(all) => all.iter().flat_map(follows).collect(),
+        Json::Object(map) => map.values().flat_map(follows).collect(),
+        _ => Vec::new(),
+    }
+}
 
 /// A remark to leave on a layer or page.
 #[derive(Clone, Debug)]
@@ -182,31 +200,59 @@ impl Draft {
     ///
     /// Says which variable has a value that doesn't fit.
     pub fn set_vars(&mut self, map: &JsonMap) -> Result<(), EditError> {
-        for (name, json) in map {
-            let name = name.trim().trim_start_matches('$');
-            if name.is_empty() || name.contains(':') {
-                return Err(EditError::new(
-                    Why::Value,
-                    format!(
-                        "`{name}` can't be a variable's name. Names can't be empty or have `:` in them"
-                    ),
-                ));
-            }
-            if json.is_null() {
-                self.remove_var(name)?;
+        let old: HashSet<Name> = self.doc.vars.iter().map(|var| var.name.clone()).collect();
+        // Those that follow others given with them wait until those are there.
+        let mut waiting: Vec<(&str, &Json)> =
+            map.iter().map(|(name, json)| (bare(name), json)).collect();
+        while !waiting.is_empty() {
+            let names: HashSet<&str> = waiting.iter().map(|(name, _)| *name).collect();
+            let has_to_wait = |(name, json): &(&str, &Json)| {
+                follows(json)
+                    .iter()
+                    .any(|other| other != name && names.contains(other))
+            };
+            let (later, now): (Vec<_>, Vec<_>) = waiting.iter().copied().partition(has_to_wait);
+            if now.is_empty() {
+                // They follow each other in a ring, which can't be read.
+                self.set_var(later[0].0, later[0].1)?;
+                waiting.remove(0);
                 continue;
             }
-            let old = self.doc.var(name).cloned();
-            let var = self
-                .var_from(name, json, old.as_deref())
-                .map_err(|error| error.on(&format!("variable `{name}`")))?;
-            if let Some(old) = &old
-                && old.value.type_name() != var.value.type_name()
-            {
-                self.warn(format!("variable `{name}` was a {} and is now a {}. Layers that used it as a {} will show nothing for it", old.value.type_name(), var.value.type_name(), old.value.type_name()));
+            for (name, json) in now {
+                self.set_var(name, json)?;
             }
-            self.put_var(var);
+            waiting = later;
         }
+        // They are listed in the order they were given in.
+        let vars = Arc::make_mut(&mut self.doc.vars);
+        if let Some(first) = vars.iter().position(|var| !old.contains(&var.name)) {
+            vars[first..].sort_by_key(|var| map.keys().position(|name| bare(name) == &*var.name));
+        }
+        Ok(())
+    }
+
+    fn set_var(&mut self, name: &str, json: &Json) -> Result<(), EditError> {
+        if name.is_empty() || name.contains(':') {
+            return Err(EditError::new(
+                Why::Value,
+                format!(
+                    "`{name}` can't be a variable's name. Names can't be empty or have `:` in them"
+                ),
+            ));
+        }
+        if json.is_null() {
+            return self.remove_var(name);
+        }
+        let old = self.doc.var(name).cloned();
+        let var = self
+            .var_from(name, json, old.as_deref())
+            .map_err(|error| error.on(&format!("variable `{name}`")))?;
+        if let Some(old) = &old
+            && old.value.type_name() != var.value.type_name()
+        {
+            self.warn(format!("variable `{name}` was a {} and is now a {}. Layers that used it as a {} will show nothing for it", old.value.type_name(), var.value.type_name(), old.value.type_name()));
+        }
+        self.put_var(var);
         Ok(())
     }
 

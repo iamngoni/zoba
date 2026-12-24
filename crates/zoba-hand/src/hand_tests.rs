@@ -624,14 +624,8 @@ fn a_click_draws_the_usual_size() {
     assert_eq!(table.doc_order("row00000")[1], id);
     assert!(!table.keys(&id).contains_key("x"));
     // Ready things are put about the pointer.
-    let ready = Ready {
-        layer: json!({"type": "icon", "icon": "heart"})
-            .as_object()
-            .unwrap()
-            .clone(),
-        size: (24.0, 24.0),
-        name: "Heart".into(),
-    };
+    let layer = zoba_doc::testing::map(&json!({"type": "icon", "icon": "heart"}));
+    let ready = Ready::new("Heart", layer, (24.0, 24.0));
     table.hand.take(Tool::Put(Arc::new(ready)));
     table.click((312.0, 512.0));
     let id = table.picked()[0].clone();
