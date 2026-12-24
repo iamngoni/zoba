@@ -13,8 +13,8 @@ use std::{collections::BTreeSet, sync::Arc};
 
 use serde_json::{Value as Json, json};
 use zoba_file::{
-    Asset, AssetId, Axis, Bind, Color, Comment, Expected, Id, JsonMap, Key, Layer, Library, Name,
-    Page, Real, Refs, Reply, Theme, Value, Var, VarValue,
+    Asset, AssetId, Axis, Bind, Color, Comment, Expected, Guides, Id, JsonMap, Key, Layer, Library,
+    Name, Page, Real, Refs, Reply, Theme, Value, Var, VarValue,
 };
 
 use super::{Draft, Users};
@@ -97,7 +97,7 @@ impl Draft {
         }
     }
 
-    /// Changes a page's name or background.
+    /// Changes a page's name, background or guides.
     ///
     /// # Errors
     ///
@@ -114,7 +114,10 @@ impl Draft {
                 "background" | "fill" | "backgroundColor" | "color" => {
                     page.background = if json.is_null() { None } else { Some(read_color(json).map_err(|error| error.at(name))?) };
                 }
-                _ => self.warn(format!("page \"{}\": `{name}` isn't something a page has, so it was left out. A page has a `name` and a `background`", page.name)),
+                "guides" => {
+                    page.guides = if json.is_null() { Guides::default() } else { Guides::from_json(json).map_err(|error| error.at(name))? };
+                }
+                _ => self.warn(format!("page \"{}\": `{name}` isn't something a page has, so it was left out. A page has a `name`, a `background` and `guides`", page.name)),
             }
         }
         self.put_page(page);

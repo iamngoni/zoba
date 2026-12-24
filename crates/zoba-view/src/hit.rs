@@ -14,10 +14,7 @@ use zoba_doc::Shape;
 use zoba_draw::Artist;
 use zoba_file::{Id, Path};
 
-use crate::{
-    Laid, View,
-    laid::{Placed, children},
-};
+use crate::{Laid, View, laid::Placed};
 
 impl View {
     /// The layers at a point of a page, from the one on the page itself to
@@ -25,7 +22,19 @@ impl View {
     /// `near` is how far off a thin line may be missed. Locked layers are
     /// never hit, and what a mask or a frame hides isn't either.
     #[must_use]
-    pub fn at(&self, page: Id, (x, y): (f64, f64), near: f64) -> Vec<Path> {
+    pub fn at(&self, page: Id, at: (f64, f64), near: f64) -> Vec<Path> {
+        self.under(page, at, near, &|_| false)
+    }
+
+    /// The same as if the layers that `skip` picks weren't there.
+    #[must_use]
+    pub fn under(
+        &self,
+        page: Id,
+        (x, y): (f64, f64),
+        near: f64,
+        skip: &(dyn Fn(&Path) -> bool + Sync),
+    ) -> Vec<Path> {
         let tops = self.page(page);
         let is_close = |top: &&Arc<Laid>| {
             let around = top.reach.union(&top.node.bounds());
@@ -36,78 +45,84 @@ impl View {
             return Vec::new();
         }
         self.studio().draw(|artist| {
-            let mut chain = Vec::new();
+            let mut search = Search {
+                artist,
+                at: (x, y),
+                near,
+                skip,
+                chain: Vec::new(),
+            };
             for top in close {
-                if hit(artist, top.placed(), (x, y), near, &mut chain) {
-                    chain.reverse();
+                if search.hit(top.placed()) {
+                    search.chain.reverse();
                     break;
                 }
             }
-            chain
+            search.chain
         })
     }
 }
 
-/// Adds what is hit to `chain`, the innermost first.
-fn hit(
-    artist: &mut Artist,
-    placed: Placed<'_>,
+/// Looks for what is at a point.
+struct Search<'a> {
+    artist: &'a mut Artist,
     at: (f64, f64),
     near: f64,
-    chain: &mut Vec<Path>,
-) -> bool {
-    let node = placed.node;
-    if node.locked || node.opacity <= 0.0 {
-        return false;
-    }
-    let Some(back) = placed.way.back() else {
-        return false;
-    };
-    let (x, y) = back.apply(at.0, at.1);
-    let is_in_box = placed.own().holds(x, y);
-    if node.clip && !is_in_box {
-        return false;
-    }
-    let is_hit = inside(artist, placed, at, near, chain)
-        || artist.touches(node, x, y, near * back.scale())
-        // A screen can be picked up anywhere, even where it is empty.
-        || placed.parent.is_none() && is_in_box && !node.children.is_empty();
-    if is_hit {
-        chain.push(node.path.clone());
-    }
-    is_hit
+    skip: &'a (dyn Fn(&Path) -> bool + Sync),
+    /// What is hit, the innermost first.
+    chain: Vec<Path>,
 }
 
-/// The same for what is inside a layer, the topmost first.
-fn inside(
-    artist: &mut Artist,
-    placed: Placed<'_>,
-    at: (f64, f64),
-    near: f64,
-    chain: &mut Vec<Path>,
-) -> bool {
-    // What a script draws, and shapes joined into one, aren't there by
-    // themselves.
-    if matches!(
-        placed.node.shape,
-        Shape::Script { .. } | Shape::Group { combine: Some(_) }
-    ) {
-        return false;
+impl Search<'_> {
+    fn hit(&mut self, placed: Placed<'_>) -> bool {
+        let node = placed.node;
+        if node.locked || node.opacity <= 0.0 || (self.skip)(&node.path) {
+            return false;
+        }
+        let Some(back) = placed.way.back() else {
+            return false;
+        };
+        let (x, y) = back.apply(self.at.0, self.at.1);
+        let is_in_box = placed.own().holds(x, y);
+        if node.clip && !is_in_box {
+            return false;
+        }
+        let is_hit = self.inside(placed)
+            || self.artist.touches(node, x, y, self.near * back.scale())
+            // A screen can be picked up anywhere, even where it is empty.
+            || placed.parent.is_none() && is_in_box && !node.children.is_empty();
+        if is_hit {
+            self.chain.push(node.path.clone());
+        }
+        is_hit
     }
-    let all: Vec<Placed<'_>> = children(placed).collect();
-    // Everything after a mask is only seen through it.
-    let hides = |child: &Placed<'_>| {
-        child.node.mask
-            && child.way.back().is_none_or(|back| {
-                let (x, y) = back.apply(at.0, at.1);
-                !artist.encloses(child.node, x, y)
-            })
-    };
-    let shown = all.iter().position(hides).unwrap_or(all.len());
-    all[..shown]
-        .iter()
-        .rev()
-        .any(|child| hit(artist, *child, at, near, chain))
+
+    /// The same for what is inside a layer, the topmost first.
+    fn inside(&mut self, placed: Placed<'_>) -> bool {
+        // What a script draws, and shapes joined into one, aren't there by
+        // themselves.
+        if matches!(
+            placed.node.shape,
+            Shape::Script { .. } | Shape::Group { combine: Some(_) }
+        ) {
+            return false;
+        }
+        let all: Vec<Placed<'_>> = placed.children().collect();
+        // Everything after a mask is only seen through it.
+        let mut shown = all.len();
+        for (index, child) in all.iter().enumerate() {
+            let is_seen_through = !child.node.mask
+                || child.way.back().is_some_and(|back| {
+                    let (x, y) = back.apply(self.at.0, self.at.1);
+                    self.artist.encloses(child.node, x, y)
+                });
+            if !is_seen_through {
+                shown = index;
+                break;
+            }
+        }
+        all[..shown].iter().rev().any(|child| self.hit(*child))
+    }
 }
 
 #[cfg(test)]

@@ -1,0 +1,413 @@
+//
+//  Zoba
+//  show_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+use serde_json::{Value as Json, json};
+use skia_safe::{Image, surfaces};
+use zoba_doc::testing::path;
+
+use super::*;
+use crate::{Keys, testing::Table};
+
+const SCALE: f64 = 2.0;
+
+fn rect(id: &str, x: i32, y: i32, w: i32, h: i32) -> Json {
+    json!({"id": id, "type": "rect", "x": x, "y": y, "w": w, "h": h, "fill": "#D8D4C8"})
+}
+
+/// The design with what the hand shows over it.
+fn shot(table: &mut Table, showing: &Showing<'_>) -> Image {
+    let size = table.hand.size;
+    let pixels = |points: f64| (points * SCALE) as i32;
+    let mut surface = surfaces::raster_n32_premul((pixels(size.0), pixels(size.1))).unwrap();
+    let canvas = surface.canvas();
+    canvas.clear(skia_safe::Color::from_rgb(0xF2, 0xF2, 0xF0));
+    canvas.scale((SCALE as f32, SCALE as f32));
+    canvas.save();
+    canvas.concat(&table.hand.camera().way().matrix());
+    let mut artist = zoba_draw::Artist::new(crate::testing::studio().stock());
+    for laid in table.hand.view().page(table.hand.page()) {
+        artist.draw(canvas, &laid.node, &Look::default());
+    }
+    canvas.restore();
+    table.hand.draw(canvas, showing);
+    let image = surface.image_snapshot();
+    // For looking at them.
+    if let Ok(folder) = std::env::var("ZOBA_SHOTS") {
+        let name = std::thread::current()
+            .name()
+            .unwrap_or("shot")
+            .replace("::", "-");
+        let at = std::fs::read_dir(&folder).map_or(0, Iterator::count);
+        let png = zoba_draw::encode(&image, zoba_draw::Format::Png).unwrap();
+        std::fs::write(format!("{folder}/{at:03}-{name}.png"), png).unwrap();
+    }
+    image
+}
+
+/// The colour at a point of the canvas.
+fn at(image: &Image, x: f64, y: f64) -> Color {
+    let pixels = image.peek_pixels().unwrap();
+    let color = pixels.get_color(((x * SCALE) as i32, (y * SCALE) as i32));
+    Color::rgb(color.r(), color.g(), color.b())
+}
+
+/// How many pixels of a part of the canvas have a colour.
+fn count(image: &Image, area: Rect, color: Color) -> usize {
+    let mut count = 0;
+    let mut y = area.y;
+    while y < area.bottom() {
+        let mut x = area.x;
+        while x < area.right() {
+            count += usize::from(at(image, x, y) == color);
+            x += 1.0 / SCALE;
+        }
+        y += 1.0 / SCALE;
+    }
+    count
+}
+
+fn table(layers: &[Json]) -> Table {
+    let mut table = Table::new(layers);
+    table.hand.resize((400.0, 300.0));
+    table
+}
+
+fn showing() -> Showing<'static> {
+    Showing {
+        scale: SCALE,
+        ..Showing::default()
+    }
+}
+
+const INKS: Inks = Inks {
+    pick: Color::rgb(0, 0, 255),
+    reuse: Color::rgb(160, 0, 255),
+    near: Color::rgb(255, 0, 0),
+    title: Color::rgb(90, 90, 90),
+    paper: Color::WHITE,
+    ruler: Color::rgb(250, 250, 250),
+    scale: Color::rgb(130, 130, 130),
+};
+
+fn plain() -> Showing<'static> {
+    Showing {
+        inks: INKS,
+        ..showing()
+    }
+}
+
+#[test]
+fn what_is_picked_has_a_line_and_handles() {
+    let mut table = table(&[rect("card0000", 100, 60, 120, 80)]);
+    let bare = shot(&mut table, &plain());
+    assert_eq!(
+        count(&bare, Rect::new(0.0, 0.0, 400.0, 300.0), INKS.pick),
+        0
+    );
+    table.pick(&["card0000"]);
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 160.0, 60.0), INKS.pick, "the line");
+    assert_eq!(at(&image, 100.0, 60.0), INKS.paper, "a handle");
+    assert_eq!(at(&image, 104.0, 60.0), INKS.pick);
+    // Its size is below it.
+    assert!(count(&image, Rect::new(120.0, 145.0, 80.0, 24.0), INKS.pick) > 200);
+    assert_eq!(
+        at(&image, 160.0, 100.0),
+        Color::rgb(0xD8, 0xD4, 0xC8),
+        "the layer itself"
+    );
+    // Round handles show once the pointer is in it.
+    let spot = Rect::new(110.0, 70.0, 8.0, 8.0);
+    assert_eq!(count(&image, spot, INKS.paper), 0);
+    table.hand.point((160.0, 100.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, spot, INKS.paper) > 20);
+}
+
+#[test]
+fn a_line_goes_around_what_the_pointer_is_over() {
+    let mut table = table(&[
+        json!({"id": "round000", "type": "ellipse", "x": 100, "y": 60, "w": 100, "h": 100,
+            "fill": "#D8D4C8"}),
+        json!({"id": "words000", "type": "text", "x": 240, "y": 60, "text": "Hello there",
+            "size": 20}),
+    ]);
+    table.hand.point((150.0, 110.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 150.0, 60.0), INKS.pick, "on the ellipse");
+    assert_ne!(at(&image, 101.0, 61.0), INKS.pick, "not on its box");
+    table.hand.point((260.0, 70.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, Rect::new(240.0, 74.0, 100.0, 12.0), INKS.pick) > 100);
+}
+
+#[test]
+fn screens_have_their_names_above_them() {
+    let screen = json!({"id": "screen00", "type": "frame", "name": "Welcome", "x": 60, "y": 60,
+        "w": 200, "h": 200, "fill": "#FFFFFF", "children": [rect("card0000", 10, 10, 50, 50)]});
+    let narrow = json!({"id": "narrow00", "type": "frame", "component": true,
+        "name": "A name that is far too long for it", "x": 300, "y": 60, "w": 60, "h": 60,
+        "fill": "#FFFFFF"});
+    let mut table = table(&[screen, narrow]);
+    let line = Rect::new(60.0, 38.0, 80.0, 18.0);
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, line, INKS.title) > 10);
+    let long = Rect::new(300.0, 38.0, 60.0, 18.0);
+    assert!(count(&image, long, INKS.reuse) > 5);
+    assert_eq!(
+        count(&image, Rect::new(362.0, 38.0, 38.0, 18.0), INKS.reuse),
+        0
+    );
+    // Pointing at it points at the screen, and pressing it moves the screen.
+    table.hand.point((80.0, 50.0), Keys::default());
+    assert_eq!(table.hand.hovered(), Some(&path("screen00")));
+    table.click((80.0, 50.0));
+    assert_eq!(table.picked(), ["screen00"]);
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, line, INKS.pick) > 10);
+    table.click((390.0, 290.0));
+    table.drag((80.0, 50.0), (110.0, 90.0));
+    assert_eq!(table.at("screen00"), (90.0, 100.0));
+    table.clicks(
+        (320.0, 50.0),
+        1,
+        Keys {
+            shift: true,
+            ..Keys::default()
+        },
+    );
+    assert_eq!(table.picked(), ["screen00", "narrow00"]);
+    table.clicks(
+        (320.0, 50.0),
+        1,
+        Keys {
+            shift: true,
+            ..Keys::default()
+        },
+    );
+    assert_eq!(table.picked(), ["screen00"]);
+    table.clicks((100.0, 90.0), 2, Keys::default());
+    assert_eq!(table.asked, ["name screen00"]);
+    let place = table.hand.title_place(&path("screen00")).unwrap();
+    assert!((place.x - 90.0).abs() < 0.01 && place.bottom() < 100.0);
+    assert_eq!(table.hand.title_place(&path("card0000")), None);
+    // From far away there is no room for them.
+    table.zoom(0.1);
+    assert_eq!(table.hand.title_at((10.0, 5.0)), None);
+}
+
+#[test]
+fn alt_shows_how_far_things_are_apart() {
+    let own = Rect::new(20.0, 20.0, 40.0, 40.0);
+    let far = |other| {
+        let all = distances(&own, &other);
+        let all = all.iter().map(|own| {
+            let length = (own.to.0 - own.from.0) + (own.to.1 - own.from.1);
+            (length, own.lead.is_some())
+        });
+        all.collect::<Vec<_>>()
+    };
+    // In something: to all four sides of it.
+    let around = far(Rect::new(0.0, 10.0, 100.0, 100.0));
+    assert_eq!(
+        around,
+        [(20.0, false), (40.0, false), (10.0, false), (50.0, false)]
+    );
+    // Beside something, and past it both ways.
+    assert_eq!(far(Rect::new(100.0, 0.0, 50.0, 100.0)), [(40.0, false)]);
+    assert_eq!(far(Rect::new(0.0, 90.0, 100.0, 10.0)), [(30.0, false)]);
+    assert_eq!(
+        far(Rect::new(100.0, 100.0, 10.0, 10.0)),
+        [(40.0, true), (40.0, true)]
+    );
+    assert_eq!(
+        far(Rect::new(0.0, 0.0, 10.0, 10.0)),
+        [(10.0, true), (10.0, true)]
+    );
+
+    let mut table = table(&[
+        rect("one00000", 40, 100, 60, 60),
+        rect("two00000", 200, 100, 60, 60),
+    ]);
+    table.pick(&["one00000"]);
+    let keys = Keys {
+        alt: true,
+        ..Keys::default()
+    };
+    table.hand.point((230.0, 130.0), keys);
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 150.0, 130.0), INKS.near);
+    // Without anything under the pointer, how far it is from what it is in.
+    table.hand.point((10.0, 10.0), keys);
+    shot(&mut table, &plain());
+}
+
+#[test]
+fn what_lines_up_is_shown_while_it_lasts() {
+    let mut table = table(&[
+        rect("one00000", 40, 40, 60, 60),
+        rect("two00000", 140, 40, 60, 60),
+        rect("three000", 250, 120, 60, 60),
+    ]);
+    table.start((260.0, 130.0), (252.0, 52.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 220.0, 40.0), INKS.near, "their tops");
+    assert!(
+        count(&image, Rect::new(100.0, 60.0, 40.0, 30.0), INKS.near) > 40,
+        "the space"
+    );
+    assert_eq!(
+        count(&image, Rect::new(230.0, 30.0, 90.0, 80.0), INKS.paper),
+        0,
+        "no handles"
+    );
+    table.finish((252.0, 52.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_ne!(at(&image, 220.0, 40.0), INKS.near);
+}
+
+#[test]
+fn it_shows_where_a_layer_would_go() {
+    let row = json!({"id": "row00000", "type": "frame", "x": 40, "y": 100, "layout": "row",
+        "gap": 10, "padding": 10, "fill": "#FFFFFF", "children": [
+            {"id": "one00000", "type": "rect", "w": 40, "h": 40, "fill": "#D8D4C8"},
+            {"id": "two00000", "type": "rect", "w": 40, "h": 40, "fill": "#D8D4C8"}]});
+    let mut table = table(&[row, rect("loose000", 250, 20, 40, 40)]);
+    table.start((270.0, 40.0), (92.0, 130.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(
+        at(&image, 95.0, 120.0),
+        INKS.pick,
+        "the line between the two"
+    );
+    assert_eq!(at(&image, 100.0, 100.0), INKS.pick, "around the row");
+    assert_eq!(
+        table.hand.shows.ghosts.len(),
+        1,
+        "still there after drawing"
+    );
+    table.hand.cancel();
+}
+
+#[test]
+fn others_are_seen_at_work() {
+    let mut table = table(&[rect("one00000", 40, 40, 160, 60)]);
+    let color = Color::rgb(12, 140, 106);
+    let others = [Busy {
+        name: "Claude".into(),
+        color,
+        on: vec!["one00000".parse().unwrap(), "n0where1".parse().unwrap()],
+    }];
+    let image = shot(
+        &mut table,
+        &Showing {
+            others: &others,
+            ..plain()
+        },
+    );
+    assert_eq!(at(&image, 100.0, 40.0), color);
+    assert!(count(&image, Rect::new(140.0, 16.0, 60.0, 20.0), color) > 100);
+    assert_eq!(Busy::color_of("Claude"), Busy::color_of("Claude"));
+    let all: std::collections::HashSet<_> = ["Claude", "Codex", "Gemini", "Amp"]
+        .map(|name| format!("{:?}", Busy::color_of(name)))
+        .into();
+    assert!(all.len() > 1);
+}
+
+#[test]
+fn comments_have_marks_one_can_press() {
+    let mut table = table(&[rect("one00000", 100, 100, 100, 60)]);
+    let mut ids = Vec::new();
+    table.edit(|draft| {
+        for (on, x) in [("one00000", 20.0), ("AAAAAAAA", 30.0)] {
+            let on = if on == "AAAAAAAA" {
+                crate::testing::page()
+            } else {
+                on.parse().unwrap()
+            };
+            let first = zoba_file::Reply {
+                by: "Rudo".into(),
+                agent: false,
+                at: "2026-12-24T03:00:00Z".into(),
+                text: "Too close".into(),
+            };
+            ids.push(draft.add_comment(zoba_doc::NewComment {
+                on,
+                x,
+                y: 30.0,
+                first,
+            })?);
+        }
+        Ok(())
+    });
+    let color = Busy::color_of("Rudo");
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 124.0, 126.0), color, "on the layer");
+    assert_eq!(at(&image, 34.0, 26.0), color, "on the page");
+    assert_eq!(table.hand.comment_at((130.0, 120.0)), Some(ids[0]));
+    assert_eq!(
+        table.hand.comment_place(ids[1]),
+        Some(Rect::new(30.0, 4.0, 26.0, 26.0))
+    );
+    table.hand.point((130.0, 120.0), Keys::default());
+    assert_eq!(table.hand.hovered(), None);
+    table.click((130.0, 120.0));
+    assert_eq!(table.asked, [format!("read {}", ids[0])]);
+    assert_eq!(table.picked(), [""; 0]);
+    table.edit(|draft| draft.resolve(ids[0], true));
+    assert_eq!(table.hand.comment_at((130.0, 120.0)), None);
+    table.hand.show_extras(Extras {
+        comments: false,
+        ..Extras::default()
+    });
+    assert_eq!(table.hand.comment_at((36.0, 20.0)), None);
+}
+
+#[test]
+fn rulers_guides_and_units_help_with_measuring() {
+    let mut table = table(&[rect("one00000", 100, 100, 100, 60)]);
+    table.edit(|draft| {
+        let guides = json!({"guides": {"x": [300], "y": [250]}});
+        draft.update_page(crate::testing::page(), guides.as_object().unwrap())
+    });
+    table.pick(&["one00000"]);
+    table.hand.show_extras(Extras {
+        rulers: true,
+        ..Extras::default()
+    });
+    assert!(table.hand.extras().rulers);
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 390.0, 3.0), INKS.ruler);
+    assert_ne!(at(&image, 150.0, 3.0), INKS.ruler, "where the selection is");
+    assert_ne!(at(&image, 300.0, 150.0), at(&image, 310.0, 150.0));
+    assert_ne!(at(&image, 350.0, 250.0), at(&image, 350.0, 240.0));
+    let step = |zoom| ruler_step(zoom);
+    assert_eq!(
+        [step(1.0), step(0.1), step(4.0), step(100.0)],
+        [100.0, 1000.0, 20.0, 1.0]
+    );
+    // Close by, each unit has its lines.
+    table.hand.show_extras(Extras::default());
+    table.pick(&[]);
+    table.zoom(20.0);
+    let image = shot(&mut table, &plain());
+    assert_ne!(at(&image, 40.0, 30.0), at(&image, 50.0, 30.0));
+}
+
+#[test]
+fn a_turned_layer_has_turned_handles() {
+    let mut own = rect("one00000", 100, 100, 100, 60);
+    own["rotate"] = json!(30);
+    let mut table = table(&[own, rect("two00000", 250, 100, 5, 5)]);
+    table.pick(&["one00000"]);
+    shot(&mut table, &showing());
+    table.pick(&["one00000", "two00000"]);
+    shot(&mut table, &showing());
+    table.pick(&["two00000"]);
+    shot(&mut table, &showing());
+}

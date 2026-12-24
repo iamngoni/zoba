@@ -106,3 +106,37 @@ proptest! {
         prop_assert!(near((around.w, around.h), (bounds.w, bounds.h)));
     }
 }
+
+#[test]
+fn a_layer_can_be_turned_to_look_any_way() {
+    for start in [None, Some(Flip::X), Some(Flip::Y), Some(Flip::Both)] {
+        for outer in [None, Some(Flip::X), Some(Flip::Y), Some(Flip::Both)] {
+            for (one, other) in [(0.0, 0.0), (30.0, 0.0), (-100.0, 45.0), (170.0, 20.0)] {
+                let look = |rotate: f64, flip: Option<Flip>| {
+                    Affine::of(&node(Rect::new(3.0, 4.0, 20.0, 10.0), rotate, flip))
+                };
+                let way = look(one, outer).after(&look(other, start));
+                let (rotate, flip) = way.turned(start);
+                let again = look(rotate, flip);
+                // The same way up, if not in the same place.
+                for (x, y) in [(1.0, 0.0), (0.0, 1.0)] {
+                    let step = |way: &Affine| {
+                        let (from, to) = (way.apply(0.0, 0.0), way.apply(x, y));
+                        (to.0 - from.0, to.1 - from.1)
+                    };
+                    let (a, b) = (step(&way), step(&again));
+                    assert!(
+                        (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9,
+                        "{start:?} in {outer:?}, {one} and {other}: {a:?} {b:?}"
+                    );
+                }
+                let off = (way.angle() - again.angle()).rem_euclid(360.0);
+                assert!(off.min(360.0 - off) < 1e-6);
+                assert_eq!(way.is_mirrored(), again.is_mirrored());
+                if outer.is_none() {
+                    assert_eq!(flip, start, "it stays mirrored the way it was");
+                }
+            }
+        }
+    }
+}

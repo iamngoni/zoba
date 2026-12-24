@@ -50,7 +50,18 @@ pub struct Placed<'a> {
     pub parent: Option<&'a Node>,
 }
 
-impl Placed<'_> {
+impl<'a> Placed<'a> {
+    /// What is directly in it, the lowest first.
+    pub fn children(self) -> impl DoubleEndedIterator<Item = Self> + use<'a> {
+        let (x, y) = self.node.origin;
+        let inside = self.way.after(&Affine::moved(x, y));
+        self.node.children.iter().map(move |node| Self {
+            node,
+            way: inside.after(&Affine::of(node)),
+            parent: Some(self.node),
+        })
+    }
+
     /// Its box in its own space.
     #[must_use]
     pub const fn own(&self) -> Rect {
@@ -159,6 +170,16 @@ impl Laid {
         found
     }
 
+    /// Something in it by its path, and everything around that, the outermost
+    /// first. Empty when it isn't there.
+    #[must_use]
+    pub fn line(&self, path: &Path) -> Vec<Placed<'_>> {
+        let mut line = Vec::new();
+        follow(self.placed(), path, &mut line);
+        line.reverse();
+        line
+    }
+
     /// Visits it and everything in it, parents first and the lowest first.
     /// `visit` says whether to go into the node.
     pub fn walk<'a>(&'a self, look: &mut impl FnMut(Placed<'a>) -> bool) {
@@ -174,22 +195,21 @@ fn visit<'a>(
     look: &mut impl FnMut(Placed<'a>) -> ControlFlow<(), bool>,
 ) -> ControlFlow<()> {
     if look(placed)? {
-        for child in children(placed) {
+        for child in placed.children() {
             visit(child, look)?;
         }
     }
     ControlFlow::Continue(())
 }
 
-/// What is directly in a node, the lowest first.
-pub(crate) fn children(placed: Placed<'_>) -> impl DoubleEndedIterator<Item = Placed<'_>> {
-    let (x, y) = placed.node.origin;
-    let inside = placed.way.after(&Affine::moved(x, y));
-    placed.node.children.iter().map(move |node| Placed {
-        node,
-        way: inside.after(&Affine::of(node)),
-        parent: Some(placed.node),
-    })
+/// Adds a node and those around it to `line`, the innermost first.
+fn follow<'a>(placed: Placed<'a>, path: &Path, line: &mut Vec<Placed<'a>>) -> bool {
+    let is_found =
+        placed.node.path == *path || placed.children().any(|child| follow(child, path, line));
+    if is_found {
+        line.push(placed);
+    }
+    is_found
 }
 
 #[cfg(test)]

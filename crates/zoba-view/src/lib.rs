@@ -32,7 +32,7 @@ mod studio;
 mod view;
 
 pub use affine::Affine;
-pub use arrange::{Axis, LineUp};
+pub use arrange::{Axis, LineUp, shifted};
 pub use camera::Camera;
 pub use check::{Edge, Finding, Line, Problem, Spot, Weight};
 pub use laid::{Laid, Placed};

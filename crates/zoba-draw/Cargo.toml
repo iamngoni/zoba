@@ -15,6 +15,7 @@ rayon.workspace = true
 resvg.workspace = true
 skia-safe.workspace = true
 thiserror.workspace = true
+unicode-segmentation.workspace = true
 zoba-doc.workspace = true
 zoba-file.workspace = true
 zoba-layout.workspace = true

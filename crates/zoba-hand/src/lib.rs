@@ -1,0 +1,45 @@
+//
+//  Zoba
+//  lib.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Drawing and changing designs by hand.
+//!
+//! A [`Hand`] is told what the mouse and the keyboard do on the canvas. It
+//! knows the tools, what is selected and what is being dragged, shows a
+//! change while it is being made, and hands over the finished edit. It also
+//! says what to draw over the design: outlines, handles and guides.
+//!
+//! It knows nothing of windows, so all of it can be tested without one.
+#![cfg_attr(
+    test,
+    allow(
+        clippy::needless_pass_by_value,
+        clippy::cast_possible_truncation,
+        clippy::float_cmp,
+        reason = "tests write JSON where they use it, and numbers they know"
+    )
+)]
+
+mod drag;
+mod easel;
+mod event;
+mod frame;
+mod hand;
+mod landing;
+mod pick;
+mod show;
+mod snap;
+mod tool;
+
+pub use event::{Button, Keys, Press};
+pub use frame::{Frame, Grip, Hold};
+pub use hand::{Deed, Hand, Made};
+pub use show::{Busy, Extras, Inks, Showing};
+pub use tool::{Ready, Shape, Tool};
+
+#[cfg(test)]
+mod testing;

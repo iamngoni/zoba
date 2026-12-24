@@ -12,7 +12,7 @@ use serde_json::json;
 use zoba_doc::testing::path;
 
 use super::*;
-use crate::testing::{page, view};
+use crate::testing::{page, screen, view};
 
 fn near(a: Rect, b: Rect) -> bool {
     [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)]
@@ -68,4 +68,22 @@ fn walking_can_leave_things_out() {
     assert_eq!(seen, ["screen01", "card0001", "ic0n0001"]);
     let families: Vec<&str> = laid.families.iter().map(|family| &**family).collect();
     assert_eq!(families, ["Geist", "Material Symbols Rounded"]);
+}
+
+#[test]
+fn a_layer_knows_what_is_around_it() {
+    let view = view(&[screen("scrnAAAA", 0.0)]);
+    let laid = &view.page(page())[0];
+    let card = "cardAAAA".parse().unwrap();
+    let names: Vec<String> = laid
+        .line(&card)
+        .iter()
+        .map(|placed| placed.node.path.to_string())
+        .collect();
+    assert_eq!(names, ["scrnAAAA", "cardAAAA"]);
+    assert_eq!(
+        laid.line(&card)[1].bounds(),
+        laid.find(&card).unwrap().bounds()
+    );
+    assert!(laid.line(&"n0where1".parse().unwrap()).is_empty());
 }

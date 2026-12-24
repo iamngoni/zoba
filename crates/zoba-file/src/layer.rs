@@ -383,8 +383,69 @@ pub struct Page {
     pub name: Name,
     /// The colour behind everything on it.
     pub background: Option<Bind<Color>>,
+    /// Lines that layers catch on.
+    pub guides: Guides,
     /// Keys this version doesn't know.
     pub extra: Option<Arc<JsonMap>>,
+}
+
+/// The guides of a page: lines from one end of it to the other.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Guides {
+    /// How far right those are that go down.
+    pub x: Vec<Real>,
+    /// How far down those are that go across.
+    pub y: Vec<Real>,
+}
+
+impl Guides {
+    /// Whether there are none.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.x.is_empty() && self.y.is_empty()
+    }
+
+    /// Reads `{"x": [120], "y": [80]}`.
+    ///
+    /// # Errors
+    ///
+    /// Says what else there is instead.
+    pub fn from_json(json: &Json) -> Result<Self, Expected> {
+        let what = "guides, such as {\"x\": [120], \"y\": [80]}";
+        let map = json.as_object().ok_or_else(|| Expected::new(what, json))?;
+        let mut guides = Self::default();
+        for (name, json) in map {
+            let list = match name.as_str() {
+                "x" => &mut guides.x,
+                "y" => &mut guides.y,
+                _ => return Err(Expected::new("`x` or `y`", &json!(name))),
+            };
+            let all = json
+                .as_array()
+                .map_or(std::slice::from_ref(json), Vec::as_slice);
+            for json in all {
+                let at = json.as_f64().and_then(Real::new);
+                let at = at.ok_or_else(|| Expected::new("a number", json).at(name))?;
+                if !list.contains(&at) {
+                    list.push(at);
+                }
+            }
+        }
+        Ok(guides)
+    }
+
+    /// Writes them the way they are read.
+    #[must_use]
+    pub fn to_json(&self) -> Json {
+        let mut map = JsonMap::new();
+        for (name, list) in [("x", &self.x), ("y", &self.y)] {
+            if !list.is_empty() {
+                let all = list.iter().map(|at| at.to_json()).collect();
+                map.insert(name.into(), Json::Array(all));
+            }
+        }
+        Json::Object(map)
+    }
 }
 
 impl Page {
@@ -395,6 +456,7 @@ impl Page {
             id,
             name: name.into(),
             background: None,
+            guides: Guides::default(),
             extra: None,
         }
     }
@@ -416,7 +478,13 @@ impl Page {
                 .map(Bind::color)
                 .transpose()
                 .map_err(|error| error.at("background"))?,
-            extra: crate::file::extra(map, &["page", "name", "background"]),
+            guides: map
+                .get("guides")
+                .map(Guides::from_json)
+                .transpose()
+                .map_err(|error| error.at("guides"))?
+                .unwrap_or_default(),
+            extra: crate::file::extra(map, &["page", "name", "background", "guides"]),
         })
     }
 
@@ -426,6 +494,9 @@ impl Page {
         map.insert("name".into(), json!(*self.name));
         if let Some(background) = &self.background {
             map.insert("background".into(), background.to_json());
+        }
+        if !self.guides.is_empty() {
+            map.insert("guides".into(), self.guides.to_json());
         }
         crate::file::put_extra(&mut map, self.extra.as_ref());
         map

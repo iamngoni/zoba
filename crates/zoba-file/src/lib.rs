@@ -37,7 +37,7 @@ pub use file::{
 pub use id::{AssetId, Id, IdMaker, Name, Path, Ref};
 pub use json::{Expected, JsonMap};
 pub use key::{Key, Opaque, SetValues, Value, alias};
-pub use layer::{Kind, Layer, Page, Props};
+pub use layer::{Guides, Kind, Layer, Page, Props};
 pub use paint::{
     Blend, Cap, Effect, EffectKind, Fit, Input, Inputs, Join, MeshPoint, Paint, PaintKind, Paints,
     Stop, Stroke, StrokeAlign,

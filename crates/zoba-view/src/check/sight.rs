@@ -18,10 +18,7 @@ use zoba_draw::{Artist, Setting};
 use zoba_file::{Blend, Color, Combine};
 
 use super::{Edge, Finding, contrast::faded, fit};
-use crate::{
-    Affine, Laid,
-    laid::{Placed, children},
-};
+use crate::{Affine, Laid, laid::Placed};
 
 /// Less than this can't be seen.
 const FAINT: f32 = 0.05;
@@ -228,7 +225,7 @@ impl<'a> Walk<'a> {
                 found.push(Finding::new(node, full.problem(is_cut)));
             }
         }
-        for child in children(placed) {
+        for child in placed.children() {
             if node.clip
                 && around.script.is_none()
                 && let Some(problem) = fit::out_of_sight(node, child.node)

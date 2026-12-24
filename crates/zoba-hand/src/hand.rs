@@ -1,0 +1,543 @@
+//
+//  Zoba
+//  hand.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! The hand: what is selected, which tool it has, and what it is doing.
+
+use std::sync::Arc;
+
+use zoba_doc::{Delta, Document, Draft, EditError, Rect};
+use zoba_draw::Artist;
+use zoba_file::{Id, IdMaker, Kind, Path};
+use zoba_view::{Camera, Studio, View, Views};
+
+use crate::{
+    drag::{Drag, Shows},
+    event::{Button, Keys, Press},
+    frame::{Frame, Handles, Hold},
+    pick,
+    show::Extras,
+    tool::Tool,
+};
+
+/// How far the pointer may miss a thin line, in points.
+const NEAR: f64 = 4.0;
+
+/// How far the pointer has to move before it drags, in points.
+pub(crate) const STILL: f64 = 3.0;
+
+/// How far a page is from the sides of the canvas when all of it is shown.
+const MARGIN: f64 = 60.0;
+
+/// A change somebody made by hand, for the design to take in.
+#[derive(Clone, Debug)]
+pub struct Made {
+    /// The version it was made from: its number, and what it was.
+    pub from: (u64, Document),
+    /// The design with the change.
+    pub doc: Document,
+    /// What it does, in a few words.
+    pub what: Arc<str>,
+    /// Changes in a row with the same group are taken back as one.
+    pub group: Option<Arc<str>>,
+}
+
+/// Something that came of what the hand did.
+#[derive(Clone, Debug)]
+pub enum Deed {
+    /// The design changes.
+    Edit(Box<Made>),
+    /// Somebody wants to say something about a layer or page, at a place
+    /// measured from its top left.
+    Comment {
+        /// The layer or page.
+        on: Id,
+        /// How far right.
+        x: f64,
+        /// How far down.
+        y: f64,
+    },
+    /// Somebody wants to read a comment.
+    Read(Id),
+    /// Somebody wants to give a layer another name.
+    Name(Id),
+    /// Something can't be done, and why.
+    Refused(String),
+}
+
+/// A version of the design that a change starts from.
+pub(crate) struct Base {
+    pub revision: u64,
+    pub view: Arc<View>,
+    pub views: Views,
+    /// Every try gives new layers the same IDs.
+    pub ids: IdMaker,
+}
+
+/// The design with a change that isn't finished.
+pub(crate) struct Trial {
+    from: (u64, Document),
+    view: Arc<View>,
+    views: Views,
+}
+
+/// A hand on the canvas.
+pub struct Hand {
+    views: Views,
+    revision: u64,
+    now: Arc<View>,
+    pub(crate) trial: Option<Trial>,
+    pub(crate) page: Id,
+    pub(crate) camera: Camera,
+    /// How big the canvas is, in points.
+    pub(crate) size: (f64, f64),
+    pub(crate) tool: Tool,
+    pub(crate) picked: Vec<Path>,
+    pub(crate) hovered: Option<Path>,
+    /// Where the pointer is on the canvas.
+    pub(crate) pointer: Option<(f64, f64)>,
+    pub(crate) keys: Keys,
+    pub(crate) drag: Option<Drag>,
+    pub(crate) shows: Shows,
+    pub(crate) extras: Extras,
+    /// Knows how wide words are and how shapes go.
+    pub(crate) artist: Artist,
+    deeds: Vec<Deed>,
+}
+
+impl std::fmt::Debug for Hand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Hand")
+            .field("tool", &self.tool)
+            .field("picked", &self.picked)
+            .field("camera", &self.camera)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Hand {
+    /// A hand on a version of a design.
+    #[must_use]
+    pub fn new(studio: &Studio, revision: u64, doc: &Document) -> Self {
+        let views = Views::new(studio);
+        let now = views.of(doc);
+        let page = doc.pages().first().map_or(doc.id(), |page| page.id);
+        Self {
+            views,
+            revision,
+            now,
+            trial: None,
+            page,
+            camera: Camera::default(),
+            size: (0.0, 0.0),
+            tool: Tool::Move,
+            picked: Vec::new(),
+            hovered: None,
+            pointer: None,
+            keys: Keys::default(),
+            drag: None,
+            shows: Shows::default(),
+            extras: Extras::default(),
+            artist: Artist::new(studio.stock()),
+            deeds: Vec::new(),
+        }
+    }
+
+    /// Takes in a new version of the design. What is being dragged goes on,
+    /// and joins it when it is let go of.
+    pub fn meet(&mut self, revision: u64, doc: &Document) {
+        self.revision = revision;
+        self.now = self.views.of(doc);
+        if doc.page(self.page).is_none()
+            && let Some(page) = doc.pages().first()
+        {
+            self.page = page.id;
+            self.picked.clear();
+        }
+        if self.drag.is_none() {
+            self.trial = None;
+        }
+        self.forget_the_gone();
+    }
+
+    /// Lets go of layers that aren't there any more.
+    fn forget_the_gone(&mut self) {
+        let view = Arc::clone(self.view());
+        let page = self.page;
+        self.picked.retain(|path| is_there(&view, page, path));
+        if self
+            .hovered
+            .as_ref()
+            .is_some_and(|path| !is_there(&view, page, path))
+        {
+            self.hovered = None;
+        }
+    }
+
+    /// The design as it is shown: with the change that is being made.
+    #[must_use]
+    pub fn view(&self) -> &Arc<View> {
+        self.trial.as_ref().map_or(&self.now, |trial| &trial.view)
+    }
+
+    /// What has come of everything since this was last asked.
+    pub fn deeds(&mut self) -> Vec<Deed> {
+        std::mem::take(&mut self.deeds)
+    }
+
+    /// Whether something is being dragged.
+    #[must_use]
+    pub const fn is_busy(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// The page it is on.
+    #[must_use]
+    pub const fn page(&self) -> Id {
+        self.page
+    }
+
+    /// Goes to another page.
+    pub fn turn_to(&mut self, page: Id) {
+        if self.page != page && self.now.doc().page(page).is_some() {
+            self.cancel();
+            self.page = page;
+            self.picked.clear();
+            self.hovered = None;
+        }
+    }
+
+    /// From where the page is looked at.
+    #[must_use]
+    pub const fn camera(&self) -> Camera {
+        self.camera
+    }
+
+    /// Looks from somewhere else.
+    pub fn look_from(&mut self, camera: Camera) {
+        self.camera = camera;
+    }
+
+    /// Says how big the canvas is, in points.
+    pub fn resize(&mut self, size: (f64, f64)) {
+        self.size = size;
+    }
+
+    /// Moves the page under the canvas.
+    pub fn scroll(&mut self, by: (f64, f64)) {
+        self.camera = self.camera.panned(by);
+        self.follow();
+    }
+
+    /// Goes closer or farther, about a point of the canvas.
+    pub fn zoom(&mut self, by: f64, about: (f64, f64)) {
+        self.camera = self.camera.zoomed(self.camera.zoom * by, about);
+        self.follow();
+    }
+
+    /// Goes as close as `zoom`, about the middle of the canvas.
+    pub fn zoom_to(&mut self, zoom: f64) {
+        let middle = (self.size.0 / 2.0, self.size.1 / 2.0);
+        self.camera = self.camera.zoomed(zoom, middle);
+        self.follow();
+    }
+
+    /// Shows everything on the page.
+    pub fn show_all(&mut self) {
+        let tops = self.view().page(self.page);
+        let bounds = tops.iter().map(|laid| laid.node.bounds());
+        let around = bounds.reduce(|all, one| all.union(&one));
+        self.show(around);
+    }
+
+    /// Shows what is selected, or everything when nothing is.
+    pub fn show_picked(&mut self) {
+        match Frame::around(self.view(), &self.picked) {
+            Some(frame) => self.show(Some(frame.bounds())),
+            None => self.show_all(),
+        }
+    }
+
+    fn show(&mut self, area: Option<Rect>) {
+        self.camera = match area {
+            Some(area) => Camera::on(&area, self.size, MARGIN, 1.0),
+            None => Camera::default(),
+        };
+    }
+
+    /// Moves the page just enough to see a layer.
+    pub fn bring_into_view(&mut self, path: &Path) {
+        if let Some(frame) = Frame::around(self.view(), std::slice::from_ref(path)) {
+            self.camera = self
+                .camera
+                .showing(&frame.bounds(), self.size, MARGIN / 2.0);
+        }
+    }
+
+    /// What is dragged follows when the page moves under the pointer.
+    fn follow(&mut self) {
+        if let (Some(at), true) = (self.pointer, self.drag.is_some()) {
+            self.drag(at, self.keys);
+        }
+    }
+
+    /// The tool it has.
+    #[must_use]
+    pub const fn tool(&self) -> &Tool {
+        &self.tool
+    }
+
+    /// Takes another tool.
+    pub fn take(&mut self, tool: Tool) {
+        self.cancel();
+        self.tool = tool;
+        self.hovered = None;
+    }
+
+    /// The layers that are selected.
+    #[must_use]
+    pub fn picked(&self) -> &[Path] {
+        &self.picked
+    }
+
+    /// Selects some layers and no others.
+    pub fn pick(&mut self, picked: Vec<Path>) {
+        self.picked = picked;
+        self.forget_the_gone();
+    }
+
+    /// The layer the pointer is over.
+    #[must_use]
+    pub const fn hovered(&self) -> Option<&Path> {
+        self.hovered.as_ref()
+    }
+
+    /// Points at a layer from elsewhere, such as from the list of layers.
+    pub fn point_at(&mut self, path: Option<Path>) {
+        self.hovered = path;
+    }
+
+    /// The box around what is selected.
+    #[must_use]
+    pub fn frame(&self) -> Option<Frame> {
+        Frame::around(self.view(), &self.picked)
+    }
+
+    /// A button goes down.
+    pub fn press(&mut self, press: Press) {
+        self.pointer = Some(press.at);
+        self.keys = press.keys;
+        if self.drag.is_some() {
+            return;
+        }
+        self.shows = Shows::default();
+        let pans = press.button == Button::Middle || press.keys.space || self.tool == Tool::Hand;
+        if pans && press.button != Button::Right {
+            self.drag = Some(Drag::Pan { last: press.at });
+        } else if press.button == Button::Right || self.tool == Tool::Move {
+            self.press_layer(press);
+        } else {
+            self.press_tool(press);
+        }
+    }
+
+    /// The pointer moves with a button down.
+    pub fn drag(&mut self, to: (f64, f64), keys: Keys) {
+        self.pointer = Some(to);
+        self.keys = keys;
+        if let Some(drag) = self.drag.take() {
+            self.shows = Shows::default();
+            self.drag = Some(drag.moved(self, to));
+        }
+    }
+
+    /// The button comes up.
+    pub fn release(&mut self, at: (f64, f64), keys: Keys) {
+        if self.drag.is_some() {
+            self.drag(at, keys);
+        }
+        if let Some(drag) = self.drag.take() {
+            drag.end(self);
+        }
+        self.shows = Shows::default();
+        self.point(at, keys);
+    }
+
+    /// The pointer moves without a button.
+    pub fn point(&mut self, at: (f64, f64), keys: Keys) {
+        self.pointer = Some(at);
+        self.keys = keys;
+        self.hovered = None;
+        if self.tool != Tool::Move || self.comment_at(at).is_some() {
+            return;
+        }
+        self.hovered = self.title_at(at);
+        if self.hovered.is_none() && self.hold_at(at).is_none() {
+            let chain = self.chain(at);
+            self.hovered = pick::meant(self.view(), &chain, &self.picked, keys.command);
+        }
+    }
+
+    /// The pointer leaves the canvas.
+    pub fn leave(&mut self) {
+        self.pointer = None;
+        self.hovered = None;
+    }
+
+    /// Gives up what is being dragged.
+    pub fn cancel(&mut self) {
+        if let Some(drag) = self.drag.take() {
+            drag.undone(self);
+        }
+        self.trial = None;
+        self.shows = Shows::default();
+        self.forget_the_gone();
+    }
+
+    /// The layers at a point of the canvas, the outermost first.
+    pub(crate) fn chain(&self, at: (f64, f64)) -> Vec<Path> {
+        let near = NEAR / self.camera.zoom;
+        self.view().at(self.page, self.camera.page(at), near)
+    }
+
+    /// Which handles there are now.
+    pub(crate) fn handles(&self) -> Handles {
+        let view = self.view();
+        let mut handles = Handles {
+            size: true,
+            turn: true,
+            round: None,
+        };
+        if let [only] = &self.picked[..] {
+            handles.round = view.holder(only).and_then(|laid| {
+                let node = laid.find(only)?.node;
+                let has_corners =
+                    matches!(node.shape, zoba_doc::Shape::Frame | zoba_doc::Shape::Rect);
+                has_corners.then(|| node.radius.map(f64::from))
+            });
+        }
+        handles
+    }
+
+    /// The handle at a point of the canvas.
+    pub(crate) fn hold_at(&self, at: (f64, f64)) -> Option<Hold> {
+        let frame = self.frame()?;
+        frame.hold(&self.camera, at, &self.handles())
+    }
+
+    /// Where a change that starts now starts from.
+    pub(crate) fn base(&self) -> Base {
+        Base {
+            revision: self.revision,
+            view: Arc::clone(&self.now),
+            views: self.views.branch(),
+            ids: IdMaker::default(),
+        }
+    }
+
+    /// Shows the design with a change, instead of the last one that was tried.
+    pub(crate) fn attempt<T>(
+        &mut self,
+        base: &Base,
+        change: impl FnOnce(&mut Draft, &Views) -> Result<T, EditError>,
+    ) -> Result<T, EditError> {
+        let views = base.views.branch();
+        let doc = base.view.doc();
+        let mut draft = Draft::with_ids(doc, base.ids.clone());
+        // What can't be done isn't shown either.
+        self.trial = None;
+        let done = change(&mut draft, &views)?;
+        let after = draft.finish().0;
+        let view = views.of(&after);
+        self.trial = Some(Trial {
+            from: (base.revision, doc.clone()),
+            view,
+            views,
+        });
+        Ok(done)
+    }
+
+    /// Makes the change that is shown.
+    pub(crate) fn keep(&mut self, what: impl Into<Arc<str>>, group: Option<Arc<str>>) {
+        let Some(trial) = self.trial.take() else {
+            return;
+        };
+        let doc = trial.view.doc().clone();
+        if Delta::between(&trial.from.1, &doc).is_empty() {
+            return;
+        }
+        self.deeds.push(Deed::Edit(Box::new(Made {
+            from: trial.from,
+            doc,
+            what: what.into(),
+            group,
+        })));
+        // It is shown until the design says how it is now.
+        self.now = trial.view;
+        self.views = trial.views;
+    }
+
+    /// Makes a change in one go.
+    ///
+    /// Says whether it could be made. Why not is among the deeds.
+    pub(crate) fn change(
+        &mut self,
+        what: impl Into<Arc<str>>,
+        change: impl FnOnce(&mut Draft, &Views) -> Result<(), EditError>,
+    ) -> bool {
+        self.cancel();
+        let base = self.base();
+        match self.attempt(&base, change) {
+            Ok(()) => {
+                self.keep(what, None);
+                self.forget_the_gone();
+                true
+            }
+            Err(why) => {
+                self.refuse(&why);
+                false
+            }
+        }
+    }
+
+    /// Says that something can't be done.
+    pub(crate) fn refuse(&mut self, why: &EditError) {
+        self.deeds.push(Deed::Refused(why.to_string()));
+    }
+
+    pub(crate) fn tell(&mut self, deed: Deed) {
+        self.deeds.push(deed);
+    }
+
+    /// What to call some layers in the name of a change.
+    pub(crate) fn called(&self, paths: &[Path]) -> String {
+        let doc = self.view().doc();
+        match paths {
+            [only] => {
+                let layer = doc.layer(only.last());
+                let title = layer.and_then(|layer| doc.title(layer));
+                let kind = layer.map_or(Kind::Frame, |layer| layer.kind.clone());
+                title.map_or_else(
+                    || format!("a {}", kind.name()),
+                    std::borrow::Cow::into_owned,
+                )
+            }
+            many => format!("{} layers", many.len()),
+        }
+    }
+}
+
+/// Whether a layer is on a page. One that is hidden still is.
+fn is_there(view: &View, page: Id, path: &Path) -> bool {
+    let doc = view.doc();
+    let is_on_page = doc.page_of(path.first()) == Some(page) && path.first() != page;
+    is_on_page && (path.as_id().is_some() || Draft::new(doc).part(path).is_ok())
+}
+
+#[cfg(test)]
+#[path = "hand_tests.rs"]
+mod tests;

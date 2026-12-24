@@ -74,6 +74,49 @@ fn neat(length: f64) -> Json {
     json!((length * 1000.0).round() / 1000.0 + 0.0)
 }
 
+/// The keys that move a layer from where it is, in the space it is placed in,
+/// whatever side it is placed from.
+#[must_use]
+pub fn shifted(node: &Node, (dx, dy): (f64, f64)) -> JsonMap {
+    let mut keys = JsonMap::new();
+    if dx != 0.0 {
+        // One that fills has the same margin on both sides, and now it can't.
+        let start = if node.w == Sizing::Fill {
+            keys.insert("w".into(), neat(node.rect.w));
+            if node.pin.x == PinX::Center {
+                0.0
+            } else {
+                node.x
+            }
+        } else {
+            node.x
+        };
+        let x = match node.pin.x {
+            PinX::Right => start - dx,
+            PinX::Left | PinX::Center => start + dx,
+        };
+        keys.insert("x".into(), neat(x));
+    }
+    if dy != 0.0 {
+        let start = if node.h == Sizing::Fill {
+            keys.insert("h".into(), neat(node.rect.h));
+            if node.pin.y == PinY::Middle {
+                0.0
+            } else {
+                node.y
+            }
+        } else {
+            node.y
+        };
+        let y = match node.pin.y {
+            PinY::Bottom => start - dy,
+            PinY::Top | PinY::Middle => start + dy,
+        };
+        keys.insert("y".into(), neat(y));
+    }
+    keys
+}
+
 impl Views {
     fn look_up(&self, draft: &Draft, path: &Path) -> Result<Found, EditError> {
         let doc = draft.doc();
@@ -125,30 +168,7 @@ impl Views {
         let Some(node) = found.node() else {
             return Ok(());
         };
-        let mut keys = JsonMap::new();
-        if dx != 0.0 {
-            let x = match (node.w, node.pin.x) {
-                // It had the same margin on both sides, and now it can't.
-                (Sizing::Fill, _) => {
-                    keys.insert("w".into(), neat(node.rect.w));
-                    node.rect.x + dx
-                }
-                (_, PinX::Right) => node.x - dx,
-                (_, PinX::Left | PinX::Center) => node.x + dx,
-            };
-            keys.insert("x".into(), neat(x));
-        }
-        if dy != 0.0 {
-            let y = match (node.h, node.pin.y) {
-                (Sizing::Fill, _) => {
-                    keys.insert("h".into(), neat(node.rect.h));
-                    node.rect.y + dy
-                }
-                (_, PinY::Bottom) => node.y - dy,
-                (_, PinY::Top | PinY::Middle) => node.y + dy,
-            };
-            keys.insert("y".into(), neat(y));
-        }
+        let keys = shifted(node, (dx, dy));
         if keys.is_empty() {
             return Ok(());
         }

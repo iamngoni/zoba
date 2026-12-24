@@ -10,7 +10,7 @@
 
 use serde_json::{Value as Json, json};
 
-use crate::testing::{page, view};
+use crate::testing::{page, screen, view};
 
 /// The layers at points of a page with one frame, by the start of their IDs.
 fn at(layers: &[Json], points: &[(f64, f64)]) -> Vec<String> {
@@ -110,4 +110,15 @@ fn turned_and_joined_layers_are_where_they_look() {
     ]);
     assert!(view.at(page(), (20.0, 3.0), 0.0).is_empty());
     assert_eq!(view.at(page(), (20.0, 3.0), 4.0).len(), 1);
+}
+
+#[test]
+fn some_layers_can_be_looked_through() {
+    let view = view(&[screen("scrnAAAA", 0.0)]);
+    let all = view.at(page(), (50.0, 80.0), 0.0);
+    assert_eq!(all.len(), 2);
+    let card = all[1].clone();
+    let below = view.under(page(), (50.0, 80.0), 0.0, &|path| *path == card);
+    assert_eq!(below, all[..1]);
+    assert!(view.under(page(), (50.0, 80.0), 0.0, &|_| true).is_empty());
 }

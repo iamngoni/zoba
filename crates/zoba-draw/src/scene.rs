@@ -8,6 +8,8 @@
 
 //! Draws layers.
 
+use std::sync::Arc;
+
 use skia_safe::{
     BlendMode, Canvas, ClipOp, Data, ImageFilter, Matrix, Paint, PaintStyle, Path, PathEffect,
     PathOp, Point, QuickReject, Rect as SkRect, RuntimeEffect, annotate, canvas::SaveLayerRec,
@@ -32,7 +34,7 @@ use crate::{
     shadow,
     shape::{Outline, Pixels, Shapes},
     stand_in,
-    text::{TextBox, TextCache, Typesetter},
+    text::{SetText, TextBox, TextCache, Typesetter},
 };
 
 /// What every thread that draws shares: fonts, text that has been set, and
@@ -90,6 +92,16 @@ impl Artist {
     #[must_use]
     pub const fn fonts(&self) -> &Fonts {
         self.setter.fonts()
+    }
+
+    /// Sets words, in lines at most this wide.
+    pub fn set(&mut self, words: &Words, width: Option<f64>) -> Arc<SetText> {
+        self.setter.set(words, width)
+    }
+
+    /// The outline of a layer in its own space, whatever it is.
+    pub fn silhouette(&mut self, node: &Node) -> Option<Path> {
+        self.outline(node).map(|outline| outline.path())
     }
 
     /// Draws a layer and everything in it. The canvas is in the space of its

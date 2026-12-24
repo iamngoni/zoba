@@ -1,0 +1,23 @@
+[package]
+name = "zoba-hand"
+description = "Drawing and changing designs by hand: tools, snapping, handles and typing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+skia-safe.workspace = true
+unicode-segmentation.workspace = true
+zoba-doc.workspace = true
+zoba-draw.workspace = true
+zoba-file.workspace = true
+zoba-view.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+zoba-doc = { workspace = true, features = ["testing"] }

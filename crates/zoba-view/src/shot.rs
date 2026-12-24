@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use skia_safe::{Canvas, Image, Matrix};
+use skia_safe::{Canvas, Image};
 use thiserror::Error;
 use zoba_doc::{Rect, VarTable};
 use zoba_draw::{Artist, CantExport, Look, Page, Shot};
@@ -125,7 +125,7 @@ impl Piece {
         let placed = self.path.as_ref().and_then(|path| self.laid.find(path));
         let node = placed.map_or(&self.laid.node, |placed| placed.node);
         canvas.save();
-        canvas.concat(&matrix(&self.way()));
+        canvas.concat(&self.way().matrix());
         artist.draw(canvas, node, look);
         canvas.restore();
     }
@@ -149,26 +149,6 @@ impl Piece {
             placed.bounds()
         }
     }
-}
-
-#[expect(clippy::cast_possible_truncation, reason = "Skia draws in f32")]
-fn matrix(way: &Affine) -> Matrix {
-    let (start, right, down) = (
-        way.apply(0.0, 0.0),
-        way.apply(1.0, 0.0),
-        way.apply(0.0, 1.0),
-    );
-    Matrix::new_all(
-        (right.0 - start.0) as f32,
-        (down.0 - start.0) as f32,
-        start.0 as f32,
-        (right.1 - start.1) as f32,
-        (down.1 - start.1) as f32,
-        start.1 as f32,
-        0.0,
-        0.0,
-        1.0,
-    )
 }
 
 impl View {

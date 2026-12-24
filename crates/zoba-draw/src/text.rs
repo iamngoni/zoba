@@ -158,6 +158,13 @@ impl SetText {
         }
     }
 
+    /// Draws it in one paint, with its top left at a point.
+    pub fn draw_plain(&self, canvas: &Canvas, at: (f32, f32), paint: &Paint) {
+        for blob in self.glyphs.iter().filter_map(|glyphs| glyphs.blob.as_ref()) {
+            canvas.draw_text_blob(blob, at, paint);
+        }
+    }
+
     /// How far its glyphs reach. Letters can stick out of the lines they are
     /// in.
     pub(crate) fn ink(&self, frame: TextBox) -> SkRect {

@@ -12,6 +12,7 @@
 //! Turning and mirroring a layer turns and mirrors everything in it, so where
 //! something is on the page depends on every layer around it.
 
+use skia_safe::Matrix;
 use zoba_doc::{Node, Rect};
 use zoba_file::Flip;
 
@@ -132,6 +133,23 @@ impl Affine {
         })
     }
 
+    /// The same way for Skia.
+    #[must_use]
+    #[expect(clippy::cast_possible_truncation, reason = "Skia draws in f32")]
+    pub fn matrix(&self) -> Matrix {
+        Matrix::new_all(
+            self.across.0 as f32,
+            self.down.0 as f32,
+            self.start.0 as f32,
+            self.across.1 as f32,
+            self.down.1 as f32,
+            self.start.1 as f32,
+            0.0,
+            0.0,
+            1.0,
+        )
+    }
+
     /// Where the corners of a box end up, clockwise from its top left.
     #[must_use]
     pub fn corners(&self, rect: &Rect) -> [(f64, f64); 4] {
@@ -157,6 +175,53 @@ impl Affine {
     #[must_use]
     pub fn scale(&self) -> f64 {
         self.across.0.hypot(self.across.1)
+    }
+
+    /// How far things are turned, in degrees clockwise.
+    #[must_use]
+    pub fn angle(&self) -> f64 {
+        // What is mirrored left to right isn't turned.
+        let (x, y) = if self.is_mirrored() {
+            (self.down.1, -self.down.0)
+        } else {
+            self.across
+        };
+        y.atan2(x).to_degrees()
+    }
+
+    /// How a layer is turned, in degrees, and mirrored to look this way. `like`
+    /// is how it is mirrored now, which stays the same if it can.
+    #[must_use]
+    pub fn turned(&self, like: Option<Flip>) -> (f64, Option<Flip>) {
+        let like = like.filter(|flip| *flip != Flip::None);
+        let was_mirrored = matches!(like, Some(Flip::X | Flip::Y));
+        // The way to its right, once it is mirrored back.
+        let angle = |flip: Option<Flip>| {
+            let by = if matches!(flip, Some(Flip::X | Flip::Both)) {
+                -1.0
+            } else {
+                1.0
+            };
+            let (x, y) = self.across;
+            (y * by).atan2(x * by).to_degrees()
+        };
+        if was_mirrored == self.is_mirrored() {
+            return (angle(like), like);
+        }
+        // Mirrored one way and turned by a half is mirrored the other way.
+        let (one, other) = if self.is_mirrored() {
+            (Some(Flip::X), Some(Flip::Y))
+        } else {
+            (None, Some(Flip::Both))
+        };
+        let flip = if angle(one).abs() <= 90.0 { one } else { other };
+        (angle(flip), flip)
+    }
+
+    /// Whether things are the other way round, as in a mirror.
+    #[must_use]
+    pub fn is_mirrored(&self) -> bool {
+        self.across.0 * self.down.1 - self.across.1 * self.down.0 < 0.0
     }
 
     /// Whether boxes stay upright.
