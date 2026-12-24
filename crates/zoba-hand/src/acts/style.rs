@@ -11,9 +11,10 @@
 use std::sync::Arc;
 
 use serde_json::{Value as Json, json};
-use zoba_doc::{At, Document, Draft, EditError, Shape, TextStyle, Users, Words};
+use zoba_doc::{At, Document, Draft, Shape, TextStyle, Users, Words};
 use zoba_file::{JsonMap, Key, Kind, Path};
 
+use super::panel::update_all;
 use crate::{
     hand::{Base, Hand},
     rich::{Rich, is_style},
@@ -60,8 +61,8 @@ const LETTERS: &[Key] = &[
 
 /// A change of keys that is shown while somebody still turns the knob.
 pub(crate) struct Trying {
-    base: Base,
-    what: String,
+    pub base: Base,
+    pub what: String,
 }
 
 impl Toggle {
@@ -157,40 +158,28 @@ impl Hand {
             }
             return;
         }
-        let changes = self.dressed(keys);
-        if changes.is_empty() {
-            return;
-        }
-        let what = format!("Changed {thing} of {}", self.called(&self.picked));
-        self.change(what, |draft, _| update_all(draft, &changes));
+        let each = self.the_same_for_all(keys);
+        self.set_each(thing, &each);
+    }
+
+    /// The same keys for everything that is selected.
+    fn the_same_for_all(&self, keys: &JsonMap) -> Vec<(Path, JsonMap)> {
+        let own = self.picked.iter();
+        own.map(|path| (path.clone(), keys.clone())).collect()
     }
 
     /// Shows what everything that is selected would look like with other
     /// keys. The design only changes with [`Self::keep_tried`], and until
     /// then each try takes the place of the last.
     pub fn try_set(&mut self, thing: &str, keys: &JsonMap) {
-        if self.drag.is_some() {
+        let Some(path) = self.typing.as_ref().map(|typing| typing.path.clone()) else {
+            let each = self.the_same_for_all(keys);
+            self.try_each(thing, &each);
             return;
-        }
-        let paths = match &self.typing {
-            Some(typing) => vec![typing.path.clone()],
-            None => self.picked.clone(),
         };
-        let trying = self.trying.take().unwrap_or_else(|| Trying {
-            base: self.base(),
-            what: format!("Changed {thing} of {}", self.called(&paths)),
-        });
-        let changes = if self.typing.is_some() {
-            self.styled(keys).into_iter().collect()
-        } else {
-            self.dressed(keys)
-        };
-        let made = self.attempt(&trying.base, |draft, _| update_all(draft, &changes));
-        if let Err(why) = made {
-            self.refuse(&why);
-            return;
-        }
-        self.trying = Some(trying);
+        let what = format!("Changed {thing} of {}", self.called(&[path]));
+        let each: Vec<(Path, JsonMap)> = self.styled(keys).into_iter().collect();
+        self.try_with(what, |draft, _| update_all(draft, &each));
     }
 
     /// Makes the change that was tried last.
@@ -200,15 +189,15 @@ impl Hand {
         }
     }
 
-    /// The keys that each selected layer gets. Stretches of a text with a
-    /// style of their own lose what the whole text gets now.
-    fn dressed(&self, keys: &JsonMap) -> Vec<(Path, JsonMap)> {
-        let letters: JsonMap = keys
-            .keys()
-            .filter(|key| is_style(key))
-            .map(|key| (key.clone(), Json::Null))
-            .collect();
-        let own = |path: &Path| {
+    /// The keys that layers really get. Stretches of a text with a style of
+    /// their own lose what the whole text gets now.
+    pub(super) fn dressed(&self, each: &[(Path, JsonMap)]) -> Vec<(Path, JsonMap)> {
+        let own = |path: &Path, keys: &JsonMap| {
+            let letters: JsonMap = keys
+                .keys()
+                .filter(|key| is_style(key))
+                .map(|key| (key.clone(), Json::Null))
+                .collect();
             let mut own = keys.clone();
             let layer = self.layer_keys(path);
             if layer.contains_key("runs") && !letters.is_empty() {
@@ -220,9 +209,8 @@ impl Hand {
             }
             own
         };
-        self.picked
-            .iter()
-            .map(|path| (path.clone(), own(path)))
+        each.iter()
+            .map(|(path, keys)| (path.clone(), own(path, keys)))
             .collect()
     }
 
@@ -459,7 +447,7 @@ impl Hand {
                 .iter()
                 .map(|key| (key.name().to_owned(), Json::Null));
             let letters: JsonMap = names.collect();
-            let all = self.dressed(&letters);
+            let all = self.dressed(&self.the_same_for_all(&letters));
             all.into_iter()
                 .map(|(_, mut keys)| {
                     keys.retain(|key, _| key == "text" || key == "runs");
@@ -496,13 +484,6 @@ impl Hand {
         });
         true
     }
-}
-
-/// Changes several layers, each in its own way.
-fn update_all(draft: &mut Draft, changes: &[(Path, JsonMap)]) -> Result<(), EditError> {
-    changes
-        .iter()
-        .try_for_each(|(path, keys)| draft.update(path, keys))
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@
 mod clip;
 mod flat;
 mod group;
+mod panel;
 mod place;
 mod select;
 mod style;
@@ -138,7 +139,7 @@ acts! {
         /// Their left sides on one line.
         AlignLeft = "Align left", ["alt-a"], "line up";
         /// Their middles, across.
-        AlignCenter = "Align centers across", ["alt-h"], "line up horizontal middle";
+        AlignCenter = "Align centres across", ["alt-h"], "line up horizontal middle center";
         /// Their right sides.
         AlignRight = "Align right", ["alt-d"], "line up";
         /// Their tops.

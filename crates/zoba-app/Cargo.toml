@@ -22,6 +22,7 @@ zoba-engine.workspace = true
 zoba-file.workspace = true
 zoba-hand.workspace = true
 zoba-mcp.workspace = true
+zoba-panel.workspace = true
 zoba-view.workspace = true
 
 [dev-dependencies]

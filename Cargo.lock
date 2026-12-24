@@ -9634,6 +9634,7 @@ dependencies = [
  "zoba-file",
  "zoba-hand",
  "zoba-mcp",
+ "zoba-panel",
  "zoba-view",
 ]
 
@@ -9779,6 +9780,20 @@ dependencies = [
  "zoba-file",
  "zoba-pen",
  "zoba-script",
+ "zoba-view",
+]
+
+[[package]]
+name = "zoba-panel"
+version = "0.1.0"
+dependencies = [
+ "jiff 1.1.1",
+ "proptest",
+ "serde_json",
+ "zoba-doc",
+ "zoba-draw",
+ "zoba-file",
+ "zoba-hand",
  "zoba-view",
 ]
 
