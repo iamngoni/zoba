@@ -260,6 +260,46 @@ fn paths_can_be_moved_and_scaled() {
 }
 
 /// A colour that isn't like the paper.
+#[test]
+fn a_sheet_comes_apart_in_its_cells() {
+    // A ring in the first cell, a square in the second and nothing in the
+    // third, with lines between them.
+    let sheet = drawn((300, 100), Color::WHITE, |canvas| {
+        let red = paint(Color::from_rgb(200, 40, 40));
+        canvas.draw_circle((50.0, 50.0), 30.0, &red);
+        canvas.draw_circle((50.0, 50.0), 15.0, &paint(Color::WHITE));
+        canvas.draw_rect(Rect::from_xywh(120.0, 20.0, 40.0, 60.0), &red);
+        let blue = paint(Color::from_rgb(40, 40, 200));
+        canvas.draw_rect(Rect::from_xywh(130.0, 30.0, 10.0, 10.0), &blue);
+        canvas.draw_rect(Rect::from_xywh(0.0, 97.0, 300.0, 2.0), &blue);
+    });
+    let care = Care {
+        colors: None,
+        without_ground: true,
+    };
+    let cells = trace(&sheet, care).cells(3, 1);
+    let [Some(ring), Some(square), None] = &cells[..] else {
+        panic!("{cells:?}");
+    };
+    assert_eq!((ring.width, ring.height), (60, 60));
+    assert_eq!(ring.shapes.len(), 1);
+    assert_eq!(ring.shapes[0].outlines.len(), 2);
+    assert_eq!((square.width, square.height), (40, 60));
+    assert_eq!(square.shapes.len(), 2);
+    assert_eq!(
+        square.shapes[0].path(1.0, (0.0, 0.0)),
+        "M0 0L0 60L40 60L40 0L0 0Z"
+    );
+    assert_eq!(
+        Traced {
+            shapes: Vec::new(),
+            ..ring.clone()
+        }
+        .trimmed(),
+        None
+    );
+}
+
 fn color() -> impl Strategy<Value = Color> {
     let all = [INK, LEAF, SKY, Color::RED, Color::from_rgb(240, 160, 20)];
     prop::sample::select(all.to_vec())
@@ -369,5 +409,38 @@ proptest! {
             let data = shape.path(1.0, (0.0, 0.0));
             prop_assert!(!data.contains("NaN") && !data.contains("inf"), "{data}");
         }
+    }
+
+    #[test]
+    fn a_trimmed_drawing_is_the_same_somewhere_else(
+        circles in prop::collection::vec((20.0f32..180.0, 20.0f32..100.0, 4.0f32..18.0), 1..4),
+    ) {
+        let picture = drawn((200, 120), Color::WHITE, |canvas| {
+            for (x, y, r) in &circles {
+                canvas.draw_circle((*x, *y), *r, &paint(Color::from_rgb(20, 120, 90)));
+            }
+        });
+        let care = Care { colors: None, without_ground: true };
+        let whole = trace(&picture, care);
+        let own = whole.trimmed().unwrap();
+        let near = |one: f64, other: f64| (one - other).abs() < 0.6;
+        let edge = |pick: fn(&(f32, f32, f32)) -> f32| {
+            circles.iter().map(pick).fold(f32::INFINITY, f32::min)
+        };
+        let (left, top) = (edge(|(x, _, r)| x - r), edge(|(_, y, r)| y - r));
+        let (right, bottom) = (-edge(|(x, _, r)| -x - r), -edge(|(_, y, r)| -y - r));
+        #[expect(clippy::cast_precision_loss, reason = "a small picture")]
+        let size = (own.width as f64, own.height as f64);
+        prop_assert!((size.0 - f64::from(right - left)).abs() < 1.6);
+        prop_assert!((size.1 - f64::from(bottom - top)).abs() < 1.6);
+        let (first, moved) = (stops(&whole.shapes[0]), stops(&own.shapes[0]));
+        prop_assert_eq!(first.len(), moved.len());
+        for (a, b) in first.iter().zip(&moved) {
+            prop_assert!(near(a.x - b.x, f64::from(left)), "{} {} {}", a.x, b.x, left);
+            prop_assert!(near(a.y - b.y, f64::from(top)));
+        }
+        // One cell has everything.
+        let cells = whole.cells(1, 1);
+        prop_assert_eq!(cells[0].as_ref(), Some(&own));
     }
 }

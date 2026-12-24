@@ -9,8 +9,8 @@
 //! Pictures as the pixels they have.
 
 use skia_safe::{
-    AlphaType, ColorSpace, ColorType, CubicResampler, Data, ISize, Image, ImageInfo,
-    image::CachingHint, images, images::raster_from_data,
+    AlphaType, Codec, ColorSpace, ColorType, CubicResampler, Data, ISize, Image, ImageInfo,
+    codec::EncodedOrigin, image::CachingHint, images, images::raster_from_data,
 };
 use zoba_draw::{Format, encode};
 
@@ -175,14 +175,22 @@ impl Pixels {
 
 /// A picture file that Skia can read. It knows which way up a photo was taken.
 fn open(file: &[u8]) -> Option<Image> {
-    let read = |alpha| images::deferred_from_encoded_data(Data::new_copy(file), alpha);
-    let image = read(None)?;
+    // Never ask for a kind of alpha here. The binding hands Skia a pointer to
+    // something that is gone by then, which only goes well in debug builds.
+    let image = images::deferred_from_encoded_data(Data::new_copy(file), None)?;
     if image.is_opaque() {
-        Some(image)
-    } else {
-        // As it was written. What is solid can't be asked for like that.
-        read(Some(AlphaType::Unpremul))
+        return Some(image);
     }
+    exact(file).or(Some(image))
+}
+
+/// A see-through picture with the very colours that were written. Skia rounds
+/// them otherwise.
+fn exact(file: &[u8]) -> Option<Image> {
+    let mut codec = Codec::from_data(Data::new_copy(file))?;
+    let is_upright = codec.origin() == EncodedOrigin::TopLeft;
+    let info = info(codec.dimensions());
+    is_upright.then(|| codec.get_image(info, None).ok())?
 }
 
 fn info(size: ISize) -> ImageInfo {

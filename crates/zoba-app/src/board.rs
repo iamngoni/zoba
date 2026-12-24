@@ -268,6 +268,7 @@ impl Board {
             doc: made.doc,
             what: made.what,
             group: made.group,
+            part_of: None,
         };
         let change = Delta::between(&edit.from.doc, &edit.doc);
         for _ in 0..TRIES {

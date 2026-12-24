@@ -256,6 +256,7 @@ fn another_page_and_another_theme_change_nothing_in_the_design(cx: &mut TestAppC
             doc,
             what,
             group: None,
+            part_of: None,
         };
         board.design().commit(&Author::User, &edit).unwrap();
         board.catch_up(cx);

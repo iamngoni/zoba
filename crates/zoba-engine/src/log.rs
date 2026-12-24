@@ -82,7 +82,7 @@ impl Note {
             Turn::Redo(_) if within(&self.what, TOOK).is_none() => {
                 format!("{BROUGHT} “{}”", self.what).into()
             }
-            Turn::New | Turn::More | Turn::Redo(_) => Arc::clone(&self.what),
+            Turn::New | Turn::More | Turn::With(_) | Turn::Redo(_) => Arc::clone(&self.what),
         }
     }
 }
@@ -96,6 +96,9 @@ pub enum Turn {
     New,
     /// It is more of the step before, such as the next letter of a word.
     More,
+    /// It belongs to the step that has this version, however long ago that
+    /// was, such as a picture that took a while to make.
+    With(u64),
     /// It takes back this many steps of its author.
     Undo(usize),
     /// It makes this many steps again.

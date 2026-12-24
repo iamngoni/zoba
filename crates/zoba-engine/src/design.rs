@@ -207,6 +207,22 @@ impl Design {
         by: &Author,
         mut make: impl FnMut(&Moment) -> Result<(Document, Arc<str>), E>,
     ) -> Result<Done, NotMade<E>> {
+        self.edit_part(by, None, &mut make)
+    }
+
+    /// Makes an edit that belongs to an earlier one of the same author, such
+    /// as a picture that took a while to make. It is taken back together with
+    /// that one.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::edit`].
+    pub fn edit_part<E>(
+        &self,
+        by: &Author,
+        part_of: Option<u64>,
+        mut make: impl FnMut(&Moment) -> Result<(Document, Arc<str>), E>,
+    ) -> Result<Done, NotMade<E>> {
         let mut tries = 1;
         loop {
             let from = self.now();
@@ -216,6 +232,7 @@ impl Design {
                 doc,
                 what,
                 group: None,
+                part_of,
             };
             match self.commit(by, &edit) {
                 Err(Stopped::Stale) if tries < TRIES => tries += 1,
@@ -377,6 +394,7 @@ impl Design {
                 from,
                 what: "Moved the file".into(),
                 group: None,
+                part_of: None,
             };
             if !matches!(self.commit(&Author::Zoba, &edit), Err(Stopped::Stale)) {
                 return;

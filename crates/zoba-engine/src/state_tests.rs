@@ -95,9 +95,26 @@ impl Bench {
             doc: draft.finish().0,
             what: what.into(),
             group: None,
+            part_of: None,
         };
         self.now += 1_000;
         self.state.commit(by, &edit, self.now)
+    }
+
+    /// Changes a layer as a part of what was done in an earlier version.
+    fn update_late(&mut self, by: &Author, part_of: u64, layer: &str, keys: &Json) -> Done {
+        let from = self.state.now().clone();
+        let mut draft = Draft::new(&from.doc);
+        draft.update(&path(layer), &map(keys)).unwrap();
+        let edit = Edit {
+            from,
+            doc: draft.finish().0,
+            what: "Put in the picture".into(),
+            group: None,
+            part_of: Some(part_of),
+        };
+        self.now += 1_000;
+        self.state.commit(by, &edit, self.now).unwrap()
     }
 
     fn update(&mut self, by: &Author, layer: &str, keys: &Json) -> Result<Done, Stopped> {
@@ -416,6 +433,7 @@ fn letters_of_a_word_are_one_step() {
             doc: draft.finish().0,
             what: "Wrote".into(),
             group: Some(group.into()),
+            part_of: None,
         };
         bench.state.commit(&user, &edit, NOW).unwrap();
     };
@@ -432,6 +450,96 @@ fn letters_of_a_word_are_one_step() {
     bench.undo(&user).unwrap();
     assert_eq!(bench.get("t1tle001", Key::Text), json!("Rent"));
     assert!(bench.undo(&user).is_none());
+}
+
+#[test]
+fn what_comes_late_is_taken_back_with_what_it_belongs_to() {
+    for crashes in [false, true] {
+        let mut bench = Bench::new(&card());
+        let (user, claude) = (Author::User, agent("Claude"));
+        bench
+            .update(&claude, "card0001", &json!({"fill": "#EEEEEE"}))
+            .unwrap();
+        bench
+            .update(&claude, "card0001", &json!({"x": 10}))
+            .unwrap();
+        bench.update(&user, "0ther001", &json!({"gap": 4})).unwrap();
+        let done = bench.update_late(&claude, 1, "card0001", &json!({"fill": "#0000FF"}));
+        assert_eq!(done.made.unwrap().note.turn, Turn::With(1));
+        if crashes {
+            bench.crash();
+        }
+        let [undo, _] = bench.state.next_steps(&claude);
+        assert_eq!(undo.as_deref(), Some("Changed card0001"));
+
+        // What came last isn't what was done last.
+        bench.undo(&claude).unwrap();
+        assert_eq!(bench.get("card0001", Key::X), json!(5));
+        assert_eq!(bench.get("card0001", Key::Fill), json!("#0000FF"));
+        let undone = bench.undo(&claude).unwrap();
+        assert_eq!(undone.kept, []);
+        assert_eq!(bench.get("card0001", Key::Fill), json!("#FF0000"));
+        assert!(bench.undo(&claude).is_none());
+        assert_eq!(bench.get("0ther001", Key::Gap), json!(4));
+
+        if crashes {
+            bench.crash();
+        }
+        bench.redo(&claude).unwrap();
+        assert_eq!(bench.get("card0001", Key::Fill), json!("#0000FF"));
+        bench.redo(&claude).unwrap();
+        assert_eq!(bench.get("card0001", Key::X), json!(10));
+        assert!(bench.redo(&claude).is_none());
+    }
+}
+
+#[test]
+fn what_comes_late_can_be_made_again_after_an_undo() {
+    let mut bench = Bench::new(&card());
+    let claude = agent("Claude");
+    bench
+        .update(&claude, "card0001", &json!({"fill": "#EEEEEE"}))
+        .unwrap();
+    bench
+        .update(&claude, "card0001", &json!({"x": 10}))
+        .unwrap();
+    bench.undo(&claude).unwrap();
+    bench.update_late(&claude, 1, "card0001", &json!({"fill": "#0000FF"}));
+    bench.redo(&claude).unwrap();
+    assert_eq!(bench.get("card0001", Key::X), json!(10));
+    assert_eq!(bench.get("card0001", Key::Fill), json!("#0000FF"));
+}
+
+#[test]
+fn whoever_gets_something_late_still_hears_what_others_did() {
+    let mut bench = Bench::new(&card());
+    let (user, claude) = (Author::User, agent("Claude"));
+    bench
+        .update(&claude, "card0001", &json!({"fill": "#EEEEEE"}))
+        .unwrap();
+    bench
+        .update(&user, "t1tle001", &json!({"text": "Bills"}))
+        .unwrap();
+    let done = bench.update_late(&claude, 1, "card0001", &json!({"fill": "#0000FF"}));
+    assert!(done.news.is_none(), "nobody is looking");
+
+    // It knows its own part, so it may go on with it.
+    let done = bench
+        .update(&claude, "card0001", &json!({"fill": "#0000EE"}))
+        .unwrap();
+    let news = done.news.expect("what the user wrote");
+    assert_eq!(news.changes.len(), 1);
+    assert_eq!(news.changes[0].note.by, user);
+
+    // What it hasn't heard of, it can't write over.
+    bench
+        .update(&user, "t1tle001", &json!({"text": "All bills"}))
+        .unwrap();
+    bench.update_late(&claude, 1, "card0001", &json!({"fill": "#0000FF"}));
+    let refused = bench
+        .update(&claude, "t1tle001", &json!({"text": "Rent"}))
+        .unwrap_err();
+    assert!(matches!(refused, Stopped::Refused(_)), "{refused}");
 }
 
 #[test]
@@ -828,6 +936,8 @@ fn notices_read_well() {
 #[derive(Clone, Debug)]
 enum Event {
     Edit(usize, zoba_doc::testing::Edit),
+    /// A part of something that was done before.
+    Late(usize, prop::sample::Index, zoba_doc::testing::Edit),
     Undo(usize),
     Redo(usize),
     TakeBack(usize),
@@ -847,6 +957,8 @@ fn event() -> impl Strategy<Value = Event> {
     let edit = || edits(1).prop_map(|mut all| all.remove(0));
     prop_oneof![
         10 => (who.clone(), edit()).prop_map(|(who, edit)| Event::Edit(who, edit)),
+        3 => (who.clone(), any::<prop::sample::Index>(), edit())
+            .prop_map(|(who, with, edit)| Event::Late(who, with, edit)),
         3 => who.clone().prop_map(Event::Undo),
         2 => who.clone().prop_map(Event::Redo),
         1 => who.clone().prop_map(Event::TakeBack),
@@ -878,10 +990,16 @@ proptest! {
         for (at, event) in events.iter().enumerate() {
             let seed = 5_000 + at as u64;
             match event {
-                Event::Edit(by, edit) => {
+                Event::Edit(by, edit) | Event::Late(by, _, edit) => {
                     let from = bench.state.now().clone();
+                    let part_of = match event {
+                        Event::Late(_, with, _) if from.revision > 0 => {
+                            Some(with.index(versions.len()) as u64)
+                        }
+                        _ => None,
+                    };
                     if let Some((doc, _)) = play(&from.doc, edit, seed) {
-                        let edit = Edit { from, doc, what: "".into(), group: None };
+                        let edit = Edit { from, doc, what: "".into(), group: None, part_of };
                         let _ = bench.state.commit(&who[*by], &edit, bench.now);
                     }
                 }

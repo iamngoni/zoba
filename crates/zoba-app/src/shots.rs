@@ -588,6 +588,7 @@ pub(crate) fn have_claude_work(design: &Design) {
         doc,
         what: "Counted the bills".into(),
         group: None,
+        part_of: None,
     };
     design.commit(&claude(), &edit).unwrap();
     let on = vec![zoba_doc::testing::id("bills123")];

@@ -62,6 +62,14 @@ impl AllSteps {
                     last.push(note.revision);
                 });
             }
+            // What was taken back can still be made again.
+            Turn::With(revision) => {
+                let own = |step: &&mut Step| step.contains(revision);
+                match mine.undo.iter_mut().rev().find(own) {
+                    Some(step) => step.push(note.revision),
+                    None => mine.undo.push(step),
+                }
+            }
             Turn::New | Turn::More | Turn::Back { .. } => {
                 mine.redo.clear();
                 mine.undo.push(step);

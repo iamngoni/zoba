@@ -47,6 +47,27 @@ fn an_edit_can_be_named_after_what_it_did() {
 }
 
 #[test]
+fn a_part_that_comes_late_is_taken_back_with_the_rest() {
+    let mac = Mac::new();
+    let design = mac.create("bills.zob");
+    let was = x(&design);
+    let first = update(&design, &USER, "card0001", json!({"x": 10}));
+    let first = first.made.expect("a change").note.revision;
+    update(&design, &USER, "card0001", json!({"name": "Card"}));
+    let done = design.edit_part(&USER, Some(first), |now| {
+        let mut draft = zoba_doc::Draft::new(&now.doc);
+        let keys = zoba_doc::testing::map(&json!({"x": 30}));
+        draft.update(&zoba_doc::testing::path("card0001"), &keys)?;
+        Ok::<_, zoba_doc::EditError>((draft.finish().0, "Moved it on".into()))
+    });
+    assert_eq!(&*done.unwrap().made.unwrap().note.what, "Moved it on");
+    design.undo(&USER).unwrap();
+    assert_eq!(x(&design), json!(30));
+    design.undo(&USER).unwrap();
+    assert_eq!(x(&design), was);
+}
+
+#[test]
 fn saves_two_seconds_after_the_last_change() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");

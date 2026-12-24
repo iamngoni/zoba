@@ -9800,6 +9800,8 @@ dependencies = [
  "proptest",
  "rayon",
  "resvg",
+ "rustix",
+ "serde",
  "serde_json",
  "skia-safe",
  "tempfile",

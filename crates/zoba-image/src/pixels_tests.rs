@@ -32,6 +32,16 @@ fn files_can_be_read_again() {
 }
 
 #[test]
+fn what_one_sees_through_keeps_its_colours() {
+    let mut faint = Pixels::clear(16, 16);
+    for (at, pixel) in (0..=u8::MAX).zip(faint.data.as_chunks_mut::<4>().0) {
+        *pixel = [at, 255 - at, 40, at.max(1)];
+    }
+    let read = Pixels::read(&faint.file(Format::Png).unwrap()).unwrap();
+    assert_eq!(read, faint);
+}
+
+#[test]
 fn other_kinds_are_read_by_the_mac() {
     let kept = tempfile::tempdir().unwrap();
     let (png, tiff) = (kept.path().join("a.png"), kept.path().join("a.tiff"));

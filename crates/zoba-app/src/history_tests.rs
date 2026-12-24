@@ -338,6 +338,7 @@ fn letters_of_a_word_are_one_change() {
             doc: draft.finish().0,
             what: "Made it wider".into(),
             group: Some("w".into()),
+            part_of: None,
         };
         design.commit(&Author::User, &edit).unwrap();
     }

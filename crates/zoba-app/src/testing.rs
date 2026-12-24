@@ -123,6 +123,7 @@ pub(crate) fn edit(
         doc,
         what: "Changed something".into(),
         group: None,
+        part_of: None,
     };
     design.commit(who, &edit).unwrap();
 }

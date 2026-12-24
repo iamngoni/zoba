@@ -56,6 +56,10 @@ pub struct Edit {
     /// Changes in a row with the same group are taken back as one, such as
     /// the letters of a word.
     pub group: Option<Arc<str>>,
+    /// The version it belongs to, when it comes later than the rest of what
+    /// its author did, such as a picture that took a while to make. It is
+    /// taken back together with that.
+    pub part_of: Option<u64>,
 }
 
 /// A change that was made.
@@ -397,7 +401,7 @@ impl State {
             }
             applied.doc
         };
-        if let Some(seen) = self.seen.get(by.key()) {
+        if let Some(seen) = self.seen.get(by.key()).filter(|_| edit.part_of.is_none()) {
             let lost = Delta::between(&self.now.doc, &doc).overwrites(&seen.doc);
             if !lost.is_empty() {
                 let since = seen.revision;
@@ -410,6 +414,9 @@ impl State {
                     news: self.look(by),
                 })));
             }
+        }
+        if let Some(revision) = edit.part_of {
+            return Ok(self.commit_part(by, edit, revision, doc, now));
         }
         let news = self.news(by);
         let turn = self.turn(by, edit.group.as_ref());
@@ -424,6 +431,32 @@ impl State {
             made,
             news,
         })
+    }
+
+    /// Makes a change that belongs to an earlier one. Nobody is looking when
+    /// it comes, so its author has still to be told what others did.
+    fn commit_part(
+        &mut self,
+        by: &Author,
+        edit: &Edit,
+        revision: u64,
+        doc: Document,
+        now: i64,
+    ) -> Done {
+        let before = self.now.revision;
+        let turn = Turn::With(revision);
+        let made = self.make(by, Arc::clone(&edit.what), turn, doc, now);
+        if let (Some(made), Some(seen)) = (&made, self.seen.get_mut(by.key()))
+            && seen.revision < before
+        {
+            // But it knows its own part.
+            seen.doc = made.delta.apply(&seen.doc, Removing::Always).doc;
+        }
+        Done {
+            now: self.now.clone(),
+            made,
+            news: None,
+        }
     }
 
     /// Whether a change is more of its author's last one.

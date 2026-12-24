@@ -90,6 +90,40 @@ fn the_user_can_take_back_what_an_agent_did() {
 }
 
 #[test]
+fn what_comes_late_belongs_to_the_step_it_was_made_for() {
+    let user = |turn| (Author::User, turn);
+    let mut changes = vec![
+        user(Turn::New),
+        (agent(), Turn::New),
+        user(Turn::New),
+        user(Turn::With(1)),
+    ];
+    let all = after(&changes);
+    assert_eq!(all.whose("user"), &steps(&[&[1, 4], &[3]], &[]));
+    assert_eq!(all.whose("s3ss10n1"), &steps(&[&[2]], &[]));
+    // It can belong to one that came late itself.
+    changes.push(user(Turn::With(4)));
+    assert_eq!(
+        after(&changes).whose("user"),
+        &steps(&[&[1, 4, 5], &[3]], &[])
+    );
+    // What was taken back can still be made again.
+    changes.push(user(Turn::Undo(1)));
+    changes.push(user(Turn::With(1)));
+    assert_eq!(
+        after(&changes).whose("user"),
+        &steps(&[&[1, 4, 5, 7]], &[&[6]])
+    );
+    // Without that step it is one of its own.
+    changes.push(user(Turn::With(3)));
+    changes.push(user(Turn::With(2)));
+    assert_eq!(
+        after(&changes).whose("user"),
+        &steps(&[&[1, 4, 5, 7], &[8], &[9]], &[&[6]])
+    );
+}
+
+#[test]
 fn a_log_that_starts_in_the_middle_makes_sense() {
     let all = after(&[(Author::User, Turn::More), (Author::User, Turn::Undo(4))]);
     assert_eq!(all.whose("user"), &steps(&[], &[&[2]]));

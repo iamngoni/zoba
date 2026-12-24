@@ -213,6 +213,87 @@ impl Shape {
 }
 
 impl Traced {
+    /// Without the empty room around its shapes. `None` when there are none.
+    #[must_use]
+    pub fn trimmed(&self) -> Option<Self> {
+        let outlines = self.shapes.iter().flat_map(|shape| &shape.outlines);
+        let bounds = outlines.map(Outline::bounds).reduce(|(a, b), (c, d)| {
+            let least = Point::new(a.x.min(c.x), a.y.min(c.y));
+            (least, Point::new(b.x.max(d.x), b.y.max(d.y)))
+        });
+        let (least, most) = bounds?;
+        let away = least * -1.0;
+        let shapes = self.shapes.iter().map(|shape| Shape {
+            color: shape.color,
+            outlines: shape.outlines.iter().map(|own| own.moved(away)).collect(),
+        });
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a part of a picture"
+        )]
+        let side = |length: f64| (length - 0.3).ceil().max(1.0) as usize;
+        Some(Self {
+            width: side(most.x - least.x),
+            height: side(most.y - least.y),
+            shapes: shapes.collect(),
+            ground: self.ground,
+        })
+    }
+
+    /// What is in each cell of a sheet with so many of them across and down,
+    /// without the room around it. The cells go from left to right and from
+    /// top to bottom. Lines between them belong to none.
+    #[must_use]
+    pub fn cells(&self, across: usize, down: usize) -> Vec<Option<Self>> {
+        #[expect(clippy::cast_precision_loss, reason = "the sides of a picture")]
+        let cell = Point::new(
+            self.width as f64 / across.max(1) as f64,
+            self.height as f64 / down.max(1) as f64,
+        );
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a number of cells"
+        )]
+        let place = |at: f64, cell: f64, count: usize| {
+            ((at / cell).max(0.0) as usize).min(count.saturating_sub(1))
+        };
+        let mut cells = vec![Vec::new(); across * down];
+        for shape in &self.shapes {
+            let mut parts = vec![Vec::new(); across * down];
+            for outline in &shape.outlines {
+                let (least, most) = outline.bounds();
+                let size = most - least;
+                let is_between = size.x > cell.x * 1.5 || size.y > cell.y * 1.5;
+                let middle = least.toward(most, 0.5);
+                let column = place(middle.x, cell.x, across);
+                let row = place(middle.y, cell.y, down);
+                if let Some(part) = parts.get_mut(row * across + column)
+                    && !is_between
+                {
+                    part.push(outline.clone());
+                }
+            }
+            for (cell, outlines) in cells.iter_mut().zip(parts) {
+                if !outlines.is_empty() {
+                    cell.push(Shape {
+                        color: shape.color,
+                        outlines,
+                    });
+                }
+            }
+        }
+        let cells = cells.into_iter().map(|shapes| {
+            let own = Self {
+                shapes,
+                ..self.clone()
+            };
+            own.trimmed()
+        });
+        cells.collect()
+    }
+
     /// The shapes as an SVG file.
     #[must_use]
     pub fn svg(&self) -> String {

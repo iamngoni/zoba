@@ -141,6 +141,63 @@ impl Outline {
             pieces: corners.map(|(x, y)| Piece::Line(Point::new(x, y))).to_vec(),
         }
     }
+
+    /// How far it goes: its left and top, then its right and bottom.
+    pub(super) fn bounds(&self) -> (Point, Point) {
+        let (mut least, mut most) = (self.start, self.start);
+        let mut reach = |x: f64, y: f64| {
+            (least.x, most.x) = (least.x.min(x), most.x.max(x));
+            (least.y, most.y) = (least.y.min(y), most.y.max(y));
+        };
+        let mut from = self.start;
+        for piece in &self.pieces {
+            let to = piece.end();
+            reach(to.x, to.y);
+            if let Piece::Curve(a, b, _) = piece {
+                for x in turns([from.x, a.x, b.x, to.x]) {
+                    reach(x, to.y);
+                }
+                for y in turns([from.y, a.y, b.y, to.y]) {
+                    reach(to.x, y);
+                }
+            }
+            from = to;
+        }
+        (least, most)
+    }
+
+    /// The same outline somewhere else.
+    pub(super) fn moved(&self, by: Point) -> Self {
+        let pieces = self.pieces.iter().map(|piece| match piece {
+            Piece::Line(to) => Piece::Line(*to + by),
+            Piece::Curve(a, b, to) => Piece::Curve(*a + by, *b + by, *to + by),
+        });
+        Self {
+            start: self.start + by,
+            pieces: pieces.collect(),
+        }
+    }
+}
+
+/// Where a curve turns back in one direction, from the places of its four
+/// points in it.
+fn turns([from, a, b, to]: [f64; 4]) -> impl Iterator<Item = f64> {
+    let (first, second, third) = (a - from, b - a, to - b);
+    // Where first (1-t)² + 2 second (1-t)t + third t² is nothing.
+    let square = first - 2.0 * second + third;
+    let half = second - first;
+    let parts = if square.abs() < 1e-12 {
+        [-first / (2.0 * half), f64::NAN]
+    } else {
+        let root = (half * half - square * first).sqrt();
+        [(-half + root) / square, (-half - root) / square]
+    };
+    let at = move |t: f64| {
+        let u = 1.0 - t;
+        u * u * u * from + 3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t * to
+    };
+    let parts = parts.into_iter().filter(|t| (0.0..=1.0).contains(t));
+    parts.map(at)
 }
 
 /// A straight line through some points.

@@ -9,7 +9,7 @@
 //! Tests for writing PNG.
 
 use proptest::prelude::*;
-use skia_safe::{Data, images};
+use skia_safe::{Codec, Data, images};
 
 use super::*;
 
@@ -29,14 +29,14 @@ fn picture(w: i32, pixels: &[u8]) -> Image {
 /// The pixels in a file. Skia is told to leave see-through ones as they are,
 /// or it would round them.
 fn read(file: &[u8]) -> Vec<u8> {
-    let image =
-        images::deferred_from_encoded_data(Data::new_copy(file), AlphaType::Unpremul).unwrap();
+    let mut codec = Codec::from_data(Data::new_copy(file)).unwrap();
     let info = ImageInfo::new(
-        image.dimensions(),
+        codec.dimensions(),
         ColorType::RGBA8888,
         AlphaType::Unpremul,
         ColorSpace::new_srgb(),
     );
+    let image = codec.get_image(info.clone(), None).unwrap();
     let mut pixels = vec![0; info.compute_min_byte_size()];
     let row = info.min_row_bytes();
     assert!(image.read_pixels(&info, &mut pixels, row, (0, 0), CachingHint::Disallow));
