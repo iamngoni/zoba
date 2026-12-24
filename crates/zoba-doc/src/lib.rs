@@ -33,7 +33,7 @@ mod vars;
 pub use clash::Wrote;
 pub use css::{gradient_line, stretched_line};
 pub use delta::{Applied, Change, Delta, Kept, Removing, Touched};
-pub use document::{Broken, Component, Document, LibraryDocs, References};
+pub use document::{Broken, Component, Document, LibraryDocs, References, words_of};
 pub use draft::{At, Draft, NewComment, Users};
 pub use error::{EditError, Why};
 pub use expand::{Part, UNSHARED, UseProblem, expand};

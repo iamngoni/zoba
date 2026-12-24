@@ -15,11 +15,11 @@
 
 use std::{collections::HashSet, hash::BuildHasher, sync::Arc};
 
-use zoba_doc::{At, Document, Part, expand};
+use zoba_doc::{At, Document, Part, expand, words_of};
 use zoba_file::{Combine, Id, Key, Kind, Layer, LayoutMode, PaintKind, Path, Value};
 use zoba_hand::name_of;
 
-use crate::search::{Wanted, best};
+use crate::search::{Fit, Wanted, best};
 
 /// The most layers a search lists.
 const MOST: usize = 400;
@@ -291,28 +291,62 @@ pub fn found(doc: &Document, page: Id, wanted: &Wanted) -> Vec<Row> {
         if left == 0 {
             break;
         }
-        let mut layers = Vec::new();
-        doc.walk(&own.into(), &mut |layer, _| {
-            layers.push(Arc::clone(layer));
-            true
-        });
-        let fits = best(wanted, layers, |layer| {
-            (name_of(doc, layer), layer.kind.name().to_owned())
-        });
-        all.extend(fits.into_iter().take(left).map(|(layer, _)| {
-            let mut row = Row::new(doc, &layer, layer.id.into(), 0);
-            let top = doc.top_of(layer.id).filter(|top| *top != layer.id);
-            let place = if own == page {
-                top.and_then(|top| doc.layer(top))
-                    .map(|top| name_of(doc, top))
-            } else {
-                doc.page(own).map(|page| page.name.to_string())
-            };
-            row.note = place.map(Arc::from);
-            row
-        }));
+        let fits = fits(doc, own, wanted).into_iter().take(left);
+        all.extend(fits.map(|(layer, _)| row_found(doc, &layer, own != page)));
     }
     all
+}
+
+/// The layers that fit some words best, on whichever page they are. Of two
+/// that fit as well, the one on this page comes first. Each says where it is.
+#[must_use]
+pub fn fitting(doc: &Document, page: Id, wanted: &Wanted, most: usize) -> Vec<(Row, Fit)> {
+    let others = doc.pages().iter().map(|page| page.id);
+    let pages = std::iter::once(page).chain(others.filter(|other| *other != page));
+    let all = pages.flat_map(|own| {
+        let fits = fits(doc, own, wanted).into_iter();
+        fits.map(move |(layer, fit)| (own, layer, fit))
+    });
+    let mut all: Vec<_> = all.collect();
+    all.sort_by_key(|(.., fit)| std::cmp::Reverse(fit.score));
+    all.truncate(most);
+    all.into_iter()
+        .map(|(own, layer, fit)| (row_found(doc, &layer, own != page), fit))
+        .collect()
+}
+
+/// The layers of a page that fit some words, the best first. What a text says
+/// counts as well, when it has a name of its own.
+fn fits(doc: &Document, page: Id, wanted: &Wanted) -> Vec<(Arc<Layer>, Fit)> {
+    let mut layers = Vec::new();
+    doc.walk(&page.into(), &mut |layer, _| {
+        layers.push(Arc::clone(layer));
+        true
+    });
+    best(wanted, layers, |layer| {
+        let kind = layer.kind.name();
+        let others = match words_of(layer) {
+            Some(words) => format!("{kind} {words}"),
+            None => kind.to_owned(),
+        };
+        (name_of(doc, layer), others)
+    })
+}
+
+/// A layer that was found, with the screen it is in, or the page when that is
+/// another one.
+fn row_found(doc: &Document, layer: &Layer, is_elsewhere: bool) -> Row {
+    let mut row = Row::new(doc, layer, layer.id.into(), 0);
+    let place = if is_elsewhere {
+        let page = doc.page_of(layer.id).and_then(|page| doc.page(page));
+        page.map(|page| page.name.to_string())
+    } else {
+        let top = doc.top_of(layer.id).filter(|top| *top != layer.id);
+        let top = top.and_then(|top| doc.layer(top));
+        top.map(|top| name_of(doc, top))
+    };
+    row.note = place.map(Arc::from);
+    row
 }
 
 /// Everything a layer or part is in, the outermost first, without the page.

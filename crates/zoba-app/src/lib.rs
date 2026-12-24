@@ -22,6 +22,7 @@ pub mod left;
 pub mod look;
 pub mod menus;
 pub mod paintbox;
+pub mod palette;
 pub mod pick;
 pub mod picture;
 mod sampler;

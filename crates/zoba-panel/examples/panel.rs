@@ -7,7 +7,7 @@
 //
 
 //! Prints what the panel says about layers of a design, and how long that
-//! takes for all of them.
+//! takes for all of them, for finding something, and for all variables.
 //!
 //! `cargo run -p zoba-panel --release --example panel -- design.zob fonts [layer…]`
 #![allow(
@@ -21,7 +21,11 @@ use std::{env, fs, time::Instant};
 use zoba_doc::Document;
 use zoba_file::Path;
 use zoba_hand::Hand;
-use zoba_panel::inspect::{Panel, Shows};
+use zoba_panel::{
+    inspect::{Panel, Shows},
+    rows::fitting,
+    search::Wanted,
+};
 use zoba_view::Studio;
 
 fn print(panel: &Panel) {
@@ -55,6 +59,19 @@ fn main() {
         print(&Panel::of(&hand, None).expect("layers of the first page"));
         return;
     }
+    let page = hand.page();
+    for words in ["b", "bill", "home rent"] {
+        let start = Instant::now();
+        let found = fitting(&doc, page, &Wanted::new(words), 40).len();
+        println!("{words:?} is found {found} times in {:?}", start.elapsed());
+    }
+    let start = Instant::now();
+    let table = Panel::of_variables(&hand, "");
+    let count = table.sections[0].cells.len();
+    println!(
+        "the table of variables has {count} cells: {:?}",
+        start.elapsed()
+    );
     let mut times = Vec::new();
     for page in doc.pages() {
         hand.turn_to(page.id);

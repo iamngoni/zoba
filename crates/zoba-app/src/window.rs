@@ -12,6 +12,7 @@
 mod acts;
 mod clip;
 pub(crate) mod files;
+mod finding;
 mod foot;
 mod life;
 mod picks;

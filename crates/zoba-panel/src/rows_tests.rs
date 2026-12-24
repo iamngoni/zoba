@@ -203,6 +203,26 @@ fn a_search_goes_through_every_page() {
             ("Rent, long ago", Some("Old")),
         ]
     );
+    // The best of all pages, whatever the page.
+    let best = |words: &str, most: usize| {
+        let all = fitting(&doc, id(PAGE), &Wanted::new(words), most);
+        let all = all.into_iter().map(|(row, _)| row.name.to_string());
+        all.collect::<Vec<_>>()
+    };
+    assert_eq!(best("rent", 2), ["Rent", "Rent"]);
+    assert_eq!(best("ago", 9), ["Rent, long ago"]);
+    assert_eq!(best("nothing", 9), [""; 0]);
+}
+
+#[test]
+fn a_text_with_a_name_is_found_by_what_it_says() {
+    let doc = design(&[
+        json!({"id": "one00000", "type": "text", "name": "Hello", "text": "Good morning, Tariro"}),
+        json!({"id": "two00000", "type": "text", "name": "Morning"}),
+    ]);
+    let found = fitting(&doc, id(PAGE), &Wanted::new("morn"), 9);
+    let names: Vec<&str> = found.iter().map(|(row, _)| &*row.name).collect();
+    assert_eq!(names, ["Morning", "Hello"], "a name counts for more");
 }
 
 #[test]

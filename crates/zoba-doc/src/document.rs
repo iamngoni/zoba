@@ -928,7 +928,7 @@ impl Document {
 
 /// The words a layer has, when they aren't a variable's.
 #[must_use]
-pub(crate) fn words_of(layer: &Layer) -> Option<Cow<'_, str>> {
+pub fn words_of(layer: &Layer) -> Option<Cow<'_, str>> {
     match (layer.get(Key::Text), layer.get(Key::Runs)) {
         (Some(Value::Text(TextValue::Is(words))), _) => Some(Cow::from(&**words)),
         (_, Some(Value::Runs(runs))) => {

@@ -27,6 +27,7 @@ use zoba_panel::inspect::{Add, Button, Cell, Coat, Did, Field, Form, Room, Secti
 use super::{Cells, Wish, sections, share_of, spots};
 use crate::{
     look::{FIELD, Look, SIDE},
+    menus::icon_of,
     ui::{
         Known, Spot,
         floats::{Place, open_menu},
@@ -911,19 +912,4 @@ fn adds_menu(menu: PopupMenu, adds: Vec<Add>, cells: &Entity<Cells>) -> PopupMen
             ),
         )
     })
-}
-
-/// The icon of something that lines layers up or spaces them out.
-const fn icon_of(act: Act) -> &'static str {
-    match act {
-        Act::AlignLeft => "align-start-vertical",
-        Act::AlignCenter => "align-center-vertical",
-        Act::AlignRight => "align-end-vertical",
-        Act::AlignTop => "align-start-horizontal",
-        Act::AlignMiddle => "align-center-horizontal",
-        Act::AlignBottom => "align-end-horizontal",
-        Act::SpaceAcross => "align-horizontal-space-between",
-        Act::SpaceDown => "align-vertical-space-between",
-        _ => "ellipsis",
-    }
 }

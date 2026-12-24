@@ -29,6 +29,8 @@ use crate::look::Look;
 const MARGIN: f32 = 8.0;
 /// How far they are from what they are about.
 const GAP: f32 = 6.0;
+/// How far from the top of the window something is that begins there.
+const TOP: f32 = 96.0;
 
 /// Where something floats.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,6 +49,9 @@ pub enum Place {
     RightOf(Bounds<Pixels>),
     /// In the middle, with everything else darker.
     Middle,
+    /// The same near the top, so that what gets longer or shorter there stays
+    /// where it begins.
+    Top,
 }
 
 /// Says that something floating wants to go.
@@ -380,11 +385,18 @@ impl Render for Floats {
         let mut all = Vec::new();
         for (at, own) in self.open.iter().enumerate() {
             let inner = Self::draw(own, look, cx);
-            let element = if own.place == Place::Middle {
+            let is_top = own.place == Place::Top;
+            let element = if own.place == Place::Middle || is_top {
                 let shade = known("shade")
                     .occlude()
                     .flex()
-                    .items_center()
+                    .map(|own| {
+                        if is_top {
+                            own.items_start().pt(px(TOP))
+                        } else {
+                            own.items_center()
+                        }
+                    })
                     .justify_center()
                     .w(size.width)
                     .h(size.height)
@@ -402,7 +414,7 @@ impl Render for Floats {
                     Place::Over(own) => (Anchor::BottomLeft, own.origin - point(px(0.0), gap)),
                     Place::LeftOf(own) => (Anchor::TopRight, own.origin - point(gap, px(0.0))),
                     Place::RightOf(own) => (Anchor::TopLeft, own.top_right() + point(gap, px(0.0))),
-                    Place::Middle => (Anchor::TopLeft, Point::default()),
+                    Place::Middle | Place::Top => (Anchor::TopLeft, Point::default()),
                 };
                 anchored()
                     .anchor(corner)

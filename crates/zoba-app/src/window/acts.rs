@@ -118,6 +118,9 @@ impl Shell {
         .on_action(cx.listener(|shell, _: &keys::Variables, window, cx| {
             shell.open_variables(window, cx);
         }))
+        .on_action(cx.listener(|shell, _: &keys::Palette, window, cx| {
+            shell.open_palette(window, cx);
+        }))
     }
 
     /// What is about the clipboard.

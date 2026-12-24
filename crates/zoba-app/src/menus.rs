@@ -6,7 +6,8 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! What a click with the right button offers.
+//! What a click with the right button offers, and the icons of what one can
+//! do.
 
 use gpui_kit::component::menu::PopupMenu;
 use zoba_hand::{Act, Hand};
@@ -74,6 +75,86 @@ const PAGE: &[Item] = &[
     Own(Act::Comments),
     Own(Act::NoGuides),
 ];
+
+/// The Lucide icon for something one can do.
+#[must_use]
+pub const fn icon_of(act: Act) -> &'static str {
+    match act {
+        Act::Duplicate => "copy-plus",
+        Act::Remove => "trash-2",
+        Act::SelectAll | Act::SelectRest => "square-dashed-mouse-pointer",
+        Act::SelectInside => "corner-down-right",
+        Act::SelectAround => "corner-left-up",
+        Act::SelectNext | Act::Backward => "arrow-down",
+        Act::SelectPrevious | Act::Forward => "arrow-up",
+        Act::SameFill => "paint-bucket",
+        Act::SameBorder => "square",
+        Act::SameText => "type",
+        Act::SameEffects => "sparkles",
+        Act::SameComponent | Act::MakeComponent => "component",
+        Act::Group => "group",
+        Act::Ungroup => "ungroup",
+        Act::Frame => "frame",
+        Act::LayOut => "rows-2",
+        Act::LayFree => "square-dashed",
+        Act::Front => "bring-to-front",
+        Act::Back => "send-to-back",
+        Act::AlignLeft => "align-start-vertical",
+        Act::AlignCenter => "align-center-vertical",
+        Act::AlignRight => "align-end-vertical",
+        Act::AlignTop => "align-start-horizontal",
+        Act::AlignMiddle => "align-center-horizontal",
+        Act::AlignBottom => "align-end-horizontal",
+        Act::SpaceAcross => "align-horizontal-space-between",
+        Act::SpaceDown => "align-vertical-space-between",
+        Act::Tidy => "layout-grid",
+        Act::FlipAcross => "flip-horizontal-2",
+        Act::FlipDown => "flip-vertical-2",
+        Act::TurnRight => "rotate-cw",
+        Act::TurnLeft => "rotate-ccw",
+        Act::Hide => "eye-off",
+        Act::Lock => "lock",
+        Act::Union => "squares-unite",
+        Act::Subtract => "squares-subtract",
+        Act::Intersect => "squares-intersect",
+        Act::Exclude => "squares-exclude",
+        Act::Flatten => "merge",
+        Act::OutlineBorder => "spline",
+        Act::Mask => "blend",
+        Act::Crop => "crop",
+        Act::Round => "spline-pointer",
+        Act::Sharpen => "triangle",
+        Act::SwapPaints => "arrow-left-right",
+        Act::NoFill | Act::NoBorder => "ban",
+        Act::MakeVariants => "boxes",
+        Act::AddVariant => "diamond-plus",
+        Act::Detach => "unlink",
+        Act::Reset => "list-restart",
+        Act::GoToComponent => "locate",
+        Act::Bold => "bold",
+        Act::Italic => "italic",
+        Act::Underline => "underline",
+        Act::Strike => "strikethrough",
+        Act::Larger => "a-arrow-up",
+        Act::Smaller => "a-arrow-down",
+        Act::TextLeft => "text-align-start",
+        Act::TextCenter => "text-align-center",
+        Act::TextRight => "text-align-end",
+        Act::TextJustify => "text-align-justify",
+        Act::ZoomIn => "zoom-in",
+        Act::ZoomOut => "zoom-out",
+        Act::ZoomActual => "scan-search",
+        Act::ShowAll => "maximize",
+        Act::ShowPicked => "focus",
+        Act::NextScreen => "arrow-right",
+        Act::PreviousScreen => "arrow-left",
+        Act::Rulers => "ruler",
+        Act::Guides => "separator-vertical",
+        Act::NoGuides => "eraser",
+        Act::UnitLines => "grid-3x3",
+        Act::Comments => "message-circle",
+    }
+}
 
 /// What can be done with what a hand has selected.
 #[must_use]

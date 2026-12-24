@@ -65,6 +65,9 @@ pub struct Settings {
     /// The one that was in front.
     #[serde(deserialize_with = "or_usual")]
     pub front: usize,
+    /// What was done last with the palette, the latest first.
+    #[serde(deserialize_with = "or_usual")]
+    pub done: Vec<String>,
 }
 
 /// Something that can't be understood is as if it wasn't there, and doesn't
