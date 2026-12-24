@@ -16,7 +16,7 @@ use zoba_engine::Author;
 use zoba_hand::{Act, Spot};
 
 use super::Shell;
-use crate::{board::Board, keys};
+use crate::{board::Board, exporter::Source, keys, ui::floats::Place};
 
 impl Shell {
     /// Hears everything from the menus.
@@ -118,6 +118,10 @@ impl Shell {
         .on_action(cx.listener(|shell, _: &keys::Variables, window, cx| {
             shell.open_variables(window, cx);
         }))
+        .on_action(cx.listener(|shell, _: &keys::Export, window, cx| {
+            let place = Place::UnderRight(shell.strip.export.bounds());
+            shell.open_export(place, window, cx);
+        }))
         .on_action(cx.listener(|shell, _: &keys::Palette, window, cx| {
             shell.open_palette(window, cx);
         }))
@@ -142,6 +146,12 @@ impl Shell {
             .on_action(cx.listener(|shell, _: &keys::CopyLook, _, cx| shell.copy_look(cx)))
             .on_action(cx.listener(|shell, _: &keys::PasteLook, _, cx| shell.paste_look(cx)))
             .on_action(cx.listener(|shell, _: &keys::CopyPicture, _, cx| shell.copy_picture(cx)))
+            .on_action(cx.listener(|shell, _: &keys::CopyStyles, _, cx| {
+                shell.copy_code("CSS", Source::styles, cx);
+            }))
+            .on_action(cx.listener(|shell, _: &keys::CopyDrawing, _, cx| {
+                shell.copy_code("SVG", Source::drawing, cx);
+            }))
             .on_action(
                 cx.listener(|shell, _: &keys::CopyReference, _, cx| shell.copy_reference(cx)),
             )

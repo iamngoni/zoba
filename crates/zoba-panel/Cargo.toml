@@ -12,10 +12,12 @@ workspace = true
 [dependencies]
 csscolorparser.workspace = true
 jiff.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 zoba-doc.workspace = true
 zoba-draw.workspace = true
 zoba-engine.workspace = true
+zoba-export.workspace = true
 zoba-file.workspace = true
 zoba-hand.workspace = true
 zoba-script.workspace = true

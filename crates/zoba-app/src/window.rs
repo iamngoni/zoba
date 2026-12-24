@@ -12,6 +12,7 @@
 mod acts;
 mod ago;
 mod clip;
+mod exports;
 pub(crate) mod files;
 mod finding;
 mod foot;
@@ -51,7 +52,7 @@ use crate::{
     ui::{
         Spot,
         floats::{self, Floats, Place, open_menu},
-        known,
+        known, press,
     },
 };
 
@@ -74,11 +75,32 @@ pub enum Drawn {
 }
 
 /// Something the window says for a moment.
-#[derive(Clone, Debug, PartialEq, Eq)]
 struct Message {
     words: SharedString,
     is_bad: bool,
+    /// What can be done about it.
+    offer: Option<Offer>,
     number: usize,
+    /// Takes it away after a while.
+    gone: Option<Task<()>>,
+}
+
+/// What a button in a message does.
+type Does = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// Something that somebody may want to do next.
+struct Offer {
+    title: &'static str,
+    does: Does,
+}
+
+impl Offer {
+    fn new(title: &'static str, does: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        Self {
+            title,
+            does: Rc::new(does),
+        }
+    }
 }
 
 /// Where the buttons of the strip are that open something.
@@ -86,6 +108,7 @@ struct Message {
 struct Strip {
     icons: Spot,
     parts: Spot,
+    export: Spot,
 }
 
 /// The window.
@@ -106,7 +129,7 @@ pub struct Shell {
     strip: Strip,
     focus: FocusHandle,
     has_panels: bool,
-    message: Option<(Message, Task<()>)>,
+    message: Option<Message>,
     said: usize,
     /// What a copied layer looks like.
     look: Option<String>,
@@ -377,17 +400,47 @@ impl Shell {
 
     /// Says something for a moment.
     pub fn say(&mut self, words: impl Into<SharedString>, is_bad: bool, cx: &mut Context<Self>) {
+        self.tell(words.into(), is_bad, None, cx);
+        self.stop_saying(cx);
+    }
+
+    /// The same, with something to do about it.
+    fn say_with(&mut self, words: String, offer: Offer, cx: &mut Context<Self>) {
+        self.tell(words.into(), false, Some(offer), cx);
+        self.stop_saying(cx);
+    }
+
+    /// Says something until there is something else to say.
+    fn say_until(&mut self, words: &'static str, cx: &mut Context<Self>) {
+        self.tell(words.into(), false, None, cx);
+    }
+
+    fn tell(
+        &mut self,
+        words: SharedString,
+        is_bad: bool,
+        offer: Option<Offer>,
+        cx: &mut Context<Self>,
+    ) {
         self.said += 1;
-        let number = self.said;
         let message = Message {
-            words: words.into(),
+            words,
             is_bad,
-            number,
+            offer,
+            number: self.said,
+            gone: None,
         };
+        self.message = Some(message);
+        cx.notify();
+    }
+
+    /// What is said goes after a while.
+    fn stop_saying(&mut self, cx: &mut Context<Self>) {
+        let number = self.said;
         let gone = cx.spawn(async move |shell, cx| {
             cx.background_executor().timer(READ).await;
             let done = shell.update(cx, |shell: &mut Self, cx| {
-                let is_it = |(own, _): &(Message, _)| own.number == number;
+                let is_it = |own: &Message| own.number == number;
                 if shell.message.as_ref().is_some_and(is_it) {
                     shell.message = None;
                     cx.notify();
@@ -396,8 +449,9 @@ impl Shell {
             // The window may be gone by now.
             done.ok();
         });
-        self.message = Some((message, gone));
-        cx.notify();
+        if let Some(own) = &mut self.message {
+            own.gone = Some(gone);
+        }
     }
 
     fn board_said(
@@ -503,6 +557,12 @@ impl Shell {
                 self.open_paint(name, *at, window, cx);
             }
             Wish::Go(goes) => self.go(goes, window, cx),
+            Wish::Export(None) => self.export_again(window, cx),
+            Wish::Export(Some(at)) => {
+                let mut beside = *at;
+                beside.origin.x = window.viewport_size().width - px(RIGHT);
+                self.open_export(Place::LeftOf(beside), window, cx);
+            }
             Wish::All => {}
         }
     }
@@ -573,8 +633,8 @@ impl Shell {
     }
 
     /// What the window says for a moment, over the canvas.
-    fn draw_message(&self, look: &'static Look) -> Option<AnyElement> {
-        let (message, _) = self.message.as_ref()?;
+    fn draw_message(&self, look: &'static Look, cx: &App) -> Option<AnyElement> {
+        let message = self.message.as_ref()?;
         let own = div()
             .absolute()
             .bottom_4()
@@ -586,6 +646,10 @@ impl Shell {
                 known("message")
                     .role(gpui_kit::Role::Alert)
                     .aria_label(message.words.clone())
+                    .occlude()
+                    .flex()
+                    .items_center()
+                    .gap(px(14.0))
                     .max_w(px(560.0))
                     .px(px(12.0))
                     .py(px(8.0))
@@ -595,7 +659,13 @@ impl Shell {
                     .border_color(if message.is_bad { look.bad } else { look.line })
                     .shadow_lg()
                     .text_color(look.text)
-                    .child(message.words.clone()),
+                    .child(div().min_w_0().child(message.words.clone()))
+                    .children(message.offer.as_ref().map(|offer| {
+                        let does = Rc::clone(&offer.does);
+                        press::word("message/offer", offer.title, cx)
+                            .text_color(look.pick)
+                            .on_click(move |_, window, cx| does(window, cx))
+                    })),
             );
         Some(own.into_any_element())
     }
@@ -639,7 +709,7 @@ impl Render for Shell {
         if !has_board {
             let home = div().relative().flex_1().min_h_0().child(self.home.clone());
             return own
-                .child(home.children(self.draw_message(look)))
+                .child(home.children(self.draw_message(look, cx)))
                 .child(drops)
                 .child(self.floats.clone());
         }
@@ -657,7 +727,7 @@ impl Render for Shell {
                             .min_w_0()
                             .h_full()
                             .child(self.canvas.clone())
-                            .children(self.draw_message(look)),
+                            .children(self.draw_message(look, cx)),
                     )
                     .when(has_panels, |own| own.child(self.draw_right(look))),
             )

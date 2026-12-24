@@ -25,7 +25,7 @@ Change the note in the same piece of work when a decision changes.
 | `zoba-library` | Guides, styles, kits, shaders, scripts | doc |
 | `zoba-engine` | Open files, queues, journal, history, backups | all above |
 | `zoba-hand` | What a mouse, keys and menus do to a design | view |
-| `zoba-panel` | What the panels show, and what an answer in them changes | hand, engine |
+| `zoba-panel` | What the panels show, and what an answer in them changes | hand, engine, export |
 | `zoba-mcp` | The tools and agent sessions | engine, export |
 | `zoba-app` | The GPUI window | everything |
 | `zoba-cli` | The `zoba` command | engine, mcp |

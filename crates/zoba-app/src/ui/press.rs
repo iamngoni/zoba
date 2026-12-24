@@ -9,8 +9,8 @@
 //! What one presses.
 
 use gpui_kit::{
-    App, ElementId, Hsla, InteractiveElement as _, ParentElement as _, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, prelude::FluentBuilder as _, px,
+    App, Div, ElementId, Hsla, InteractiveElement as _, ParentElement as _, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 
 use super::{Known, icon, known, tip::tip};
@@ -130,6 +130,48 @@ pub fn word(id: impl Into<ElementId>, words: impl Into<SharedString>, cx: &App) 
         .text_color(look.faint)
         .hover(move |own| own.text_color(look.text))
         .child(words)
+}
+
+/// One of a few words, of which one is chosen.
+#[must_use]
+pub fn choice(id: SharedString, words: &'static str, is_on: bool, look: &'static Look) -> Known {
+    known(id)
+        .role(Role::RadioButton)
+        .aria_label(words)
+        .aria_selected(is_on)
+        .flex_none()
+        .px(px(8.0))
+        .py(px(3.0))
+        .rounded(px(6.0))
+        .when(is_on, |own| own.bg(look.row).text_color(look.text))
+        .when(!is_on, |own| {
+            own.text_color(look.mute)
+                .hover(move |own| own.text_color(look.text))
+        })
+        .child(words)
+}
+
+/// What shows whether something is on. `None` is for several that differ.
+#[must_use]
+pub fn switch(is_on: Option<bool>, look: &'static Look) -> Div {
+    let on = is_on == Some(true);
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .w(px(26.0))
+        .h(px(16.0))
+        .p(px(2.0))
+        .rounded(px(8.0))
+        .bg(if on { look.pick } else { look.line })
+        .when(on, gpui_kit::Styled::justify_end)
+        .when(is_on.is_none(), gpui_kit::Styled::justify_center)
+        .child(
+            div()
+                .size(px(12.0))
+                .rounded(px(6.0))
+                .bg(if on { look.on_pick } else { look.mute }),
+        )
 }
 
 /// A button with words on it.

@@ -94,6 +94,15 @@ impl Line<'_> {
     }
 }
 
+/// How a line is drawn, in the words of a style sheet.
+fn kind_of(border: &Border) -> &'static str {
+    match border.dash.first() {
+        None => "solid",
+        Some(first) if border.cap == Cap::Round && *first <= 0.1 => "dotted",
+        Some(_) => "dashed",
+    }
+}
+
 /// The other way round.
 pub(crate) fn minus(length: &str) -> String {
     if length == "0" {
@@ -258,6 +267,9 @@ impl<'a> Writer<'a, '_> {
         shadows: &mut Shadows,
     ) {
         let written = strokes(part, node.borders.len());
+        if self.asked.has(node) && self.only_border(&mut element.style, node, part, &written) {
+            return;
+        }
         let is_over = node.clip && touches_its_edge(node);
         for (border, stroke) in node.borders.iter().zip(written).rev() {
             let line = Line { border, stroke };
@@ -308,6 +320,52 @@ impl<'a> Writer<'a, '_> {
                 }
             }
         }
+    }
+
+    /// Writes the only border of a box as one, when it is of one colour. Says
+    /// whether it is.
+    fn only_border(
+        &mut self,
+        style: &mut Style,
+        node: &Node,
+        part: Said<'_, 'a>,
+        written: &[Option<&Stroke>],
+    ) -> bool {
+        let ([border], [stroke]) = (&node.borders[..], written) else {
+            return false;
+        };
+        let line = Line {
+            border,
+            stroke: *stroke,
+        };
+        let paint = Written {
+            part,
+            key: Key::Stroke,
+            paints: line.paints(),
+        };
+        let Some(color) = self.plain(&border.fills, paint) else {
+            return false;
+        };
+        let kind = kind_of(border);
+        let own = [0, 1, 2, 3].map(|side| self.border_width(part, &line, side));
+        let sides_with_one = line.widths().map(|width| width > 0.0);
+        if border.width.is_even() {
+            // One that is outside takes no room, and neither does an outline.
+            let is_outside = outside(border) >= 1.0;
+            let property = if is_outside { "outline" } else { "border" };
+            style.put(property, format!("{} {kind} {color}", own[0]));
+        } else if sides_with_one.iter().filter(|own| **own).count() == 1 {
+            let only = ["border-top", "border-right", "border-bottom", "border-left"];
+            for ((property, width), is_there) in only.into_iter().zip(own).zip(sides_with_one) {
+                if is_there {
+                    style.put(property, format!("{width} {kind} {color}"));
+                }
+            }
+        } else {
+            style.put("border", format!("0 {kind} {color}"));
+            style.put("border-width", sides(own));
+        }
+        true
     }
 
     /// Adds something that lies over a box. Each has to lie under those that
@@ -426,13 +484,10 @@ impl<'a> Writer<'a, '_> {
             }
             return style;
         };
-        let kind = if border.dash.is_empty() {
-            "solid"
-        } else {
+        let kind = kind_of(border);
+        if !border.dash.is_empty() {
             self.note("Browsers choose for themselves how long dashes are".to_owned());
-            let is_dot = border.cap == Cap::Round && border.dash[0] <= 0.1;
-            if is_dot { "dotted" } else { "dashed" }
-        };
+        }
         if border.width.is_even() {
             style.put("border", format!("{} {kind} {color}", own[0]));
         } else {

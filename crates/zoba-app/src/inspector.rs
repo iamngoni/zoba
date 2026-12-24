@@ -30,9 +30,10 @@ use zoba_panel::{
 use crate::{
     board::Board,
     cells::{self, Cells, Source},
-    keys::Export,
+    keys::{Export, key_of},
     look::{Look, SIDE, paint, unpaint},
-    ui::{floats::Floats, known, press},
+    settings,
+    ui::{Spot, floats::Floats, known, press, tip::tip},
 };
 
 /// How many of the last changes are told.
@@ -50,6 +51,8 @@ pub struct Inspector {
     changes: Vec<Note>,
     of: Option<(Vec<Id>, u64)>,
     looking: Option<Task<()>>,
+    /// Where it says how layers are exported.
+    how: Spot,
     _heard: Subscription,
 }
 
@@ -94,6 +97,7 @@ impl Inspector {
             changes: Vec::new(),
             of: None,
             looking: None,
+            how: Spot::default(),
             _heard: heard,
         }
     }
@@ -267,7 +271,9 @@ impl Inspector {
         Some(own.into_any_element())
     }
 
-    fn draw_export(count: usize, look: &'static Look, cx: &mut Context<Self>) -> AnyElement {
+    /// Exports what is selected the way it was done the last time, and says
+    /// what that was.
+    fn draw_export(&self, count: usize, look: &'static Look, cx: &mut Context<Self>) -> AnyElement {
         let words = match count {
             0 => "Export all screens".to_owned(),
             1 => "Export this layer".to_owned(),
@@ -285,7 +291,17 @@ impl Inspector {
                 press::word("export/these", words, cx)
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(look.text)
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(Export), cx)),
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(cells::Wish::Export(None)))),
+            )
+            .child(
+                press::word("export/how", settings::of(cx).export.of_layers(), cx)
+                    .relative()
+                    .child(self.how.mark())
+                    .text_color(look.mute)
+                    .tooltip(tip("Choose something else", key_of(&Export)))
+                    .on_click(cx.listener(|inspector, _, _, cx| {
+                        cx.emit(cells::Wish::Export(Some(inspector.how.bounds())));
+                    })),
             )
             .into_any_element()
     }
@@ -338,7 +354,7 @@ impl Render for Inspector {
                 )
             })
             .when(panel.is_some(), |own| {
-                own.child(Self::draw_export(count, look, cx))
+                own.child(self.draw_export(count, look, cx))
             })
     }
 }

@@ -341,7 +341,7 @@ pub(crate) fn weight_of(style: &TextStyle) -> f64 {
 
 impl Faces {
     /// The fonts of a layer, before anything is known about their weights.
-    fn in_layer(node: &Node, fonts: &Fonts) -> Self {
+    pub(super) fn in_layer(node: &Node, fonts: &Fonts) -> Self {
         let mut faces = Self::default();
         node.walk(&mut |node| {
             let Shape::Text(words) = &node.shape else {

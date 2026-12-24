@@ -16,6 +16,7 @@ mod element;
 mod ink;
 mod layout;
 mod names;
+mod own;
 mod paint;
 mod pictures;
 mod place;
@@ -35,10 +36,12 @@ use zoba_draw::{Artist, Look};
 use zoba_file::{LayoutMode, TextAlign};
 use zoba_layout::flows;
 
+pub use self::own::styles;
 use self::{
     element::{Element, Inside, Place},
     layout::Room,
     names::{class_for, label_for, own_name, tag_for},
+    own::Asked,
     pictures::Pictures,
     place::Around,
     shape::Form,
@@ -65,6 +68,8 @@ pub(crate) struct Writer<'a, 'l> {
     naturals: HashMap<(usize, Side), f64>,
     /// Whether something on the page is in a theme of its own.
     has_themes: bool,
+    /// The layers whose own styles somebody wants to have.
+    asked: Asked,
     /// What isn't quite as it is in the design.
     notes: Vec<String>,
 }
@@ -199,6 +204,7 @@ impl<'a, 'l> Writer<'a, 'l> {
             faces: Faces::default(),
             naturals: HashMap::new(),
             has_themes: false,
+            asked: Asked::default(),
             notes: Vec::new(),
         }
     }
@@ -264,6 +270,7 @@ impl<'a, 'l> Writer<'a, 'l> {
         if holds_free && !element.style.has("position") {
             element.style.put("position", "relative");
         }
+        self.asked.hear(node, &element);
         let is_lifted = holds_lifted || lifts(&element.style);
         Some(Drawn { element, is_lifted })
     }

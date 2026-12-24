@@ -92,6 +92,12 @@ pub(super) fn about(name: &str) -> Option<(&'static str, &'static str, Needs)> {
         "CopyLook" => ("paintbrush", "style properties format", Needs::Layers),
         "PasteLook" => ("paint-roller", "style properties format", Needs::Layers),
         "CopyPicture" => ("image", "png clipboard image", Needs::Layers),
+        "CopyStyles" => (
+            "braces",
+            "code style sheet properties clipboard",
+            Needs::Layers,
+        ),
+        "CopyDrawing" => ("spline", "code vector clipboard", Needs::Layers),
         "CopyReference" => ("at-sign", "path id prompt mention link", Needs::Layers),
         "Rename" => ("text-cursor-input", "name layer", Needs::Layers),
         "Icons" => (

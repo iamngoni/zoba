@@ -25,3 +25,4 @@ mod vars;
 pub use files::{Made, NotWritten, weight, write};
 pub use kind::Kind;
 pub use order::{CantMake, Done, Order, To, layers_of};
+pub use page::styles;

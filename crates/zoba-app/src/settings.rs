@@ -18,6 +18,7 @@ use std::{
 use gpui_kit::{App, Global, Task};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value as Json;
+use zoba_panel::export::Choice;
 
 use crate::look::Wanted;
 
@@ -68,6 +69,12 @@ pub struct Settings {
     /// What was done last with the palette, the latest first.
     #[serde(deserialize_with = "or_usual")]
     pub done: Vec<String>,
+    /// What somebody exported last, and how.
+    #[serde(deserialize_with = "or_usual")]
+    pub export: Choice,
+    /// The folder that went to.
+    #[serde(deserialize_with = "or_usual")]
+    pub exports: Option<PathBuf>,
 }
 
 /// Something that can't be understood is as if it wasn't there, and doesn't

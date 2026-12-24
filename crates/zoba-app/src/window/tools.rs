@@ -117,11 +117,14 @@ impl Shell {
             .child(div().flex_1())
             .children(self.draw_modes(look, cx))
             .when(board.is_some(), |own| {
-                own.child(press::button("export", "Export", cx).on_click(
-                    |_, window: &mut Window, cx| {
-                        window.dispatch_action(Box::new(Export), cx);
-                    },
-                ))
+                own.child(
+                    press::button("export", "Export", cx)
+                        .relative()
+                        .child(self.strip.export.mark())
+                        .on_click(|_, window: &mut Window, cx| {
+                            window.dispatch_action(Box::new(Export), cx);
+                        }),
+                )
             })
             .into_any_element()
     }

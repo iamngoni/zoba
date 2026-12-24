@@ -42,6 +42,10 @@ actions!(
         PasteLook,
         /// Copies a picture of what is selected.
         CopyPicture,
+        /// Copies what the selected layers say in a style sheet.
+        CopyStyles,
+        /// Copies a drawing of the selected layers, as words.
+        CopyDrawing,
         /// Copies where a layer is, for an agent.
         CopyReference,
         /// Finds a command, a layer, or a design.
@@ -500,6 +504,8 @@ pub fn menus() -> Vec<Bar> {
                 MenuItem::action("Copy look", CopyLook),
                 MenuItem::action("Paste look", PasteLook),
                 MenuItem::action("Copy as a picture", CopyPicture),
+                MenuItem::action("Copy as CSS", CopyStyles),
+                MenuItem::action("Copy as SVG", CopyDrawing),
                 MenuItem::action("Copy a reference for an agent", CopyReference),
                 MenuItem::separator(),
             ]

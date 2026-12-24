@@ -138,6 +138,14 @@ pub(crate) fn rect(id: &str, x: f64, y: f64, w: f64, h: f64) -> Json {
     json!({"id": id, "type": "rect", "x": x, "y": y, "w": w, "h": h, "fill": "#D0D4DA"})
 }
 
+/// A picture as a file.
+pub(crate) fn png(w: u32, h: u32) -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(w, h, image::Rgba([47, 158, 128, 255]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
+
 /// A point of a window.
 pub(crate) fn spot(x: f32, y: f32) -> Point<Pixels> {
     point(px(x), px(y))

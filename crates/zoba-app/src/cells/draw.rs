@@ -624,7 +624,7 @@ impl Cells {
                     .text_color(look.mute)
                     .child(label),
             )
-            .child(switch(is_on, look))
+            .child(press::switch(is_on, look))
             .on_click(cx.listener(move |cells, _, _, cx| {
                 cells.finish(cx);
                 cells.answer(&id, &Did::Switched(next), cx);
@@ -860,28 +860,6 @@ pub(super) fn said(field: &Field) -> SharedString {
     } else {
         SharedString::from(Arc::clone(&field.text))
     }
-}
-
-/// A small switch.
-pub fn switch(is_on: Option<bool>, look: &'static Look) -> Div {
-    let on = is_on == Some(true);
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .w(px(26.0))
-        .h(px(16.0))
-        .p(px(2.0))
-        .rounded(px(8.0))
-        .bg(if on { look.pick } else { look.line })
-        .when(on, gpui_kit::Styled::justify_end)
-        .when(is_on.is_none(), gpui_kit::Styled::justify_center)
-        .child(
-            div()
-                .size(px(12.0))
-                .rounded(px(6.0))
-                .bg(if on { look.on_pick } else { look.mute }),
-        )
 }
 
 /// A menu of one of a few.

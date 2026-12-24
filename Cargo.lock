@@ -9634,6 +9634,7 @@ dependencies = [
  "zoba-doc",
  "zoba-draw",
  "zoba-engine",
+ "zoba-export",
  "zoba-file",
  "zoba-hand",
  "zoba-image",
@@ -9716,6 +9717,7 @@ name = "zoba-export"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
@@ -9822,10 +9824,12 @@ dependencies = [
  "csscolorparser",
  "jiff 1.1.1",
  "proptest",
+ "serde",
  "serde_json",
  "zoba-doc",
  "zoba-draw",
  "zoba-engine",
+ "zoba-export",
  "zoba-file",
  "zoba-hand",
  "zoba-script",

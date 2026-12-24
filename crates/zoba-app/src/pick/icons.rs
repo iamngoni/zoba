@@ -21,14 +21,14 @@ use zoba_draw::{Fonts, IconName, find_icons, icon_font, icon_svg};
 use zoba_file::Pack;
 use zoba_hand::Ready;
 
-use super::{Carried, Face, Picked, narrow};
+use super::{Carried, Face, Picked};
 use crate::{
     assets::{Arrived, path_of},
     look::Look,
     ui::{
         floats::{Floating, Leave},
         icon::icon_at,
-        known,
+        known, press,
         seek::{Seek, Sought},
         tip::tip,
     },
@@ -202,7 +202,7 @@ impl Render for Icons {
         let look = Look::of(cx);
         let packs = PACKS.map(|(title, pack)| {
             let id = SharedString::from(format!("pack/{title}"));
-            narrow(id, title, self.pack == pack, look).on_click(cx.listener(
+            press::choice(id, title, self.pack == pack, look).on_click(cx.listener(
                 move |icons, _, _, cx| {
                     icons.pack = pack;
                     icons.look_up(cx);

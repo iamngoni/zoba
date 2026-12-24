@@ -35,7 +35,7 @@ fn now(shell: &Entity<Shell>, cx: &VisualTestContext) -> (Vec<(String, String)>,
         let all = doc.libraries().iter();
         let all = all.map(|own| (own.name.to_string(), own.file.to_string()));
         let said = shell.message.as_ref();
-        let said = said.map_or_default(|(own, _)| own.words.to_string());
+        let said = said.map_or_default(|own| own.words.to_string());
         (all.collect(), said)
     })
 }

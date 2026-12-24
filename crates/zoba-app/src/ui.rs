@@ -36,6 +36,7 @@ pub fn init(cx: &mut gpui_kit::App) {
     seek::init(cx);
     crate::thread::init(cx);
     crate::history::init(cx);
+    crate::exporter::init(cx);
 }
 
 /// Something with a name, by which tests find it.

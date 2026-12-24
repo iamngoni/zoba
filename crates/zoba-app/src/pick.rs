@@ -14,17 +14,13 @@ mod parts;
 use std::sync::Arc;
 
 use gpui_kit::{
-    AppContext as _, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    RenderImage, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div, img,
-    prelude::FluentBuilder as _, px,
+    AppContext as _, Context, IntoElement, ParentElement as _, Render, RenderImage, SharedString,
+    Styled as _, Window, div, img, px,
 };
 use zoba_hand::Ready;
 
 pub use self::{icons::Icons, parts::Parts};
-use crate::{
-    look::Look,
-    ui::{Known, icon::icon_at, known},
-};
+use crate::{look::Look, ui::icon::icon_at};
 
 /// Something somebody has picked.
 #[derive(Clone, Debug, PartialEq)]
@@ -80,22 +76,4 @@ impl Render for Ghost {
             }
         }
     }
-}
-
-/// A word that narrows a list down, such as the name of a collection.
-fn narrow(id: SharedString, words: &'static str, is_on: bool, look: &'static Look) -> Known {
-    known(id)
-        .role(gpui_kit::Role::RadioButton)
-        .aria_label(words)
-        .aria_selected(is_on)
-        .flex_none()
-        .px(px(8.0))
-        .py(px(3.0))
-        .rounded(px(6.0))
-        .when(is_on, |own| own.bg(look.row).text_color(look.text))
-        .when(!is_on, |own| {
-            own.text_color(look.mute)
-                .hover(move |own| own.text_color(look.text))
-        })
-        .child(words)
 }

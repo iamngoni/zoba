@@ -120,7 +120,7 @@ impl Variables {
                             .update(cx, |seek, cx| seek.start_again(window, cx));
                     }
                     Wish::Look => cx.emit(Leave),
-                    Wish::Paint(..) | Wish::Go(_) | Wish::Leave => {}
+                    Wish::Paint(..) | Wish::Go(_) | Wish::Export(_) | Wish::Leave => {}
                 },
             ),
             cx.observe(board, |table, _, cx| {

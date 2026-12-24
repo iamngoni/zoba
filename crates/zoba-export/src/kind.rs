@@ -8,8 +8,11 @@
 
 //! What a design can be turned into.
 
+use serde::{Deserialize, Serialize};
+
 /// A kind of file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Kind {
     /// A picture that keeps every pixel and can be see-through.
     Png,
@@ -66,6 +69,24 @@ impl Kind {
             Self::Dart => "dart",
             Self::Swift => "swift",
             Self::Rust => "rust",
+        }
+    }
+
+    /// Its name, as people write it.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::Png => "PNG",
+            Self::Jpeg => "JPEG",
+            Self::Webp => "WebP",
+            Self::Svg => "SVG",
+            Self::Pdf => "PDF",
+            Self::Html => "HTML",
+            Self::Tailwind => "Tailwind",
+            Self::Css => "CSS",
+            Self::Dart => "Dart",
+            Self::Swift => "Swift",
+            Self::Rust => "Rust",
         }
     }
 

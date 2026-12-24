@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 use zoba_panel::inspect::{Cell, Did, Goes, Lead, Line, Section, Shows};
 
-use super::{Cells, Wish, draw::said, draw::switch, name_of};
+use super::{Cells, Wish, draw::said, name_of};
 use crate::{
     look::{FIELD, Look, ROW, SMALL},
     ui::{Known, face::face_of, icon, known, press, tip::tip, typist},
@@ -306,7 +306,7 @@ impl Cells {
                 .aria_label(about)
                 .aria_toggled(if is_on { Toggled::True } else { Toggled::False })
                 .when(line.is_faint, |own| own.opacity(0.5))
-                .child(switch(Some(is_on), look))
+                .child(press::switch(Some(is_on), look))
                 .on_click(cx.listener(move |cells, _, _, cx| {
                     cells.finish(cx);
                     cells.answer(&own, &Did::Switched(!is_on), cx);

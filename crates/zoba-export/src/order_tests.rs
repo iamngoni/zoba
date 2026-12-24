@@ -203,6 +203,30 @@ fn a_pdf_holds_every_layer() {
 }
 
 #[test]
+fn where_files_go_is_known_before_they_are_made() {
+    let view = view(&[screen()]);
+    let look = Look::default();
+    let some = [paths(&["card0001"]), paths(&["screen01", "card0001"])];
+    for kind in Kind::ALL.into_iter().filter(|kind| kind.is_for_layers()) {
+        for layers in &some {
+            let mut order = Order::new(kind, to("out"));
+            order.scales = vec![1.0, 2.0];
+            let done = order.make(&view, layers, &look).unwrap();
+            let places = order.places(&view, layers).unwrap();
+            let made: Vec<_> = done.files.into_iter().map(|file| file.path).collect();
+            assert_eq!(places, made, "{kind:?}");
+        }
+        let order = Order::new(kind, to("out"));
+        assert_eq!(order.places(&view, &[]), Err(CantMake::Nothing));
+    }
+    let dart = Order::new(Kind::Dart, to("out"));
+    assert_eq!(
+        dart.places(&view, &some[0]),
+        Err(CantMake::NotForLayers(Kind::Dart))
+    );
+}
+
+#[test]
 fn what_cannot_be_drawn_is_named() {
     let view = view(&[
         screen(),

@@ -194,6 +194,14 @@ pub fn layers_of(doc: &Document, targets: &[Path]) -> Vec<Path> {
     layers
 }
 
+/// What a file with several layers in it is called.
+fn name_of_all(view: &View, layers: &[Path]) -> String {
+    match layers {
+        [only] => title(view, only),
+        _ => view.doc().name().to_string(),
+    }
+}
+
 /// A picture that has to be taken.
 struct Job<'a> {
     layer: &'a Path,
@@ -202,6 +210,53 @@ struct Job<'a> {
 }
 
 impl Order {
+    /// Where the files for these layers go, without making them.
+    ///
+    /// # Errors
+    ///
+    /// When there would be nothing in them, or too many of them.
+    pub fn places(&self, view: &View, layers: &[Path]) -> Result<Vec<PathBuf>, CantMake> {
+        if layers.is_empty() {
+            return Err(CantMake::Nothing);
+        }
+        if !self.kind.is_for_layers() {
+            return Err(CantMake::NotForLayers(self.kind));
+        }
+        if self.kind == Kind::Pdf {
+            return Ok(vec![self.to.only(&name_of_all(view, layers), "pdf")]);
+        }
+        let jobs = self.jobs(view, layers)?;
+        Ok(jobs.into_iter().map(|job| job.path).collect())
+    }
+
+    /// Where a design's variables go, and what they are called there.
+    #[must_use]
+    pub fn place_of_variables(&self, doc: &Document) -> (PathBuf, String) {
+        let title = format!("{} tokens", doc.name());
+        let folder = match &self.to {
+            To::File(path) => {
+                let name = path.file_stem().map(|name| name.to_string_lossy());
+                return (path.clone(), name.map_or(title, Cow::into_owned));
+            }
+            To::Folder(folder) => folder,
+        };
+        let name = |case: Case, name: &str| {
+            let name = case.of(name);
+            if name.is_empty() {
+                "tokens".to_owned()
+            } else {
+                name
+            }
+        };
+        let file = match self.kind {
+            Kind::Dart => format!("{}.dart", name(Case::Snake, &title)),
+            Kind::Swift => format!("{}.swift", name(Case::Pascal, &title)),
+            Kind::Rust => format!("{}.rs", name(Case::Snake, &title)),
+            _ => format!("{}.css", name(Case::Kebab, doc.name())),
+        };
+        (folder.join(file), title)
+    }
+
     /// Makes the files for these layers. The view has to be settled, and in
     /// the theme that is wanted.
     ///
@@ -265,30 +320,7 @@ impl Order {
         if doc.vars().is_empty() {
             return Err(CantMake::NoVariables);
         }
-        let title = format!("{} tokens", doc.name());
-        let (title, path) = match &self.to {
-            To::File(path) => {
-                let name = path.file_stem().map(|name| name.to_string_lossy());
-                (name.map_or(title, Cow::into_owned), path.clone())
-            }
-            To::Folder(folder) => {
-                let name = |case: Case, name: &str| {
-                    let name = case.of(name);
-                    if name.is_empty() {
-                        "tokens".to_owned()
-                    } else {
-                        name
-                    }
-                };
-                let file = match self.kind {
-                    Kind::Dart => format!("{}.dart", name(Case::Snake, &title)),
-                    Kind::Swift => format!("{}.swift", name(Case::Pascal, &title)),
-                    Kind::Rust => format!("{}.rs", name(Case::Snake, &title)),
-                    _ => format!("{}.css", name(Case::Kebab, doc.name())),
-                };
-                (title, folder.join(file))
-            }
-        };
+        let (path, title) = self.place_of_variables(doc);
         let written = vars::write(doc, self.kind, &title);
         let count = written.count;
         Ok(Done {
@@ -358,7 +390,9 @@ impl Order {
         Ok(jobs)
     }
 
-    fn wish(&self, scale: f32) -> Wish {
+    /// How a picture of a layer is taken for it.
+    #[must_use]
+    pub fn wish(&self, scale: f32) -> Wish {
         Wish {
             scale: Some(scale),
             most: 16_000,
@@ -410,10 +444,7 @@ impl Order {
 
     fn pdf(&self, view: &View, layers: &[Path], look: &Look<'_>) -> Result<Made, CantMake> {
         let doc = view.doc();
-        let title = match layers {
-            [only] => title(view, only),
-            _ => doc.name().to_string(),
-        };
+        let title = name_of_all(view, layers);
         let what = match layers {
             [only] => doc.called(only),
             _ => format!("{} pages", layers.len()),

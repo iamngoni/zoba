@@ -21,6 +21,7 @@ thiserror.workspace = true
 zoba-doc.workspace = true
 zoba-draw.workspace = true
 zoba-engine.workspace = true
+zoba-export.workspace = true
 zoba-file.workspace = true
 zoba-hand.workspace = true
 zoba-image.workspace = true

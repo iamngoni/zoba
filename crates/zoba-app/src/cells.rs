@@ -55,6 +55,9 @@ pub enum Wish {
     Color(Arc<str>, Bounds<Pixels>),
     /// To go where something leads.
     Go(Goes),
+    /// To export the way it was done the last time or, with a place, to choose
+    /// how in a box beside that.
+    Export(Option<Bounds<Pixels>>),
     /// To look at the canvas, where something else is selected now.
     Look,
     /// To see everything again, and not only what they looked for.

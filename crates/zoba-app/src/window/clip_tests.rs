@@ -9,21 +9,13 @@
 use std::fs;
 
 use gpui_kit::{point, px};
-use image::{ImageFormat as Kind, Rgba, RgbaImage};
 use serde_json::json;
 
 use super::*;
 use crate::{
     shots::{Shot, dueo},
-    testing::rect,
+    testing::{png, rect},
 };
-
-fn png(w: u32, h: u32) -> Vec<u8> {
-    let image = RgbaImage::from_pixel(w, h, Rgba([47, 158, 128, 255]));
-    let mut bytes = std::io::Cursor::new(Vec::new());
-    image.write_to(&mut bytes, Kind::Png).unwrap();
-    bytes.into_inner()
-}
 
 fn clipboard(shot: &mut Shot) -> ClipboardItem {
     shot.with(|_, _, cx| cx.read_from_clipboard()).unwrap()

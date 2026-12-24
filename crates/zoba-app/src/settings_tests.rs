@@ -8,9 +8,18 @@
 
 use gpui_kit::TestAppContext;
 use tempfile::tempdir;
+use zoba_export::Kind;
+use zoba_panel::export::Of;
 
-use super::{Painter, PathBuf, SOON, Settings, change, flush, fs, of, open};
+use super::{Choice, Painter, PathBuf, SOON, Settings, change, flush, fs, of, open};
 use crate::look::Wanted;
+
+fn exported() -> Choice {
+    let mut own = Choice::default();
+    own.take(Of::Variables, Kind::Dart);
+    own.take_scale(3, true);
+    own
+}
 
 #[test]
 fn what_is_written_is_read_again() {
@@ -24,6 +33,8 @@ fn what_is_written_is_read_again() {
         open: vec![PathBuf::from("/Users/rudo/dueo.zob")],
         front: 0,
         done: vec!["ZoomIn".to_owned()],
+        export: exported(),
+        exports: Some("/Users/rudo/Downloads".into()),
     };
     own.write(&path).unwrap();
     assert_eq!(Settings::read(&path), own);

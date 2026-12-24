@@ -13,8 +13,8 @@ use gpui_kit::component::menu::PopupMenu;
 use zoba_hand::{Act, Hand};
 
 use crate::keys::{
-    Copy, CopyLook, CopyPicture, CopyReference, Cut, Do, Export, Paste, PasteInstead, PasteLook,
-    Rename,
+    Copy, CopyDrawing, CopyLook, CopyPicture, CopyReference, CopyStyles, Cut, Do, Export, Paste,
+    PasteInstead, PasteLook, Rename,
 };
 
 /// Something in a menu, or a line between two parts of it.
@@ -170,6 +170,8 @@ pub fn layers(menu: PopupMenu, hand: &Hand) -> PopupMenu {
             .menu("Copy look", Box::new(CopyLook))
             .menu("Paste look", Box::new(PasteLook))
             .menu("Copy as a picture", Box::new(CopyPicture))
+            .menu("Copy as CSS", Box::new(CopyStyles))
+            .menu("Copy as SVG", Box::new(CopyDrawing))
             .menu("Copy a reference for an agent", Box::new(CopyReference))
             .separator();
     } else {

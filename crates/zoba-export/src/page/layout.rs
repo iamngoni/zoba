@@ -208,7 +208,8 @@ impl<'a> Writer<'a, '_> {
             });
             return;
         }
-        if children.len() > 1 && gap >= 0.0 {
+        // Somebody who only wants its styles may have more to put in it.
+        if (children.len() > 1 || self.asked.has(node)) && gap >= 0.0 {
             self.space(style, node, part, side, wraps);
         }
         let is_full = (side.room(node) - has - gaps).abs() < SLACK;

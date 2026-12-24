@@ -14,6 +14,9 @@ use super::*;
 fn every_kind_is_known_by_its_name_and_its_ending() {
     for kind in Kind::ALL {
         assert_eq!(Kind::named(kind.name()), Some(kind));
+        assert_eq!(Kind::named(kind.title()), Some(kind));
+        // Settings are kept by name, too.
+        assert_eq!(serde_json::to_value(kind).unwrap(), kind.name());
         assert!(kind.takes_ending(kind.ending()), "{kind:?}");
         assert!(
             kind.is_for_layers() || kind.is_for_variables(),

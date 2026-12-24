@@ -221,10 +221,7 @@ fn a_mesh_has_its_points() {
 /// The same window, and the design has a picture and a shader.
 fn stocked() -> Shot {
     let mut shot = painted(&json!("#FF0000"));
-    let mut png = std::io::Cursor::new(Vec::new());
-    let photo = image::RgbaImage::from_pixel(8, 4, image::Rgba([47, 158, 128, 255]));
-    photo.write_to(&mut png, image::ImageFormat::Png).unwrap();
-    let photo = Asset::from_picture("Hero shot", png.into_inner()).unwrap();
+    let photo = Asset::from_picture("Hero shot", crate::testing::png(8, 4)).unwrap();
     have_changed(&mut shot, |draft| {
         draft.add_asset(photo.clone());
         draft.add_asset(Asset::text("Night sky", "x-shader/x-fragment", SHADER));
