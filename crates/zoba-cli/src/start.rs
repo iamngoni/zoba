@@ -20,9 +20,6 @@ use std::{
 
 use zoba_engine::Places;
 
-/// Gives Zoba another home folder.
-pub(crate) const HOME: &str = "ZOBA_HOME";
-
 /// How many minutes a Zoba without a window stays when nobody needs it.
 const IDLE: &str = "10";
 
@@ -36,51 +33,69 @@ fn app(program: &Path, homes: &[PathBuf]) -> Option<PathBuf> {
         .or_else(|| installed.into_iter().find(|app| app.is_dir()))
 }
 
-fn find_app() -> io::Result<Option<PathBuf>> {
-    let program = fs::canonicalize(env::current_exe()?)?;
-    let homes: Vec<_> = env::home_dir().into_iter().chain(["/".into()]).collect();
-    Ok(app(&program, &homes))
+/// What there is to start Zoba with.
+#[derive(Debug, Clone)]
+pub(crate) struct Start {
+    /// This program.
+    program: PathBuf,
+    app: Option<PathBuf>,
+    /// The Mac's own way to open things.
+    opener: PathBuf,
 }
 
-/// Starts Zoba for an agent, out of the way: the window stays hidden, and
-/// whatever the user is busy with stays in front. Without the app, one that
-/// has no window does the work.
-pub(crate) fn behind(places: &Places) -> io::Result<()> {
-    // The app knows nothing of another home.
-    let app = find_app()?.filter(|_| env::var_os(HOME).is_none());
-    let Some(app) = app else {
-        return serve(places);
-    };
-    let mut open = Command::new("/usr/bin/open");
-    open.args(["-g", "-j"]).arg(app);
-    finish(&mut open)
-}
+impl Start {
+    pub(crate) fn here() -> io::Result<Self> {
+        let program = fs::canonicalize(env::current_exe()?)?;
+        let homes: Vec<_> = env::home_dir().into_iter().chain(["/".into()]).collect();
+        Ok(Self {
+            app: app(&program, &homes),
+            program,
+            opener: "/usr/bin/open".into(),
+        })
+    }
 
-/// Starts a Zoba without a window, which goes on when this program is gone.
-fn serve(places: &Places) -> io::Result<()> {
-    fs::create_dir_all(&places.data)?;
-    let log = File::create(places.data.join("serve.log"))?;
-    let mut child = Command::new(env::current_exe()?)
-        .args(["serve", "--idle", IDLE])
-        .stdin(Stdio::null())
-        .stdout(log.try_clone()?)
-        .stderr(log)
-        // What stops an agent and everything it started doesn't stop this.
-        .process_group(0)
-        .spawn()?;
-    // Somebody has to take note when it ends.
-    thread::Builder::new().spawn(move || child.wait())?;
-    Ok(())
-}
+    /// Never starts the app, which knows nothing of another home.
+    #[must_use]
+    pub(crate) fn without_app(self) -> Self {
+        Self { app: None, ..self }
+    }
 
-/// Opens designs in the window, in front of everything.
-pub(crate) fn open(files: &[PathBuf]) -> io::Result<()> {
-    let app = find_app()?.ok_or_else(|| {
-        io::Error::other("Zoba.app isn't installed. Put it in the Applications folder")
-    })?;
-    let mut open = Command::new("/usr/bin/open");
-    open.arg("-a").arg(app).args(files);
-    finish(&mut open)
+    /// Starts Zoba for an agent, out of the way: the window stays hidden, and
+    /// whatever the user is busy with stays in front. Without the app, one
+    /// that has no window does the work.
+    pub(crate) fn behind(&self, places: &Places) -> io::Result<()> {
+        let Some(app) = &self.app else {
+            return self.serve(places);
+        };
+        finish(Command::new(&self.opener).args(["-g", "-j"]).arg(app))
+    }
+
+    /// Starts a Zoba without a window, which goes on when this program is
+    /// gone.
+    fn serve(&self, places: &Places) -> io::Result<()> {
+        fs::create_dir_all(&places.data)?;
+        let log = File::create(places.data.join("serve.log"))?;
+        let mut child = Command::new(&self.program)
+            .args(["serve", "--idle", IDLE])
+            .stdin(Stdio::null())
+            .stdout(log.try_clone()?)
+            .stderr(log)
+            // What stops an agent and everything it started doesn't stop this.
+            .process_group(0)
+            .spawn()?;
+        // Somebody has to take note when it ends.
+        thread::Builder::new().spawn(move || child.wait())?;
+        Ok(())
+    }
+
+    /// Opens designs in the window, in front of everything.
+    pub(crate) fn open(&self, designs: &[PathBuf]) -> io::Result<()> {
+        let app = self.app.as_ref().ok_or_else(|| {
+            io::Error::other("Zoba.app isn't installed. Put it in the Applications folder")
+        })?;
+        let mut open = Command::new(&self.opener);
+        finish(open.arg("-a").arg(app).args(designs))
+    }
 }
 
 fn finish(command: &mut Command) -> io::Result<()> {

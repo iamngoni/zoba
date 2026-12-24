@@ -221,6 +221,21 @@ fn uses_components_of_the_design() {
 }
 
 #[test]
+fn variables_of_every_kind_reach_the_scripts_of_pen() {
+    let source = "/** @schema 2.28 */
+        return [{type: 'rectangle', width: '$gap', height: 5, fill: '$accent', enabled: '$on', name: '$words'}];";
+    let shown = Bench::new(source).show();
+    assert_eq!(shown.notes, []);
+    assert_eq!(
+        (shown.boxes()[0][2], shown.color(0)),
+        (12.0, "#2E49EE".into())
+    );
+    let vars: Vec<_> = shown.used.vars.iter().map(|name| &**name).collect();
+    // Whether something is shown is a variable of its own in Zoba.
+    assert_eq!(vars, ["accent", "gap", "on", "on/off", "words"]);
+}
+
+#[test]
 fn runs_the_scripts_of_pen() {
     let mut bench = Bench::new(
         "/** @schema 2.28

@@ -284,6 +284,43 @@ fn gives_a_script_what_its_layer_says() {
     );
 }
 
+#[test]
+fn what_an_input_is_without_a_value_depends_on_its_kind() {
+    let header = header(
+        "/**
+          * @input count: number
+          * @input photo: image
+          * @input row: ref
+          * @input words: string = \"one\\ttwo\\nthree\"
+          */",
+    );
+    let given = |inputs: &[(&str, Input)]| {
+        let inputs = inputs
+            .iter()
+            .map(|(name, input)| ((*name).into(), input.clone()));
+        let mut notes = Vec::new();
+        let given = header.given(&inputs.collect(), |_| None, &mut notes);
+        (Json::Object(given), notes)
+    };
+    assert_eq!(
+        given(&[]).0,
+        json!({"count": 0, "photo": "", "row": "", "words": "one\ttwo\nthree"})
+    );
+    let odd = [
+        ("photo", number(1.0)),
+        ("row", Input::Toggle(true)),
+        ("count", Input::Var("n".into())),
+    ];
+    assert_eq!(
+        given(&odd).1,
+        [
+            "`count` has to be a number, not \"$n\"",
+            "`photo` has to be a picture in the file, not 1",
+            "`row` has to be a component, not true",
+        ]
+    );
+}
+
 fn some_kind() -> impl Strategy<Value = (ScriptInputKind, String, Option<Input>, String)> {
     let word = "[a-z][a-z0-9 ,()\"']{0,12}";
     let quoted = |word: &str| format!("{word:?}");

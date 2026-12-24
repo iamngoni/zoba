@@ -25,7 +25,14 @@ use clap::Parser as _;
 use zoba_engine::Places;
 use zoba_mcp::{Relay, project, serve_agent};
 
-use crate::command::{Cli, Command};
+use crate::{
+    command::{Cli, Command},
+    start::Start,
+};
+
+/// Gives Zoba another home folder, for trying things out without touching
+/// anything of the user's.
+const HOME: &str = "ZOBA_HOME";
 
 fn main() -> ExitCode {
     match run(Cli::parse().command) {
@@ -49,7 +56,9 @@ fn run(command: Command) -> Result<ExitCode, String> {
         Command::Serve { idle } => {
             serve::serve(places()?, idle).map_err(|error| error.to_string())?;
         }
-        Command::Open { files } => start::open(&files).map_err(said)?,
+        Command::Open { files } => Start::here()
+            .and_then(|start| start.open(&files))
+            .map_err(said)?,
         Command::Connect { agents } => return connect::connect(&agents).map_err(said),
         Command::Merge { base, ours, theirs } => return merge::merge(&base, &ours, &theirs),
         other => return ask::ask(&relay(None)?, other),
@@ -61,14 +70,22 @@ fn run(command: Command) -> Result<ExitCode, String> {
 fn relay(folder: Option<&Path>) -> Result<Relay, String> {
     let places = places()?;
     let own = places.clone();
-    let start = move || start::behind(&own);
+    let start = move || {
+        let start = Start::here()?;
+        let is_elsewhere = env::var_os(HOME).is_some();
+        let start = if is_elsewhere {
+            start.without_app()
+        } else {
+            start
+        };
+        start.behind(&own)
+    };
     Ok(Relay::new(&places, folder.map(Path::to_owned), start))
 }
 
-/// Where Zoba keeps its things. `ZOBA_HOME` gives it another home, for trying
-/// things out without touching anything of the user's.
+/// Where Zoba keeps its things.
 fn places() -> Result<Places, String> {
-    let other = env::var_os(start::HOME);
+    let other = env::var_os(HOME);
     let own = other.map(|home| Places::in_home(Path::new(&home)));
     own.or_else(Places::of_user)
         .ok_or_else(|| "this user has no home folder".to_owned())

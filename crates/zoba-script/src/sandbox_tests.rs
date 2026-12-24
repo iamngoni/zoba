@@ -555,6 +555,7 @@ fn refuses_a_prelude_with_a_mistake() {
     assert!(start("(host) => nope").is_err());
     assert!(start("1").is_err());
     assert_eq!(start(PRELUDE), Ok(()));
+    assert_eq!(format!("{:?}", sandbox()), "Sandbox { .. }");
 }
 
 proptest! {

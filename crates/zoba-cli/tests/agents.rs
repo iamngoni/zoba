@@ -18,6 +18,7 @@
 use std::{
     fs,
     io::{BufRead as _, BufReader, Write as _},
+    os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio},
     thread,
@@ -198,6 +199,56 @@ fn agents_share_a_zoba_and_go_on_when_it_is_killed() {
     codex.leave();
 }
 
+/// Puts a program in a folder.
+fn program(folder: &Path, name: &str, script: &str) {
+    let path = folder.join(name);
+    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn agents_are_connected_by_name_or_all_at_once() {
+    let mac = Mac::new();
+    let folder = mac.kept.path().join("bin");
+    fs::create_dir(&folder).unwrap();
+    let log = mac.kept.path().join("log");
+    program(
+        &folder,
+        "claude",
+        &format!("echo \"$@\" > {}", log.display()),
+    );
+    program(&folder, "codex", "echo 'not today' >&2; exit 1");
+    let connect = |agents: &[&str]| {
+        let args = [&["connect"], agents].concat();
+        let done = mac.zoba(&args).env("PATH", &folder).output().unwrap();
+        let said = String::from_utf8(done.stdout).unwrap();
+        let first: Vec<_> = said
+            .lines()
+            .take_while(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect();
+        (done.status.success(), first)
+    };
+    // Those that are installed.
+    let (is_done, said) = connect(&[]);
+    assert!(!is_done);
+    assert_eq!(said, ["Claude Code: connected", "Codex: not today"]);
+    let told = fs::read_to_string(&log).unwrap();
+    assert!(
+        told.starts_with("mcp add --scope user zoba -- ") && told.ends_with("zoba mcp\n"),
+        "{told}"
+    );
+    assert_eq!(
+        connect(&["Claude"]),
+        (true, vec!["Claude Code: connected".to_owned()])
+    );
+    let (is_done, said) = connect(&["claude", "cursor", "amp"]);
+    assert!(!is_done);
+    assert_eq!(said[0], "Claude Code: connected");
+    assert!(said[1].starts_with("Amp: "), "it isn't installed: {said:?}");
+    assert_eq!(said[2], "There is no way yet to connect cursor by itself.");
+}
+
 #[test]
 fn people_can_do_it_all_from_the_command_line() {
     let mac = Mac::new();
@@ -210,6 +261,15 @@ fn people_can_do_it_all_from_the_command_line() {
     .unwrap();
     let made = mac.told(&["edit", "designs/home.zob", "make.js"]);
     assert!(made.starts_with("Made 1 layer."), "{made}");
+    // A script can be typed in too.
+    let mut edit = mac.zoba(&["edit", "designs/home.zob"]);
+    let edit = edit.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut editing = edit.spawn().unwrap();
+    let mut keys = editing.stdin.take().unwrap();
+    keys.write_all(b"update('Home', {h: 48})").unwrap();
+    drop(keys);
+    let said = String::from_utf8(editing.wait_with_output().unwrap().stdout).unwrap();
+    assert!(said.starts_with("Changed 1."), "{said}");
     let read = mac.told(&["read", "designs/home.zob"]);
     assert!(read.starts_with("\"Bills\" in "), "{read}");
     mac.told(&["screenshot", "designs/home.zob", "Home", "-o", "home.png"]);
@@ -238,6 +298,9 @@ fn people_can_do_it_all_from_the_command_line() {
     assert!(why.starts_with("zoba: there is no design at"), "{why}");
     let refused = mac.run(&["merge", "a", "b", "c"]);
     assert!(!refused.status.success());
+    let refused = mac.run(&["edit", "designs/home.zob", "gone.js"]);
+    let why = String::from_utf8(refused.stderr).unwrap();
+    assert!(why.contains("gone.js: "), "{why}");
 
     // One more isn't needed, and says so.
     let running = mac.told(&["serve"]);
@@ -253,4 +316,18 @@ fn people_can_do_it_all_from_the_command_line() {
     }
     let log = fs::read_to_string(mac.places().data.join("serve.log")).unwrap();
     assert!(log.ends_with("Stopped\n"), "{log}");
+}
+
+#[test]
+fn a_home_that_nothing_can_be_kept_in_is_said_so() {
+    let mac = Mac::new();
+    // A file is in the way of the folder.
+    fs::write(mac.home(), "taken").unwrap();
+    for args in [&["serve"][..], &["read", "home.zob"]] {
+        let refused = mac.run(args);
+        assert!(!refused.status.success(), "{args:?}");
+        let why = String::from_utf8(refused.stderr).unwrap();
+        assert!(why.starts_with("zoba: "), "{why}");
+        assert!(why.contains("Not a directory"), "{why}");
+    }
 }
