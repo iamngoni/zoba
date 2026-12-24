@@ -32,6 +32,7 @@ mod frame;
 mod hand;
 mod landing;
 mod pick;
+mod points;
 mod rich;
 mod show;
 mod snap;

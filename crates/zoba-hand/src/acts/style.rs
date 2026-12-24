@@ -114,6 +114,29 @@ fn no_paint(kind: &Kind) -> Json {
     }
 }
 
+/// What a layer is filled with, the way it says it. `None` when nothing is.
+pub(super) fn fill_of(kind: &Kind, layer: &JsonMap) -> Option<Json> {
+    let fill = layer.get("fill").cloned();
+    let fill = fill.or_else(|| is_inked(kind).then(|| json!("#000000")));
+    fill.filter(|paint| paint.as_array().is_none_or(|all| !all.is_empty()))
+}
+
+/// The borders of a layer, the way it says them.
+pub(super) fn borders_of(layer: &JsonMap) -> Vec<Json> {
+    match layer.get("stroke") {
+        Some(Json::Array(all)) => all.clone(),
+        own => own.cloned().into_iter().collect(),
+    }
+}
+
+/// What a border is painted with.
+pub(super) fn paint_of(border: &Json) -> Json {
+    match border {
+        Json::Object(border) => border.get("paint").cloned().unwrap_or_default(),
+        paint => paint.clone(),
+    }
+}
+
 impl Hand {
     /// Changes keys of everything that is selected. `thing` says what they
     /// are, such as "the fill". While somebody types, it is for the words
@@ -321,22 +344,13 @@ impl Hand {
             .filter_map(|path| {
                 let kind = self.kind_of(path)?;
                 let layer = self.layer_keys(path);
-                let fill = layer.get("fill").cloned();
-                let fill = fill.or_else(|| is_inked(&kind).then(|| json!("#000000")));
-                let is_empty = |paint: &Json| paint.as_array().is_some_and(Vec::is_empty);
-                let fill = fill.filter(|paint| !is_empty(paint));
                 // Of several borders, the first is the one that is seen most.
-                let border = match layer.get("stroke") {
-                    Some(Json::Array(all)) => all.first().cloned(),
-                    other => other.cloned(),
-                };
-                let paint = match &border {
-                    Some(Json::Object(border)) => border.get("paint").cloned(),
-                    other => other.clone(),
-                };
+                let border = borders_of(&layer).into_iter().next();
+                let paint = border.as_ref().map(paint_of);
+                let paint = paint.filter(|paint| !paint.is_null());
                 let mut keys = JsonMap::new();
                 keys.insert("fill".into(), paint.unwrap_or_else(|| no_paint(&kind)));
-                let stroke = fill.map(|fill| {
+                let stroke = fill_of(&kind, &layer).map(|fill| {
                     let mut border = match border {
                         Some(Json::Object(border)) => border,
                         _ => JsonMap::from_iter([

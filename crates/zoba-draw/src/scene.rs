@@ -104,6 +104,18 @@ impl Artist {
         self.outline(node).map(|outline| outline.path())
     }
 
+    /// The shape of each of a layer's borders in its own space, in the order
+    /// they are drawn in.
+    pub fn borders(&mut self, node: &Node) -> Vec<Path> {
+        let Some(outline) = self.outline(node).filter(|_| !node.borders.is_empty()) else {
+            return Vec::new();
+        };
+        let borders = node.borders.iter();
+        borders
+            .filter_map(|border| border::shape(&outline, border, None))
+            .collect()
+    }
+
     /// Draws a layer and everything in it. The canvas is in the space of its
     /// parent.
     pub fn draw(&mut self, canvas: &Canvas, node: &Node, look: &Look<'_>) {

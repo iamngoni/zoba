@@ -11,8 +11,8 @@
 use std::sync::Arc;
 
 use skia_safe::{
-    Canvas, Color4f, Paint, PaintCap, PaintStyle, Path as Outline, PathBuilder, PathEffect, Point,
-    RRect, Rect as Box,
+    Canvas, Color4f, Paint, PaintCap, PaintJoin, PaintStyle, Path as Outline, PathBuilder,
+    PathEffect, Point, RRect, Rect as Box,
 };
 use zoba_doc::{Rect, TextStyle, Words};
 use zoba_draw::{Artist, SetText};
@@ -150,6 +150,23 @@ impl Easel<'_> {
         let mut paint = stroke(pen);
         paint.set_stroke_cap(PaintCap::Round);
         self.canvas.draw_line(point(from), point(to), &paint);
+    }
+
+    /// A line past several places, with round ends and corners.
+    pub fn trace(&self, places: &[(f64, f64)], pen: Pen) {
+        let mut paint = stroke(pen);
+        paint
+            .set_stroke_cap(PaintCap::Round)
+            .set_stroke_join(PaintJoin::Round);
+        let mut path = PathBuilder::new();
+        for (at, place) in places.iter().enumerate() {
+            if at == 0 {
+                path.move_to(point(*place));
+            } else {
+                path.line_to(point(*place));
+            }
+        }
+        self.canvas.draw_path(&path.detach(), &paint);
     }
 
     /// A box with corners anywhere.

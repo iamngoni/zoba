@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a54e3c187bb89794857a4b1601abeac8c3a399f2447f4b5d9771e545a10157c4 # shrinks to mut layers = [Object {"type": String("rect"), "radius": Number(9), "x": Number(0), "y": Number(0), "w": Number(20), "h": Number(20), "rotate": Number(0), "flip": String("none"), "fill": String("#17231F")}, Object {"type": String("ellipse"), "x": Number(0), "y": Number(0), "w": Number(20), "h": Number(80), "rotate": Number(42), "flip": String("none"), "fill": String("#17231F")}], holder = "group", turn = 10, by_group = false
+cc a3d0a32c1011ccba9870500a2d481aaf65b50a1b8a9032f1dbdf9996e97c3489 # shrinks to mut layers = [Object {"type": String("ellipse"), "hole": Number(0.4), "x": Number(24), "y": Number(40), "w": Number(54), "h": Number(39), "rotate": Number(217), "flip": String("none"), "fill": String("#17231F")}, Object {"type": String("polygon"), "sides": Number(6), "x": Number(0), "y": Number(0), "w": Number(42), "h": Number(60), "rotate": Number(74), "flip": String("none"), "fill": String("#17231F")}], holder = "frame", turn = 0, by_group = false

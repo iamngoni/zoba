@@ -54,6 +54,21 @@ pub(crate) struct Table {
     pub told: Vec<String>,
 }
 
+/// How much two pictures differ: the share of what could be different.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "no picture here has that many pixels"
+)]
+pub(crate) fn difference(one: &[u8], other: &[u8]) -> f64 {
+    assert_eq!(one.len(), other.len());
+    let sum: u64 = one
+        .iter()
+        .zip(other)
+        .map(|(one, other)| u64::from(one.abs_diff(*other)))
+        .sum();
+    sum as f64 / (one.len() as f64 * 255.0)
+}
+
 impl Table {
     pub fn new(layers: &[Json]) -> Self {
         let doc = design(layers);
@@ -176,6 +191,26 @@ impl Table {
         let own = path(id);
         let laid = self.hand.view().holder(&own).unwrap();
         look(laid.find(&own).unwrap())
+    }
+
+    /// The pixels of the page's top left corner, two for each unit, as the
+    /// hand shows it.
+    pub fn pixels(&self, w: u16, h: u16) -> Vec<u8> {
+        let (w, h) = (i32::from(w) * 2, i32::from(h) * 2);
+        let mut surface = skia_safe::surfaces::raster_n32_premul((w, h)).unwrap();
+        let canvas = surface.canvas();
+        canvas.clear(skia_safe::Color::WHITE);
+        canvas.scale((2.0, 2.0));
+        let mut artist = zoba_draw::Artist::new(studio().stock());
+        let look = zoba_draw::Look {
+            snap: false,
+            ..zoba_draw::Look::default()
+        };
+        for laid in self.hand.view().page(self.hand.page()) {
+            artist.draw(canvas, &laid.node, &look);
+        }
+        let pixmap = surface.peek_pixels().unwrap();
+        pixmap.bytes().unwrap().to_vec()
     }
 
     /// The box around a layer on the page, as the hand shows it.

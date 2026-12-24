@@ -29,6 +29,7 @@ mod laid;
 mod shot;
 mod space;
 mod stage;
+mod steady;
 mod studio;
 mod view;
 

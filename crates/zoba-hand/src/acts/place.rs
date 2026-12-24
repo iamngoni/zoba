@@ -169,6 +169,9 @@ impl Hand {
     /// Moves what is selected a little, the way the arrow keys do. In a
     /// layout it changes places with what is beside it.
     pub fn nudge(&mut self, by: (f64, f64)) {
+        if self.is_in_points() && self.nudge_points(by) {
+            return;
+        }
         let parts = self.parts();
         if parts.is_empty() {
             return;

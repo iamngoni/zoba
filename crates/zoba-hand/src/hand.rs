@@ -21,6 +21,7 @@ use crate::{
     event::{Button, Keys, Press},
     frame::{Frame, Handles, Hold},
     pick,
+    points::Points,
     show::Extras,
     tool::Tool,
     typing::Typing,
@@ -109,6 +110,8 @@ pub struct Hand {
     pub(crate) shows: Shows,
     pub(crate) extras: Extras,
     pub(crate) typing: Option<Typing>,
+    /// The path whose points are being changed, or that the pen draws.
+    pub(crate) points: Option<Points>,
     /// Keys somebody is still trying out.
     pub(crate) trying: Option<Trying>,
     /// Copies that were made, and what they are copies of.
@@ -154,6 +157,7 @@ impl Hand {
             shows: Shows::default(),
             extras: Extras::default(),
             typing: None,
+            points: None,
             trying: None,
             copied: None,
             again: None,
@@ -192,6 +196,7 @@ impl Hand {
         {
             self.hovered = None;
         }
+        self.settle_points();
     }
 
     /// The design as it is shown: with the change that is being made.
@@ -312,6 +317,16 @@ impl Hand {
     pub fn take(&mut self, tool: Tool) {
         self.stop_typing();
         self.cancel();
+        // A path can be changed with the pen and with the usual tool.
+        self.points = match (&tool, self.points.take()) {
+            (Tool::Pen, points) => Some(points.unwrap_or_default()),
+            (Tool::Move, Some(points)) if points.path.is_some() => Some(Points {
+                path: points.path,
+                picked: points.picked,
+                ..Points::default()
+            }),
+            _ => None,
+        };
         self.tool = tool;
         self.hovered = None;
     }
@@ -365,8 +380,11 @@ impl Hand {
         }
         let has_space = press.keys.space && !is_typing;
         let pans = press.button == Button::Middle || has_space || self.tool == Tool::Hand;
+        let is_in_points = self.tool == Tool::Pen || self.tool == Tool::Move && self.is_in_points();
         if pans && press.button != Button::Right {
             self.drag = Some(Drag::Pan { last: press.at });
+        } else if press.button == Button::Left && is_in_points {
+            self.press_points(press);
         } else if press.button == Button::Right || self.tool == Tool::Move {
             self.press_layer(press);
         } else {
@@ -401,6 +419,10 @@ impl Hand {
         self.pointer = Some(at);
         self.keys = keys;
         self.hovered = None;
+        if self.points.is_some() {
+            self.point_points(at);
+            return;
+        }
         let is_busy = self.tool != Tool::Move || self.typing.is_some();
         if is_busy || self.comment_at(at).is_some() {
             return;
@@ -416,6 +438,10 @@ impl Hand {
     pub fn leave(&mut self) {
         self.pointer = None;
         self.hovered = None;
+        if let Some(points) = &mut self.points {
+            points.over = None;
+            points.aim = None;
+        }
     }
 
     /// Gives up what is being dragged.
@@ -476,12 +502,23 @@ impl Hand {
         base: &Base,
         change: impl FnOnce(&mut Draft, &Views) -> Result<T, EditError>,
     ) -> Result<T, EditError> {
+        self.attempt_with(base, &[], change)
+    }
+
+    /// The same, when the change says exactly where some layers are.
+    pub(crate) fn attempt_with<T>(
+        &mut self,
+        base: &Base,
+        placed: &[Path],
+        change: impl FnOnce(&mut Draft, &Views) -> Result<T, EditError>,
+    ) -> Result<T, EditError> {
         let views = base.views.branch();
         let doc = base.view.doc();
         let mut draft = Draft::with_ids(doc, base.ids.clone());
         // What can't be done isn't shown either.
         self.trial = None;
         let done = change(&mut draft, &views)?;
+        views.steady(&mut draft, &base.view, placed)?;
         let after = draft.finish().0;
         let view = views.of(&after);
         self.trial = Some(Trial {
@@ -572,13 +609,15 @@ impl Hand {
         }
     }
 
-    /// Gives up what is going on, one thing at a time: a drag, typing, a tool,
-    /// and last what is selected.
+    /// Gives up what is going on, one thing at a time: a drag, typing, the
+    /// points of a path, a tool, and last what is selected.
     pub fn escape(&mut self) {
         if self.drag.is_some() {
             self.cancel();
         } else if self.typing.is_some() {
             self.stop_typing();
+        } else if self.points.is_some() {
+            self.escape_points();
         } else if self.tool == Tool::Move {
             self.picked.clear();
         } else {

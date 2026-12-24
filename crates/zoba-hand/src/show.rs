@@ -349,10 +349,13 @@ impl Hand {
         }
         if self.typing.is_some() {
             self.draw_typing(&easel, inks, showing.caret);
+        } else if self.points.is_some() {
+            self.draw_points(&easel, inks);
         } else {
             self.draw_picked(&easel, &view, inks, is_moving);
         }
         self.draw_ghosts(&easel, showing);
+        self.draw_trace(&easel, inks);
         if let Some(line) = self.shows.line {
             let [from, to] = line.map(|at| self.camera.canvas(at));
             easel.stick(from, to, Pen::new(inks.pick, 2.0));
@@ -498,6 +501,16 @@ impl Hand {
             }
             self.shows.ghosts.push(ghost);
         }
+    }
+
+    /// Where the pencil has been.
+    fn draw_trace(&self, easel: &Easel<'_>, inks: &Inks) {
+        let trace = &self.shows.trace;
+        if trace.len() < 2 {
+            return;
+        }
+        let trace: Vec<_> = trace.iter().map(|at| self.camera.canvas(*at)).collect();
+        easel.trace(&trace, Pen::new(inks.pick, 2.0));
     }
 
     fn draw_caught(&mut self, easel: &Easel<'_>, inks: &Inks) {

@@ -307,6 +307,17 @@ fn polygon(w: f32, h: f32, sides: u32, round: f32) -> Path {
             Point::new(w / 2.0 * (1.0 + sin), h / 2.0 * (1.0 - cos))
         })
         .collect();
+    if round <= 0.0 {
+        for (at, corner) in corners.iter().enumerate() {
+            if at == 0 {
+                path.move_to(*corner);
+            } else {
+                path.line_to(*corner);
+            }
+        }
+        path.close();
+        return path.detach();
+    }
     let count = corners.len();
     let middle = |a: Point, b: Point| Point::new(f32::midpoint(a.x, b.x), f32::midpoint(a.y, b.y));
     // Start half way along a side, so the first corner can be rounded too.
@@ -315,13 +326,12 @@ fn polygon(w: f32, h: f32, sides: u32, round: f32) -> Path {
         let next = middle(*corner, corners[(at + 1) % count]);
         let before = middle(*corner, corners[(at + count - 1) % count]);
         let room = Point::distance(*corner, next).min(Point::distance(*corner, before));
-        if round > 0.0 && room > 0.0 {
+        if room > 0.0 {
             let radius = round.min(largest(*corner, before, next, room));
             path.arc_to_tangent(*corner, next, radius);
         } else {
             path.line_to(*corner);
         }
-        path.line_to(next);
     }
     path.close();
     path.detach()

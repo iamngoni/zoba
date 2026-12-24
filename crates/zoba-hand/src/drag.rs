@@ -17,6 +17,7 @@ mod turning;
 use std::sync::Arc;
 
 use zoba_doc::Rect;
+use zoba_draw::Spot;
 use zoba_file::Path;
 use zoba_view::{Laid, Placed};
 
@@ -27,7 +28,7 @@ use self::{
     turning::{Rounding, Turning},
 };
 pub(crate) use self::{
-    moving::{settled, upright},
+    moving::{CATCH, around, settled, upright},
     part::Part,
     turning::turned,
 };
@@ -36,6 +37,7 @@ use crate::{
     frame::{Grip, Hold},
     hand::{Deed, Hand, STILL},
     pick::{self, is_screen},
+    points::{Pulling, Sketch},
     snap::Caught,
     tool::Tool,
     typing::{Marking, words_in},
@@ -60,6 +62,17 @@ pub(crate) enum Drag {
     Draw(Box<Drawing>),
     /// Words of a text are selected.
     Mark(Marking),
+    /// Points of a path are moved, or put down.
+    Pull(Box<Pulling>),
+    /// Points of a path are selected with a box around them.
+    Rope {
+        /// Where it started on the page.
+        from: (f64, f64),
+        /// What was selected before.
+        before: Vec<Spot>,
+    },
+    /// The pencil draws.
+    Sketch(Box<Sketch>),
 }
 
 /// What there is to see of a drag, besides the change itself.
@@ -75,6 +88,8 @@ pub(crate) struct Shows {
     pub select: Option<Rect>,
     /// Layers that follow the pointer.
     pub ghosts: Vec<Ghost>,
+    /// Where the pencil has been, on the page.
+    pub trace: Vec<(f64, f64)>,
     /// A few words beside the pointer.
     pub says: Option<String>,
 }
@@ -163,13 +178,29 @@ impl Drag {
                 hand.mark_text(&marking, to);
                 Self::Mark(marking)
             }
+            Self::Pull(mut own) => {
+                own.moved(hand, to);
+                Self::Pull(own)
+            }
+            Self::Rope { from, before } => {
+                hand.rope_points(from, &before, to);
+                Self::Rope { from, before }
+            }
+            Self::Sketch(mut own) => {
+                own.moved(hand, to);
+                Self::Sketch(own)
+            }
         }
     }
 
     /// The button came up.
     pub fn end(self, hand: &mut Hand) {
         match self {
-            Self::Nothing | Self::Pan { .. } | Self::Select(_) | Self::Mark(_) => {}
+            Self::Nothing
+            | Self::Pan { .. }
+            | Self::Select(_)
+            | Self::Mark(_)
+            | Self::Rope { .. } => {}
             Self::Wait(wait) => match wait.click {
                 Click::Nothing => {}
                 Click::Pick(path) => hand.picked = vec![path],
@@ -186,6 +217,8 @@ impl Drag {
             Self::Turn(own) => own.end(hand),
             Self::Round(own) => own.end(hand),
             Self::Draw(own) => own.end(hand),
+            Self::Pull(own) => own.end(hand),
+            Self::Sketch(own) => own.end(hand),
         }
     }
 
@@ -194,6 +227,12 @@ impl Drag {
         match self {
             Self::Select(select) => hand.picked = select.before,
             Self::Move(own) => own.undone(hand),
+            Self::Pull(own) => own.undone(hand),
+            Self::Rope { before, .. } => {
+                if let Some(points) = &mut hand.points {
+                    points.picked = before;
+                }
+            }
             _ => {}
         }
     }
@@ -285,7 +324,15 @@ impl Hand {
             }
             return;
         }
-        // A double click on words that are selected already is for writing.
+        // A double click on a shape that is selected already is for its points.
+        if is_double
+            && let Some(target) = target.clone()
+            && self.picked.contains(&target)
+            && self.edit_points(&target)
+        {
+            return;
+        }
+        // The same on words is for writing.
         if is_double
             && let Some(target) = &target
             && self.picked.contains(target)
@@ -414,7 +461,11 @@ impl Hand {
     /// A button goes down with a tool that makes something.
     pub(crate) fn press_tool(&mut self, press: Press) {
         match self.tool.clone() {
-            Tool::Move | Tool::Hand => {}
+            Tool::Move | Tool::Hand | Tool::Pen => {}
+            Tool::Pencil => {
+                self.picked.clear();
+                self.drag = Some(Drag::Sketch(Box::new(Sketch::new(self, press.at))));
+            }
             Tool::Comment => {
                 let at = self.camera.page(press.at);
                 let chain = self.chain(press.at);

@@ -23,6 +23,10 @@ pub enum Tool {
     Hand,
     /// Draws a new layer.
     Draw(Shape),
+    /// Draws a path point by point.
+    Pen,
+    /// Draws a path the way the pointer goes.
+    Pencil,
     /// Puts something that is ready, such as an icon or a component, where
     /// one clicks.
     Put(Arc<Ready>),

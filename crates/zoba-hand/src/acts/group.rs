@@ -68,15 +68,18 @@ fn gather(draft: &mut Draft, view: &View, page: Id, parts: &[Part]) -> Result<()
             .unwrap_or_else(|| Landing::on_page(page)),
         None => Landing::on_page(page),
     };
-    // They end up where the topmost of them is seen.
+    // They end up where the topmost of them is seen, and each of the others
+    // is still under the one that was over it.
     if let (Some(part), Some(line)) = (parts.last(), lines.last()) {
         let own = line.get(shared).unwrap_or(&part.path);
         landing.at = At::After(own.last());
     }
-    for part in parts.iter().filter(|part| part.parent != landing.into) {
-        draft.move_to(&part.path, &landing.into, landing.at)?;
-        draft.update(&part.path, &settled(part, &landing, (0.0, 0.0)))?;
-        landing.at = At::After(part.path.last());
+    for part in parts.iter().rev() {
+        if part.parent != landing.into {
+            draft.move_to(&part.path, &landing.into, landing.at)?;
+            draft.update(&part.path, &settled(part, &landing, (0.0, 0.0)))?;
+        }
+        landing.at = At::Before(part.path.last());
     }
     Ok(())
 }
@@ -178,7 +181,7 @@ fn distinct(values: &[Vec<String>]) -> bool {
 
 impl Hand {
     /// Puts what is selected in something new, which is then selected.
-    fn wrap(
+    pub(super) fn wrap(
         &mut self,
         what: String,
         layer: &JsonMap,

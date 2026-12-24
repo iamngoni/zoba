@@ -13,6 +13,7 @@
 //! three always agree.
 
 mod clip;
+mod flat;
 mod group;
 mod place;
 mod select;
@@ -23,6 +24,7 @@ use zoba_file::{Key, Kind, Path};
 use zoba_view::{Axis, LineUp};
 
 pub use self::clip::{Copied, Spot};
+pub(crate) use self::select::onward;
 pub(crate) use self::style::Trying;
 use self::{place::Order, select::Same};
 use crate::{hand::Hand, pick};
@@ -95,8 +97,8 @@ acts! {
         SelectAll = "Select all", ["cmd-a"], "everything";
         /// What is beside it, but not selected.
         SelectRest = "Select the others", ["cmd-shift-a"], "invert inverse selection";
-        /// What is in it. In a text, that is its words.
-        SelectInside = "Select what is inside", ["enter"], "children deeper edit text";
+        /// What is in it. In a text that is its words, and in a path its points.
+        SelectInside = "Select what is inside", ["enter"], "children deeper edit text points";
         /// What it is in.
         SelectAround = "Select what it is in", ["shift-enter", "\\"], "parent outer up";
         /// The one after it.
@@ -173,8 +175,16 @@ acts! {
         Intersect = "Intersect", ["alt-shift-i"], "boolean overlap";
         /// Only what one of them covers.
         Exclude = "Exclude", ["alt-shift-e"], "boolean xor difference";
+        /// One path that looks the way all of them do together.
+        Flatten = "Flatten", ["cmd-e"], "merge one path vector convert";
+        /// A shape instead of a border.
+        OutlineBorder = "Outline the border", ["cmd-alt-o"], "stroke expand convert path vector";
         /// Shows others only where it is itself.
         Mask = "Use as a mask", ["ctrl-cmd-m"], "clip crop";
+        /// Lines that bend at the selected points.
+        Round = "Make points round", [], "smooth curve bend vector handles";
+        /// Lines with corners at the selected points.
+        Sharpen = "Make points sharp", [], "corner straight vector handles";
         /// Its border in the colour of its fill, and the other way round.
         SwapPaints = "Swap fill and border", ["shift-x"], "stroke colour color exchange";
         /// No fill any more.
@@ -316,6 +326,11 @@ impl Hand {
             | Act::AlignBottom => count > 1 || self.can(Act::SelectAround),
             Act::NoFill => node(&has_fill),
             Act::NoBorder => node(&has_border),
+            Act::Flatten => count > 0 && self.has_no_odd_one(&self.parts()),
+            Act::OutlineBorder => {
+                let parts = self.bordered();
+                !parts.is_empty() && self.has_no_odd_one(&parts)
+            }
             Act::SwapPaints => node(&|node| has_fill(node) || has_border(node)),
             Act::Tidy => count > 1,
             Act::SpaceAcross | Act::SpaceDown => count > 2,
@@ -341,6 +356,7 @@ impl Hand {
                         layer.is_component() || layer.get(Key::Variants).is_some()
                     })
             }
+            Act::Round | Act::Sharpen => self.is_in_points(),
             Act::Detach | Act::GoToComponent | Act::SameComponent => node(&is_use),
             Act::Reset => {
                 let is_part = |path: &Path| path.as_id().is_none();
@@ -388,14 +404,20 @@ impl Hand {
         match act {
             Act::Duplicate => self.duplicate(),
             Act::Remove if self.is_typing() => self.rub_out(crate::Step::Left),
+            Act::Remove if self.remove_points() => {}
             Act::Remove => self.remove(),
             Act::SelectAll if self.is_typing() => self.select_text(),
+            Act::SelectAll if self.is_in_points() => self.select_points(),
             Act::SelectAll => self.select_all(),
             Act::SelectRest => self.select_rest(),
             Act::SelectInside => self.select_inside(),
             Act::SelectAround => self.select_around(),
+            Act::SelectNext if self.is_in_points() => self.step_points(1),
+            Act::SelectPrevious if self.is_in_points() => self.step_points(-1),
             Act::SelectNext => self.select_beside(1),
             Act::SelectPrevious => self.select_beside(-1),
+            Act::Round => self.round_points(true),
+            Act::Sharpen => self.round_points(false),
             Act::SameFill => self.select_same(Same::Fill),
             Act::SameBorder => self.select_same(Same::Border),
             Act::SameText => self.select_same(Same::Text),
@@ -429,6 +451,8 @@ impl Hand {
             Act::Subtract => self.combine("subtract", "Subtracted"),
             Act::Intersect => self.combine("intersect", "Intersected"),
             Act::Exclude => self.combine("exclude", "Excluded"),
+            Act::Flatten => self.flatten(),
+            Act::OutlineBorder => self.outline_borders(),
             Act::Mask => self.mask(),
             Act::SwapPaints => self.swap_paints(),
             Act::NoFill => self.no_fill(),

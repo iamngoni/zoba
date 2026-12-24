@@ -411,3 +411,70 @@ fn a_turned_layer_has_turned_handles() {
     table.pick(&["two00000"]);
     shot(&mut table, &showing());
 }
+
+fn shape(d: &str) -> Json {
+    json!({"id": "shape000", "type": "path", "x": 80, "y": 70, "w": 200, "h": 120, "d": d,
+        "fill": "#CFE7DD", "stroke": {"paint": "#17231F", "width": 2}})
+}
+
+#[test]
+fn the_points_of_a_path_can_be_seen() {
+    let mut table = table(&[shape(
+        "M0 60C0 0 80 0 100 0C120 0 200 20 200 60L200 120L0 120Z",
+    )]);
+    table.pick(&["shape000"]);
+    assert!(table.hand.edit_points(&path("shape000")));
+    let image = shot(&mut table, &plain());
+    for (x, y) in [(80.0, 130.0), (180.0, 70.0), (280.0, 130.0), (280.0, 190.0)] {
+        assert_eq!(at(&image, x, y), INKS.paper, "{x} {y}");
+    }
+    // No handles before a point is selected, and a full one then.
+    assert_ne!(at(&image, 200.0, 70.0), INKS.paper);
+    table.click((180.0, 70.0));
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 180.0, 70.0), INKS.pick);
+    assert_eq!(at(&image, 200.0, 70.0), INKS.paper, "its handle");
+    assert_eq!(at(&image, 280.0, 90.0), INKS.paper, "and its neighbour's");
+    // What the pointer is over is larger.
+    let around = Rect::new(273.0, 183.0, 14.0, 14.0);
+    let small = count(&image, around, INKS.paper);
+    table.hand.point((280.0, 190.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, around, INKS.paper) > small);
+    table.hand.point((180.0, 190.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, Rect::new(120.0, 186.0, 40.0, 8.0), INKS.pick) > 60);
+}
+
+#[test]
+fn the_pen_shows_where_it_goes() {
+    let mut table = table(&[]);
+    table.hand.take(Tool::Pen);
+    table.hand.point((60.0, 60.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 60.0, 60.0), INKS.pick, "a dot at the pen");
+    table.drag((60.0, 200.0), (60.0, 120.0));
+    table.hand.point((200.0, 60.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 60.0, 120.0), INKS.paper, "the handle");
+    assert!(table.made.is_empty());
+    table.drag((200.0, 60.0), (280.0, 60.0));
+    table.hand.point((330.0, 220.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 280.0, 60.0), INKS.paper);
+    // The next line leaves the way the last one came.
+    let ahead = count(
+        &image,
+        Rect::new(300.0, 80.0, 60.0, 130.0),
+        Color::rgb(103, 103, 247),
+    );
+    assert!(ahead > 0 || count(&image, Rect::new(300.0, 80.0, 60.0, 130.0), INKS.pick) == 0);
+    // Where it started there is a larger point to close it with.
+    table.hand.point((60.0, 200.0), Keys::default());
+    shot(&mut table, &plain());
+    // The pencil leaves a trace.
+    table.hand.take(Tool::Pencil);
+    table.start((100.0, 240.0), (180.0, 280.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 140.0, 260.0), INKS.pick);
+}

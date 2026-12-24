@@ -13,6 +13,7 @@
 //! keeps sides from catching on anything.
 
 use zoba_doc::{Draft, EditError, Rect, Shape, Sizing as Size};
+use zoba_file::Path;
 use zoba_view::Affine;
 
 use super::{
@@ -87,7 +88,10 @@ impl Sizing {
             now = self.caught(hand, to, keys.alt, shares, now);
         }
         // What doesn't fit is told by the size staying the same.
-        let _ = hand.attempt(&self.base, |draft, _| self.change(draft, &now, keys));
+        let placed: Vec<Path> = self.parts.iter().map(|part| part.path.clone()).collect();
+        let _ = hand.attempt_with(&self.base, &placed, |draft, _| {
+            self.change(draft, &now, keys)
+        });
     }
 
     /// The box in its own space when what somebody holds of it is at `to`.

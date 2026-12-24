@@ -102,7 +102,7 @@ fn inside(view: &View, page: zoba_file::Id, holder: Option<&Path>) -> Vec<Path> 
 }
 
 /// The one so many places further on, from the start again after the last.
-fn onward<T>(all: &[T], from: Option<usize>, by: isize) -> Option<&T> {
+pub(crate) fn onward<T>(all: &[T], from: Option<usize>, by: isize) -> Option<&T> {
     let count = isize::try_from(all.len()).ok().filter(|count| *count > 0)?;
     let from = from.and_then(|from| isize::try_from(from).ok());
     let to = match from {
@@ -149,8 +149,13 @@ impl Hand {
         self.picked = rest;
     }
 
-    /// Goes one further in. In a text that is typing.
+    /// Goes one further in. In a text that is typing, and in a path its
+    /// points. Once those are done, it goes back to the whole path.
     pub(super) fn select_inside(&mut self) {
+        if self.points.is_some() {
+            self.stop_points();
+            return;
+        }
         let view = Arc::clone(self.view());
         if let [only] = &self.picked[..]
             && let only = only.clone()
@@ -160,6 +165,12 @@ impl Hand {
                 .is_some_and(|own| words_in(own.node).is_some())
         {
             self.write_in(&only);
+            return;
+        }
+        if let [only] = &self.picked[..]
+            && let only = only.clone()
+            && self.edit_points(&only)
+        {
             return;
         }
         let all = self.picked.iter();
@@ -173,6 +184,10 @@ impl Hand {
 
     /// Goes one further out.
     pub(super) fn select_around(&mut self) {
+        if self.is_in_points() {
+            self.stop_points();
+            return;
+        }
         let mut outer: Vec<Path> = self.holders().into_iter().flatten().collect();
         outer.dedup();
         if !outer.is_empty() {
