@@ -152,8 +152,9 @@ impl Hand {
     /// Goes one further in. In a text that is typing, and in a path its
     /// points. Once those are done, it goes back to the whole path.
     pub(super) fn select_inside(&mut self) {
-        if self.points.is_some() {
+        if self.points.is_some() || self.coat().is_some() {
             self.stop_points();
+            self.stop_coat();
             return;
         }
         let view = Arc::clone(self.view());
@@ -169,7 +170,7 @@ impl Hand {
         }
         if let [only] = &self.picked[..]
             && let only = only.clone()
-            && self.edit_points(&only)
+            && (self.crop(&only) || self.edit_points(&only))
         {
             return;
         }
@@ -184,8 +185,9 @@ impl Hand {
 
     /// Goes one further out.
     pub(super) fn select_around(&mut self) {
-        if self.is_in_points() {
+        if self.is_in_points() || self.coat().is_some() {
             self.stop_points();
+            self.stop_coat();
             return;
         }
         let mut outer: Vec<Path> = self.holders().into_iter().flatten().collect();

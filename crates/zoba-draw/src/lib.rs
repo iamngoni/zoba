@@ -50,6 +50,7 @@ pub use fonts::{FontSource, Fonts, NoSource, Supply, WeakFonts};
 pub use icons::{IconName, families, find_icons, icon};
 pub use lean::Lean;
 pub use look::{Live, Look};
+pub use mesh::Net;
 pub use pdf::Page;
 pub use picture::{Picture, Pictures};
 pub use scene::{Artist, Stock};

@@ -33,6 +33,7 @@ pub(crate) use self::{
     turning::turned,
 };
 use crate::{
+    coat::Dye,
     event::{Button, Press},
     frame::{Grip, Hold},
     hand::{Deed, Hand, STILL},
@@ -73,6 +74,8 @@ pub(crate) enum Drag {
     },
     /// The pencil draws.
     Sketch(Box<Sketch>),
+    /// A gradient, a mesh or a picture is changed where it is.
+    Dye(Box<Dye>),
 }
 
 /// What there is to see of a drag, besides the change itself.
@@ -190,6 +193,10 @@ impl Drag {
                 own.moved(hand, to);
                 Self::Sketch(own)
             }
+            Self::Dye(mut own) => {
+                own.moved(hand, to);
+                Self::Dye(own)
+            }
         }
     }
 
@@ -219,6 +226,7 @@ impl Drag {
             Self::Draw(own) => own.end(hand),
             Self::Pull(own) => own.end(hand),
             Self::Sketch(own) => own.end(hand),
+            Self::Dye(own) => own.end(hand),
         }
     }
 
@@ -228,6 +236,7 @@ impl Drag {
             Self::Select(select) => hand.picked = select.before,
             Self::Move(own) => own.undone(hand),
             Self::Pull(own) => own.undone(hand),
+            Self::Dye(own) => own.undone(hand),
             Self::Rope { before, .. } => {
                 if let Some(points) = &mut hand.points {
                     points.picked = before;
@@ -324,11 +333,12 @@ impl Hand {
             }
             return;
         }
-        // A double click on a shape that is selected already is for its points.
+        // A double click on something that is selected already is for what is
+        // in it: which part of a picture shows, or the points of a shape.
         if is_double
             && let Some(target) = target.clone()
             && self.picked.contains(&target)
-            && self.edit_points(&target)
+            && (self.crop(&target) || self.edit_points(&target))
         {
             return;
         }

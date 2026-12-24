@@ -478,3 +478,108 @@ fn the_pen_shows_where_it_goes() {
     let image = shot(&mut table, &plain());
     assert_eq!(at(&image, 140.0, 260.0), INKS.pick);
 }
+
+/// A card with some paint that is being changed.
+fn painted(fill: &Json) -> Table {
+    let mut own = rect("card0000", 100, 70, 200, 130);
+    own["fill"] = fill.clone();
+    own["radius"] = json!(12);
+    let mut table = table(&[own]);
+    let coat = crate::Coat::of_fill(path("card0000"), 0);
+    assert!(table.hand.edit_coat(coat));
+    table
+}
+
+#[test]
+fn a_gradient_shows_its_line_and_colours() {
+    let stops = json!([["#0B6E4F", 0], ["#F2C14E80", 0.4], ["#D1495B", 1]]);
+    let mut table =
+        painted(&json!({"paint": "linear", "from": [0, 0.5], "to": [1, 0.5], "stops": stops}));
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 200.0, 135.0), INKS.paper, "the line");
+    let chip = |image: &Image, x: f64| at(image, x, 118.0);
+    assert_eq!(chip(&image, 100.0), Color::rgb(0x0B, 0x6E, 0x4F));
+    assert_eq!(chip(&image, 300.0), Color::rgb(0xD1, 0x49, 0x5B));
+    // The right half of a colour that lets things through is as it is written.
+    assert_eq!(chip(&image, 184.0), Color::rgb(0xF2, 0xC1, 0x4E));
+    assert_ne!(chip(&image, 176.0), chip(&image, 184.0));
+    // The selected one has a line around it.
+    let around = |x: f64| Rect::new(x - 12.0, 106.0, 8.0, 24.0);
+    assert!(count(&image, around(100.0), INKS.pick) > 40);
+    assert_eq!(count(&image, around(300.0), INKS.pick), 0);
+    // Where a click would add a colour there is a dot.
+    table.hand.point((250.0, 136.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 250.0, 135.0), INKS.pick);
+    table.start((300.0, 135.0), (260.0, 168.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 260.0, 168.0), INKS.pick, "the end follows");
+}
+
+#[test]
+fn rings_and_rounds_show_how_far_they_go() {
+    let stops = json!([["#FFF4D6", 0], ["#E76F51", 0.6], ["#264653", 1]]);
+    let mut table = painted(
+        &json!({"paint": "radial", "at": [0.4, 0.5], "size": [0.6, 0.9],
+        "angle": 20, "stops": stops}),
+    );
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 180.0, 135.0), INKS.pick, "the middle");
+    let mut table = painted(&json!({"paint": "angular", "stops": stops}));
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 200.0, 135.0), INKS.pick);
+    assert_eq!(at(&image, 200.0, 83.0), INKS.pick, "where it starts");
+    let mut table =
+        painted(&json!({"paint": "angular", "size": [1, 0.6], "angle": 30, "stops": stops}));
+    shot(&mut table, &showing());
+}
+
+#[test]
+fn a_mesh_shows_its_net() {
+    let mut table = painted(
+        &json!({"paint": "mesh", "columns": 3, "rows": 3, "colors": [
+        "#F4F1DE", "#E07A5F", "#3D405B", "#81B29A", "#F2CC8F", "#E07A5F", "#3D405B", "#81B29A",
+        "#F4F1DE"], "points": [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [0.6, 0.4], [1, 0.5], [0, 1],
+        [0.4, 1], [1, 1]]}),
+    );
+    table.hand.pick_stop(4);
+    let image = shot(&mut table, &plain());
+    assert_eq!(
+        at(&image, 220.0, 122.0),
+        Color::rgb(0xF2, 0xCC, 0x8F),
+        "a point has its colour"
+    );
+    assert!(count(&image, Rect::new(100.0, 70.0, 200.0, 130.0), INKS.pick) > 100);
+    table.start((220.0, 122.0), (180.0, 150.0), Keys::default());
+    let image = shot(&mut table, &plain());
+    assert_eq!(at(&image, 180.0, 150.0), Color::rgb(0xF2, 0xCC, 0x8F));
+}
+
+#[test]
+fn a_picture_shows_where_it_is_cut_off() {
+    let drawing = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\">\
+        <rect width=\"200\" height=\"100\" fill=\"#2A6F97\"/>\
+        <circle cx=\"150\" cy=\"50\" r=\"40\" fill=\"#F4D35E\"/>\
+        <path d=\"M0 100L60 30L120 100Z\" fill=\"#EE964B\"/></svg>";
+    let mut table = table(&[]);
+    let ready = crate::Ready::picture("Hills", drawing.as_bytes().to_vec(), 2000.0).unwrap();
+    table.hand.put(&ready, crate::Spot::At(200.0, 150.0));
+    table.take_in();
+    let id = table.picked()[0].clone();
+    table.edit(|draft| draft.update(&path(&id), json!({"radius": 20}).as_object().unwrap()));
+    assert!(table.hand.crop(&path(&id)));
+    let image = shot(&mut table, &plain());
+    assert_eq!(
+        at(&image, 100.0, 100.0),
+        INKS.paper,
+        "a corner of the frame"
+    );
+    table.drag((300.0, 200.0), (260.0, 180.0));
+    let image = shot(&mut table, &plain());
+    let blue = Color::rgb(0x2A, 0x6F, 0x97);
+    assert_eq!(at(&image, 180.0, 115.0), blue);
+    let faint = at(&image, 290.0, 190.0);
+    assert!(faint != blue && faint.r < 0xF0, "{faint:?}");
+    table.start((200.0, 150.0), (180.0, 140.0), Keys::default());
+    shot(&mut table, &plain());
+}

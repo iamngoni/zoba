@@ -181,6 +181,8 @@ acts! {
         OutlineBorder = "Outline the border", ["cmd-alt-o"], "stroke expand convert path vector";
         /// Shows others only where it is itself.
         Mask = "Use as a mask", ["ctrl-cmd-m"], "clip crop";
+        /// Another part of a picture.
+        Crop = "Crop the picture", [], "image photo cut frame";
         /// Lines that bend at the selected points.
         Round = "Make points round", [], "smooth curve bend vector handles";
         /// Lines with corners at the selected points.
@@ -357,6 +359,11 @@ impl Hand {
                     })
             }
             Act::Round | Act::Sharpen => self.is_in_points(),
+            Act::Crop => {
+                let is_picture =
+                    |fill: &zoba_doc::Fill| matches!(fill.kind, zoba_doc::FillKind::Image { .. });
+                count == 1 && node(&|node| node.fills.iter().any(is_picture))
+            }
             Act::Detach | Act::GoToComponent | Act::SameComponent => node(&is_use),
             Act::Reset => {
                 let is_part = |path: &Path| path.as_id().is_none();
@@ -404,7 +411,7 @@ impl Hand {
         match act {
             Act::Duplicate => self.duplicate(),
             Act::Remove if self.is_typing() => self.rub_out(crate::Step::Left),
-            Act::Remove if self.remove_points() => {}
+            Act::Remove if self.remove_points() || self.remove_stop() => {}
             Act::Remove => self.remove(),
             Act::SelectAll if self.is_typing() => self.select_text(),
             Act::SelectAll if self.is_in_points() => self.select_points(),
@@ -414,6 +421,8 @@ impl Hand {
             Act::SelectAround => self.select_around(),
             Act::SelectNext if self.is_in_points() => self.step_points(1),
             Act::SelectPrevious if self.is_in_points() => self.step_points(-1),
+            Act::SelectNext if self.coat().is_some() => self.step_stops(1),
+            Act::SelectPrevious if self.coat().is_some() => self.step_stops(-1),
             Act::SelectNext => self.select_beside(1),
             Act::SelectPrevious => self.select_beside(-1),
             Act::Round => self.round_points(true),
@@ -451,6 +460,16 @@ impl Hand {
             Act::Subtract => self.combine("subtract", "Subtracted"),
             Act::Intersect => self.combine("intersect", "Intersected"),
             Act::Exclude => self.combine("exclude", "Excluded"),
+            Act::Crop => {
+                let only = self
+                    .picked
+                    .first()
+                    .cloned()
+                    .filter(|_| self.picked.len() == 1);
+                if !only.is_some_and(|only| self.crop(&only)) {
+                    self.cannot("Select one layer with a picture to crop it");
+                }
+            }
             Act::Flatten => self.flatten(),
             Act::OutlineBorder => self.outline_borders(),
             Act::Mask => self.mask(),

@@ -160,7 +160,7 @@ fn layers_move_with_the_pointer() {
     let mut table = Table::new(&[rect("loose000", 500, 500, 40, 40)]);
     table.drag((510.0, 510.0), (613.4, 527.0));
     assert_eq!(table.place("loose000"), [603.0, 517.0, 40.0, 40.0]);
-    assert_eq!(table.made, ["Moved a rect"]);
+    assert_eq!(table.made, ["Moved a rectangle"]);
     assert_eq!(table.picked(), ["loose000"]);
     // A little shake is still a click.
     table.drag((610.0, 530.0), (611.0, 531.0));
@@ -321,7 +321,7 @@ fn alt_moves_copies() {
     assert_eq!(table.at("loose000"), (0.0, 0.0));
     let copy = table.picked()[0].clone();
     assert_eq!(table.place(&copy), [100.0, 50.0, 40.0, 40.0]);
-    assert_eq!(table.made, ["Copied a rect"]);
+    assert_eq!(table.made, ["Copied a rectangle"]);
     // Straight down it stays at the same place across.
     table.drag_with((110.0, 60.0), (112.0, 260.0), Keys { shift: true, ..ALT });
     let copy = table.picked()[0].clone();
@@ -369,7 +369,7 @@ fn sides_and_corners_follow_the_pointer() {
     assert_eq!(table.place("loose000"), [90.0, 100.0, 140.0, 70.0]);
     table.drag((160.0, 100.0), (0.0, 120.0));
     assert_eq!(table.place("loose000"), [90.0, 120.0, 140.0, 50.0]);
-    assert_eq!(table.made.last().unwrap(), "Resized a rect");
+    assert_eq!(table.made.last().unwrap(), "Resized a rectangle");
     // From the middle.
     table.drag_with((230.0, 170.0), (240.0, 175.0), ALT);
     assert_eq!(table.place("loose000"), [80.0, 115.0, 160.0, 60.0]);
@@ -511,7 +511,7 @@ fn layers_turn_about_their_middle() {
     table.finish((210.0, 210.0), Keys::default());
     assert_eq!(table.keys("loose000")["rotate"], json!(90));
     assert_eq!(table.at("loose000"), (100.0, 100.0));
-    assert_eq!(table.made, ["Turned a rect"]);
+    assert_eq!(table.made, ["Turned a rectangle"]);
     table.drag_with((210.0, 90.0), (225.0, 100.0), SHIFT);
     assert_eq!(table.keys("loose000")["rotate"], json!(105));
 }
@@ -544,7 +544,7 @@ fn corners_get_rounder() {
     assert_eq!(table.hand.shows.says.as_deref(), Some("Radius 10"));
     table.finish((24.0, 24.0), Keys::default());
     assert_eq!(table.keys("loose000")["radius"], json!(10));
-    assert_eq!(table.made, ["Rounded a rect"]);
+    assert_eq!(table.made, ["Rounded a rectangle"]);
     table.drag_with((200.0 - 14.0, 100.0 - 14.0), (170.0, 70.0), ALT);
     assert_eq!(table.keys("loose000")["radius"], json!([10, 10, 26, 10]));
     table.drag((14.0, 14.0), (150.0, 150.0));

@@ -195,7 +195,7 @@ fn a_look_is_tried_before_it_is_kept() {
     assert_eq!(shown(&table), "#222222");
     table.hand.keep_tried();
     table.take_in();
-    assert_eq!(table.made, ["Changed the fill of a rect"]);
+    assert_eq!(table.made, ["Changed the fill of a rectangle"]);
     assert_eq!(table.keys("box00001")["fill"], "#222222");
     assert_eq!(table.keys("plain001")["x"], 5);
     look(&mut table, json!({"fill": "#333333"}));

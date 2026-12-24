@@ -20,6 +20,8 @@ use skia_safe::{
 };
 use zoba_file::{Color as Ink, MeshPoint};
 
+use crate::{Curve, Knot, Strand, curve::Place};
+
 /// How many pieces each side of a patch is drawn in.
 const PIECES: usize = 14;
 
@@ -87,25 +89,38 @@ impl Meshes {
 /// first three already multiplied by the last.
 type Mixed = [f32; 4];
 
-struct Mesh {
-    columns: usize,
-    rows: usize,
-    colors: Vec<Mixed>,
+/// The points of a mesh, and the lines between them. Places are parts of the
+/// layer's box, from 0 to 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Net {
+    /// Points across.
+    pub columns: usize,
+    /// Points down.
+    pub rows: usize,
     at: Vec<Point>,
     /// The bends to the left, right, top and bottom of each point.
     bends: Vec<[Point; 4]>,
 }
 
-impl Mesh {
-    fn new(columns: usize, colors: &[Ink], points: &[MeshPoint]) -> Self {
-        let rows = colors.len() / columns;
+struct Mesh {
+    net: Net,
+    colors: Vec<Mixed>,
+}
+
+#[expect(clippy::cast_possible_truncation, reason = "fractions of a box")]
+fn point([x, y]: [zoba_file::Real; 2]) -> Point {
+    Point::new(x.get() as f32, y.get() as f32)
+}
+
+impl Net {
+    /// A mesh with these points. Those that are left out are spread evenly.
+    #[must_use]
+    pub fn new(columns: usize, rows: usize, points: &[MeshPoint]) -> Self {
         let spread = |at: usize, count: usize| {
             #[expect(clippy::cast_precision_loss, reason = "at most 16 points")]
-            let part = at as f32 / (count - 1) as f32;
+            let part = at as f32 / (count.max(2) - 1) as f32;
             part
         };
-        #[expect(clippy::cast_possible_truncation, reason = "fractions of a box")]
-        let point = |[x, y]: [zoba_file::Real; 2]| Point::new(x.get() as f32, y.get() as f32);
         let at: Vec<_> = (0..columns * rows)
             .map(|index| {
                 points.get(index).map_or_else(
@@ -148,7 +163,65 @@ impl Mesh {
                 std::array::from_fn(|side| own[side].map_or(smooth[side], point))
             })
             .collect();
-        let colors = colors
+        Self {
+            columns,
+            rows,
+            at,
+            bends,
+        }
+    }
+
+    /// Where its points are, row by row.
+    pub fn places(&self) -> impl ExactSizeIterator<Item = Place> {
+        self.at.iter().map(|at| (f64::from(at.x), f64::from(at.y)))
+    }
+
+    /// Where the handle is that bends the line from a point to its neighbour
+    /// on the left, on the right, above or below. There is none where the
+    /// mesh ends.
+    #[must_use]
+    pub fn bend(&self, index: usize, side: usize) -> Option<Place> {
+        let (column, row) = (index % self.columns, index / self.columns);
+        let is_there = match side {
+            0 => column > 0,
+            1 => column + 1 < self.columns,
+            2 => row > 0,
+            _ => row + 1 < self.rows,
+        };
+        let bend = self.bends.get(index)?.get(side).filter(|_| is_there)?;
+        let at = self.at[index];
+        Some((f64::from(at.x + bend.x), f64::from(at.y + bend.y)))
+    }
+
+    /// The lines along its rows and down its columns.
+    #[must_use]
+    pub fn lines(&self) -> Curve {
+        let knot = |index: usize, before: usize, after: usize| Knot {
+            at: (f64::from(self.at[index].x), f64::from(self.at[index].y)),
+            before: self.bend(index, before),
+            after: self.bend(index, after),
+        };
+        let strand = |knots: Vec<Knot>| Strand {
+            knots,
+            is_closed: false,
+        };
+        let across = (0..self.rows).map(|row| {
+            let knots = (0..self.columns).map(|column| knot(row * self.columns + column, 0, 1));
+            strand(knots.collect())
+        });
+        let down = (0..self.columns).map(|column| {
+            let knots = (0..self.rows).map(|row| knot(row * self.columns + column, 2, 3));
+            strand(knots.collect())
+        });
+        Curve {
+            strands: across.chain(down).collect(),
+        }
+    }
+}
+
+impl Mesh {
+    fn new(columns: usize, colors: &[Ink], points: &[MeshPoint]) -> Self {
+        let colors: Vec<_> = colors
             .iter()
             .map(|color| {
                 let part = |value: u8| f32::from(value) / 255.0 * color.alpha();
@@ -156,11 +229,8 @@ impl Mesh {
             })
             .collect();
         Self {
-            columns,
-            rows,
+            net: Net::new(columns, colors.len() / columns, points),
             colors,
-            at,
-            bends,
         }
     }
 
@@ -176,8 +246,8 @@ impl Mesh {
         #[expect(clippy::cast_precision_loss, reason = "at most LONGEST")]
         canvas.concat(&Matrix::scale((w as f32, h as f32)));
         let paint = Paint::default();
-        for row in 0..self.rows - 1 {
-            for column in 0..self.columns - 1 {
+        for row in 0..self.net.rows - 1 {
+            for column in 0..self.net.columns - 1 {
                 let patch = self.patch(column, row);
                 // The corners' colours are used as they are.
                 canvas.draw_vertices(&patch, BlendMode::Dst, &paint);
@@ -224,9 +294,10 @@ impl Mesh {
     /// Where a point of a patch is. Its four sides are curves, and the inside
     /// follows them.
     fn place(&self, column: usize, row: usize, u: f32, v: f32) -> Point {
-        let index = |right: usize, down: usize| (row + down) * self.columns + column + right;
-        let at = |right, down| self.at[index(right, down)];
-        let bend = |right, down, side: usize| self.bends[index(right, down)][side];
+        let net = &self.net;
+        let index = |right: usize, down: usize| (row + down) * net.columns + column + right;
+        let at = |right, down| net.at[index(right, down)];
+        let bend = |right, down, side: usize| net.bends[index(right, down)][side];
         let across = |down| {
             curve(
                 [
@@ -262,10 +333,10 @@ impl Mesh {
     /// patch too, so no lines show where patches meet.
     fn color(&self, column: usize, row: usize, u: f32, v: f32) -> Color {
         let across = |row: usize| {
-            let get = |at: usize| self.colors[row * self.columns + at];
-            spline(column, self.columns, u, get)
+            let get = |at: usize| self.colors[row * self.net.columns + at];
+            spline(column, self.net.columns, u, get)
         };
-        let [r, g, b, a] = spline(row, self.rows, v, across);
+        let [r, g, b, a] = spline(row, self.net.rows, v, across);
         let a = a.clamp(0.0, 1.0);
         let byte = |part: f32| {
             let part = if a > 0.0 { part / a } else { 0.0 };

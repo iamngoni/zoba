@@ -22,6 +22,7 @@ use crate::{
     easel::{Easel, Hang, Pen, boxed, fill, label, number, px},
     frame::{Frame, Grip},
     hand::Hand,
+    names::name_of,
     pick,
     snap::Caught,
     tool::Tool,
@@ -206,11 +207,7 @@ impl Hand {
             }
             let id = node.path.last();
             let layer = view.doc().layer(id);
-            let name = layer.and_then(|layer| view.doc().title(layer));
-            let name = name.map_or_else(
-                || layer.map_or("Frame".into(), |layer| capital(layer.kind.name())),
-                std::borrow::Cow::into_owned,
-            );
+            let name = layer.map_or_default(|layer| name_of(view.doc(), layer));
             let set = label(&mut self.artist, &name, 500.0, Some(place.w));
             let at = Rect::new(
                 place.x,
@@ -351,6 +348,8 @@ impl Hand {
             self.draw_typing(&easel, inks, showing.caret);
         } else if self.points.is_some() {
             self.draw_points(&easel, inks);
+        } else if self.painting.is_some() {
+            self.draw_coat(&easel, showing);
         } else {
             self.draw_picked(&easel, &view, inks, is_moving);
         }
@@ -730,13 +729,6 @@ fn ink(view: &View, path: &Path, inks: &Inks) -> Color {
             .layer(path.last())
             .is_some_and(|layer| layer.is_component() || layer.kind == Kind::Use);
     if is_reuse { inks.reuse } else { inks.pick }
-}
-
-fn capital(name: &str) -> String {
-    let mut letters = name.chars();
-    letters.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(letters).collect()
-    })
 }
 
 /// How far apart two sides are.

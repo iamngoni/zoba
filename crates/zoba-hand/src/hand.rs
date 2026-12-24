@@ -12,14 +12,16 @@ use std::sync::Arc;
 
 use zoba_doc::{Delta, Document, Draft, EditError, Rect};
 use zoba_draw::Artist;
-use zoba_file::{Id, IdMaker, Kind, Path};
+use zoba_file::{Id, IdMaker, Path};
 use zoba_view::{Camera, Studio, View, Views};
 
 use crate::{
     acts::Trying,
+    coat::Painting,
     drag::{Drag, Shows},
     event::{Button, Keys, Press},
     frame::{Frame, Handles, Hold},
+    names::mentioned,
     pick,
     points::Points,
     show::Extras,
@@ -112,6 +114,8 @@ pub struct Hand {
     pub(crate) typing: Option<Typing>,
     /// The path whose points are being changed, or that the pen draws.
     pub(crate) points: Option<Points>,
+    /// The paint that is being changed where it is.
+    pub(crate) painting: Option<Painting>,
     /// Keys somebody is still trying out.
     pub(crate) trying: Option<Trying>,
     /// Copies that were made, and what they are copies of.
@@ -158,6 +162,7 @@ impl Hand {
             extras: Extras::default(),
             typing: None,
             points: None,
+            painting: None,
             trying: None,
             copied: None,
             again: None,
@@ -197,6 +202,7 @@ impl Hand {
             self.hovered = None;
         }
         self.settle_points();
+        self.settle_coat();
     }
 
     /// The design as it is shown: with the change that is being made.
@@ -328,6 +334,7 @@ impl Hand {
             _ => None,
         };
         self.tool = tool;
+        self.painting = None;
         self.hovered = None;
     }
 
@@ -385,6 +392,11 @@ impl Hand {
             self.drag = Some(Drag::Pan { last: press.at });
         } else if press.button == Button::Left && is_in_points {
             self.press_points(press);
+        } else if press.button == Button::Left && self.painting.is_some() {
+            if !self.press_coat(press) {
+                self.stop_coat();
+                self.press_layer(press);
+            }
         } else if press.button == Button::Right || self.tool == Tool::Move {
             self.press_layer(press);
         } else {
@@ -423,6 +435,9 @@ impl Hand {
             self.point_points(at);
             return;
         }
+        if self.painting.is_some() && self.point_coat(at) {
+            return;
+        }
         let is_busy = self.tool != Tool::Move || self.typing.is_some();
         if is_busy || self.comment_at(at).is_some() {
             return;
@@ -441,6 +456,9 @@ impl Hand {
         if let Some(points) = &mut self.points {
             points.over = None;
             points.aim = None;
+        }
+        if let Some(painting) = &mut self.painting {
+            painting.over = None;
         }
     }
 
@@ -610,7 +628,7 @@ impl Hand {
     }
 
     /// Gives up what is going on, one thing at a time: a drag, typing, the
-    /// points of a path, a tool, and last what is selected.
+    /// points of a path, paint, a tool, and last what is selected.
     pub fn escape(&mut self) {
         if self.drag.is_some() {
             self.cancel();
@@ -618,6 +636,8 @@ impl Hand {
             self.stop_typing();
         } else if self.points.is_some() {
             self.escape_points();
+        } else if self.painting.is_some() {
+            self.stop_coat();
         } else if self.tool == Tool::Move {
             self.picked.clear();
         } else {
@@ -650,12 +670,7 @@ impl Hand {
         match paths {
             [only] => {
                 let layer = doc.layer(only.last());
-                let title = layer.and_then(|layer| doc.title(layer));
-                let kind = layer.map_or(Kind::Frame, |layer| layer.kind.clone());
-                title.map_or_else(
-                    || format!("a {}", kind.name()),
-                    std::borrow::Cow::into_owned,
-                )
+                layer.map_or_else(|| "a layer".into(), |layer| mentioned(doc, layer))
             }
             many => format!("{} layers", many.len()),
         }
