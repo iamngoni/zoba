@@ -21,5 +21,5 @@ mod server;
 mod site;
 
 pub use library::Library;
-pub use list::{Family, Kind};
+pub use list::{Family, Kind, known};
 pub use site::Site;

@@ -236,7 +236,8 @@
   const exportTo = (targets, format, to, options = {}) => {
     // Everything can be said in one object, too.
     const wish = isObject(format) ? format : { ...options, format, to };
-    return host("export", keys(targets, "exportTo"), wish);
+    // Without layers it is about the variables.
+    return host("export", targets == null ? [] : keys(targets, "exportTo"), wish);
   };
 
   const assets = () => host("assets");

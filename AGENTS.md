@@ -14,18 +14,26 @@ Change the note in the same piece of work when a decision changes.
 | `zoba-file` | Reading and writing `.zob` | nothing of ours |
 | `zoba-doc` | Layers, edits, undo, components, variables, themes | file |
 | `zoba-layout` | Sizes and positions | doc |
-| `zoba-draw` | Skia drawing, text, fonts, shaders, export | doc, layout |
+| `zoba-draw` | Skia drawing, text, shaders, pictures, SVG and PDF | doc, layout |
+| `zoba-fonts` | Google's fonts, downloaded when a design wants them | draw |
 | `zoba-script` | The sandbox for edits and script layers | doc, layout |
+| `zoba-view` | Designs laid out: pictures, what is where, the stage, `check` | draw, fonts, script |
+| `zoba-export` | Layers and variables as files for elsewhere | view |
 | `zoba-pen` | `.pen` import | doc |
 | `zoba-web` | Web layers, and pages turned into layers | doc |
-| `zoba-image` | New pictures, stock photos, backgrounds, tracing | doc |
+| `zoba-image` | Pictures from elsewhere: taken in, made, found, traced, cut out | doc |
 | `zoba-library` | Guides, styles, kits, shaders, scripts | doc |
 | `zoba-engine` | Open files, queues, journal, history, backups | all above |
-| `zoba-mcp` | The tools and agent sessions | engine |
-| `zoba-app` | The GPUI window | engine, mcp |
+| `zoba-hand` | What a mouse, keys and menus do to a design | view |
+| `zoba-panel` | What the panels show, and what an answer in them changes | hand, engine |
+| `zoba-mcp` | The tools and agent sessions | engine, export |
+| `zoba-app` | The GPUI window | everything |
 | `zoba-cli` | The `zoba` command | engine, mcp |
 
 Nothing below `zoba-app` may depend on GPUI.
+
+`tools/bundle.sh` makes `Zoba.app` (`--debug`, `--install`), and `tools/icon.sh` its icon from
+`assets/icon/zoba.zob`.
 
 ## Rules
 

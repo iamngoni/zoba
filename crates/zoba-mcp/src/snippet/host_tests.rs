@@ -645,7 +645,7 @@ fn files_are_only_written_once_the_changes_are_in() {
     let why = agent.fail("exportTo('Home', 'png', 'a/', {size: 3})");
     assert!(
         why.contains(
-            "exportTo takes format, to, scale, quality, background, theme and shadows, not `size`"
+            "exportTo takes format, to, scale, quality, background, theme, shadows and words, not `size`"
         ),
         "{why}"
     );

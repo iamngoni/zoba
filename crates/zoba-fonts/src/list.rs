@@ -8,7 +8,11 @@
 
 //! The font families there are.
 
-use std::{collections::HashMap, io::Read, sync::Arc};
+use std::{
+    collections::HashMap,
+    io::Read,
+    sync::{Arc, LazyLock},
+};
 
 use flate2::read::GzDecoder;
 use serde_json::Value as Json;
@@ -115,9 +119,10 @@ impl List {
             .iter()
             .find(|name| letters(name) == letters(asked))
             .map(|name| Arc::from(*name));
-        if symbols.is_some() {
-            return symbols;
-        }
+        symbols.or_else(|| self.find(asked).map(|family| family.name.clone()))
+    }
+
+    fn find(&self, asked: &str) -> Option<&Family> {
         let asked = letters(asked);
         let shorter = ["variable", "var", "vf", "sans"]
             .iter()
@@ -125,7 +130,7 @@ impl List {
         std::iter::once(&*asked)
             .chain(shorter)
             .find_map(|name| self.places.get(name))
-            .map(|at| self.families[*at].name.clone())
+            .map(|at| &self.families[*at])
     }
 
     /// Families that match some words, best first: those whose names start with
@@ -162,6 +167,14 @@ impl List {
         let found = found.into_iter().take(most);
         found.map(|(_, family)| family.clone()).collect()
     }
+}
+
+/// One of Google's families, however its name is written, as it was when this
+/// version of Zoba was made.
+#[must_use]
+pub fn known(name: &str) -> Option<&'static Family> {
+    static LIST: LazyLock<List> = LazyLock::new(List::built_in);
+    LIST.find(name)
 }
 
 fn family(line: &str) -> Option<Family> {

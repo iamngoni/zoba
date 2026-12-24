@@ -1,0 +1,410 @@
+//
+//  Zoba
+//  order.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! What somebody wants, and the files that come of it.
+
+use std::{
+    borrow::Cow,
+    collections::HashSet,
+    path::{Path as FilePath, PathBuf},
+};
+
+use thiserror::Error;
+use zoba_doc::Document;
+use zoba_draw::{Format, Letters, Look, encode};
+use zoba_file::{Color, Id, Key, Path};
+use zoba_view::{Behind, NoPicture, Subject, View, Wish};
+
+use crate::{
+    Kind, Made,
+    files::{file_name, side_by_side, title},
+    names::Case,
+    vars,
+};
+
+/// The most files one order makes.
+pub(crate) const MOST: usize = 500;
+
+/// Where files go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum To {
+    /// Into this one file.
+    File(PathBuf),
+    /// Into this folder, each named after what is in it.
+    Folder(PathBuf),
+}
+
+impl To {
+    /// Reads where somebody wants a file of this kind. `written` is how they
+    /// wrote it, and `path` is where that leads.
+    ///
+    /// # Errors
+    ///
+    /// When it is a file of another kind. A design should never be written
+    /// over by a picture of it.
+    pub fn read(kind: Kind, written: &str, path: PathBuf) -> Result<Self, CantMake> {
+        let ending = path
+            .extension()
+            .map(|ending| ending.to_string_lossy().to_string());
+        if path.is_dir() || written.ends_with('/') {
+            return Ok(Self::Folder(path));
+        }
+        match ending {
+            None => Ok(Self::Folder(path)),
+            Some(ending) if kind.takes_ending(&ending) => Ok(Self::File(path)),
+            Some(_) => Err(CantMake::Ending { path, kind }),
+        }
+    }
+
+    /// The folder the files end up in.
+    #[must_use]
+    pub fn folder(&self) -> &FilePath {
+        match self {
+            Self::File(path) => path.parent().unwrap_or(path),
+            Self::Folder(path) => path,
+        }
+    }
+
+    /// The path for something with this name, when it is the only one.
+    fn only(&self, name: &str, ending: &str) -> PathBuf {
+        match self {
+            Self::File(path) => path.clone(),
+            Self::Folder(folder) => {
+                let name = file_name(name, &mut HashSet::new());
+                folder.join(format!("{name}.{ending}"))
+            }
+        }
+    }
+}
+
+/// Files somebody asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Order {
+    /// What kind.
+    pub kind: Kind,
+    /// Where they go.
+    pub to: To,
+    /// How many pixels a unit takes. With more than one, each layer gets a
+    /// file for every one of them.
+    pub scales: Vec<f32>,
+    /// How good a JPEG or WebP is, from 1 to 100.
+    pub quality: u8,
+    /// What is behind the layers. Without one, they are see-through where the
+    /// file can be.
+    pub background: Option<Color>,
+    /// Whether to make room for shadows that fall outside the layers.
+    pub with_shadows: bool,
+    /// How an SVG has its text.
+    pub letters: Letters,
+}
+
+impl Order {
+    /// Files of a kind, with everything else as people mostly want it.
+    #[must_use]
+    pub fn new(kind: Kind, to: To) -> Self {
+        Self {
+            kind,
+            to,
+            scales: vec![2.0],
+            quality: 90,
+            background: None,
+            with_shadows: false,
+            letters: Letters::default(),
+        }
+    }
+}
+
+/// The files that came of an order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Done {
+    /// The files, ready to be written.
+    pub files: Vec<Made>,
+    /// What isn't quite as it is in the design.
+    pub notes: Vec<String>,
+}
+
+/// Why files couldn't be made.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum CantMake {
+    /// No layers were given, or pages with nothing on them.
+    #[error("there is nothing to export")]
+    Nothing,
+    /// A kind that only variables can be written as.
+    #[error("{} is for a design's variables, not for layers", .0.name())]
+    NotForLayers(Kind),
+    /// A kind that only layers can be written as.
+    #[error("{} is for layers, not for a design's variables", .0.name())]
+    NotForVariables(Kind),
+    /// The design has none.
+    #[error("the design has no variables")]
+    NoVariables,
+    /// Nobody wants that many.
+    #[error("that is {0} files, and {MOST} is the most at a time")]
+    TooMany(usize),
+    /// Several files don't fit in one.
+    #[error("{count} files need a folder, such as \"{}/\"", folder.display())]
+    NeedsFolder {
+        /// How many there are.
+        count: usize,
+        /// The folder that was meant, probably.
+        folder: PathBuf,
+    },
+    /// The file is of another kind.
+    #[error("{} doesn't end the way a .{} file does", path.display(), kind.ending())]
+    Ending {
+        /// The file.
+        path: PathBuf,
+        /// The kind that was asked for.
+        kind: Kind,
+    },
+    /// One of the layers.
+    #[error("{called}: {why}")]
+    Layer {
+        /// Which.
+        called: String,
+        /// What is wrong with it.
+        why: NoPicture,
+    },
+}
+
+/// The layers that are meant by layers and pages. A page is every layer on it
+/// that isn't hidden.
+#[must_use]
+pub fn layers_of(doc: &Document, targets: &[Path]) -> Vec<Path> {
+    let mut layers: Vec<Path> = Vec::new();
+    for target in targets {
+        let Some(page) = doc.page(target.first()) else {
+            layers.push(target.clone());
+            continue;
+        };
+        let is_shown = |id: &&Id| {
+            let layer = doc.layer(**id);
+            layer.is_some_and(|layer| !layer.is_on(Key::Hidden))
+        };
+        let shown = doc.children(&page.id.into()).iter().filter(is_shown);
+        layers.extend(shown.map(|id| Path::from(*id)));
+    }
+    layers
+}
+
+/// A picture that has to be taken.
+struct Job<'a> {
+    layer: &'a Path,
+    scale: f32,
+    path: PathBuf,
+}
+
+impl Order {
+    /// Makes the files for these layers. The view has to be settled, and in
+    /// the theme that is wanted.
+    ///
+    /// # Errors
+    ///
+    /// When there is nothing to make, or a layer can't be drawn.
+    pub fn make(&self, view: &View, layers: &[Path], look: &Look<'_>) -> Result<Done, CantMake> {
+        if layers.is_empty() {
+            return Err(CantMake::Nothing);
+        }
+        let files = match self.kind {
+            Kind::Pdf => vec![self.pdf(view, layers, look)?],
+            Kind::Png | Kind::Jpeg | Kind::Webp | Kind::Svg => {
+                let jobs = self.jobs(view, layers)?;
+                side_by_side(&jobs, |job| match self.kind {
+                    Kind::Svg => self.svg(view, job, look),
+                    _ => self.picture(view, job, look),
+                })?
+            }
+            kind => return Err(CantMake::NotForLayers(kind)),
+        };
+        Ok(Done {
+            files,
+            notes: Vec::new(),
+        })
+    }
+
+    /// Writes the variables of a design as code.
+    ///
+    /// # Errors
+    ///
+    /// When it has none, or this isn't a kind of code.
+    pub fn variables(&self, doc: &Document) -> Result<Done, CantMake> {
+        if !self.kind.is_for_variables() {
+            return Err(CantMake::NotForVariables(self.kind));
+        }
+        if doc.vars().is_empty() {
+            return Err(CantMake::NoVariables);
+        }
+        let title = format!("{} tokens", doc.name());
+        let (title, path) = match &self.to {
+            To::File(path) => {
+                let name = path.file_stem().map(|name| name.to_string_lossy());
+                (name.map_or(title, Cow::into_owned), path.clone())
+            }
+            To::Folder(folder) => {
+                let name = |case: Case, name: &str| {
+                    let name = case.of(name);
+                    if name.is_empty() {
+                        "tokens".to_owned()
+                    } else {
+                        name
+                    }
+                };
+                let file = match self.kind {
+                    Kind::Dart => format!("{}.dart", name(Case::Snake, &title)),
+                    Kind::Swift => format!("{}.swift", name(Case::Pascal, &title)),
+                    Kind::Rust => format!("{}.rs", name(Case::Snake, &title)),
+                    _ => format!("{}.css", name(Case::Kebab, doc.name())),
+                };
+                (title, folder.join(file))
+            }
+        };
+        let written = vars::write(doc, self.kind, &title);
+        let count = written.count;
+        Ok(Done {
+            files: vec![Made {
+                path,
+                data: written.text.into_bytes(),
+                what: format!(
+                    "{count} {}",
+                    if count == 1 { "variable" } else { "variables" }
+                ),
+            }],
+            notes: written.notes,
+        })
+    }
+
+    /// What to draw for each file, and where it goes.
+    fn jobs<'a>(&self, view: &View, layers: &'a [Path]) -> Result<Vec<Job<'a>>, CantMake> {
+        // Only pixels need a size.
+        let scales = if self.kind.has_pixels() {
+            &self.scales[..]
+        } else {
+            &[1.0]
+        };
+        let count = layers.len() * scales.len();
+        if count > MOST {
+            return Err(CantMake::TooMany(count));
+        }
+        let folder = match &self.to {
+            To::File(path) if count > 1 => {
+                let folder = path.parent().unwrap_or(path).to_owned();
+                return Err(CantMake::NeedsFolder { count, folder });
+            }
+            To::File(path) => {
+                let first = layers.iter().zip(scales);
+                let job = |(layer, scale): (&'a Path, &f32)| Job {
+                    layer,
+                    scale: *scale,
+                    path: path.clone(),
+                };
+                return Ok(first.map(job).collect());
+            }
+            To::Folder(folder) => folder,
+        };
+        let mut taken = HashSet::new();
+        let mut jobs = Vec::with_capacity(count);
+        for layer in layers {
+            let name = file_name(&title(view, layer), &mut taken);
+            for scale in scales {
+                let is_marked = scales.len() > 1 && (*scale - 1.0).abs() > 0.001;
+                let size = if is_marked {
+                    format!("@{scale}x")
+                } else {
+                    String::new()
+                };
+                jobs.push(Job {
+                    layer,
+                    scale: *scale,
+                    path: folder.join(format!("{name}{size}.{}", self.kind.ending())),
+                });
+            }
+        }
+        Ok(jobs)
+    }
+
+    fn wish(&self, scale: f32) -> Wish {
+        Wish {
+            scale: Some(scale),
+            most: 16_000,
+            behind: match self.background {
+                Some(color) => Behind::Color(color),
+                None if self.kind == Kind::Jpeg => Behind::Color(Color::WHITE),
+                None => Behind::Nothing,
+            },
+            margin: 0.0,
+            with_shadows: self.with_shadows,
+        }
+    }
+
+    fn picture(&self, view: &View, job: &Job<'_>, look: &Look<'_>) -> Result<Made, CantMake> {
+        let called = view.doc().called(job.layer);
+        let wrong = |why: NoPicture| CantMake::Layer {
+            called: called.clone(),
+            why,
+        };
+        let subject = Subject::Alone(vec![job.layer.clone()]);
+        let taken = view.picture(&subject, &self.wish(job.scale), look);
+        let taken = taken.map_err(wrong)?;
+        let format = match self.kind {
+            Kind::Jpeg => Format::Jpeg(self.quality),
+            Kind::Webp => Format::Webp(self.quality),
+            _ => Format::Png,
+        };
+        let data = encode(&taken.image, format).map_err(|why| wrong(why.into()))?;
+        let (w, h) = (taken.image.width(), taken.image.height());
+        Ok(Made {
+            path: job.path.clone(),
+            data,
+            what: format!("{called}, {w}×{h} pixels"),
+        })
+    }
+
+    fn svg(&self, view: &View, job: &Job<'_>, look: &Look<'_>) -> Result<Made, CantMake> {
+        let called = view.doc().called(job.layer);
+        let layer = std::slice::from_ref(job.layer);
+        match view.svg(layer, &self.wish(1.0), self.letters, look) {
+            Ok(svg) => Ok(Made {
+                path: job.path.clone(),
+                data: svg.into_bytes(),
+                what: called,
+            }),
+            Err(why) => Err(CantMake::Layer { called, why }),
+        }
+    }
+
+    fn pdf(&self, view: &View, layers: &[Path], look: &Look<'_>) -> Result<Made, CantMake> {
+        let doc = view.doc();
+        let title = match layers {
+            [only] => title(view, only),
+            _ => doc.name().to_string(),
+        };
+        let what = match layers {
+            [only] => doc.called(only),
+            _ => format!("{} pages", layers.len()),
+        };
+        let behind = self.background.map_or(Behind::Nothing, Behind::Color);
+        match view.pdf(&title, layers, behind, look) {
+            Ok(data) => Ok(Made {
+                path: self.to.only(&title, "pdf"),
+                data,
+                what,
+            }),
+            Err(why) => Err(CantMake::Layer {
+                called: match &why {
+                    NoPicture::NotThere(path) => doc.called(path),
+                    _ => what,
+                },
+                why,
+            }),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "order_tests.rs"]
+mod tests;

@@ -16,6 +16,7 @@ use std::{
 use serde_json::{Value as Json, json};
 use zoba_doc::{At, Delta, Document, Draft, EditError, LibraryDocs, Users};
 use zoba_engine::Selection;
+use zoba_export::Made;
 use zoba_file::{Asset, AssetData, AssetId, Id, JsonMap, Path, relative};
 use zoba_script::Host;
 use zoba_view::{Axis, LineUp, Room, Side, Views};
@@ -25,7 +26,7 @@ use crate::{
     args::{Answer, Args, short},
     camera::{Ask, Camera},
     desk::Surroundings,
-    export,
+    export::{self, Asked},
     say::{Boxes, Show, box_json},
 };
 
@@ -46,7 +47,7 @@ pub(crate) struct Hands<'a> {
     /// Assets the snippet changed, and what each is called since.
     changed: Vec<(AssetId, AssetId)>,
     shown: Reply,
-    files: Vec<export::Made>,
+    files: Vec<Made>,
 }
 
 /// What came of a snippet.
@@ -59,7 +60,7 @@ pub(crate) struct Work {
     /// The pictures it took.
     pub shown: Reply,
     /// The files it wants written.
-    pub files: Vec<export::Made>,
+    pub files: Vec<Made>,
 }
 
 fn said(error: EditError) -> String {
@@ -771,14 +772,17 @@ impl<'a> Hands<'a> {
     fn export(&mut self, mut given: Given) -> Answer<Json> {
         let paths = self.paths(&given.any())?;
         let mut options = given.options()?;
-        let order = export::Order::read(&mut options, |path| self.agent.place(path))?;
+        let asked = Asked::read(&mut options, |path| self.agent.place(path))?;
         nothing_left(
             &options,
             "exportTo",
-            "format, to, scale, quality, background, theme and shadows",
+            "format, to, scale, quality, background, theme, shadows and words",
         )?;
         self.settle()?;
-        let made = order.make(&self.camera(), &paths)?;
+        let made = asked.make(&self.camera(), &paths)?.files;
+        if asked.is_shown {
+            return Ok(json!(export::show(&made)));
+        }
         let names = made.iter().map(|file| file.path.display().to_string());
         let names = names.collect();
         self.files.extend(made);

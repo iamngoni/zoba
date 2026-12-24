@@ -10,13 +10,13 @@
 
 use serde_json::Value as Json;
 use zoba_engine::Design;
+use zoba_export::weight;
 use zoba_file::{Asset, AssetData, AssetId};
 
 use super::{Run, Tool, comments::change, count};
 use crate::{
     Agent, Reply,
     args::{Answer, Args},
-    export::weight,
     snippet::{edited, mime_of, read_picture, text_of},
 };
 

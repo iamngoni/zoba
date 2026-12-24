@@ -12,6 +12,7 @@ license = "AGPL-3.0-or-later"
 zoba-doc = { path = "crates/zoba-doc" }
 zoba-draw = { path = "crates/zoba-draw" }
 zoba-engine = { path = "crates/zoba-engine" }
+zoba-export = { path = "crates/zoba-export" }
 zoba-fonts = { path = "crates/zoba-fonts" }
 zoba-hand = { path = "crates/zoba-hand" }
 zoba-image = { path = "crates/zoba-image" }

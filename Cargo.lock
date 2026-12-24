@@ -9712,6 +9712,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoba-export"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "zoba-doc",
+ "zoba-draw",
+ "zoba-file",
+ "zoba-fonts",
+ "zoba-view",
+]
+
+[[package]]
 name = "zoba-file"
 version = "0.1.0"
 dependencies = [
@@ -9791,6 +9806,7 @@ dependencies = [
  "zoba-doc",
  "zoba-draw",
  "zoba-engine",
+ "zoba-export",
  "zoba-file",
  "zoba-image",
  "zoba-pen",
