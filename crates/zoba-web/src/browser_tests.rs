@@ -1,0 +1,79 @@
+//
+//  Zoba
+//  browser_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Tests for starting and ending the browser.
+
+use std::os::unix::fs::PermissionsExt as _;
+
+use super::*;
+use crate::testing::browser;
+
+#[test]
+fn it_starts_with_the_first_page_and_ends_after_the_last() {
+    let folder = tempfile::tempdir().unwrap();
+    let browser = Browser::new(folder.path().join("profile"));
+    assert!(browser.name().is_some(), "these tests need Chrome");
+    assert!(!browser.is_running());
+    let page = browser.open(Screen::default()).unwrap();
+    let other = browser.open(Screen::default()).unwrap();
+    assert!(browser.is_running());
+    drop(other);
+    // With a page left it stays.
+    browser.rest();
+    assert!(browser.is_running());
+    assert_eq!(page.run("1 + 1").unwrap(), 2);
+    drop(page);
+    browser.rest();
+    assert!(!browser.is_running());
+    let page = browser.open(Screen::default()).unwrap();
+    assert_eq!(page.run("2 + 2").unwrap(), 4);
+}
+
+#[test]
+fn pages_hear_when_it_ends_and_the_next_one_starts_it_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let browser = Browser::new(folder.path().to_owned());
+    let page = browser.open(Screen::default()).unwrap();
+    let running = browser.running().unwrap();
+    running.group.end();
+    let start = Instant::now();
+    while !page.is_gone() && start.elapsed() < TO_START {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(page.run("1"), Err(CantBrowse::Gone));
+    assert!(!browser.is_running());
+    let page = browser.open(Screen::default()).unwrap();
+    assert_eq!(page.run("1").unwrap(), 1);
+}
+
+#[test]
+fn it_says_why_it_cant_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let programs = folder.path().join("programs");
+    let own = Browser::among(vec![programs.clone()], folder.path().join("profile"));
+    assert_eq!(own.name(), None);
+    assert_eq!(own.open(Screen::default()), Err(CantBrowse::Nobody));
+    // One that isn't a browser at all.
+    let program = programs.join("Chromium.app/Contents/MacOS/Chromium");
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let why = own.open(Screen::default()).unwrap_err().to_string();
+    assert_eq!(why, "Chromium can't be started: it ended at once");
+}
+
+#[test]
+fn it_is_what_the_user_has() {
+    let page = browser().open(Screen::default()).unwrap();
+    let agent = page.run("navigator.userAgent").unwrap();
+    let agent = agent.as_str().unwrap();
+    assert!(
+        agent.contains("Chrome/") && !agent.contains("Headless"),
+        "{agent}"
+    );
+}

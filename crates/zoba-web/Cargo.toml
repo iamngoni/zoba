@@ -1,0 +1,27 @@
+[package]
+name = "zoba-web"
+description = "Live web pages, in the browser the user has"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# A site on this Mac with only what tests put there, for the crates above.
+testing = ["dep:tempfile"]
+
+[dependencies]
+base64.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile = { workspace = true, optional = true }
+thiserror.workspace = true
+
+[dev-dependencies]
+imagesize.workspace = true
+proptest.workspace = true
+tempfile.workspace = true

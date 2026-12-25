@@ -24,6 +24,7 @@ zoba-panel = { path = "crates/zoba-panel" }
 zoba-pen = { path = "crates/zoba-pen" }
 zoba-script = { path = "crates/zoba-script" }
 zoba-view = { path = "crates/zoba-view" }
+zoba-web = { path = "crates/zoba-web" }
 
 base64 = "0.22"
 clap = { version = "4.6", features = ["derive"] }

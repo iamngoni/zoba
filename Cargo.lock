@@ -9944,6 +9944,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoba-web"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "imagesize",
+ "proptest",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "zocket"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
