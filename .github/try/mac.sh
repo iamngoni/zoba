@@ -18,9 +18,9 @@ zoba=/Applications/Zoba.app/Contents/Resources/bin/zoba
 
 computer() { sw_vers; uname -a; sysctl -n machdep.cpu.brand_string; system_profiler SPDisplaysDataType; }
 install_it() {
-    hdiutil attach -nobrowse -mountpoint disk "$dist"/*.dmg
-    ditto disk/Zoba.app /Applications/Zoba.app
-    hdiutil detach disk
+    disk=$(hdiutil attach -nobrowse -mountpoint /tmp/zoba-disk "$dist"/*.dmg | awk '/Apple_HFS/ { print $1 }')
+    ditto /tmp/zoba-disk/Zoba.app /Applications/Zoba.app
+    hdiutil detach "$disk"
     lipo -archs /Applications/Zoba.app/Contents/MacOS/Zoba "$zoba"
     [ "$("$zoba" --version)" = "zoba $version" ]
 }

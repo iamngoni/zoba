@@ -137,9 +137,32 @@ fn what_people_see_as_one_stays_one() {
         let words = words(&whole);
         let marked = set(&words, None).marked(&words, WIDE, 1..1 + text.len());
         assert_eq!(marked.len(), 1, "{text}: {marked:?}");
-        assert!((marked[0].x - places[1]).abs() < 0.01);
+        // Windows puts families together from people who stand close.
+        assert!((marked[0].x - places[1]).abs() < 0.5, "{text}: {marked:?}");
         assert!((marked[0].right() - places[2]).abs() < 0.01);
     }
+}
+
+#[test]
+fn parts_that_lie_over_each_other_have_one_box() {
+    let of = |from: f64, to: f64| Rect::new(from, 0.0, to - from, 27.0);
+    let joined = |all: &[Rect]| {
+        let mut boxes = Vec::new();
+        for own in all {
+            join(&mut boxes, *own);
+        }
+        boxes
+    };
+    // The two parts of a family on Windows 11.
+    let family = joined(&[of(15.38, 24.95), of(15.1, 36.29)]);
+    assert_eq!(family, [of(15.1, 36.29)]);
+    // One inside the other, and one that touches the last from its left.
+    assert_eq!(joined(&[of(5.0, 30.0), of(8.0, 9.0)]), [of(5.0, 30.0)]);
+    assert_eq!(joined(&[of(20.0, 30.0), of(10.0, 20.0)]), [of(10.0, 30.0)]);
+    // Words between that aren't selected keep two apart, and so do lines.
+    assert_eq!(joined(&[of(0.0, 5.0), of(8.0, 9.0)]).len(), 2);
+    let next = Rect::new(0.0, 27.0, 9.0, 27.0);
+    assert_eq!(joined(&[of(0.0, 5.0), next]).len(), 2);
 }
 
 #[test]

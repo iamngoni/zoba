@@ -81,7 +81,7 @@ jobs:
           - name: draw
             crates: -p zoba-draw -p zoba-fonts -p zoba-script -p zoba-view -p zoba-export -p zoba-hand -p zoba-image
           - name: agents
-            crates: -p zoba-mcp -p zoba-cli -p zoba-panel
+            crates: -p zoba-mcp -p zoba-cli -p zoba-panel -p zoba-update
           - name: app
             crates: -p zoba-app
     runs-on: ${{ matrix.system.runner }}
@@ -114,26 +114,6 @@ jobs:
           path: shots
           if-no-files-found: ignore
           retention-days: 3
-
-  # Whether macOS 15 reads some PDFs otherwise, or only Intel does.
-  older-mac:
-    name: Test, ${{ matrix.runner }}, draw
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-14]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-        with:
-          shared-key: older-${{ matrix.runner }}
-          cache-on-failure: true
-      - run: cargo test --no-fail-fast -p zoba-draw
 
   # As in release.yml.
   pack-linux:

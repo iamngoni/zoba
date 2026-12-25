@@ -15,7 +15,6 @@ zoba-engine = { path = "crates/zoba-engine" }
 zoba-export = { path = "crates/zoba-export" }
 zoba-fonts = { path = "crates/zoba-fonts" }
 zoba-hand = { path = "crates/zoba-hand" }
-zoba-html = { path = "crates/zoba-html" }
 zoba-image = { path = "crates/zoba-image" }
 zoba-file = { path = "crates/zoba-file" }
 zoba-layout = { path = "crates/zoba-layout" }
@@ -25,10 +24,13 @@ zoba-mcp = { path = "crates/zoba-mcp" }
 zoba-panel = { path = "crates/zoba-panel" }
 zoba-pen = { path = "crates/zoba-pen" }
 zoba-script = { path = "crates/zoba-script" }
+zoba-update = { path = "crates/zoba-update" }
 zoba-view = { path = "crates/zoba-view" }
 zoba-web = { path = "crates/zoba-web" }
 zoba-windows = { path = "crates/zoba-windows" }
 
+# What connections to the web are made safe with. Zoba checks with it who made an update.
+aws-lc-rs = { version = "1.20", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.22"
 clap = { version = "4.6", features = ["derive"] }
 csscolorparser = "0.8"

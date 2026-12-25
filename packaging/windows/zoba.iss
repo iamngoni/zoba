@@ -112,6 +112,11 @@ Root: HKCU; Subkey: "Software\Classes\.pen\OpenWithProgids"; ValueType: string; 
 [Run]
 Filename: "{app}\zoba-app.exe"; Description: "{cm:LaunchProgram,Zoba}"; Flags: nowait postinstall skipifsilent
 
+[UninstallDelete]
+; A Zoba that updates itself gives the old programs these names, and throws them
+; away once nobody uses them.
+Type: files; Name: "{app}\*.old"
+
 [Code]
 const
   Settings = 'Environment';

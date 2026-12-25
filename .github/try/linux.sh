@@ -13,6 +13,8 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/../../Cargo.toml" | head -1
 shot() { import -window root "$out/$1.png" || true; }
 app() { pgrep -x zoba-app; }
 window() { xdotool search --onlyvisible --class zoba; }
+# One that an agent opens stays out of the way, among the small ones.
+small() { xdotool search --class zoba && ! window; }
 gone() { ! app; }
 leave() { if app; then pkill -TERM -x zoba-app; wait_for 20 gone; fi; }
 
@@ -30,8 +32,9 @@ install_it() {
     file "$HOME/.local/bin/zoba-app"
 }
 behind() {
-    wait_for 40 window
+    wait_for 40 small
     sleep 3
+    small
     ps -eo pid,ppid,args | grep -i '[z]oba'
     pgrep -af 'zoba-app --behind'
     shot 01-behind
@@ -48,7 +51,7 @@ draws() {
     xdotool key r; sleep 0.3
     xdotool mousemove 700 700 mousedown 1 mousemove 760 740 mousemove 820 780 mouseup 1
     sleep 1.5; shot 03-drawn
-    "$zoba" read poster.zob Poster --depth 5 | tee /dev/stderr | grep -q '"name":"Rectangle"'
+    "$zoba" read poster.zob Poster --depth 5 | tee /dev/stderr | grep -q '"type":"rect","w":[0-9]*,"h":[0-9]*,"fill":"#D9D9D9"'
 }
 smiles() {
     # Emoji are pictures inside a font, and have many colours.
@@ -114,7 +117,7 @@ image_connects() {
 }
 image_mcp() {
     python3 "$here/mcp.py" "$PWD/poster.zob" "$image" mcp
-    wait_for 40 window
+    wait_for 40 small
     sleep 2
     # The app goes on when the agent has gone.
     ps -eo pid,ppid,args | grep -i '[z]oba'

@@ -33,6 +33,7 @@ use crate::{
     connect::Ways,
     keys, look, settings,
     ui::swatch::Swatches,
+    updates,
     window::{Drawn, files::paths_of},
 };
 
@@ -123,10 +124,14 @@ pub fn run() -> ExitCode {
                 #[cfg(target_os = "linux")]
                 crate::sampler::ask();
                 start(&desk, Some(door), Drawn::Live, (tell, told), cx);
+                updates::start(&desk, cx);
                 if !is_behind {
                     cx.activate(true);
                 }
                 open(!is_behind, given.files, cx);
+                if !is_behind {
+                    updates::greet(cx);
+                }
             }
             Err(why) => {
                 sorry(&why, is_behind);

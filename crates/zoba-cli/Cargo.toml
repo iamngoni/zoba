@@ -22,6 +22,7 @@ zoba-doc.workspace = true
 zoba-engine.workspace = true
 zoba-file.workspace = true
 zoba-mcp.workspace = true
+zoba-update.workspace = true
 zoba-view.workspace = true
 
 [target.'cfg(unix)'.dependencies]

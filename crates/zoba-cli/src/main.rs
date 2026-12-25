@@ -18,6 +18,7 @@ mod connect;
 mod merge;
 mod serve;
 mod start;
+mod update;
 
 use std::{env, path::Path, process::ExitCode};
 
@@ -60,6 +61,7 @@ fn run(command: Command) -> Result<ExitCode, String> {
             .and_then(|start| start.open(&files))
             .map_err(said)?,
         Command::Connect { agents } => return connect::connect(&agents).map_err(said),
+        Command::Update { check } => return update::update(&places()?, check),
         Command::Merge { base, ours, theirs } => return merge::merge(&base, &ours, &theirs),
         other => return ask::ask(&relay(None)?, other),
     }

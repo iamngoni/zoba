@@ -12,9 +12,14 @@
 # tools/package.sh does the work for the Mac and tools/bundle-linux.sh and
 # tools/bundle-windows.ps1 for the others, here and on any computer of that kind.
 #
-# The certificate and Apple's key are secrets of the `release` environment,
-# which only main and `v*` tags may use. The job that has them can't write to
-# the repository, and the one that can runs no code from it.
+# Every Zoba finds newer ones by what is published here: by the names of the
+# files, by SHA256SUMS, and by SHA256SUMS.sig, which says that the list is ours.
+# So none of that may ever change. crates/zoba-update reads it.
+#
+# The certificate, Apple's key and the one that signs the list are secrets of the
+# `release` environment, which only main and `v*` tags may use. The jobs that
+# have them can't write to the repository, and the one that can runs no code from
+# it.
 name: Release
 
 on:
@@ -32,6 +37,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  # Only a Zoba that is built here looks for newer ones by itself.
+  ZOBA_RELEASED: "1"
 
 defaults:
   run:
@@ -255,20 +262,80 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  publish:
-    name: Publish
-    if: github.ref_type == 'tag'
+  # The list of everything there is, signed. A Zoba goes by nothing else, so this
+  # makes sure that it knows the signature.
+  sign:
+    name: Sign
     needs: [name, mac, linux, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
+    environment: release
     steps:
+      # For the public half of the key.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       # A folder for each.
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           pattern: Zoba-*
           path: parts
+
+      - name: List
+        env:
+          NAME: ${{ needs.name.outputs.name }}
+        run: |
+          # Each says whether it came through whole.
+          mkdir dist
+          for part in parts/*/; do
+            (cd "$part" && sha256sum --check --strict SHA256SUMS)
+            mv "$part"Zoba-* dist/
+          done
+          cd dist
+          for file in macos-{arm64,x64}.{dmg,tar.xz} linux-{x64,arm64}.{tar.gz,AppImage} windows-{x64,arm64}{.zip,-setup.exe}; do
+            [ -f "Zoba-$NAME-$file" ] || { echo "::error::Zoba-$NAME-$file is missing"; exit 1; }
+          done
+          sha256sum -- Zoba-* >SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Sign
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          [ -n "$UPDATE_KEY" ] || { echo "::error::The release environment has no secret UPDATE_KEY"; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/key.pem"' EXIT
+          printf '%s\n' "$UPDATE_KEY" >"$RUNNER_TEMP/key.pem"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" \
+            -in dist/SHA256SUMS -out "$RUNNER_TEMP/signature"
+          openssl pkeyutl -verify -rawin -pubin -inkey crates/zoba-update/keys/releases.pem \
+            -in dist/SHA256SUMS -sigfile "$RUNNER_TEMP/signature"
+          base64 "$RUNNER_TEMP/signature" >dist/SHA256SUMS.sig
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: list
+          path: dist/SHA256SUMS*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: [name, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          pattern: Zoba-*
+          path: parts
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: list
+          path: dist
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: notes
@@ -281,18 +348,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NAME: ${{ needs.name.outputs.name }}
         run: |
-          # Each says whether it came through whole. What is published has one
-          # list of all of them.
-          mkdir dist
-          for part in parts/*/; do
-            (cd "$part" && sha256sum --check --strict SHA256SUMS)
-            mv "$part"Zoba-* dist/
-          done
+          mv parts/*/Zoba-* dist/
           cd dist
-          for file in macos-{arm64,x64}.dmg linux-{x64,arm64}.{tar.gz,AppImage} windows-{x64,arm64}{.zip,-setup.exe}; do
-            [ -f "Zoba-$NAME-$file" ] || { echo "::error::Zoba-$NAME-$file is missing"; exit 1; }
-          done
-          sha256sum -- Zoba-* >SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
           kind=(--latest)
           case "$NAME" in *-*) kind=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" ./* --draft --verify-tag \

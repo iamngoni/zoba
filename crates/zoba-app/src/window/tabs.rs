@@ -88,7 +88,7 @@ impl Shell {
                         }),
                 ),
             )
-            .children(system::after(window, cx))
+            .children(system::after(self.draw_update(cx), window, cx))
             .into_any_element()
     }
 

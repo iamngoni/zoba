@@ -223,7 +223,7 @@ fn what_was_done_last_comes_first(cx: &mut TestAppContext) {
         (view.read_with(cx, |own, _| names(own)), view)
     };
     let (names, view) = first(&mut cx);
-    assert_eq!(names[..2], ["Settings", "New design"]);
+    assert_eq!(names, ["Settings", "Check for updates", "New design"]);
     let pick = |view: &Entity<Palette>, name: &str, cx: &mut gpui_kit::VisualTestContext| {
         view.update(cx, |own, cx| {
             let at = own.found.iter().position(|own| own.entry.title == name);

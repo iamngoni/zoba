@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::WindowBackgroundAppearance;
+use gpui_kit::{App, WindowBackgroundAppearance};
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlert, NSApplication};
 use objc2_foundation::NSString;
@@ -63,4 +63,9 @@ pub(super) fn usual_folders(home: &Path) -> Vec<PathBuf> {
 pub(super) fn commands_beside(folder: &Path) -> Vec<PathBuf> {
     let inside = folder.parent().map(|own| own.join("Resources/bin/zoba"));
     inside.into_iter().chain([folder.join("zoba")]).collect()
+}
+
+/// Whether there is time for something before Zoba ends.
+pub(crate) const fn has_a_moment(_: &mut App) -> bool {
+    true
 }

@@ -12,7 +12,7 @@ use zoba_export::Kind;
 use zoba_panel::export::Of;
 
 use super::{Choice, Painter, PathBuf, SOON, Settings, change, flush, fs, of, open};
-use crate::look::Wanted;
+use crate::{look::Wanted, updates};
 
 fn exported() -> Choice {
     let mut own = Choice::default();
@@ -35,6 +35,12 @@ fn what_is_written_is_read_again() {
         done: vec!["ZoomIn".to_owned()],
         export: exported(),
         exports: Some("/Users/rudo/Downloads".into()),
+        updates: updates::Kept {
+            when: updates::When::Asked,
+            looked: Some(1_800_000_000_000),
+            ran: Some("0.2.0".to_owned()),
+            told: Some("0.3.0".to_owned()),
+        },
     };
     own.write(&path).unwrap();
     assert_eq!(Settings::read(&path), own);

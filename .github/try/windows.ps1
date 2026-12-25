@@ -46,6 +46,8 @@ public static class Desk {
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr how);
     public static void Aware() { SetProcessDpiAwarenessContext((IntPtr)(-4)); }
+    // The program that has the keyboard.
+    public static uint Front() { uint of; GetWindowThreadProcessId(GetForegroundWindow(), out of); return of; }
 
     // The windows of a program that can be seen, as "number|class|title".
     public static string[] Windows(uint process) {
@@ -89,10 +91,22 @@ public static class Desk {
 [Desk]::Aware()
 $Ctrl = 0x11; $Shift = 0x10; $Alt = 0x12
 
+# Closes the Start menu, which Windows 11 opens by itself for new users.
+function Clear-Way {
+    foreach ($try in 1..5) {
+        $front = Get-Process -Id ([Desk]::Front()) -ErrorAction SilentlyContinue
+        if (-not $front -or $front.Name -notmatch '^(StartMenuExperienceHost|SearchHost|SearchApp|ShellExperienceHost)$') { return }
+        Write-Host "closing $($front.Name)"
+        [Desk]::Keys(0x1B)
+        Start-Sleep 1
+    }
+}
+
 # Does one thing, and goes on when it fails.
 function Step([string]$What, [scriptblock]$Do) {
     $since = Get-Date
     try {
+        Clear-Way
         & $Do
         Write-Host ("ok     {0} ({1:n1} s)" -f $What, ((Get-Date) - $since).TotalSeconds)
     } catch {

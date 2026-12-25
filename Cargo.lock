@@ -9939,6 +9939,7 @@ dependencies = [
  "zoba-linux",
  "zoba-mcp",
  "zoba-panel",
+ "zoba-update",
  "zoba-view",
  "zoba-windows",
 ]
@@ -9959,6 +9960,7 @@ dependencies = [
  "zoba-file",
  "zoba-linux",
  "zoba-mcp",
+ "zoba-update",
  "zoba-view",
  "zoba-windows",
 ]
@@ -10239,6 +10241,22 @@ dependencies = [
  "zoba-fonts",
  "zoba-layout",
  "zoba-pen",
+]
+
+[[package]]
+name = "zoba-update"
+version = "0.2.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "proptest",
+ "rustix",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.24",
+ "ureq",
+ "zoba-file",
+ "zoba-linux",
 ]
 
 [[package]]

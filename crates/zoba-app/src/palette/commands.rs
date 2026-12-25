@@ -63,6 +63,11 @@ pub(super) fn about(name: &str) -> Option<(&'static str, &'static str, Needs)> {
             "preferences options look dark light agents connect",
             Needs::Nothing,
         ),
+        "CheckForUpdates" => (
+            "circle-arrow-up",
+            "update upgrade newer version new release",
+            Needs::Nothing,
+        ),
         "NewDesign" => ("file-plus", "create file document blank", Needs::Nothing),
         "OpenDesign" => ("folder-open", "file design", Needs::Nothing),
         "Import" => ("file-input", "pencil pen.dev convert", Needs::Nothing),

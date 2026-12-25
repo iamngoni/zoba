@@ -21,7 +21,7 @@ use serde_json::Value as Json;
 use zoba_image::Painter;
 use zoba_panel::export::Choice;
 
-use crate::look::Wanted;
+use crate::{look::Wanted, updates};
 
 /// Everything that is kept.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -51,6 +51,9 @@ pub struct Settings {
     /// The folder that went to.
     #[serde(deserialize_with = "or_usual")]
     pub exports: Option<PathBuf>,
+    /// What is about newer versions of Zoba.
+    #[serde(deserialize_with = "or_usual")]
+    pub updates: updates::Kept,
 }
 
 /// Something that can't be understood is as if it wasn't there, and doesn't

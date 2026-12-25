@@ -27,6 +27,8 @@ use std::{
 use serde_json::{Value as Json, json};
 use tempfile::TempDir;
 use zoba_engine::Places;
+#[cfg(windows)]
+use zoba_mcp::Asked;
 use zoba_mcp::Door;
 
 /// A Mac with a home folder and a project. Zoba is stopped when it is gone.
@@ -190,7 +192,8 @@ use zoba_windows::testing::kill;
 /// has no command line, so it is asked the way the app does it.
 #[cfg(windows)]
 fn end(mac: &Mac, _: &str) {
-    assert!(Door::ask_to_stop(&mac.places()).unwrap());
+    let asked = Door::ask_to_stop(&mac.places()).unwrap();
+    assert_eq!(asked, Some(Asked::Stops));
 }
 
 #[cfg(unix)]

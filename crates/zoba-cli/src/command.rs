@@ -113,6 +113,12 @@ pub(crate) enum Command {
         /// Which ones. All that are installed without this
         agents: Vec<String>,
     },
+    /// Get a newer Zoba, if there is one
+    Update {
+        /// Only say whether there is one
+        #[arg(long)]
+        check: bool,
+    },
     /// Speak MCP on standard input and output. Agents start this themselves
     Mcp,
     /// Work without a window, for agents on a computer nobody sits at

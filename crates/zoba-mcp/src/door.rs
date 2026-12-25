@@ -70,6 +70,15 @@ struct Inside {
     changed: Condvar,
 }
 
+/// What a Zoba does that was asked to stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// It saves everything and goes, because nobody sits in front of it.
+    Stops,
+    /// It goes on, because it has a window. Only the user closes that.
+    Stays,
+}
+
 /// Something that opens designs.
 struct Opener(Box<dyn Fn(Vec<PathBuf>) + Send + Sync>);
 
@@ -193,18 +202,25 @@ impl Door {
         Ok(welcome.is_some_and(|welcome| welcome.opened))
     }
 
-    /// Asks the Zoba that keeps its things here to stop, when one is running
-    /// that has no window. Says whether there was any Zoba to ask.
+    /// Asks the Zoba that keeps its things here to stop. Says what it does then,
+    /// if there is one.
     ///
     /// # Errors
     ///
     /// Says why it can't be asked.
-    pub fn ask_to_stop(places: &Places) -> io::Result<bool> {
+    pub fn ask_to_stop(places: &Places) -> io::Result<Option<Asked>> {
         let hello = Hello {
             stop: true,
             ..Hello::default()
         };
-        Ok(Self::tell(places, hello)?.is_some())
+        let welcome = Self::tell(places, hello)?;
+        Ok(welcome.map(|welcome| {
+            if welcome.window {
+                Asked::Stays
+            } else {
+                Asked::Stops
+            }
+        }))
     }
 
     /// Tells the Zoba that is running one thing, if there is any.
@@ -295,6 +311,7 @@ impl Inside {
             zoba: VERSION,
             release: RELEASE.to_owned(),
             opened: opened.is_some(),
+            window: window.is_some(),
         };
         say(&mut *lock(&to), &welcome)?;
         if hello.stop {

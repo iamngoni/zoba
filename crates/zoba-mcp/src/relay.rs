@@ -34,7 +34,9 @@ use zoba_file::JsonMap;
 use crate::{
     desk::lock,
     socket::{Stream, way_in},
-    wire::{Answer, Call, Hello, RELEASE, Said, VERSION, Welcome, Word, hear, is_away, say},
+    wire::{
+        Answer, Call, Hello, RELEASE, Said, VERSION, Welcome, Word, hear, is_away, is_older, say,
+    },
 };
 
 /// How long Zoba may take to open.
@@ -62,12 +64,18 @@ pub enum Unheard {
     /// It was started, but nothing came of it.
     #[error("Zoba was started, but it didn't open. Ask the user to open it, and try again")]
     NeverCame,
-    /// The one that is open talks in another way.
+    /// The one that is open is from before an update, and talks in another way.
     #[error(
         "the Zoba that is open is version {0}, which can't work with version {RELEASE}. Ask the \
          user to quit it and open it again"
     )]
-    TooDifferent(String),
+    TooOld(String),
+    /// This side is from before an update.
+    #[error(
+        "Zoba was updated to version {0}, and your side of it is still version {RELEASE}. Ask the \
+         user to have you connect to the MCP server `zoba` again, or to start you again"
+    )]
+    TooNew(String),
     /// It stopped in the middle of the work.
     #[error(
         "Zoba stopped while it worked on this, so it may be done or not. Everything from before is \
@@ -236,11 +244,18 @@ impl Line {
         let welcome = welcome
             .ok_or(ErrorKind::UnexpectedEof)
             .map_err(io::Error::from)?;
+        let is_older = is_older(&welcome.release);
         if welcome.zoba != VERSION {
-            return Err(Unheard::TooDifferent(welcome.release));
+            return Err(if is_older {
+                Unheard::TooOld(welcome.release)
+            } else {
+                Unheard::TooNew(welcome.release)
+            });
         }
         to.set_read_timeout(None)?;
-        let note = (welcome.release != RELEASE).then(|| {
+        // A newer one that talks the same way is no matter: Zoba updates itself
+        // while agents are at work.
+        let note = is_older.then(|| {
             format!(
                 "Take note: Zoba was updated to version {RELEASE}, but the one that is open is \
                  still {}. Ask the user to quit it and open it again.",
