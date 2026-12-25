@@ -1,6 +1,6 @@
 use gpui_kit::*;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use skia_safe::{Color, ColorSpace, ColorType, Paint, Point as P, gpu::{self, SurfaceOrigin, d3d, surfaces::BackendSurfaceAccess}};
+use skia_safe::{Color, ColorSpace, ColorType, Paint, Point as P, gpu::{self, SurfaceOrigin, d3d}, surfaces::BackendSurfaceAccess};
 use std::{thread, time::{Duration, Instant}};
 use windows::{Win32::{Foundation::{HWND, RECT}, Graphics::{Direct3D::D3D_FEATURE_LEVEL_11_0, Direct3D12::*, Dxgi::{*, Common::*}}}, core::Interface};
 
