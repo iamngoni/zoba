@@ -16,7 +16,7 @@ use zoba_doc::testing::path;
 use zoba_engine::Selection;
 
 use super::*;
-use crate::testing::{Asks as _, HOME, button, office, pictures, screen};
+use crate::testing::{Asks as _, HOME, Office, button, office, pictures, screen};
 
 #[test]
 fn a_layer_goes_where_it_is_put() {
@@ -632,10 +632,8 @@ fn pictures_come_with_the_reply() {
 fn files_are_only_written_once_the_changes_are_in() {
     let (office, _, agent) = office(&[screen()]);
     let said = agent.run("return exportTo('Home', 'png', 'out/', {scale: 1})");
-    assert!(
-        said.contains("[\"") && said.contains("out/Home.png\"]"),
-        "{said}"
-    );
+    let said = Office::plain(&office.at(""), &said.replace(r"\\", r"\"));
+    assert!(said.contains("[\"out/Home.png\"]"), "{said}");
     assert!(said.contains("\nWritten:\n- "), "{said}");
     assert!(office.at("out/Home.png").exists());
     agent.run("Export(['Home'], {to: 'other.jpg'})");

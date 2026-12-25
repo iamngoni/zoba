@@ -165,6 +165,8 @@ Step 'install' {
     Get-ChildItem $app | Select-Object Name, Length | Out-Host
 }
 
+if (-not (Test-Path $zoba)) { Write-Host 'Without Zoba there is nothing to try.'; exit 1 }
+
 Step 'install again' {
     $setup = Get-ChildItem $Dist -Filter *-setup.exe | Select-Object -First 1
     $ran = Start-Process $setup.FullName '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru

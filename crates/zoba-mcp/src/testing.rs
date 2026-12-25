@@ -10,15 +10,14 @@
 
 use std::{
     env, fs,
-    path::{Path, PathBuf},
+    path::{MAIN_SEPARATOR, Path, PathBuf, is_separator},
     sync::{Arc, LazyLock},
     time::Duration,
 };
 
 use serde_json::{Value as Json, json};
 use skia_safe::{
-    AlphaType, Color as Ink, ColorSpace, ColorType, Data, ImageInfo, Paint, image::CachingHint,
-    images::deferred_from_encoded_data, surfaces,
+    AlphaType, Color as Ink, ColorSpace, ColorType, ImageInfo, Paint, image::CachingHint, surfaces,
 };
 use tempfile::TempDir;
 pub(crate) use zoba_doc::testing::map;
@@ -174,12 +173,20 @@ impl Office {
     /// system.
     pub fn plain(folder: &Path, text: &str) -> String {
         let own = folder.display().to_string();
-        let mut parts = text.split(&own);
+        // Without the folder itself, there is no slash before what is in it.
+        let whole = own.trim_end_matches(is_separator);
+        let is_inside = whole != own;
+        let mut parts = text.split(whole);
         let mut said = parts.next().unwrap_or_default().to_owned();
         for part in parts {
             let end = part.find([' ', '"', '\n', '`']).unwrap_or(part.len());
             let (path, rest) = part.split_at(end);
-            said.push_str(&path.replace(std::path::MAIN_SEPARATOR, "/"));
+            let path = path.replace(MAIN_SEPARATOR, "/");
+            said.push_str(
+                path.strip_prefix('/')
+                    .filter(|_| is_inside)
+                    .unwrap_or(&path),
+            );
             said.push_str(rest);
         }
         said
@@ -344,7 +351,7 @@ pub(crate) struct Pixels {
 
 impl Pixels {
     pub fn of(file: &[u8]) -> Self {
-        let image = deferred_from_encoded_data(Data::new_copy(file), None).unwrap();
+        let image = zoba_draw::opened(file).unwrap();
         let info = ImageInfo::new(
             image.dimensions(),
             ColorType::RGBA8888,

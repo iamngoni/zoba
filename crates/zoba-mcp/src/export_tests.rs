@@ -346,7 +346,8 @@ fn a_web_page_has_its_pictures_beside_it() {
     );
     assert!(both.contains("\n- site/assets/ (2 pictures, "), "{both}");
     let said = agent.run("return exportTo('Home', 'html', 'again/')");
-    assert!(said.contains("again/home.html\"]"), "{said}");
+    let said = Office::plain(&office.at(""), &said.replace(r"\\", r"\"));
+    assert!(said.contains("[\"again/home.html\"]"), "{said}");
     assert_eq!(fs::read_dir(office.at("again/assets")).unwrap().count(), 2);
 }
 

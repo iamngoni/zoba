@@ -489,6 +489,12 @@ fn only_so_many_jobs_are_remembered() {
         ));
         office.land(&design);
     }
+    // A picture is there a moment before whoever made it has nothing to do.
+    let since = std::time::Instant::now();
+    while lock(&easel.0.state).working != [0; 3] {
+        assert!(since.elapsed() < Duration::from_secs(10), "they go on");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     let state = lock(&easel.0.state);
     assert_eq!(state.count, u64::try_from(many).unwrap());
     assert!(state.jobs.len() <= KEPT);

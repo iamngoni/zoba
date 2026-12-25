@@ -95,7 +95,7 @@ jobs:
           cache-on-failure: true
       - run: tools/bundle-windows.ps1 -Name 0.1.0-try
         shell: powershell
-      - run: .github/windows/drive.ps1 -Dist dist -Out "$env:RUNNER_TEMP\tried"
+      - run: .github/windows/drive.ps1 -Dist "$PWD\dist" -Out "$env:RUNNER_TEMP\tried"
         shell: pwsh
         timeout-minutes: 12
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
