@@ -115,7 +115,6 @@
   padding-left: 11px;
   border-left: 1px solid var(--c-line);
   color: var(--c-faint);
-  opacity: 0.75;
 }
 .w-mode {
   margin-left: auto;
@@ -169,6 +168,9 @@
   overscroll-behavior: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--c-line) transparent;
+}
+.w-scroll:focus-visible {
+  outline-offset: -2px;
 }
 .w-title {
   display: flex;
@@ -257,7 +259,7 @@ button.w-row:focus-visible {
   padding: 3px 8px;
   border-radius: 6px;
   font-weight: 500;
-  color: var(--c-pick);
+  color: var(--c-link);
   cursor: pointer;
 }
 .w-done:hover {
@@ -282,6 +284,9 @@ button.w-row:focus-visible {
 }
 .w-quiet {
   color: var(--c-faint);
+}
+:is(.w-row[aria-pressed="true"], .w-change:has(:checked)) .w-quiet {
+  color: var(--c-soft);
 }
 .w-swatch {
   flex: none;
@@ -326,7 +331,7 @@ button.w-row:focus-visible {
 .w-cell i {
   flex: none;
   font-style: normal;
-  color: var(--c-faint);
+  color: var(--c-soft);
 }
 .w-cell b {
   overflow: hidden;
@@ -379,7 +384,7 @@ button.w-row:focus-visible {
   font-size: calc(11.5px / var(--s));
   line-height: 1.3;
   white-space: nowrap;
-  color: #6b6f78;
+  color: var(--c-name);
   translate: 0 -100%;
 }
 .w-name[data-reuse="true"] {
@@ -447,7 +452,7 @@ button.w-row:focus-visible {
   font-size: calc(11px / var(--s));
   line-height: 1.45;
   white-space: nowrap;
-  color: var(--c-on-pick);
+  color: var(--on-hue, var(--c-on-pick));
   background: var(--hue, var(--c-pick));
   translate: -50% 0;
 }

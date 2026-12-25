@@ -83,8 +83,7 @@ export function ZobaWindow() {
         <button
           type="button"
           className="w-mode"
-          aria-pressed={isDark}
-          aria-label="Show the design in dark mode"
+          aria-label={`Mode: ${isDark ? "dark" : "light"}. Show the design in the ${isDark ? "light" : "dark"}.`}
           onClick={turn}
         >
           Mode: {isDark ? "dark" : "light"}

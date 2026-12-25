@@ -204,10 +204,11 @@ function AboutPage({ history, isDark }: { readonly history: History; readonly is
         </div>
       ) : null}
       <div className="w-part w-variables w-roomy">
-        <div className="w-title">
+        <div className="w-title" id="variables-title">
           Variables <span>{VARIABLES.length}</span>
         </div>
-        <div className="w-scroll">
+        {/* It takes the focus so that the arrow keys can scroll it. */}
+        <div className="w-scroll" role="group" aria-labelledby="variables-title" tabIndex={0}>
           {VARIABLES.map((own) => {
             const value = isDark ? (own.dark ?? own.light) : own.light;
             return (

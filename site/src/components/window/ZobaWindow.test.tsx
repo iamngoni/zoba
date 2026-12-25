@@ -251,11 +251,11 @@ describe("looking at layers", () => {
 describe("the window itself", () => {
   it("changes the design to dark and back", () => {
     render(<ZobaWindow />);
-    const button = screen.getByRole("button", { name: "Show the design in dark mode" });
+    const button = screen.getByRole("button", { name: "Mode: light. Show the design in the dark." });
     const design = document.querySelector(".w-page .shiri");
     expect(design).toHaveAttribute("data-mode", "auto");
     fireEvent.click(button);
-    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toHaveAccessibleName("Mode: dark. Show the design in the light.");
     expect(design).toHaveAttribute("data-mode", "dark");
     fireEvent.click(button);
     expect(design).toHaveAttribute("data-mode", "light");
@@ -264,9 +264,9 @@ describe("the window itself", () => {
   it("follows the computer until somebody chooses", () => {
     const computer = prefers({});
     render(<ZobaWindow />);
-    const button = screen.getByRole("button", { name: "Show the design in dark mode" });
+    const button = screen.getByRole("button", { name: "Mode: light. Show the design in the dark." });
     act(() => computer.turnDark());
-    expect(button).toHaveAttribute("aria-pressed", "true");
+    expect(button).toHaveAccessibleName("Mode: dark. Show the design in the light.");
   });
 
   it("says how large the design is shown", () => {
