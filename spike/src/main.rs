@@ -5,8 +5,12 @@ use std::{thread, time::{Duration, Instant}};
 use windows::{Win32::{Foundation::{HWND, RECT}, Graphics::{Direct3D::D3D_FEATURE_LEVEL_11_0, Direct3D12::*, Dxgi::{*, Common::*}}}, core::Interface};
 
 struct V;
+static SIZE: std::sync::Mutex<(i32, i32)> = std::sync::Mutex::new((800, 500));
 impl Render for V {
-    fn render(&mut self, _: &mut gpui_kit::Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut gpui_kit::Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (s, k) = (window.viewport_size(), window.scale_factor());
+        let new = ((f32::from(s.width) * k) as i32, (f32::from(s.height) * k) as i32);
+        *SIZE.lock().unwrap() = new; println!("gpui draws {new:?} at {k}");
         div().size_full().flex().relative()
             .child(div().w(px(200.)).h_full().bg(rgb(0x22aa55)).child("panel, opaque"))
             .child(div().flex_1().h_full())
@@ -41,7 +45,10 @@ fn draw(hwnd: isize) -> windows::core::Result<()> { unsafe {
     let began = Instant::now(); let mut n = 0u32;
     while began.elapsed() < Duration::from_secs(90) {
         let mut r = RECT::default(); GetClientRect(hwnd.0, &mut r);
-        let now = (r.right.max(1), r.bottom.max(1));
+        let told = *SIZE.lock().unwrap();
+        if n % 30 == 0 && told != (r.right, r.bottom) { println!("windows says {r:?}, gpui {told:?}"); }
+        // Room to grow, so that nothing shows through while it is resized.
+        let now = ((told.0 + 128 + 255) / 256 * 256, (told.1 + 128 + 255) / 256 * 256);
         if now != size {
             skia.flush_submit_and_sync_cpu().ok(); 
             println!("resize {now:?}: {:?}", chain.ResizeBuffers(3, now.0 as u32, now.1 as u32, DXGI_FORMAT_B8G8R8A8_UNORM, flags));
@@ -54,6 +61,8 @@ fn draw(hwnd: isize) -> windows::core::Result<()> { unsafe {
         let mut surface = gpu::surfaces::wrap_backend_render_target(&mut skia, &target, SurfaceOrigin::TopLeft, ColorType::BGRA8888, ColorSpace::new_srgb(), None).expect("wrapped");
         let c = surface.canvas();
         c.clear(Color::from_rgb(30, 60, 200));
+        let mut edge = Paint::default(); edge.set_color(Color::WHITE).set_style(skia_safe::PaintStyle::Stroke).set_stroke_width(6.);
+        c.draw_rect(skia_safe::Rect::from_wh(told.0 as f32, told.1 as f32), &edge);
         let mut p = Paint::default(); p.set_anti_alias(true).set_color(Color::from_rgb(250, 190, 20));
         let t = began.elapsed().as_secs_f32();
         c.draw_circle(P::new(480. + 100. * t.sin(), 200.), 90., &p);
