@@ -324,7 +324,9 @@ impl Reader {
     fn style(&self, layout: usize) -> Style {
         let own = self.own.layout.styles[layout].iter();
         Style::new(own.map(|at| {
-            let own = usize::try_from(*at).ok().and_then(|at| self.strings.get(at));
+            let own = usize::try_from(*at)
+                .ok()
+                .and_then(|at| self.strings.get(at));
             own.cloned().unwrap_or_else(|| Arc::from(""))
         }))
     }
@@ -344,7 +346,9 @@ impl Reader {
         let parent = self.own.nodes.parent_index[node];
         let parent = usize::try_from(parent).unwrap_or(node);
         let mut texts = self.inside[parent].iter();
-        let texts = texts.by_ref().filter(|kid| self.own.nodes.node_type[**kid] == 3);
+        let texts = texts
+            .by_ref()
+            .filter(|kid| self.own.nodes.node_type[**kid] == 3);
         let nth = texts.take_while(|kid| **kid != node).count();
         Some(Text {
             node: self.own.nodes.backend_node_id[parent],

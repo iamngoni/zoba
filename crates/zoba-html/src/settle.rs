@@ -74,12 +74,28 @@ pub(crate) fn settle(top: &mut Layer, studio: &Studio) -> bool {
         let mut texts = Vec::new();
         gather(top, &laid.node, &mut texts);
         let fits = studio.each(&texts, |artist, text| fit(artist, text));
+        if std::env::var_os("SETTLE").is_some() {
+            fn show(own: &Layer, node: &Node, deep: usize) {
+                eprintln!("DEBUG {}{:?} w {:?} h {:?} want {:.0}x{:.0} is {:.0}x{:.0} at {:.0},{:.0} {}", "  ".repeat(deep), own.plan.as_ref().map(|p| (&p.way, p.align, p.justify)), own.w, own.h, own.rect.w, own.rect.h, node.rect.w, node.rect.h, node.rect.x, node.rect.y, own.name);
+                for (own, node) in own.kids.iter().zip(&node.children) { show(own, node, deep + 1); }
+            }
+            eprintln!("DEBUG round {round} before");
+            show(top, &laid.node, 0);
+        }
         let mut check = Check {
             is_strict: round >= STRICT,
             faults: fits.iter().filter(|own| **own != Fit::Same).count(),
         };
         bend(top, &mut fits.into_iter());
         check.frame(top, &laid.node, (true, true), (false, false));
+        if std::env::var_os("SETTLE").is_some() {
+            fn show(own: &Layer, node: &Node, deep: usize) {
+                eprintln!("DEBUG {}{:?} w {:?} h {:?} want {:.0}x{:.0} is {:.0}x{:.0} at {:.0},{:.0} {}", "  ".repeat(deep), own.plan.as_ref().map(|p| (&p.way, p.align, p.justify)), own.w, own.h, own.rect.w, own.rect.h, node.rect.w, node.rect.h, node.rect.x, node.rect.y, own.name);
+                for (own, node) in own.kids.iter().zip(&node.children) { show(own, node, deep + 1); }
+            }
+            eprintln!("DEBUG round {round} faults {}", check.faults);
+            show(top, &laid.node, 0);
+        }
         if check.faults == 0 {
             return true;
         }
@@ -170,7 +186,11 @@ fn fit(artist: &mut Artist, text: &Set<'_>) -> Fit {
     let widths: Vec<f64> = BENDS
         .iter()
         .map(|by| text.width + by)
-        .chain([longest + 0.5, longest + 2.0].into_iter().filter(|own| *own < text.width))
+        .chain(
+            [longest + 0.5, longest + 2.0]
+                .into_iter()
+                .filter(|own| *own < text.width),
+        )
         .collect();
     if let Some(width) = widths.iter().find(|width| breaks_at(**width) == wanted) {
         return Fit::Wide(*width);
@@ -195,7 +215,10 @@ fn longest(artist: &mut Artist, words: &zoba_doc::Words, breaks: &[usize]) -> f6
     for run in &mut broken.runs {
         let upto = from + run.text.len();
         let mut text = run.text.to_string();
-        let inside = breaks.iter().rev().filter(|at| (from + 1..=upto).contains(*at));
+        let inside = breaks
+            .iter()
+            .rev()
+            .filter(|at| (from + 1..=upto).contains(*at));
         for at in inside {
             text.insert(at - from, '\n');
         }
@@ -301,7 +324,8 @@ fn drift(own: &Layer, node: &Node, axis: Axis) -> (f64, f64) {
     let flow = all.filter(|(kid, _)| !kid.is_free);
     let each = flow.map(|(kid, node)| {
         let is_filled = axis.given(kid) == Size::Fill || plan.align == Align::Stretch;
-        if is_filled {
+        let is_line = kid.words.is_some() && axis == Axis::Across;
+        if is_filled || is_line {
             drift(kid, node, axis)
         } else {
             let own = off(kid, node, axis);
@@ -418,7 +442,9 @@ impl Check {
                     // One can go on taking what the others leave.
                     let size = |at: &&usize| axis.size(&own.kids[**at].rect);
                     let widest = fills.iter().max_by(|a, b| size(a).total_cmp(&size(b)));
-                    let stays = widest.copied().filter(|_| fills.len() > 1 && !self.is_strict);
+                    let stays = widest
+                        .copied()
+                        .filter(|_| fills.len() > 1 && !self.is_strict);
                     for at in fills {
                         if Some(at) != stays {
                             axis.give(&mut own.kids[at], Size::Is);
@@ -434,7 +460,9 @@ impl Check {
                 .zip(&node.children)
                 .filter(|(kid, _)| is_flowing(kid))
                 .map(|(kid, node)| drift(kid, node, axis))
-                .fold((0.0_f64, 0.0_f64), |all, own| (all.0.min(own.0), all.1.max(own.1)));
+                .fold((0.0_f64, 0.0_f64), |all, own| {
+                    (all.0.min(own.0), all.1.max(own.1))
+                });
             for (kid, off) in own.kids.iter_mut().zip(offs) {
                 if is_along && !kid.is_free {
                     continue;
@@ -475,10 +503,9 @@ impl Check {
             return AXES.into_iter().all(|axis| {
                 let most: f64 = offs(axis).map(f64::abs).sum();
                 let most = most + off(own, node, axis).abs() + NEAR;
-                let is_near =
-                    |(kid, node): &(&Layer, &Node)| {
-                        (axis.start(&node.rect) - wanted(kid, axis)).abs() <= most
-                    };
+                let is_near = |(kid, node): &(&Layer, &Node)| {
+                    (axis.start(&node.rect) - wanted(kid, axis)).abs() <= most
+                };
                 flow.iter().all(is_near)
             });
         };
@@ -504,10 +531,7 @@ impl Check {
             if (is - should).abs() > NEAR {
                 return false;
             }
-            before = Some((
-                start + axis.size(&kid.rect),
-                is + axis.size(&laid.rect),
-            ));
+            before = Some((start + axis.size(&kid.rect), is + axis.size(&laid.rect)));
             let across = axis.other();
             let rest = off(own, node, across) - off(kid, laid, across);
             let (shift, near) = match plan.align {

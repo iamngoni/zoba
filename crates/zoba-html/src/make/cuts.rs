@@ -115,7 +115,12 @@ fn circle(inside: &str, own: &Rect) -> Option<Cut> {
     if farthest <= radius + NEAR {
         return Some(Cut::Nothing);
     }
-    let rect = Rect::new(own.x + x - radius, own.y + y - radius, radius * 2.0, radius * 2.0);
+    let rect = Rect::new(
+        own.x + x - radius,
+        own.y + y - radius,
+        radius * 2.0,
+        radius * 2.0,
+    );
     Some(left_of(rect, [ROUND; 4], own))
 }
 
@@ -155,7 +160,10 @@ fn ellipse(inside: &str, own: &Rect) -> Option<Cut> {
 /// What `clip-path: polygon(…)` leaves.
 fn polygon(inside: &str, own: &Rect) -> Option<Cut> {
     let mut parts = css::split(inside, ',');
-    let rule = parts.first().copied().filter(|own| matches!(*own, "evenodd" | "nonzero"));
+    let rule = parts
+        .first()
+        .copied()
+        .filter(|own| matches!(*own, "evenodd" | "nonzero"));
     if rule.is_some() {
         parts.remove(0);
     }
@@ -181,7 +189,11 @@ fn polygon(inside: &str, own: &Rect) -> Option<Cut> {
     };
     let area = |own: &[(f64, f64)]| {
         let next = own.iter().skip(1).chain(own.first());
-        let all: f64 = own.iter().zip(next).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum();
+        let all: f64 = own
+            .iter()
+            .zip(next)
+            .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+            .sum();
         (all / 2.0).abs()
     };
     let whole = (right - left) * (bottom - top);
@@ -296,7 +308,9 @@ fn edge(own: &Element) -> Option<[f64; 4]> {
 /// Whether a mask hides nothing where it is.
 fn is_solid(image: &str) -> bool {
     let is_full = |stop: &serde_json::Value| {
-        let color = stop[0].as_str().and_then(|own| own.parse::<zoba_file::Color>().ok());
+        let color = stop[0]
+            .as_str()
+            .and_then(|own| own.parse::<zoba_file::Color>().ok());
         color.is_some_and(|own| own.a == 255)
     };
     let gradient = css::gradient(image, (100.0, 100.0));
@@ -341,7 +355,12 @@ impl Maker<'_> {
             Cut::Nothing => {}
             Cut::All => return None,
             Cut::Box(rect, radius) => {
-                piece = held(piece, lens.rect(&rect), radius.map(|own| own * lens.scale), is_turned);
+                piece = held(
+                    piece,
+                    lens.rect(&rect),
+                    radius.map(|own| own * lens.scale),
+                    is_turned,
+                );
             }
             Cut::Outline { path, is_even } => {
                 let bounds = self.studio.outline(&path);
@@ -389,7 +408,13 @@ impl Maker<'_> {
         if matches!(own.style.get("mask-image"), "" | "none") || edge(own).is_some() {
             return Vec::new();
         }
-        let sheets = ["mask-image", "mask-size", "mask-position", "mask-repeat", "mask-origin"];
+        let sheets = [
+            "mask-image",
+            "mask-size",
+            "mask-position",
+            "mask-repeat",
+            "mask-origin",
+        ];
         let sheets = sheets.map(&mut style);
         let is_all = own.style.get("mask-composite").starts_with("intersect");
         let count = css::split(&sheets[0], ',').len();
@@ -429,7 +454,13 @@ impl Maker<'_> {
 /// A piece of which only what is in a box is seen.
 fn held(mut own: Piece, rect: Rect, radius: [f64; 4], is_turned: bool) -> Piece {
     let half = rect.w.min(rect.h) / 2.0;
-    let corners = radius.map(|own| if own >= half - 0.01 && own > 0.0 { ROUND } else { own });
+    let corners = radius.map(|own| {
+        if own >= half - 0.01 && own > 0.0 {
+            ROUND
+        } else {
+            own
+        }
+    });
     let is_one = corners.iter().all(|own| (own - corners[0]).abs() < 0.05);
     let radius = if corners.iter().all(|own| *own < 0.05) {
         None
@@ -457,7 +488,9 @@ fn held(mut own: Piece, rect: Rect, radius: [f64; 4], is_turned: bool) -> Piece 
     let mut outer = wrapped(own);
     if is_same {
         outer.clips = true;
-        outer.keys.extend(radius.map(|own| ("radius".to_owned(), own)));
+        outer
+            .keys
+            .extend(radius.map(|own| ("radius".to_owned(), own)));
         return outer;
     }
     let What::Holds(mut kids) = std::mem::take(&mut outer.what) else {
@@ -481,7 +514,9 @@ fn held(mut own: Piece, rect: Rect, radius: [f64; 4], is_turned: bool) -> Piece 
         what: What::Holds(kids),
         ..Piece::default()
     };
-    inner.keys.extend(radius.map(|own| ("radius".to_owned(), own)));
+    inner
+        .keys
+        .extend(radius.map(|own| ("radius".to_owned(), own)));
     if outer.is_free && !is_turned {
         // One that stands anywhere can stand where it is seen.
         inner.name = outer.name;

@@ -8,10 +8,7 @@
 
 //! What to call the layers of a page, and what they were in its code.
 
-use crate::{
-    piece::Name,
-    tree::Element,
-};
+use crate::{piece::Name, tree::Element};
 
 /// How much each kind of name says. The code's own names say most.
 const COMPONENT: u8 = 90;
@@ -34,22 +31,130 @@ const LONGEST: usize = 40;
 /// What a page's builder calls its classes: `p-4`, `md:flex`, `bg-[#fff]`.
 fn is_utility(class: &str) -> bool {
     const WHOLE: [&str; 36] = [
-        "flex", "grid", "block", "inline", "hidden", "relative", "absolute", "fixed", "sticky",
-        "static", "container", "truncate", "underline", "uppercase", "lowercase", "capitalize",
-        "italic", "antialiased", "shadow", "border", "rounded", "transition", "group", "peer",
-        "contents", "table", "visible", "invisible", "isolate", "grow", "shrink", "prose", "row",
-        "col", "clearfix", "active",
+        "flex",
+        "grid",
+        "block",
+        "inline",
+        "hidden",
+        "relative",
+        "absolute",
+        "fixed",
+        "sticky",
+        "static",
+        "container",
+        "truncate",
+        "underline",
+        "uppercase",
+        "lowercase",
+        "capitalize",
+        "italic",
+        "antialiased",
+        "shadow",
+        "border",
+        "rounded",
+        "transition",
+        "group",
+        "peer",
+        "contents",
+        "table",
+        "visible",
+        "invisible",
+        "isolate",
+        "grow",
+        "shrink",
+        "prose",
+        "row",
+        "col",
+        "clearfix",
+        "active",
     ];
     const STARTS: [&str; 86] = [
-        "p", "px", "py", "pt", "pb", "pl", "pr", "ps", "pe", "m", "mx", "my", "mt", "mb", "ml",
-        "mr", "ms", "me", "w", "h", "min", "max", "size", "text", "font", "leading", "tracking",
-        "bg", "from", "via", "to", "border", "rounded", "shadow", "ring", "outline", "divide",
-        "space", "gap", "flex", "grid", "col", "row", "justify", "items", "content", "self",
-        "place", "order", "z", "top", "right", "bottom", "left", "inset", "opacity", "overflow",
-        "object", "aspect", "transition", "duration", "ease", "delay", "animate", "scale",
-        "rotate", "translate", "transform", "origin", "cursor", "select", "pointer", "sr",
-        "whitespace", "break", "line", "align", "list", "backdrop", "blur", "fill", "stroke",
-        "snap", "scroll", "not", "d",
+        "p",
+        "px",
+        "py",
+        "pt",
+        "pb",
+        "pl",
+        "pr",
+        "ps",
+        "pe",
+        "m",
+        "mx",
+        "my",
+        "mt",
+        "mb",
+        "ml",
+        "mr",
+        "ms",
+        "me",
+        "w",
+        "h",
+        "min",
+        "max",
+        "size",
+        "text",
+        "font",
+        "leading",
+        "tracking",
+        "bg",
+        "from",
+        "via",
+        "to",
+        "border",
+        "rounded",
+        "shadow",
+        "ring",
+        "outline",
+        "divide",
+        "space",
+        "gap",
+        "flex",
+        "grid",
+        "col",
+        "row",
+        "justify",
+        "items",
+        "content",
+        "self",
+        "place",
+        "order",
+        "z",
+        "top",
+        "right",
+        "bottom",
+        "left",
+        "inset",
+        "opacity",
+        "overflow",
+        "object",
+        "aspect",
+        "transition",
+        "duration",
+        "ease",
+        "delay",
+        "animate",
+        "scale",
+        "rotate",
+        "translate",
+        "transform",
+        "origin",
+        "cursor",
+        "select",
+        "pointer",
+        "sr",
+        "whitespace",
+        "break",
+        "line",
+        "align",
+        "list",
+        "backdrop",
+        "blur",
+        "fill",
+        "stroke",
+        "snap",
+        "scroll",
+        "not",
+        "d",
     ];
     let class = class.trim_start_matches(['-', '!']);
     if class.contains([':', '[', '/', '.', '%', '(', '@']) || WHOLE.contains(&class) {
@@ -62,7 +167,9 @@ fn is_utility(class: &str) -> bool {
 
 /// Whether a word was made by a machine, such as `x7Gh2`, `css` or `sc`.
 fn is_noise(word: &str) -> bool {
-    const TOOLS: [&str; 8] = ["css", "sc", "jsx", "svelte", "styles", "module", "js", "astro"];
+    const TOOLS: [&str; 8] = [
+        "css", "sc", "jsx", "svelte", "styles", "module", "js", "astro",
+    ];
     let letters = word.chars().filter(char::is_ascii_alphabetic).count();
     let digits = word.chars().filter(char::is_ascii_digit).count();
     let turns = word
@@ -70,7 +177,10 @@ fn is_noise(word: &str) -> bool {
         .zip(word.chars().skip(1))
         .filter(|(a, b)| a.is_lowercase() && b.is_uppercase())
         .count();
-    let vowels = word.chars().filter(|own| "aeiouyAEIOUY".contains(*own)).count();
+    let vowels = word
+        .chars()
+        .filter(|own| "aeiouyAEIOUY".contains(*own))
+        .count();
     word.len() < 2
         || TOOLS.contains(&word.to_lowercase().as_str())
         || (digits > 0 && letters > 0 && !word.ends_with(|own: char| own.is_ascii_digit()))
@@ -143,10 +253,40 @@ fn classes(own: &Element) -> Vec<&str> {
 /// Whether a name could be said of any box.
 fn is_vague(name: &str) -> bool {
     const WORDS: [&str; 34] = [
-        "section", "container", "wrapper", "wrap", "content", "contents", "inner", "outer", "box",
-        "block", "item", "main", "page", "root", "app", "layout", "body", "left", "right", "top",
-        "bottom", "center", "column", "columns", "cell", "element", "component", "module", "area",
-        "holder", "group", "view", "bg", "light",
+        "section",
+        "container",
+        "wrapper",
+        "wrap",
+        "content",
+        "contents",
+        "inner",
+        "outer",
+        "box",
+        "block",
+        "item",
+        "main",
+        "page",
+        "root",
+        "app",
+        "layout",
+        "body",
+        "left",
+        "right",
+        "top",
+        "bottom",
+        "center",
+        "column",
+        "columns",
+        "cell",
+        "element",
+        "component",
+        "module",
+        "area",
+        "holder",
+        "group",
+        "view",
+        "bg",
+        "light",
     ];
     let mut words = name.split(' ').map(str::to_lowercase);
     words.all(|word| WORDS.contains(&word.as_str()))

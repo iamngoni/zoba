@@ -76,7 +76,11 @@ const fn is_sign(own: char) -> bool {
 /// Whether nobody sees a letter: a space, or one that only holds others
 /// together or keeps them apart.
 fn is_unseen(own: char) -> bool {
-    own.is_whitespace() || matches!(own, '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}' | '\u{AD}')
+    own.is_whitespace()
+        || matches!(
+            own,
+            '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}' | '\u{AD}'
+        )
 }
 
 /// Whether line breaks and spaces in the code of a page are seen.
@@ -141,7 +145,9 @@ fn on_line(own: &Element, line: &Rect) -> Option<Element> {
             }
         }
         if part.kids.is_empty() {
-            return is_here(&own.rect).then_some(part).filter(|_| own.kids.is_empty());
+            return is_here(&own.rect)
+                .then_some(part)
+                .filter(|_| own.kids.is_empty());
         }
         Some(part)
     }
@@ -558,7 +564,9 @@ impl Maker<'_> {
                     let family = part.text.style.get("font-family");
                     let family = family.split(',').next().unwrap_or_default();
                     let family = family.trim_matches(['"', '\'']);
-                    self.note(&format!("signs of the font {family}, which Zoba doesn't have"));
+                    self.note(&format!(
+                        "signs of the font {family}, which Zoba doesn't have"
+                    ));
                 }
                 joined.push(&words, style);
                 let rect = part.slice.rect;
@@ -637,7 +645,11 @@ impl Maker<'_> {
         let outline = look::outline(first, lens.scale);
         let words = Words {
             line: pitch * lens.scale,
-            breaks: joined.breaks.iter().map(|own| own - start.min(*own)).collect(),
+            breaks: joined
+                .breaks
+                .iter()
+                .map(|own| own - start.min(*own))
+                .collect(),
             lines: count,
             width: width * lens.scale,
             wraps,
@@ -673,7 +685,13 @@ impl Maker<'_> {
             let place = paint::shares(&from, &rect);
             let fills: Vec<Json> = letters
                 .into_iter()
-                .map(|own| if own.is_object() { paint::refit(own, &place) } else { own })
+                .map(|own| {
+                    if own.is_object() {
+                        paint::refit(own, &place)
+                    } else {
+                        own
+                    }
+                })
                 .collect();
             if let What::Text(words) = &mut piece.what {
                 for run in &mut words.runs {
@@ -845,7 +863,11 @@ impl Maker<'_> {
         let size = own.style.number("font-size");
         let pitch = css::length(own.style.get("line-height"), 16.0).unwrap_or(size * 1.2);
         let (mut keys, is_same) = self.lettering(&own.style, pitch, lens);
-        if let Some(color) = value.color.as_ref().and_then(|own| own.parse::<zoba_file::Color>().ok()) {
+        if let Some(color) = value
+            .color
+            .as_ref()
+            .and_then(|own| own.parse::<zoba_file::Color>().ok())
+        {
             let opacity = value.opacity.unwrap_or(1.0);
             #[expect(
                 clippy::cast_possible_truncation,
@@ -853,7 +875,10 @@ impl Maker<'_> {
                 reason = "a share of a byte"
             )]
             let alpha = (f64::from(color.a) * opacity).round() as u8;
-            keys.insert("fill".to_owned(), json!(color.with_alpha(alpha).to_string()));
+            keys.insert(
+                "fill".to_owned(),
+                json!(color.with_alpha(alpha).to_string()),
+            );
         }
         keys.shift_insert(0, "text".to_owned(), json!(value.text));
         let top = if value.is_long {

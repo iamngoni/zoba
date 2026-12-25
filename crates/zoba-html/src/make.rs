@@ -156,7 +156,9 @@ impl<'a> Maker<'a> {
         let found = family(face, style.get("font-family"));
         if let Some(missing) = &found.missing {
             let name = &found.name;
-            self.note(&format!("the font {missing}, which Zoba doesn't have: {name} stands in"));
+            self.note(&format!(
+                "the font {missing}, which Zoba doesn't have: {name} stands in"
+            ));
         }
         // Those of the Mac follow the size of the letters by themselves.
         let optical = face.filter(|face| face.is_own).and_then(Face::optical_size);
@@ -199,9 +201,16 @@ impl<'a> Maker<'a> {
         } else if let Some(mut keys) = lettered {
             // A letter of a font of icons stands in the middle of its line.
             let side = own.style.number("font-size") * lens.scale;
-            let (x, y) = (f64::midpoint(rect.x, rect.right()), f64::midpoint(rect.y, rect.bottom()));
+            let (x, y) = (
+                f64::midpoint(rect.x, rect.right()),
+                f64::midpoint(rect.y, rect.bottom()),
+            );
             piece.rect = Rect::new(x - side / 2.0, y - side / 2.0, side, side);
-            keys.extend(std::mem::take(&mut piece.keys).into_iter().filter(|(key, _)| key == "opacity"));
+            keys.extend(
+                std::mem::take(&mut piece.keys)
+                    .into_iter()
+                    .filter(|(key, _)| key == "opacity"),
+            );
             piece.keys = keys;
             piece.what = What::Layer;
             piece.clips = false;
@@ -409,7 +418,11 @@ fn hint(own: &Element, holder: Option<&Element>, scale: f64) -> Hint {
     let display = holder.map_or("block", |own| own.style.get("display"));
     let is_flex = display.contains("flex");
     let is_down = holder.is_some_and(|own| own.style.get("flex-direction").starts_with("column"));
-    let grows = if is_flex { style.number("flex-grow") } else { 0.0 };
+    let grows = if is_flex {
+        style.number("flex-grow")
+    } else {
+        0.0
+    };
     let said = |name: &str| own.said(name);
     let side = |name: &str, usual: Side| match said(name) {
         "" => usual,
@@ -433,9 +446,15 @@ fn hint(own: &Element, holder: Option<&Element>, scale: f64) -> Hint {
             filled(is_held("top", "bottom")),
         )
     } else if is_flex && !is_down {
-        (filled(grows > 0.0), filled(stretched("align-self", "align-items")))
+        (
+            filled(grows > 0.0),
+            filled(stretched("align-self", "align-items")),
+        )
     } else if is_flex {
-        (filled(stretched("align-self", "align-items")), filled(grows > 0.0))
+        (
+            filled(stretched("align-self", "align-items")),
+            filled(grows > 0.0),
+        )
     } else if display.contains("grid") {
         (
             filled(stretched("justify-self", "justify-items")),
@@ -530,7 +549,10 @@ fn tracks(own: &Element) -> Vec<(Track, f64)> {
         };
         let inner: Vec<Option<Track>> = css::split(inner, ' ').into_iter().map(track).collect();
         // As many as there is room for.
-        let count = count.trim().parse().unwrap_or(used.len() / inner.len().max(1));
+        let count = count
+            .trim()
+            .parse()
+            .unwrap_or(used.len() / inner.len().max(1));
         told.extend(std::iter::repeat_n(inner, count.min(200)).flatten());
     }
     if told.len() == used.len()
@@ -539,7 +561,13 @@ fn tracks(own: &Element) -> Vec<(Track, f64)> {
         return told.into_iter().zip(used).collect();
     }
     let is_even = used.iter().all(|own| (own - used[0]).abs() < 1.0);
-    let track = |own: f64| if is_even { Track::Share(1.0) } else { Track::Is(own) };
+    let track = |own: f64| {
+        if is_even {
+            Track::Share(1.0)
+        } else {
+            Track::Is(own)
+        }
+    };
     used.iter().map(|own| (track(*own), *own)).collect()
 }
 

@@ -24,6 +24,8 @@ mod read;
 mod settle;
 mod size;
 mod style;
+#[cfg(test)]
+mod testing;
 mod tree;
 mod write;
 

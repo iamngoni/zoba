@@ -154,7 +154,8 @@ impl Maker<'_> {
             return;
         };
         let own = looks.iter().zip(widths);
-        let own = own.filter_map(|((voice, look), width)| Some((voice.clone(), look.spread(width)?)));
+        let own =
+            own.filter_map(|((voice, look), width)| Some((voice.clone(), look.spread(width)?)));
         self.spread = own.collect();
     }
 }

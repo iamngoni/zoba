@@ -62,7 +62,8 @@ pub fn layers_of(page: &Page, what: Option<&str>, studio: &Studio) -> Result<Lay
     let reading = Reading::begin(page, what)?;
     let mut maker = Maker::new(&reading, studio);
     let made = maker.element(&reading.root, None, Lens::PLAIN).pop();
-    let empty = || CantRead::Empty(what.map_or_else(|| "The page".to_owned(), |own| format!("`{own}`")));
+    let empty =
+        || CantRead::Empty(what.map_or_else(|| "The page".to_owned(), |own| format!("`{own}`")));
     let made = made.ok_or_else(empty)?;
     let own = if what.is_none() {
         whole(made, &reading)

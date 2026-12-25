@@ -21,11 +21,17 @@ fn the_browser_tells_which_font_it_used() {
     let own = own.unwrap();
     assert_eq!(own.family, "Inter");
     assert!(own.is_own);
-    assert_eq!(own.axes, [("opsz".to_owned(), 16.0), ("wght".to_owned(), 700.0)]);
+    assert_eq!(
+        own.axes,
+        [("opsz".to_owned(), 16.0), ("wght".to_owned(), 700.0)]
+    );
     assert_eq!(own.optical_size(), Some(16.0));
     assert_eq!(Face::of(&json!([])), None);
     // `slnt` is below zero for letters that lean to the right.
-    assert_eq!(axes("Own_slntFFF60000_XX_wght"), [("slnt".to_owned(), -10.0)]);
+    assert_eq!(
+        axes("Own_slntFFF60000_XX_wght"),
+        [("slnt".to_owned(), -10.0)]
+    );
 }
 
 #[test]
@@ -106,5 +112,9 @@ fn a_file_for_each_weight_says_which_it_is() {
     let is = |name: &str, weight| (name.to_owned(), weight);
     assert_eq!(own("IBM Plex Mono Medm"), is("IBM Plex Mono", Some(500.0)));
     assert_eq!(own("Inter ExtraBold"), is("Inter", Some(800.0)));
-    assert_eq!(own("Archivo Black"), is("Archivo Black", None), "a family of its own");
+    assert_eq!(
+        own("Archivo Black"),
+        is("Archivo Black", None),
+        "a family of its own"
+    );
 }

@@ -181,10 +181,18 @@ pub(crate) enum Flow {
     #[default]
     Block,
     /// Beside each other, and in lines when they wrap.
-    Row { wraps: bool, justify: Justify },
-    Column { justify: Justify },
+    Row {
+        wraps: bool,
+        justify: Justify,
+    },
+    Column {
+        justify: Justify,
+    },
     /// The columns with how wide each came out, and the space between two.
-    Grid { columns: Vec<(Track, f64)>, gap: f64 },
+    Grid {
+        columns: Vec<(Track, f64)>,
+        gap: f64,
+    },
 }
 
 /// Where the room that is left goes.
@@ -238,7 +246,10 @@ impl Piece {
     pub fn painted(&self) -> Painted {
         let own = Painted::at(self.paint);
         // What only hides others isn't painted.
-        let kids = self.kids().iter().filter(|kid| !kid.keys.contains_key("mask"));
+        let kids = self
+            .kids()
+            .iter()
+            .filter(|kid| !kid.keys.contains_key("mask"));
         let all = kids.map(Self::painted).reduce(Painted::and);
         match all {
             None => own,

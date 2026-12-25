@@ -54,7 +54,11 @@ fn names_are_spoken_as_people_would() {
 fn what_says_most_becomes_the_name() {
     let called = |own: &Element| name(own).words;
     let heading = element("h2", &[], vec![words("  Simple,\n honest prices ")]);
-    let mut section = element("section", &[("class", "py-24")], vec![Kid::Element(heading)]);
+    let mut section = element(
+        "section",
+        &[("class", "py-24")],
+        vec![Kid::Element(heading)],
+    );
     assert_eq!(called(&section), "Simple, honest prices");
     section.attributes[0].1 = "section".to_owned();
     assert_eq!(called(&section), "Simple, honest prices");
@@ -71,13 +75,25 @@ fn what_says_most_becomes_the_name() {
         ("div", &[("class", "hero dark:bg-black")], "Hero"),
         ("div", &[("data-slot", "card-header")], "Card header"),
         ("price-card", &[], "Price card"),
-        ("img", &[("alt", "Tariro in the kitchen")], "Tariro in the kitchen"),
-        ("input", &[("placeholder", "Your email")], "Your email field"),
+        (
+            "img",
+            &[("alt", "Tariro in the kitchen")],
+            "Tariro in the kitchen",
+        ),
+        (
+            "input",
+            &[("placeholder", "Your email")],
+            "Your email field",
+        ),
         ("input", &[("type", "submit")], "Button"),
         ("li", &[], "Item"),
         ("div", &[("id", "root")], "Root"),
     ] {
-        assert_eq!(called(&element(tag, attributes, Vec::new())), wanted, "{tag}");
+        assert_eq!(
+            called(&element(tag, attributes, Vec::new())),
+            wanted,
+            "{tag}"
+        );
     }
 }
 

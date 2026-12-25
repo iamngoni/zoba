@@ -134,8 +134,10 @@ fn flowing(kid: &Layer, axis: Axis, around: &Around<'_>) -> Size {
     let told = axis.side(&kid.hint);
     let is_given = around.is_given(axis);
     let can_hug = can_hug(kid, axis);
-    let hug = if can_hug { Size::Hug } else { Size::Is };
     let own = axis.size(&kid.rect);
+    // Words with more room than they need have it because of something else.
+    let is_roomy = kid.words.is_some() && natural(kid, axis) < own - NEAR;
+    let hug = if can_hug && !is_roomy { Size::Hug } else { Size::Is };
     if matches!(around.plan.way, Way::Grid(_)) {
         return match (axis, told) {
             (Axis::Across, Side::Fill) => Size::Fill,
@@ -148,8 +150,8 @@ fn flowing(kid: &Layer, axis: Axis, around: &Around<'_>) -> Size {
         // Where the others leave no room, it has what was left.
         let is_squeezed = !can_hug && kid.words.is_some() | kid.plan.is_some();
         let takes_rest = kid.hint.grows > 0.0 || told == Side::Fill || is_squeezed;
-        let is_tight = !around.plan.wraps
-            && matches!(around.plan.justify, Justify::Start | Justify::Between);
+        let is_tight =
+            !around.plan.wraps && matches!(around.plan.justify, Justify::Start | Justify::Between);
         return if is_given && takes_rest && is_tight {
             Size::Fill
         } else if told == Side::Is {
@@ -241,14 +243,20 @@ fn is_soft(own: &Layer) -> bool {
 pub(crate) fn natural(own: &Layer, axis: Axis) -> f64 {
     let size = axis.size(&own.rect);
     if let Some(words) = &own.words {
-        let is_line = axis == Axis::Across && words.lines < 2;
+        let is_line = axis == Axis::Across && words.breaks.is_empty() && words.most.is_none();
         return if is_line { words.width.min(size) } else { size };
     }
     let Some(plan) = &own.plan else {
         return size;
     };
     if plan.wraps || matches!(plan.way, Way::Free | Way::Grid(_)) {
-        return size;
+        // One that fills its room says nothing about how large that is, only
+        // how much it needs.
+        if axis.side(&own.hint) != Side::Fill || plan.way != Way::Free {
+            return size;
+        }
+        let ends = own.kids.iter().map(|kid| axis.end(&kid.rect) - axis.start(&own.rect));
+        return ends.fold(0.0, f64::max).min(size);
     }
     let wanted = |kid: &Layer| match axis.side(&kid.hint) {
         Side::Is => axis.size(&kid.rect),

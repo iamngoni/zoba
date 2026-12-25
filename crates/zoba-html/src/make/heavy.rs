@@ -51,7 +51,8 @@ pub(super) fn cut_of(style: &Style) -> Cut {
     // This wins over the weight that styles ask for.
     let own = set.into_iter().find_map(|own| {
         let own = own.trim().trim_start_matches(['"', '\'']);
-        own.strip_prefix("wght").map(|own| own.trim_matches(['"', '\'', ' ']).to_owned())
+        own.strip_prefix("wght")
+            .map(|own| own.trim_matches(['"', '\'', ' ']).to_owned())
     });
     [
         style.get("font-family").to_owned(),
@@ -99,9 +100,15 @@ fn drawn(studio: &Studio, family: &str, is_italic: bool, size: f64, weights: &[f
         ..Wish::default()
     };
     let measured = tops.iter().filter_map(|top| {
-        let taken = view.picture(&Subject::Alone(vec![(*top).into()]), &wish, &Look::default());
+        let taken = view.picture(
+            &Subject::Alone(vec![(*top).into()]),
+            &wish,
+            &Look::default(),
+        );
         let own = Pixels::of(&taken.ok()?.image).ok()?;
-        thickness(own.width, 0..own.height, |x, y| f64::from(own.at(x, y)[3]) / 255.0)
+        thickness(own.width, 0..own.height, |x, y| {
+            f64::from(own.at(x, y)[3]) / 255.0
+        })
     });
     measured.collect()
 }
@@ -115,7 +122,9 @@ fn weight(weight: f64, wanted: f64, usual: f64, more: f64) -> Option<f64> {
         return None;
     }
     let own = weight + (wanted - usual) / step * MORE;
-    let own = own.clamp(weight - 200.0, weight + 300.0).clamp(100.0, 900.0);
+    let own = own
+        .clamp(weight - 200.0, weight + 300.0)
+        .clamp(100.0, 900.0);
     Some((own / 10.0).round() * 10.0)
 }
 
@@ -148,7 +157,9 @@ impl Maker<'_> {
         (0..samples.len())
             .map(|at| {
                 let rows = at * high..(at + 1) * high;
-                thickness(own.width, rows, |x, y| 1.0 - f64::from(own.at(x, y)[1]) / 255.0)
+                thickness(own.width, rows, |x, y| {
+                    1.0 - f64::from(own.at(x, y)[1]) / 255.0
+                })
             })
             .collect()
     }
@@ -171,7 +182,10 @@ impl Maker<'_> {
         for (cut, sizes) in sizes {
             let size = sizes.into_iter().max_by_key(|(_, count)| *count);
             #[expect(clippy::cast_precision_loss, reason = "a size in pixels")]
-            cuts.extend(size.filter(|(own, _)| *own > 0).map(|(own, _)| (cut, own as f64)));
+            cuts.extend(
+                size.filter(|(own, _)| *own > 0)
+                    .map(|(own, _)| (cut, own as f64)),
+            );
         }
         cuts.truncate(MOST);
         let theirs = self.theirs(&cuts, texts);
@@ -182,7 +196,13 @@ impl Maker<'_> {
             let (family, _) = self.family(&own.style);
             let usual: f64 = cut[1].parse().unwrap_or(400.0);
             let is_italic = !matches!(cut[2].as_str(), "normal" | "");
-            let ours = drawn(self.studio, &family.name, is_italic, size, &[usual, usual + MORE]);
+            let ours = drawn(
+                self.studio,
+                &family.name,
+                is_italic,
+                size,
+                &[usual, usual + MORE],
+            );
             if let [first, second] = ours[..]
                 && let Some(heavy) = weight(usual, wanted, first, second)
             {

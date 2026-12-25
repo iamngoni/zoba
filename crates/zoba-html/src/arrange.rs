@@ -290,7 +290,12 @@ fn planned(kids: Vec<Layer>, rect: &Rect, hint: &Hint) -> (Plan, Vec<Layer>) {
 /// Where both of two boxes are, if one can see that they lie over each other.
 fn common(a: &Rect, b: &Rect) -> Option<Rect> {
     let (x, y) = (a.x.max(b.x), a.y.max(b.y));
-    let both = Rect::new(x, y, a.right().min(b.right()) - x, a.bottom().min(b.bottom()) - y);
+    let both = Rect::new(
+        x,
+        y,
+        a.right().min(b.right()) - x,
+        a.bottom().min(b.bottom()) - y,
+    );
     (both.w > SLIM && both.h > SLIM).then_some(both)
 }
 
@@ -382,7 +387,11 @@ fn crossings(kids: &[Layer]) -> Vec<Crossing> {
             };
             let size = |at: usize| kids[at].rect.w * kids[at].rect.h;
             let smaller = if size(a) < size(b) { a + 1 } else { b + 1 };
-            let (below, above) = if is_over { (a + 1, b + 1) } else { (b + 1, a + 1) };
+            let (below, above) = if is_over {
+                (a + 1, b + 1)
+            } else {
+                (b + 1, a + 1)
+            };
             all.push(Crossing {
                 below,
                 above,
@@ -415,7 +424,10 @@ fn lifted(kids: &[Layer], over: &[Crossing]) -> Vec<usize> {
         let places = place(own.below).zip(place(own.above));
         places.is_some_and(|(below, above)| above < below)
     };
-    over.iter().filter(is_wrong).map(|own| own.smaller).collect()
+    over.iter()
+        .filter(is_wrong)
+        .map(|own| own.smaller)
+        .collect()
 }
 
 /// The layers that were placed, without the boxes that only came from that.
@@ -447,7 +459,11 @@ fn place(one: &Layer, kids: &[Layer]) -> usize {
             None => {}
         }
     }
-    if least <= most { usual.clamp(least, most) } else { usual }
+    if least <= most {
+        usual.clamp(least, most)
+    } else {
+        usual
+    }
 }
 
 /// A turned layer in a box that is as large as if it wasn't turned, because
@@ -591,7 +607,9 @@ fn line(
         let most = gaps.iter().copied().fold(f64::MIN, f64::max);
         let mut groups: Vec<Vec<Layer>> = Vec::new();
         for (at, kid) in kids.into_iter().enumerate() {
-            let is_apart = at.checked_sub(1).is_none_or(|before| near(gaps[before], most));
+            let is_apart = at
+                .checked_sub(1)
+                .is_none_or(|before| near(gaps[before], most));
             match groups.last_mut() {
                 Some(group) if !is_apart => group.push(kid),
                 _ => groups.push(vec![kid]),
@@ -605,7 +623,10 @@ fn line(
                 }
                 let (rect, paint) = (around(&group), painted(&group));
                 let align = hint.align;
-                let hint = Hint { align, ..Hint::default() };
+                let hint = Hint {
+                    align,
+                    ..Hint::default()
+                };
                 let (plan, kids) = line_or_free(group, axis, &rect, &hint);
                 Layer {
                     rect,
@@ -624,7 +645,10 @@ fn line(
     let mut padding = [0.0; 4];
     axis.put(&mut padding, along);
     axis.other().put(&mut padding, across);
-    let is_spread = matches!(justify, Justify::Between | Justify::Around | Justify::Evenly);
+    let is_spread = matches!(
+        justify,
+        Justify::Between | Justify::Around | Justify::Evenly
+    );
     let gap = if is_spread { 0.0 } else { gap };
     let plan = Plan {
         way: match axis {
@@ -734,7 +758,11 @@ fn justified(
     }
     // What is left at the end of something as large as its content is space
     // around that. In something larger it is only what is left.
-    let after = if is_given && trail > told.1 { told.1 } else { trail };
+    let after = if is_given && trail > told.1 {
+        told.1
+    } else {
+        trail
+    };
     (Justify::Start, (lead.max(0.0), after.max(0.0)))
 }
 
@@ -752,8 +780,16 @@ fn aligned(
     let told = other.sides(hint.padding);
     // Space that nothing reaches into counts, unless something does.
     let space = (
-        if first < told.0 - NEAR { first.max(0.0) } else { told.0 },
-        if last < told.1 - NEAR { last.max(0.0) } else { told.1 },
+        if first < told.0 - NEAR {
+            first.max(0.0)
+        } else {
+            told.0
+        },
+        if last < told.1 - NEAR {
+            last.max(0.0)
+        } else {
+            told.1
+        },
     );
     let (from, to) = (start + space.0, end - space.1);
     let place = |kid: &Layer| (other.start(&kid.rect) - from, to - other.end(&kid.rect));
@@ -845,9 +881,12 @@ fn held(kid: Layer, axis: Axis, (from, to): (f64, f64)) -> Layer {
 fn wrapped(kids: &[Layer], frame: &Rect, hint: &Hint) -> Option<Plan> {
     let mut lines: Vec<Vec<&Layer>> = Vec::new();
     for kid in kids {
-        let is_next = lines.last().and_then(|line| line.last()).is_some_and(|before| {
-            kid.rect.x >= before.rect.right() - NEAR && kid.rect.y < before.rect.bottom()
-        });
+        let is_next = lines
+            .last()
+            .and_then(|line| line.last())
+            .is_some_and(|before| {
+                kid.rect.x >= before.rect.right() - NEAR && kid.rect.y < before.rect.bottom()
+            });
         match lines.last_mut() {
             Some(line) if is_next => line.push(kid),
             _ => lines.push(vec![kid]),
@@ -859,9 +898,15 @@ fn wrapped(kids: &[Layer], frame: &Rect, hint: &Hint) -> Option<Plan> {
     let mut across = Vec::new();
     let mut tops = Vec::new();
     for line in &lines {
-        across.extend(line.windows(2).map(|two| two[1].rect.x - two[0].rect.right()));
+        across.extend(
+            line.windows(2)
+                .map(|two| two[1].rect.x - two[0].rect.right()),
+        );
         let top = line.iter().map(|own| own.rect.y).fold(f64::MAX, f64::min);
-        let bottom = line.iter().map(|own| own.rect.bottom()).fold(f64::MIN, f64::max);
+        let bottom = line
+            .iter()
+            .map(|own| own.rect.bottom())
+            .fold(f64::MIN, f64::max);
         tops.push((top, bottom));
     }
     let down: Vec<f64> = tops.windows(2).map(|two| two[1].0 - two[0].1).collect();
@@ -892,7 +937,11 @@ fn wrapped(kids: &[Layer], frame: &Rect, hint: &Hint) -> Option<Plan> {
         gap: (nice(mean(&down), down.len()), nice(mean(&across), 1)),
         padding: [first, told[1], last, told[3]].map(|own| nice(own.max(0.0), 1)),
         justify,
-        align: if in_middle { Align::Center } else { Align::Start },
+        align: if in_middle {
+            Align::Center
+        } else {
+            Align::Start
+        },
         wraps: true,
     })
 }
@@ -972,12 +1021,18 @@ fn grid(
     let row_gap = nice(row_gap, rows.len());
     let first = tops.first().copied().filter(|own| *own < f64::MAX)? - frame.y;
     let last = frame.bottom() - bottoms.iter().copied().fold(f64::MIN, f64::max);
-    let last = if hint.h == Side::Hug { last } else { hint.padding[2].min(last) };
+    let last = if hint.h == Side::Hug {
+        last
+    } else {
+        hint.padding[2].min(last)
+    };
     let mut padding = hint.padding;
     (padding[0], padding[2]) = (first.max(0.0), last.max(0.0));
     let centered = |kid: &Layer| {
         let middle = kid.rect.x + kid.rect.w / 2.0;
-        starts.iter().any(|(from, to)| near(middle, f64::midpoint(*from, *to)))
+        starts
+            .iter()
+            .any(|(from, to)| near(middle, f64::midpoint(*from, *to)))
     };
     let fills = |kid: &Layer| {
         starts.iter().any(|own| near(own.0, kid.rect.x))
@@ -988,7 +1043,11 @@ fn grid(
         way: Way::Grid(columns.iter().map(|(track, _)| *track).collect()),
         gap: (row_gap, nice(gap, columns.len())),
         padding: padding.map(|own| nice(own, 1)),
-        justify: if is_middle { Justify::Center } else { Justify::Start },
+        justify: if is_middle {
+            Justify::Center
+        } else {
+            Justify::Start
+        },
         align: hint.align.unwrap_or_default(),
         wraps: false,
     })

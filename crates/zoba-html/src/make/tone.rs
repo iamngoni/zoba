@@ -115,7 +115,8 @@ impl Tone {
     fn mixed(&self, own: [f32; 3]) -> [f32; 3] {
         self.0.iter().fold(own, |[r, g, b], step| {
             step.map(|[red, green, blue, more]| {
-                red.mul_add(r, green.mul_add(g, blue.mul_add(b, more))).clamp(0.0, 1.0)
+                red.mul_add(r, green.mul_add(g, blue.mul_add(b, more)))
+                    .clamp(0.0, 1.0)
             })
         })
     }
@@ -244,7 +245,12 @@ fn paint(
             if let Some(own) = keys.get_mut("color") {
                 dyed(own, color);
             }
-            for stop in keys.get_mut("stops").and_then(Json::as_array_mut).into_iter().flatten() {
+            for stop in keys
+                .get_mut("stops")
+                .and_then(Json::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
                 if let Some(own) = stop.get_mut(0) {
                     dyed(own, color);
                 }
@@ -278,7 +284,9 @@ impl Maker<'_> {
                     recolor(run, &mut color, &mut asset);
                 }
             }
-            What::Holds(kids) => kids.iter_mut().for_each(|kid| self.toned(kid, tone, filter)),
+            What::Holds(kids) => kids
+                .iter_mut()
+                .for_each(|kid| self.toned(kid, tone, filter)),
             What::Box | What::Layer => {}
         }
     }
@@ -289,20 +297,26 @@ impl Maker<'_> {
         if let Some(known) = self.toned.get(&key) {
             return known.clone();
         }
-        let made = self.assets.iter().find(|own| own.id.as_str() == id).and_then(|own| {
-            let name = own.id.name();
-            let mut asset = match &own.data {
-                AssetData::Text(text) => {
-                    let text = tone.drawing(text, own.natural()?)?;
-                    Asset::text(&format!("{name}.svg"), "image/svg+xml", &text)
-                }
-                AssetData::Bytes(bytes) => Asset::from_picture(name, tone.picture(bytes)?).ok()?,
-                _ => return None,
-            };
-            asset.size = asset.size.or(own.size);
-            asset.extra.clone_from(&own.extra);
-            Some(asset)
-        });
+        let made = self
+            .assets
+            .iter()
+            .find(|own| own.id.as_str() == id)
+            .and_then(|own| {
+                let name = own.id.name();
+                let mut asset = match &own.data {
+                    AssetData::Text(text) => {
+                        let text = tone.drawing(text, own.natural()?)?;
+                        Asset::text(&format!("{name}.svg"), "image/svg+xml", &text)
+                    }
+                    AssetData::Bytes(bytes) => {
+                        Asset::from_picture(name, tone.picture(bytes)?).ok()?
+                    }
+                    _ => return None,
+                };
+                asset.size = asset.size.or(own.size);
+                asset.extra.clone_from(&own.extra);
+                Some(asset)
+            });
         let made = made.map(|own| self.keep(own));
         if made.is_none() {
             self.note("a filter on a picture");

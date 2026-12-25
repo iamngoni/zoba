@@ -61,7 +61,13 @@ impl<'a> Drawn<'a> {
             if is("title") {
                 continue;
             }
-            let own = [" fill=", " stroke=", " stroke-width=", " opacity=", " transform="];
+            let own = [
+                " fill=",
+                " stroke=",
+                " stroke-width=",
+                " opacity=",
+                " transform=",
+            ];
             is_even &= !own.iter().any(|name| tag.contains(name));
             match (attribute(tag, "d").filter(|_| is("path")), &mut paths) {
                 (Some(path), Some(all)) => all.push(path),
@@ -129,8 +135,12 @@ pub(super) fn known(own: &Element, svg: &str) -> Option<JsonMap> {
     let drawn = Drawn::read(svg).filter(|own| own.is_even)?;
     let color = drawn.color()?;
     let found = told(own).map(|(pack, name)| {
-        let line = drawn.line().filter(|_| matches!(pack, Pack::Lucide | Pack::Feather));
-        let said = own.attribute("data-weight").and_then(|own| own.parse().ok());
+        let line = drawn
+            .line()
+            .filter(|_| matches!(pack, Pack::Lucide | Pack::Feather));
+        let said = own
+            .attribute("data-weight")
+            .and_then(|own| own.parse().ok());
         (pack, Cow::from(name), line.map(icon_weight).or(said))
     });
     let (pack, name, weight) = found.or_else(|| {

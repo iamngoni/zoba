@@ -67,10 +67,7 @@ pub(crate) fn address(text: &str) -> Option<&str> {
 pub(crate) fn refit(mut paint: Json, inner: &Rect) -> Json {
     let place = |own: &Json| {
         let at = |axis: usize| own[axis].as_f64().unwrap_or(0.0);
-        json!([
-            inner.x + at(0) * inner.w,
-            inner.y + at(1) * inner.h
-        ])
+        json!([inner.x + at(0) * inner.w, inner.y + at(1) * inner.h])
     };
     for key in ["from", "to", "at"] {
         if let Some(own) = paint.get_mut(key) {
@@ -181,7 +178,13 @@ fn repeats(own: &str) -> (bool, bool) {
 fn shifted(inside: &str, size: (f64, f64), offset: (f64, f64)) -> String {
     let (w, h) = size;
     let mut copies = String::new();
-    let places = |offset: f64, size: f64| if offset > 0.0 { vec![offset, offset - size] } else { vec![0.0] };
+    let places = |offset: f64, size: f64| {
+        if offset > 0.0 {
+            vec![offset, offset - size]
+        } else {
+            vec![0.0]
+        }
+    };
     for y in places(offset.1, h) {
         for x in places(offset.0, w) {
             let _ = write!(copies, "<g transform=\"translate({x} {y})\">{inside}</g>");
@@ -196,7 +199,11 @@ fn shifted(inside: &str, size: (f64, f64), offset: (f64, f64)) -> String {
 /// How far a tile that starts at `at` reaches into the first one of a box.
 fn over(at: f64, size: f64) -> f64 {
     let own = at.rem_euclid(size);
-    if own < 0.02 || size - own < 0.02 { 0.0 } else { own }
+    if own < 0.02 || size - own < 0.02 {
+        0.0
+    } else {
+        own
+    }
 }
 
 /// A gradient as the inside of an SVG as large as one of its tiles. None for
@@ -430,7 +437,10 @@ impl Maker<'_> {
             strip.y = place.y.max(own.rect.y);
             strip.h = (place.bottom().min(own.rect.bottom()) - strip.y).max(0.0);
         }
-        let offset = (over(place.x - strip.x, size.0), over(place.y - strip.y, size.1));
+        let offset = (
+            over(place.x - strip.x, size.0),
+            over(place.y - strip.y, size.1),
+        );
         let Some(paint) = self.repeated(picture.as_ref(), &paint, size, offset) else {
             // What nothing else can be becomes a picture of the whole box.
             match self.shot(own, true) {
@@ -485,52 +495,52 @@ impl Maker<'_> {
 
 /// The border of an element, which may show something else than a colour.
 pub(super) fn border(own: &Element, shows: Option<Json>, lens: Lens) -> Vec<Json> {
-        let style = &own.style;
-        let widths = style.borders().map(|own| own * lens.scale);
-        if widths.iter().all(|own| *own <= 0.0) {
-            return Vec::new();
-        }
-        let image = style.get("border-image-source");
-        let shows = shows.or_else(|| css::gradient(image, (own.rect.w, own.rect.h)));
-        if let Some(paint) = shows {
-            return vec![json!({"paint": paint, "width": wide(widths)})];
-        }
-        let sides = crate::style::SIDES;
-        let mut borders: Vec<(Color, String, [f64; 4])> = Vec::new();
-        for (at, side) in sides.iter().enumerate() {
-            let color = style.color(&format!("border-{side}-color"));
-            let Some(color) = color.filter(|own| own.a > 0 && widths[at] > 0.0) else {
-                continue;
-            };
-            let kind = style.get(&format!("border-{side}-style")).to_owned();
-            let same = borders
-                .iter_mut()
-                .find(|(own, one, _)| *own == color && *one == kind);
-            if let Some((_, _, all)) = same {
-                all[at] = widths[at];
-            } else {
-                let mut all = [0.0; 4];
-                all[at] = widths[at];
-                borders.push((color, kind, all));
-            }
-        }
-        let one = |(color, kind, widths): (Color, String, [f64; 4])| {
-            let most = widths.into_iter().fold(0.0, f64::max);
-            let mut border = json!({"paint": color.to_string(), "width": wide(widths)});
-            match kind.as_str() {
-                "dashed" => {
-                    let dash = if most < 3.0 { most * 3.0 } else { most * 2.0 };
-                    border["dash"] = json!([number(dash), number(dash)]);
-                }
-                "dotted" => {
-                    border["dash"] = json!([0.1, number(most * 2.0)]);
-                    border["cap"] = json!("round");
-                }
-                _ => {}
-            }
-            border
+    let style = &own.style;
+    let widths = style.borders().map(|own| own * lens.scale);
+    if widths.iter().all(|own| *own <= 0.0) {
+        return Vec::new();
+    }
+    let image = style.get("border-image-source");
+    let shows = shows.or_else(|| css::gradient(image, (own.rect.w, own.rect.h)));
+    if let Some(paint) = shows {
+        return vec![json!({"paint": paint, "width": wide(widths)})];
+    }
+    let sides = crate::style::SIDES;
+    let mut borders: Vec<(Color, String, [f64; 4])> = Vec::new();
+    for (at, side) in sides.iter().enumerate() {
+        let color = style.color(&format!("border-{side}-color"));
+        let Some(color) = color.filter(|own| own.a > 0 && widths[at] > 0.0) else {
+            continue;
         };
-        borders.into_iter().map(one).collect()
+        let kind = style.get(&format!("border-{side}-style")).to_owned();
+        let same = borders
+            .iter_mut()
+            .find(|(own, one, _)| *own == color && *one == kind);
+        if let Some((_, _, all)) = same {
+            all[at] = widths[at];
+        } else {
+            let mut all = [0.0; 4];
+            all[at] = widths[at];
+            borders.push((color, kind, all));
+        }
+    }
+    let one = |(color, kind, widths): (Color, String, [f64; 4])| {
+        let most = widths.into_iter().fold(0.0, f64::max);
+        let mut border = json!({"paint": color.to_string(), "width": wide(widths)});
+        match kind.as_str() {
+            "dashed" => {
+                let dash = if most < 3.0 { most * 3.0 } else { most * 2.0 };
+                border["dash"] = json!([number(dash), number(dash)]);
+            }
+            "dotted" => {
+                border["dash"] = json!([0.1, number(most * 2.0)]);
+                border["cap"] = json!("round");
+            }
+            _ => {}
+        }
+        border
+    };
+    borders.into_iter().map(one).collect()
 }
 
 /// The widths of a border, as one number where they are the same.

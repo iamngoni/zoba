@@ -40,7 +40,11 @@ pub(crate) struct Family {
 impl Face {
     /// The one that most of a text is in, as the browser tells it.
     pub fn of(fonts: &Json) -> Option<Self> {
-        let count = |own: &&Json| own["glyphCount"].as_f64().map_or(0, |own| own.round() as i64);
+        let count = |own: &&Json| {
+            own["glyphCount"]
+                .as_f64()
+                .map_or(0, |own| own.round() as i64)
+        };
         let own = fonts.as_array()?.iter().max_by_key(count)?;
         let script = own["postScriptName"].as_str().unwrap_or_default();
         Some(Self {
@@ -94,8 +98,17 @@ fn plain(name: &str) -> String {
     let mut name = name.as_str();
     loop {
         let ends = [
-            " Variable", " VF", " Var", " var", "Variable", "VF", " Webfont", " Web", " Fallback",
-            "-Regular", " Regular",
+            " Variable",
+            " VF",
+            " Var",
+            " var",
+            "Variable",
+            "VF",
+            " Webfont",
+            " Web",
+            " Fallback",
+            "-Regular",
+            " Regular",
         ];
         let Some(own) = ends.iter().find_map(|end| name.strip_suffix(end)) else {
             break;
@@ -167,7 +180,9 @@ fn spaced(name: &str) -> String {
 /// The next best that is there, as a browser goes on in a list, or one of the
 /// same kind.
 fn instead(missing: &str, list: &str) -> String {
-    let others = list.split(',').map(|own| own.trim().trim_matches(['"', '\'']));
+    let others = list
+        .split(',')
+        .map(|own| own.trim().trim_matches(['"', '\'']));
     let next = others.filter(|own| !own.is_empty()).find_map(|own| {
         // Next.js makes one up that is only as wide as the real one.
         let is_made_up = own.contains("Fallback");

@@ -80,7 +80,11 @@ fn main() {
         found.count,
         found.assets.len(),
         start.elapsed(),
-        if found.is_same { "all in place" } else { "NOT ALL IN PLACE" }
+        if found.is_same {
+            "all in place"
+        } else {
+            "NOT ALL IN PLACE"
+        }
     );
     let mut kinds = BTreeMap::new();
     count(&found.layer, &mut kinds);
@@ -115,7 +119,11 @@ fn main() {
     .unwrap();
     let view = Views::new(&studio).settled(&doc, &[top], Duration::from_secs(10));
     // As sharp as the browser's, which are smaller for long pages.
-    #[expect(clippy::cast_precision_loss, clippy::cast_possible_truncation, reason = "a scale")]
+    #[expect(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        reason = "a scale"
+    )]
     let scale = (pixels.width as f64 / picture.area.w) as f32;
     let wish = Wish {
         scale: Some(scale),

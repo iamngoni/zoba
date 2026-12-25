@@ -131,9 +131,8 @@ impl Maker<'_> {
             let is_beside = style.number("outline-offset").abs() < 1.0;
             if let Some(color) = color.filter(|_| is_beside) {
                 let width = number(style.number("outline-width") * scale);
-                borders.push(
-                    json!({"paint": color.to_string(), "width": width, "align": "outside"}),
-                );
+                borders
+                    .push(json!({"paint": color.to_string(), "width": width, "align": "outside"}));
             }
         }
         self.filters(style, scale, &mut effects);

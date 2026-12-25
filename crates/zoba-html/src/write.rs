@@ -62,7 +62,11 @@ pub(crate) fn json(own: &Layer, holder: Option<&Layer>, is_light: bool) -> Json 
         (across, down) => set("span", json!([across.max(1), down])),
     }
     if let Some(plan) = &own.plan {
-        layout(plan, own.kids.iter().filter(|kid| !kid.is_free).count(), &mut set);
+        layout(
+            plan,
+            own.kids.iter().filter(|kid| !kid.is_free).count(),
+            &mut set,
+        );
     }
     if let Some(words) = &own.words {
         letters(words, &mut set);
@@ -88,7 +92,10 @@ pub(crate) fn json(own: &Layer, holder: Option<&Layer>, is_light: bool) -> Json 
 
 /// Where a layer is that no layout places.
 fn place(own: &Layer, holder: &Layer) -> Vec<(&'static str, Json)> {
-    let is_loose = holder.plan.as_ref().is_none_or(|plan| plan.way == Way::Free);
+    let is_loose = holder
+        .plan
+        .as_ref()
+        .is_none_or(|plan| plan.way == Way::Free);
     if !own.is_free && !is_loose {
         return Vec::new();
     }

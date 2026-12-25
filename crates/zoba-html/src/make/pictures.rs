@@ -58,9 +58,10 @@ fn called(address: &str) -> String {
         return "picture".to_owned();
     }
     // Some addresses only pass on another one: `/_next/image?url=%2Fcat.png`.
-    let inner = address
-        .split(['?', '&'])
-        .find_map(|part| part.strip_prefix("url=").or_else(|| part.strip_prefix("src=")));
+    let inner = address.split(['?', '&']).find_map(|part| {
+        part.strip_prefix("url=")
+            .or_else(|| part.strip_prefix("src="))
+    });
     let own = decoded(inner.unwrap_or(address));
     let path = own.split(['?', '#']).next().unwrap_or_default();
     let file = path.trim_end_matches('/').rsplit('/').next();
@@ -239,7 +240,14 @@ impl Maker<'_> {
         let asset = Asset::from_picture(&own.tag, lighten(file, SIDE * 2)).ok()?;
         let paint = json!({"paint": "image", "asset": self.keep(asset), "fit": "stretch"});
         let part = part.moved(own.rect.x, own.rect.y);
-        Some((paint, if same(&part, &own.rect) { own.rect } else { part }))
+        Some((
+            paint,
+            if same(&part, &own.rect) {
+                own.rect
+            } else {
+                part
+            },
+        ))
     }
 
     /// Something that only a picture shows as it is.
@@ -335,7 +343,10 @@ impl Maker<'_> {
             let asset = self.keep(asset);
             let mut inner = Piece::default();
             inner.set("type", "rect");
-            inner.set("fill", json!({"paint": "image", "asset": asset, "fit": "contain"}));
+            inner.set(
+                "fill",
+                json!({"paint": "image", "asset": asset, "fit": "contain"}),
+            );
             inner
         } else {
             let mut inner = Piece::default();
@@ -368,7 +379,9 @@ impl Maker<'_> {
     pub(super) fn stencil(&mut self, own: &Element, lens: Lens, piece: &mut Piece) -> bool {
         self.stenciled(own, lens)
             .map(|(keys, place)| {
-                piece.keys.retain(|key, _| matches!(key.as_str(), "opacity" | "blend"));
+                piece
+                    .keys
+                    .retain(|key, _| matches!(key.as_str(), "opacity" | "blend"));
                 piece.keys.extend(keys);
                 piece.what = What::Layer;
                 piece.rect = place;
@@ -385,7 +398,9 @@ impl Maker<'_> {
             && !own.extra.shot
             && matches!(style.get("background-image"), "" | "none")
             && style.borders().iter().all(|own| *own <= 0.0);
-        let color = style.color("background-color").filter(|own| own.a > 0 && is_empty)?;
+        let color = style
+            .color("background-color")
+            .filter(|own| own.a > 0 && is_empty)?;
         let address = paint::address(style.get("mask-image"))?.to_owned();
         let (asset, natural) = self.asset(&address)?;
         let svg = self.text_of(&asset)?;
@@ -416,7 +431,11 @@ impl Maker<'_> {
         for key in ["name", "w", "h"] {
             keys.shift_remove(key);
         }
-        recolor(&mut keys, &mut |before| as_solid(color, before), &mut |_| None);
+        recolor(
+            &mut keys,
+            &mut |before| as_solid(color, before),
+            &mut |_| None,
+        );
         Some((keys, place))
     }
 
@@ -426,9 +445,8 @@ impl Maker<'_> {
         let until = Instant::now() + PATIENCE;
         loop {
             let before = fonts.version();
-            let read = |artist: &mut zoba_draw::Artist| {
-                layers_of(svg.as_bytes(), Some(room), artist)
-            };
+            let read =
+                |artist: &mut zoba_draw::Artist| layers_of(svg.as_bytes(), Some(room), artist);
             let drawing = self.studio.draw(read).ok()?;
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() || !fonts.is_coming(drawing.families()) {
