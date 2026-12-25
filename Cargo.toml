@@ -25,6 +25,7 @@ zoba-pen = { path = "crates/zoba-pen" }
 zoba-script = { path = "crates/zoba-script" }
 zoba-view = { path = "crates/zoba-view" }
 zoba-web = { path = "crates/zoba-web" }
+zoba-windows = { path = "crates/zoba-windows" }
 
 base64 = "0.22"
 clap = { version = "4.6", features = ["derive"] }
@@ -60,6 +61,8 @@ thiserror = "2"
 tokio = { version = "1.55", features = ["io-std", "io-util", "rt"] }
 unicode-segmentation = "1"
 ureq = "3"
+# The version skia-safe has in its functions.
+windows = "0.101"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
