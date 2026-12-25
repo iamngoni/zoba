@@ -309,7 +309,7 @@ fn shortcuts() -> Vec<Shortcut> {
     for (key, action) in own_shortcuts() {
         let place = match key {
             "cmd-shift-r" | "cmd-r" | "cmd-alt-c" | "cmd-alt-v" | "shift-i" => Some(LAYERS),
-            "cmd-z" | "cmd-shift-z" | "cmd-c" | "cmd-x" | "cmd-v" | "cmd-shift-v"
+            "cmd-z" | "cmd-shift-z" | "ctrl-y" | "cmd-c" | "cmd-x" | "cmd-v" | "cmd-shift-v"
             | "cmd-shift-c" => Some(PAGE),
             _ => None,
         };
@@ -357,6 +357,10 @@ fn own_shortcuts() -> Vec<(&'static str, Box<dyn Action>)> {
         // Elsewhere the desktop has keys of its own for that.
         all.push(("cmd-m", Box::new(Minimize)));
         all.push(("cmd-h", Box::new(HideZoba)));
+    }
+    if cfg!(windows) {
+        // What most programs there have, next to the other.
+        all.push(("ctrl-y", Box::new(Redo)));
     }
     all
 }

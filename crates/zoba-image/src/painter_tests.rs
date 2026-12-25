@@ -166,7 +166,7 @@ fn a_painter_gets_the_picture_to_go_on_from() {
     );
     home.paint(Painter::Antigravity, &change).unwrap();
     let path = format!("{}/picture.png", home.has("desk").trim());
-    assert!(home.has("args").contains(&format!("the picture {path}.")));
+    assert!(args().contains(&format!("the picture {path}.")));
 }
 
 #[test]

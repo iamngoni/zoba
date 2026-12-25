@@ -31,7 +31,7 @@ fn app(program: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
 
 /// Where apps are that somebody installed only for themselves.
 fn installed() -> Option<PathBuf> {
-    let own = folder(Folder::LocalAppData).ok()?;
+    let own = folder(Folder::LocalAppData)?;
     Some(own.join(r"Programs\Zoba"))
 }
 
