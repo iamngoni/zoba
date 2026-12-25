@@ -26,6 +26,10 @@ pub(crate) fn browser(folders: &[PathBuf]) -> Option<(&'static str, PathBuf)> {
     })
 }
 
+/// Where Chromium is in a folder with programs.
+#[cfg(test)]
+pub(crate) const CHROMIUM: &str = KNOWN[1].1;
+
 #[cfg(test)]
 #[path = "find_tests.rs"]
 mod tests;

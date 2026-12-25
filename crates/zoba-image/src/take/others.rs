@@ -8,16 +8,18 @@
 
 //! Writes pictures again where the system has no program for that.
 
-use skia_safe::{Data, Image};
-use zoba_draw::Format;
+use zoba_draw::{Format, opened};
 
 use super::super::{CantTake, MOST};
 use crate::Pixels;
 
+/// What to do with a picture that can't be read.
+pub const INSTEAD: &str = "Save it as a PNG or a JPEG";
+
 /// Writes a picture again: as the kind with this ending, or else as a PNG, and
 /// no larger than anybody will see.
 pub fn again(bytes: &[u8], ending: Option<&str>, is_large: bool) -> Result<Vec<u8>, CantTake> {
-    let Some(image) = Image::from_encoded(Data::new_copy(bytes)) else {
+    let Some(image) = opened(bytes) else {
         return Err(kind_of(bytes).map_or(CantTake::Unknown, CantTake::Kind));
     };
     let picture = Pixels::of(&image)?;

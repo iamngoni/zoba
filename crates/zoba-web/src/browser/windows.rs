@@ -6,28 +6,49 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! Starts and ends browsers on Windows, which Zoba can't do yet.
+//! Starts and ends browsers on Windows.
 
 use std::{
-    io,
+    ffi::OsString,
+    io::{self, PipeReader, PipeWriter},
     path::Path,
-    process::{Child, ChildStdin, ChildStdout},
+    process::{Child, Command as Program, Stdio},
 };
 
+use zoba_windows::{Job, hand_on};
+
+use super::{CACHE, HOW};
+
 /// A browser and its helpers.
-pub(super) type Id = u32;
+pub(super) type Id = Job;
 
-/// Starts it.
-pub(super) fn spawn(_: &Path, _: &Path) -> io::Result<(Child, ChildStdin, ChildStdout)> {
-    Err(io::Error::other(
-        "Zoba can't start a browser on Windows yet",
-    ))
-}
-
-/// The group that a browser and its helpers are in.
-pub(super) const fn group_of(_: &Child) -> Option<Id> {
-    None
+/// Starts it. It is told the numbers of its ends of two pipes, which it is
+/// given when it starts.
+pub(super) fn spawn(
+    program: &Path,
+    profile: &Path,
+) -> io::Result<(Child, Id, PipeWriter, PipeReader)> {
+    let (its_in, to) = io::pipe()?;
+    let (from, its_out) = io::pipe()?;
+    let [reads, writes] = [hand_on(&its_in)?, hand_on(&its_out)?];
+    let mut own = OsString::from("--user-data-dir=");
+    own.push(profile);
+    let mut command = Program::new(program);
+    command
+        .args(HOW)
+        .arg(format!("--remote-debugging-io-pipes={reads},{writes}"))
+        .arg(format!("--disk-cache-size={CACHE}"))
+        .arg(own)
+        .arg("about:blank")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let (child, job) = Job::start(&mut command)?;
+    // Ours of its ends close here, so that it hears when Zoba is gone.
+    Ok((child, job, to, from))
 }
 
 /// Ends all of them at once.
-pub(super) const fn end(_: Id) {}
+pub(super) fn end(id: &Id) {
+    id.end();
+}

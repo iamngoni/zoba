@@ -20,8 +20,8 @@ use rustix::process::{Pid, Signal, kill_process_group};
 
 use super::{CACHE, HOW};
 
-/// A browser and its helpers.
-pub(super) type Id = Pid;
+/// The group that a browser and its helpers are in.
+pub(super) struct Id(Option<Pid>);
 
 /// Starts it. It reads commands from its file 3 and writes to its file 4,
 /// which a shell gives it: ours are 0 and 1, and that is all that can be handed
@@ -29,7 +29,7 @@ pub(super) type Id = Pid;
 pub(super) fn spawn(
     program: &Path,
     profile: &Path,
-) -> io::Result<(Child, ChildStdin, ChildStdout)> {
+) -> io::Result<(Child, Id, ChildStdin, ChildStdout)> {
     const HAND_ON: &str = "exec \"$@\" 3<&0 4>&1 </dev/null >/dev/null 2>&1";
     let mut own = OsString::from("--user-data-dir=");
     own.push(profile);
@@ -49,15 +49,18 @@ pub(super) fn spawn(
         .spawn()?;
     let (to, from) = (child.stdin.take(), child.stdout.take());
     let missing = || io::Error::other("it has no pipe");
-    Ok((child, to.ok_or_else(missing)?, from.ok_or_else(missing)?))
-}
-
-/// The group that a browser and its helpers are in.
-pub(super) fn group_of(child: &Child) -> Option<Id> {
-    i32::try_from(child.id()).ok().and_then(Pid::from_raw)
+    let id = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
+    Ok((
+        child,
+        Id(id),
+        to.ok_or_else(missing)?,
+        from.ok_or_else(missing)?,
+    ))
 }
 
 /// Ends all of them at once.
-pub(super) fn end(id: Id) {
-    let _ = kill_process_group(id, Signal::KILL);
+pub(super) fn end(id: &Id) {
+    if let Some(id) = id.0 {
+        let _ = kill_process_group(id, Signal::KILL);
+    }
 }

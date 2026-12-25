@@ -202,9 +202,8 @@ impl Ways {
 
     /// Where a painter's program is.
     fn program(&self, painter: Painter) -> Option<PathBuf> {
-        let folders = env::split_paths(&self.path);
-        let mut paths = folders.map(|folder| folder.join(painter.program()));
-        paths.find(|path| path.is_file())
+        let folders: Vec<_> = env::split_paths(&self.path).collect();
+        system::find(painter.program(), &folders)
     }
 
     /// Whether a painter is installed.
@@ -236,7 +235,7 @@ impl Ways {
         fs::create_dir(&desk).map_err(failed)?;
         fs::create_dir(&notes).map_err(failed)?;
         // Some programs only know folders by their real name.
-        let desk = desk.canonicalize().map_err(failed)?;
+        let desk = system::real(&desk).map_err(failed)?;
         let given = task.picture().map(|picture| {
             let ending = imagesize::image_type(picture).map_or("png", ending);
             let path = desk.join(format!("picture.{ending}"));
@@ -244,6 +243,7 @@ impl Ways {
         });
         let given = given.transpose().map_err(failed)?;
         let words = task.words(painter, shape, given.as_deref());
+        let words = system::fitting(&program, words);
         let mut command = Command::new(program);
         match painter {
             Painter::Codex => {
@@ -323,12 +323,11 @@ fn run(
     let failed = |error: io::Error| CantPaint::Start(name, error.to_string());
     let [words, troubles] = ["words", "troubles"].map(|own| notes.join(own));
     // Whatever it starts itself belongs to the same group, and ends with it.
-    system::apart(&mut command);
-    let child = command
+    command
         .stdout(File::create(&words).map_err(failed)?)
-        .stderr(File::create(&troubles).map_err(failed)?)
-        .spawn();
-    let mut child = Running(child.map_err(failed)?);
+        .stderr(File::create(&troubles).map_err(failed)?);
+    let (child, family) = system::start(&mut command).map_err(failed)?;
+    let mut child = Running(child, family);
     let start = Instant::now();
     while child.0.try_wait().map_err(failed)?.is_none() {
         if stop.load(Ordering::Relaxed) {
@@ -350,13 +349,13 @@ fn run(
 }
 
 /// A program that doesn't outlive the one who waits for it.
-struct Running(Child);
+struct Running(Child, system::Family);
 
 impl Drop for Running {
     fn drop(&mut self) {
         // It may have left on its own.
         if let Ok(None) = self.0.try_wait() {
-            system::end(&mut self.0);
+            system::end(&self.1);
             drop(self.0.wait());
         }
     }

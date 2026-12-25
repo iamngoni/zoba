@@ -11,4 +11,4 @@
 #[path = "others.rs"]
 mod others;
 
-pub(super) use self::others::again;
+pub(super) use self::others::{INSTEAD, again};

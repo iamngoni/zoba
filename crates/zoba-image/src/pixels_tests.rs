@@ -41,6 +41,7 @@ fn what_one_sees_through_keeps_its_colours() {
     assert_eq!(read, faint);
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn other_kinds_are_read_by_the_mac() {
     let kept = tempfile::tempdir().unwrap();

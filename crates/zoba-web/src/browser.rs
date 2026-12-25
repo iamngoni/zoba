@@ -182,13 +182,13 @@ impl Running {
     fn start(name: &str, program: &Path, profile: &Path) -> Result<Self, CantBrowse> {
         let failed = |error: &dyn fmt::Display| CantBrowse::Start(name.into(), error.to_string());
         fs::create_dir_all(profile).map_err(|error| failed(&error))?;
-        let (mut child, to, from) =
+        let (mut child, id, to, from) =
             system::spawn(program, profile).map_err(|error| failed(&error))?;
         let wire = Wire::new(to, from).map_err(|error| failed(&error))?;
         // From here on it ends when this does, whatever goes wrong.
         let group = Group {
             wire: Arc::clone(&wire),
-            id: system::group_of(&child),
+            id,
         };
         // Its pipe says so too, but not when another program that was started
         // at the same moment holds on to it.
@@ -262,14 +262,14 @@ fn keep_in_place(wire: &Wire, open: &Mutex<HashMap<String, String>>, method: &st
 /// The browser and its helpers, which end with this.
 struct Group {
     wire: Arc<Wire>,
-    id: Option<system::Id>,
+    id: system::Id,
 }
 
 impl Group {
     /// Ends all of them at once, if they are still there.
     fn end(&self) {
-        if let Some(id) = self.id.filter(|_| !self.wire.is_over()) {
-            system::end(id);
+        if !self.wire.is_over() {
+            system::end(&self.id);
         }
     }
 

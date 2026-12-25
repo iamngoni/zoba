@@ -6,14 +6,45 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! Programs that end when Zoba wants it, on Windows.
+//! Programs that end with everything they have started, on Windows.
 
-use std::process::{Child, Command};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    process::{Child, Command},
+};
 
-/// Has a program be in a group of its own. Zoba can't do that on Windows yet.
-pub(super) const fn apart(_: &mut Command) {}
+use zoba_windows::{Job, plain};
 
-/// Ends a program, but not yet what it has started.
-pub(super) fn end(child: &mut Child) {
-    let _ = child.kill();
+pub(super) use zoba_windows::find;
+
+/// A program and what it starts.
+pub(super) type Family = Job;
+
+/// Starts a program without a window, together with what it starts.
+pub(super) fn start(command: &mut Command) -> io::Result<(Child, Family)> {
+    Job::start(command)
+}
+
+/// Ends all of them.
+pub(super) fn end(family: &Family) {
+    family.end();
+}
+
+/// The path a folder really has.
+pub(super) fn real(folder: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(folder).map(|path| plain(&path))
+}
+
+/// Words the way a program can be given them. What npm installs is a script,
+/// and those only take one line.
+pub(super) fn fitting(program: &Path, words: String) -> String {
+    let is_script = program
+        .extension()
+        .is_some_and(|own| own.eq_ignore_ascii_case("cmd") || own.eq_ignore_ascii_case("bat"));
+    if is_script {
+        words.lines().collect::<Vec<_>>().join(" ")
+    } else {
+        words
+    }
 }

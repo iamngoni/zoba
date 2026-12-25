@@ -37,7 +37,7 @@ pub enum CantTake {
     #[error("it isn't a picture Zoba can read")]
     Unknown,
     /// It is one, but nothing here can read that kind.
-    #[error("{0} pictures can't be read on this system yet. Save it as a PNG or a JPEG")]
+    #[error("{0} pictures can't be read here. {instead}", instead = system::INSTEAD)]
     Kind(&'static str),
     /// It is an SVG with a mistake in it.
     #[error("the SVG can't be read: {0}")]
