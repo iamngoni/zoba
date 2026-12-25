@@ -109,6 +109,8 @@ pub fn run() -> ExitCode {
                 prepare(&desk, cx);
                 drop(watch_fonts(&desk, tell.clone()));
                 find_ways(tell.clone());
+                #[cfg(target_os = "linux")]
+                crate::sampler::ask();
                 start(&desk, Some(door), Drawn::Live, (tell, told), cx);
                 if !is_behind {
                     cx.activate(true);

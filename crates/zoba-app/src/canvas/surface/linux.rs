@@ -6,10 +6,14 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! The surface on Linux.
+//! The surface on Linux: Vulkan draws it, or the processor where there is none.
 
+#[path = "linux/card.rs"]
+mod card;
 #[path = "others.rs"]
 mod others;
+#[path = "linux/vulkan.rs"]
+mod vulkan;
 
 use std::sync::Arc;
 
@@ -18,6 +22,7 @@ use zoba_file::Color;
 
 use super::{Painter, Shared};
 
+use self::card::Card;
 pub use self::others::{Pane, Surface};
 
 /// Stands for a hidden pointer. GPUI can't hide it here.

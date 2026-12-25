@@ -13,8 +13,10 @@
 #[cfg_attr(windows, path = "tabs/windows.rs")]
 mod system;
 
+#[cfg(not(target_os = "linux"))]
+use gpui_kit::MouseDownEvent;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, MouseButton, MouseDownEvent,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, MouseButton,
     ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
     div, prelude::FluentBuilder as _, px,
 };
@@ -55,7 +57,7 @@ impl Shell {
         } else {
             BEFORE_TABS
         };
-        div()
+        let bar = div()
             .id("tabs")
             .flex()
             .flex_none()
@@ -63,15 +65,18 @@ impl Shell {
             .pl(px(start))
             .bg(look.chrome)
             .border_b_1()
-            .border_color(look.line)
-            .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
-                if event.click_count > 1 {
-                    window.titlebar_double_click();
-                } else {
-                    window.start_window_move();
-                }
-            })
-            .children(system::before(&self.floats, cx))
+            .border_color(look.line);
+        #[cfg(target_os = "linux")]
+        let bar = system::hold(bar, window, cx);
+        #[cfg(not(target_os = "linux"))]
+        let bar = bar.on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+            if event.click_count > 1 {
+                window.titlebar_double_click();
+            } else {
+                window.start_window_move();
+            }
+        });
+        bar.children(system::before(&self.floats, cx))
             .children(tabs)
             .child(
                 div().flex().items_center().pl(px(8.0)).child(

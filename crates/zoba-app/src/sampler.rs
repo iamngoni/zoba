@@ -14,4 +14,6 @@
 #[cfg_attr(windows, path = "sampler/windows.rs")]
 mod system;
 
+#[cfg(target_os = "linux")]
+pub(crate) use self::system::ask;
 pub(crate) use self::system::{is_there, sample};

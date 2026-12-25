@@ -36,6 +36,21 @@ sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/Zoba.app/Contents/Resources/bin/zoba /usr/local/bin/zoba
 ```
 
+### Linux
+
+Zoba runs on Linux on x64, with Wayland and with X11. Download the `.tar.gz` from the same page, and then:
+
+```sh
+tar -xzf Zoba-*-linux-x64.tar.gz
+Zoba-*-linux-x64/install.sh
+```
+
+That puts the app and the `zoba` command in `~/.local`, for you alone. `install.sh --uninstall` takes them away again and leaves your designs. The canvas is drawn with Vulkan where there is a graphics card for it, and by the processor where there isn't.
+
+### Windows
+
+Zoba runs on Windows 10 and 11 on x64. Download the `-setup.exe` from the same page and open it. It installs Zoba for you alone, without an administrator, and the `zoba` command works in every terminal opened after that. The installer isn't signed yet, so Windows may ask whether you trust it: choose *More info* and then *Run anyway*. Taking Zoba off in the settings leaves your designs.
+
 ## Connect your agents
 
 ```sh
@@ -76,7 +91,7 @@ zoba export poster.zob Poster --to poster.png
 
 Found a bug or missing something? [Open an issue](https://github.com/iamngoni/zoba/issues). Pull requests are welcome too; for anything big, open an issue first so we can agree on it.
 
-To build Zoba you need [Rust](https://rustup.rs) and Xcode's command line tools:
+To build Zoba you need [Rust](https://rustup.rs), and Xcode's command line tools on a Mac:
 
 ```sh
 git clone https://github.com/iamngoni/zoba.git
@@ -85,6 +100,15 @@ cargo run -p zoba-app
 ```
 
 `tools/bundle.sh --install` builds the whole app and puts it in Applications.
+
+On Ubuntu or Debian it needs these packages instead, and `tools/bundle-linux.sh --install` does the same there:
+
+```sh
+sudo apt install clang cmake pkg-config libfontconfig-dev libfreetype-dev libssl-dev \
+  libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers
+```
+
+On Windows it needs [Visual Studio's build tools](https://visualstudio.microsoft.com/downloads/) for C++, and `tools/bundle-windows.ps1` makes the installer.
 
 Before you open a pull request, make sure these pass:
 

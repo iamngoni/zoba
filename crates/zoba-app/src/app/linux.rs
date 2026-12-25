@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui_kit::WindowBackgroundAppearance;
+use notify_rust::Notification;
 
 /// Whether a Zoba that is started twice hands its files to the first.
 pub(super) const HANDS_OVER: bool = true;
@@ -27,9 +28,25 @@ pub(super) const fn is_active() -> bool {
     true
 }
 
-/// Tells the user something before there is a window. It is in the terminal
-/// already, and there is no box for it yet.
-pub(super) const fn alert(_: &str, _: &str) {}
+/// Tells the user something before there is a window, in the desktop's own way.
+/// It is in the terminal already, for those who have one.
+pub(super) fn alert(title: &str, words: &str) {
+    let told = Notification::new()
+        .appname("Zoba")
+        .icon("zoba")
+        .summary(title)
+        .body(&plain(words))
+        .show();
+    if let Err(error) = told {
+        eprintln!("the desktop can't show that: {error}");
+    }
+}
+
+/// Desktops take some of these for marks.
+fn plain(words: &str) -> String {
+    let words = words.replace('&', "&amp;");
+    words.replace('<', "&lt;").replace('>', "&gt;")
+}
 
 /// What is behind the panels.
 pub(super) const fn background() -> WindowBackgroundAppearance {
@@ -51,3 +68,7 @@ pub(super) fn usual_folders(home: &Path) -> Vec<PathBuf> {
 pub(super) fn commands_beside(folder: &Path) -> Vec<PathBuf> {
     vec![folder.join("zoba")]
 }
+
+#[cfg(test)]
+#[path = "linux_tests.rs"]
+mod tests;

@@ -36,6 +36,7 @@ Nothing below `zoba-app` may depend on GPUI.
 `tools/bundle.sh` makes `Zoba.app` (`--debug`, `--install`), and `tools/icon.sh` its icon from
 `assets/icon/zoba.zob`.
 `tools/bundle-windows.ps1` makes the zip and the installer for Windows (`packaging/windows`).
+`tools/bundle-linux.sh` makes the download for Linux, with what is in `tools/linux`.
 `tools/package.sh` makes the download, and `.github/workflows/release.yml` publishes it for a `v*` tag.
 
 `site/` is zoba.dev: TanStack Start on a Cloudflare Worker, in strict TypeScript. In it, `npm run dev`,
