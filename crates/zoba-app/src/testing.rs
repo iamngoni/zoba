@@ -34,6 +34,21 @@ use crate::board::Board;
 
 pub(crate) use self::system::text_system;
 
+/// Keys as a Mac has them, one after the other, the way this system has them.
+pub(crate) fn here(keys: &str) -> String {
+    let own: Vec<String> = keys.split(' ').map(crate::keys::typed).collect();
+    own.join(" ")
+}
+
+/// The key that is held for shortcuts.
+pub(crate) const COMMAND: Modifiers = Modifiers {
+    platform: cfg!(target_os = "macos"),
+    control: cfg!(not(target_os = "macos")),
+    alt: false,
+    shift: false,
+    function: false,
+};
+
 /// One studio for all tests, because each has a thread for every core.
 static STUDIO: LazyLock<Studio> = LazyLock::new(|| Studio::with(Stock::default()).unwrap());
 

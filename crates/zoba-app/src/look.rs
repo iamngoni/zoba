@@ -179,7 +179,8 @@ impl Wanted {
     #[must_use]
     pub const fn title(self) -> &'static str {
         match self {
-            Self::System => "As the Mac",
+            Self::System if cfg!(target_os = "macos") => "As the Mac",
+            Self::System => "As the system",
             Self::Light => "Light",
             Self::Dark => "Dark",
         }

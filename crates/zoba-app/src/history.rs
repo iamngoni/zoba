@@ -63,7 +63,12 @@ actions!(
 
 /// Lets its key work.
 pub fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("cmd-enter", GoBack, Some("History"))]);
+    const GO: &str = if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    };
+    cx.bind_keys([KeyBinding::new(GO, GoBack, Some("History"))]);
 }
 
 /// What somebody wants to do about a change.

@@ -50,3 +50,10 @@ fn keys_have_the_names_the_hand_knows() {
     assert!(own.shift && own.command && own.space);
     assert!(!own.alt && !own.control);
 }
+
+#[test]
+#[cfg(not(target_os = "macos"))]
+fn ctrl_is_a_macs_command_as_well() {
+    let own = keys(Modifiers::control(), false);
+    assert!(own.command && own.control);
+}

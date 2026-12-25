@@ -20,8 +20,8 @@ mod system;
 use std::rc::Rc;
 
 use gpui_kit::{
-    Action, App, KeyBinding, KeyBindingContextPredicate, Menu as Bar, MenuItem, OsAction,
-    SystemMenuType, actions,
+    Action, App, KeyBinding, KeyBindingContextPredicate, Menu as Bar, MenuItem, Modifiers,
+    OsAction, SystemMenuType, actions,
 };
 use zoba_hand::{Act, Menu, Shape, Tool};
 
@@ -269,8 +269,15 @@ fn place(act: Act, key: &str) -> &'static str {
     }
 }
 
+/// Whether the key is held that shortcuts have: ⌘ on a Mac, and Ctrl elsewhere.
+#[must_use]
+pub const fn is_command(held: Modifiers) -> bool {
+    held.platform || cfg!(not(target_os = "macos")) && held.control
+}
+
 /// Whether a shortcut is one that could be typed as a letter.
 fn is_plain(key: &str) -> bool {
+    let key = typed(key);
     !key.contains("cmd-") && !key.contains("ctrl-")
 }
 
@@ -312,8 +319,8 @@ fn shortcuts() -> Vec<Shortcut> {
 }
 
 /// The shortcuts of what isn't in the hand's list.
-fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 32] {
-    [
+fn own_shortcuts() -> Vec<(&'static str, Box<dyn Action>)> {
+    let usual: [(&str, Box<dyn Action>); 30] = [
         ("cmd-z", Box::new(Undo)),
         ("cmd-shift-z", Box::new(Redo)),
         ("cmd-c", Box::new(Copy)),
@@ -343,10 +350,15 @@ fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 32] {
         ("ctrl-tab", Box::new(NextTab)),
         ("ctrl-shift-tab", Box::new(PreviousTab)),
         ("cmd-\\", Box::new(Panels)),
-        ("cmd-m", Box::new(Minimize)),
-        ("cmd-h", Box::new(HideZoba)),
         ("cmd-q", Box::new(Quit)),
-    ]
+    ];
+    let mut all = Vec::from(usual);
+    if cfg!(target_os = "macos") {
+        // Elsewhere the desktop has keys of its own for that.
+        all.push(("cmd-m", Box::new(Minimize)));
+        all.push(("cmd-h", Box::new(HideZoba)));
+    }
+    all
 }
 
 /// The shortcut of something that isn't in the hand's list, the way people
@@ -387,20 +399,7 @@ pub fn menus() -> Vec<Bar> {
     let line = || std::iter::once(MenuItem::separator());
     let tools = Kind::ALL.map(|kind| MenuItem::action(kind.title(), TakeFromMenu(kind)));
     vec![
-        bar(
-            "Zoba",
-            vec![
-                MenuItem::action("Settings…", Settings),
-                MenuItem::separator(),
-                MenuItem::os_submenu("Services", SystemMenuType::Services),
-                MenuItem::separator(),
-                MenuItem::action("Hide Zoba", HideZoba),
-                MenuItem::action("Hide Others", HideOthers),
-                MenuItem::action("Show All", ShowAllApps),
-                MenuItem::separator(),
-                MenuItem::action("Quit Zoba", Quit),
-            ],
-        ),
+        bar("Zoba", about_zoba()),
         bar(
             "File",
             vec![
@@ -493,6 +492,27 @@ pub fn menus() -> Vec<Bar> {
             ],
         ),
     ]
+}
+
+/// The menu that is about Zoba itself. Only a Mac hides whole programs, and has
+/// services.
+fn about_zoba() -> Vec<MenuItem> {
+    let mut all = vec![
+        MenuItem::action("Settings…", Settings),
+        MenuItem::separator(),
+    ];
+    if cfg!(target_os = "macos") {
+        all.extend([
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Hide Zoba", HideZoba),
+            MenuItem::action("Hide Others", HideOthers),
+            MenuItem::action("Show All", ShowAllApps),
+            MenuItem::separator(),
+        ]);
+    }
+    all.push(MenuItem::action("Quit Zoba", Quit));
+    all
 }
 
 fn bar(name: &'static str, items: Vec<MenuItem>) -> Bar {

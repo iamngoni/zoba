@@ -79,7 +79,12 @@ impl Mac {
 
     /// The Zoba that works for the agents here, by its number.
     fn server(&self) -> Option<String> {
-        let socket = Command::new("/usr/sbin/lsof")
+        let lsof = if cfg!(target_os = "macos") {
+            "/usr/sbin/lsof"
+        } else {
+            "lsof"
+        };
+        let socket = Command::new(lsof)
             .arg("-t")
             .arg(self.places().data.join("running"))
             .output()

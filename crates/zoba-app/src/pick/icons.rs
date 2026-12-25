@@ -148,9 +148,12 @@ impl Icons {
             "No icon is called that. Try what it stands for."
         } else if self.fonts.is_coming(icon_font(Pack::MaterialRounded)) {
             "Material's icons are on their way. They are fetched the first time."
-        } else {
+        } else if cfg!(target_os = "macos") {
             "Material's icons have to be fetched the first time, and that didn't work. Is this \
              Mac online?"
+        } else {
+            "Material's icons have to be fetched the first time, and that didn't work. Is this \
+             computer online?"
         }
     }
 

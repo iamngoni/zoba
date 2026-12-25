@@ -26,6 +26,13 @@ pub(crate) fn browser(folders: &[PathBuf]) -> Option<(&'static str, PathBuf)> {
     })
 }
 
+/// Where a browser is in a folder with programs, for tests that put one there.
+#[cfg(test)]
+pub(crate) fn place_of(name: &str) -> Option<&'static str> {
+    let own = KNOWN.iter().find(|(own, _)| *own == name);
+    own.map(|(_, program)| *program)
+}
+
 #[cfg(test)]
 #[path = "find_tests.rs"]
 mod tests;
