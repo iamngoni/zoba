@@ -230,7 +230,7 @@ impl<'a> Maker<'a> {
         if is_seen {
             ground = self.dress(own, lens, &mut piece);
         } else {
-            self.fade(style, &mut piece);
+            look::fade(style, &mut piece);
         }
         let (mut oval, over) = (ground.oval.take(), ground.over.take());
         let lettered = icons::lettered(own).filter(|_| is_seen);
@@ -261,6 +261,7 @@ impl<'a> Maker<'a> {
             piece.keys = keys;
             piece.what = What::Layer;
             piece.clips = false;
+            (piece.hint.w, piece.hint.h) = (Side::Is, Side::Is);
             true
         } else if let Some(svg) = &own.extra.svg {
             is_seen && self.svg(own, svg, lens, &mut piece)
@@ -352,7 +353,7 @@ impl<'a> Maker<'a> {
         if own.extra.value.is_some() {
             pieces.extend(self.field(own, lens));
             if own.extra.value.as_ref().is_some_and(|value| value.is_list) {
-                pieces.push(self.arrow(own, lens));
+                pieces.push(pictures::arrow(own, lens));
             }
             return pieces;
         }

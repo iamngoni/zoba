@@ -41,11 +41,14 @@ impl Painted {
         }
     }
 
+    pub fn mean(self) -> f64 {
+        self.sum / self.count.max(1.0)
+    }
+
     /// What is painted later lies on top. Of two that are in between each other
     /// it is the one that mostly comes later.
     pub fn is_after(self, other: Self) -> bool {
-        let mean = |own: Self| own.sum / own.count.max(1.0);
-        mean(self) > mean(other)
+        self.mean() > other.mean()
     }
 }
 

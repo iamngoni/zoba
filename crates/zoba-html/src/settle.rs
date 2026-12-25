@@ -74,58 +74,12 @@ pub(crate) fn settle(top: &mut Layer, studio: &Studio) -> bool {
         let mut texts = Vec::new();
         gather(top, &laid.node, &mut texts);
         let fits = studio.each(&texts, |artist, text| fit(artist, text));
-        if std::env::var_os("SETTLE").is_some() {
-            fn show(own: &Layer, node: &Node, deep: usize) {
-                eprintln!(
-                    "DEBUG {}{:?} w {:?} h {:?} want {:.0}x{:.0} is {:.0}x{:.0} at {:.0},{:.0} {}",
-                    "  ".repeat(deep),
-                    own.plan.as_ref().map(|p| (&p.way, p.align, p.justify)),
-                    own.w,
-                    own.h,
-                    own.rect.w,
-                    own.rect.h,
-                    node.rect.w,
-                    node.rect.h,
-                    node.rect.x,
-                    node.rect.y,
-                    own.name
-                );
-                for (own, node) in own.kids.iter().zip(&node.children) {
-                    show(own, node, deep + 1);
-                }
-            }
-            eprintln!("DEBUG round {round} before");
-            show(top, &laid.node, 0);
-        }
         let mut check = Check {
             is_strict: round >= STRICT,
             faults: fits.iter().filter(|own| **own != Fit::Same).count(),
         };
         bend(top, &mut fits.into_iter());
         check.frame(top, &laid.node, (true, true), (false, false));
-        if std::env::var_os("SETTLE").is_some() {
-            fn show(own: &Layer, node: &Node, deep: usize) {
-                eprintln!(
-                    "DEBUG {}{:?} w {:?} h {:?} want {:.0}x{:.0} is {:.0}x{:.0} at {:.0},{:.0} {}",
-                    "  ".repeat(deep),
-                    own.plan.as_ref().map(|p| (&p.way, p.align, p.justify)),
-                    own.w,
-                    own.h,
-                    own.rect.w,
-                    own.rect.h,
-                    node.rect.w,
-                    node.rect.h,
-                    node.rect.x,
-                    node.rect.y,
-                    own.name
-                );
-                for (own, node) in own.kids.iter().zip(&node.children) {
-                    show(own, node, deep + 1);
-                }
-            }
-            eprintln!("DEBUG round {round} faults {}", check.faults);
-            show(top, &laid.node, 0);
-        }
         if check.faults == 0 {
             return true;
         }
@@ -386,6 +340,67 @@ impl Plan {
     }
 }
 
+/// Whether everything in a frame is where it should be, given how large
+/// it all came out.
+fn has_places(own: &Layer, node: &Node) -> bool {
+    let Some(plan) = &own.plan else { return true };
+    let all = own.kids.iter().zip(&node.children);
+    let flow: Vec<(&Layer, &Node)> = all.filter(|(kid, _)| !kid.is_free).collect();
+    if plan.way == Way::Free || flow.is_empty() {
+        return true;
+    }
+    debug_assert!(node.children.iter().all(|kid| kid.free || flows(node, kid)));
+    let wanted = |kid: &Layer, axis: Axis| axis.start(&kid.rect) - axis.start(&own.rect);
+    let offs = |axis: Axis| flow.iter().map(move |(kid, node)| off(kid, node, axis));
+    let Some(axis) = plan.line().filter(|_| !plan.wraps) else {
+        return AXES.into_iter().all(|axis| {
+            let most: f64 = offs(axis).map(f64::abs).sum();
+            let most = most + off(own, node, axis).abs() + NEAR;
+            let is_near = |(kid, node): &(&Layer, &Node)| {
+                (axis.start(&node.rect) - wanted(kid, axis)).abs() <= most
+            };
+            flow.iter().all(is_near)
+        });
+    };
+    let rest = off(own, node, axis) - offs(axis).sum::<f64>();
+    #[expect(clippy::cast_precision_loss, reason = "a number of layers")]
+    let count = flow.len() as f64;
+    let (lead, between) = match plan.justify {
+        Justify::Start => (0.0, 0.0),
+        Justify::Center => (rest / 2.0, 0.0),
+        Justify::End => (rest, 0.0),
+        Justify::Between if flow.len() < 2 => (0.0, 0.0),
+        Justify::Between => (0.0, rest / (count - 1.0)),
+        Justify::Around => (rest / count / 2.0, rest / count),
+        Justify::Evenly => (rest / (count + 1.0), rest / (count + 1.0)),
+    };
+    let mut before: Option<(f64, f64)> = None;
+    for (kid, laid) in &flow {
+        let (start, is) = (wanted(kid, axis), axis.start(&laid.rect));
+        let should = match before {
+            None => start + lead,
+            Some((end, is_end)) => is_end + (start - end) + between,
+        };
+        if (is - should).abs() > NEAR {
+            return false;
+        }
+        before = Some((start + axis.size(&kid.rect), is + axis.size(&laid.rect)));
+        let across = axis.other();
+        let rest = off(own, node, across) - off(kid, laid, across);
+        let (shift, near) = match plan.align {
+            Align::Start | Align::Stretch => (0.0, NEAR),
+            Align::Center => (rest / 2.0, NEAR + 0.5),
+            Align::End => (rest, NEAR),
+            Align::Baseline => (0.0, NEAR + 1.0 + rest.abs()),
+        };
+        let should = wanted(kid, across) + shift;
+        if (across.start(&laid.rect) - should).abs() > near {
+            return false;
+        }
+    }
+    true
+}
+
 impl Check {
     /// Compares a frame and everything in it. `is_given` says whether its
     /// width and height are known without what is in it, and `is_stretched`
@@ -412,7 +427,7 @@ impl Check {
             }
         }
         self.sizes(own, node);
-        if !self.has_places(own, node) {
+        if !has_places(own, node) {
             self.faults += 1;
             let is_new = self.other_plan(own, node, is_given);
             if is_new {
@@ -515,67 +530,6 @@ impl Check {
                 }
             }
         }
-    }
-
-    /// Whether everything in a frame is where it should be, given how large
-    /// it all came out.
-    fn has_places(&self, own: &Layer, node: &Node) -> bool {
-        let Some(plan) = &own.plan else { return true };
-        let all = own.kids.iter().zip(&node.children);
-        let flow: Vec<(&Layer, &Node)> = all.filter(|(kid, _)| !kid.is_free).collect();
-        if plan.way == Way::Free || flow.is_empty() {
-            return true;
-        }
-        debug_assert!(node.children.iter().all(|kid| kid.free || flows(node, kid)));
-        let wanted = |kid: &Layer, axis: Axis| axis.start(&kid.rect) - axis.start(&own.rect);
-        let offs = |axis: Axis| flow.iter().map(move |(kid, node)| off(kid, node, axis));
-        let Some(axis) = plan.line().filter(|_| !plan.wraps) else {
-            return AXES.into_iter().all(|axis| {
-                let most: f64 = offs(axis).map(f64::abs).sum();
-                let most = most + off(own, node, axis).abs() + NEAR;
-                let is_near = |(kid, node): &(&Layer, &Node)| {
-                    (axis.start(&node.rect) - wanted(kid, axis)).abs() <= most
-                };
-                flow.iter().all(is_near)
-            });
-        };
-        let rest = off(own, node, axis) - offs(axis).sum::<f64>();
-        #[expect(clippy::cast_precision_loss, reason = "a number of layers")]
-        let count = flow.len() as f64;
-        let (lead, between) = match plan.justify {
-            Justify::Start => (0.0, 0.0),
-            Justify::Center => (rest / 2.0, 0.0),
-            Justify::End => (rest, 0.0),
-            Justify::Between if flow.len() < 2 => (0.0, 0.0),
-            Justify::Between => (0.0, rest / (count - 1.0)),
-            Justify::Around => (rest / count / 2.0, rest / count),
-            Justify::Evenly => (rest / (count + 1.0), rest / (count + 1.0)),
-        };
-        let mut before: Option<(f64, f64)> = None;
-        for (kid, laid) in &flow {
-            let (start, is) = (wanted(kid, axis), axis.start(&laid.rect));
-            let should = match before {
-                None => start + lead,
-                Some((end, is_end)) => is_end + (start - end) + between,
-            };
-            if (is - should).abs() > NEAR {
-                return false;
-            }
-            before = Some((start + axis.size(&kid.rect), is + axis.size(&laid.rect)));
-            let across = axis.other();
-            let rest = off(own, node, across) - off(kid, laid, across);
-            let (shift, near) = match plan.align {
-                Align::Start | Align::Stretch => (0.0, NEAR),
-                Align::Center => (rest / 2.0, NEAR + 0.5),
-                Align::End => (rest, NEAR),
-                Align::Baseline => (0.0, NEAR + 1.0 + rest.abs()),
-            };
-            let should = wanted(kid, across) + shift;
-            if (across.start(&laid.rect) - should).abs() > near {
-                return false;
-            }
-        }
-        true
     }
 
     /// Gives a frame another layout when its own puts things elsewhere: first

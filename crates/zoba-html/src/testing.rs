@@ -136,8 +136,9 @@ impl Drop for Turn {
 
 /// A page on a site of its own, open in the browser that tests share.
 pub(crate) struct Opened {
-    pub site: Site,
     pub page: Page,
+    /// It is there for as long as the page.
+    _site: Site,
     _turn: Turn,
 }
 
@@ -148,15 +149,38 @@ pub(crate) fn open(site: Site, screen: Screen) -> Opened {
     let arrival = page.go(&site.at("/"), PATIENCE).unwrap();
     assert!(arrival.is_loaded);
     Opened {
-        site,
         page,
+        _site: site,
         _turn: turn,
     }
 }
 
+/// What is there for the pages of tests to show.
+fn shown() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/test")
+}
+
+/// A site with one page that has this in it, and with the pictures and the
+/// font of `assets/test`.
+fn site(inside: &str) -> Site {
+    let site = Site::new(&[("/", &html(inside))]);
+    for file in std::fs::read_dir(shown()).unwrap() {
+        let path = file.unwrap().path();
+        let kind = match path.extension().and_then(|own| own.to_str()) {
+            Some("png") => "image/png",
+            Some("svg") => "image/svg+xml",
+            Some("ttf") => "font/ttf",
+            _ => continue,
+        };
+        let file = path.file_name().unwrap().to_str().unwrap();
+        site.put(&format!("/{file}"), kind, &std::fs::read(&path).unwrap());
+    }
+    site
+}
+
 /// Opens a small page with this in it.
 pub(crate) fn opened(inside: &str) -> Opened {
-    open(Site::new(&[("/", &html(inside))]), SMALL)
+    open(site(inside), SMALL)
 }
 
 /// The pages in `assets/test` that somebody has asked for, as layers.
@@ -171,22 +195,8 @@ pub(crate) fn gallery<T>(name: &str, look: impl FnOnce(&Turned) -> T) -> T {
         Arc::clone(all.entry(name.to_owned()).or_default())
     };
     let own = own.get_or_init(|| {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/test");
-        let site = Site::new(&[]);
-        for file in std::fs::read_dir(&folder).unwrap() {
-            let path = file.unwrap().path();
-            let kind = match path.extension().and_then(|own| own.to_str()) {
-                Some("png") => "image/png",
-                Some("svg") => "image/svg+xml",
-                Some("ttf") => "font/ttf",
-                _ => continue,
-            };
-            let file = path.file_name().unwrap().to_str().unwrap();
-            site.put(&format!("/{file}"), kind, &std::fs::read(&path).unwrap());
-        }
-        let inside = std::fs::read_to_string(folder.join(format!("{name}.html"))).unwrap();
-        site.put("/", "text/html; charset=utf-8", html(&inside).as_bytes());
-        let turned = turned_of(&open(site, SMALL).page, None).unwrap();
+        let inside = std::fs::read_to_string(shown().join(format!("{name}.html"))).unwrap();
+        let turned = turned(&inside);
         turned.leave(name);
         turned
     });

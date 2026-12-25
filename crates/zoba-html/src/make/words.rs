@@ -82,6 +82,29 @@ impl Joined {
     }
 }
 
+/// Takes away the spaces at both ends, which are only there for what was
+/// beside them. Gives how many bytes the ones at the start had.
+fn trim(runs: &mut Vec<(String, JsonMap)>) -> usize {
+    let mut start = 0;
+    while let Some((first, _)) = runs.first_mut() {
+        let own = first.trim_start_matches(SPACES);
+        start += first.len() - own.len();
+        *first = own.to_owned();
+        if !first.is_empty() {
+            break;
+        }
+        runs.remove(0);
+    }
+    while let Some((last, _)) = runs.last_mut() {
+        last.truncate(last.trim_end_matches(SPACES).len());
+        if !last.is_empty() {
+            break;
+        }
+        runs.pop();
+    }
+    start
+}
+
 /// Lines of nothing but letters, each with whether the page says that it ends
 /// there.
 pub(super) type Lines<'a> = [(Vec<Letters<'a>>, bool)];
@@ -407,27 +430,8 @@ impl Maker<'_> {
         }
         let ink = ink?;
         let mut runs = joined.runs;
-        // Spaces at either end are only there for what was beside them.
-        let mut start = 0;
         let is_trimmed = !keeps_spaces(&holder.style);
-        if is_trimmed {
-            while let Some((first, _)) = runs.first_mut() {
-                let own = first.trim_start_matches(SPACES);
-                start += first.len() - own.len();
-                *first = own.to_owned();
-                if !first.is_empty() {
-                    break;
-                }
-                runs.remove(0);
-            }
-            while let Some((last, _)) = runs.last_mut() {
-                last.truncate(last.trim_end_matches(SPACES).len());
-                if !last.is_empty() {
-                    break;
-                }
-                runs.pop();
-            }
-        }
+        let start = if is_trimmed { trim(&mut runs) } else { 0 };
         runs.retain(|(text, _)| !text.is_empty());
         if runs.iter().all(|(text, _)| text.chars().all(is_unseen)) {
             return None;

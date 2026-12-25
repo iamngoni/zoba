@@ -257,35 +257,36 @@ pub(crate) fn again(own: &mut Layer) {
 /// The layout of what is in a box, with the layers in their order. Those with
 /// places of their own stand between the others where they are painted.
 fn planned(kids: Vec<Layer>, rect: &Rect, hint: &Hint) -> (Plan, Vec<Layer>) {
-    let kids = loosened(kids);
-    let (mut free, mut flow): (Vec<_>, Vec<_>) = kids.into_iter().partition(|kid| kid.is_free);
-    let over = crossings(&flow);
-    for (at, kid) in flow.iter_mut().enumerate() {
+    let mut kids = loosened(kids);
+    for (at, kid) in kids.iter_mut().enumerate() {
         kid.mark = at + 1;
     }
-    let (plan, mut kids) = loop {
+    let over = crossings(&kids);
+    loop {
+        let (free, flow): (Vec<_>, Vec<_>) = kids.into_iter().partition(|kid| kid.is_free);
         let boxed = flow.into_iter().map(boxed).collect();
-        let (plan, kids) = plan(boxed, rect, hint);
+        let (plan, mut all) = plan(boxed, rect, hint);
+        for one in in_order(free) {
+            let at = place(&one, &all);
+            all.insert(at, one);
+        }
         // What comes first in a layout lies below the rest. A bar that stays
         // on top of what is under it can't stand in line with that.
-        let lifted = lifted(&kids, &over);
+        let lifted = lifted(&all, &over);
         if lifted.is_empty() {
-            break (plan, kids);
+            return (plan, all);
         }
-        let (up, rest): (Vec<_>, Vec<_>) = marked(kids)
-            .into_iter()
-            .partition(|kid| lifted.contains(&kid.mark));
-        free.extend(up.into_iter().map(|own| Layer {
-            is_free: true,
-            ..own
-        }));
-        flow = rest;
-    };
-    for one in free {
-        let at = place(&one, &kids);
-        kids.insert(at, one);
+        kids = marked(all);
+        for kid in &mut kids {
+            kid.is_free |= lifted.contains(&kid.mark);
+        }
     }
-    (plan, kids)
+}
+
+/// Layers as they are painted.
+fn in_order(mut kids: Vec<Layer>) -> Vec<Layer> {
+    kids.sort_by(|a, b| a.paint.mean().total_cmp(&b.paint.mean()));
+    kids
 }
 
 /// Boxes that nobody sees give way to what is in them, where only their empty
@@ -440,10 +441,11 @@ fn crossings(kids: &[Layer]) -> Vec<Crossing> {
 /// The layers that can't be in line with the others, because they would lie
 /// under what they are over, or over what they are under.
 fn lifted(kids: &[Layer], over: &[Crossing]) -> Vec<usize> {
-    fn marks(kids: &[Layer], to: &mut Vec<usize>) {
+    /// The marks in their order, each with whether that layer is lifted.
+    fn marks(kids: &[Layer], to: &mut Vec<(usize, bool)>) {
         for kid in kids {
             if kid.mark > 0 {
-                to.push(kid.mark);
+                to.push((kid.mark, kid.is_free));
             } else {
                 marks(&kid.kids, to);
             }
@@ -454,15 +456,14 @@ fn lifted(kids: &[Layer], over: &[Crossing]) -> Vec<usize> {
     }
     let mut order = Vec::new();
     marks(kids, &mut order);
-    let place = |mark: usize| order.iter().position(|own| *own == mark);
-    let is_wrong = |own: &&Crossing| {
-        let places = place(own.below).zip(place(own.above));
-        places.is_some_and(|(below, above)| above < below)
+    let place = |mark: usize| order.iter().position(|(own, _)| *own == mark);
+    let lift = |own: &Crossing| {
+        let (below, above) = (place(own.below)?, place(own.above)?);
+        let both = [own.smaller, own.below, own.above];
+        let is_down = |mark: &usize| order.contains(&(*mark, false));
+        both.into_iter().find(is_down).filter(|_| above < below)
     };
-    over.iter()
-        .filter(is_wrong)
-        .map(|own| own.smaller)
-        .collect()
+    over.iter().filter_map(lift).collect()
 }
 
 /// The layers that were placed, without the boxes that only came from that.
@@ -567,12 +568,12 @@ fn plan(kids: Vec<Layer>, frame: &Rect, hint: &Hint) -> (Plan, Vec<Layer>) {
         }
         return line_or_free(parts, axis, frame, hint);
     }
-    (Plan::default(), kids)
+    (Plan::default(), in_order(kids))
 }
 
 /// Layers one after another, or wherever they are when no line is like that.
 fn line_or_free(kids: Vec<Layer>, axis: Axis, frame: &Rect, hint: &Hint) -> (Plan, Vec<Layer>) {
-    line(kids, axis, frame, hint).unwrap_or_else(|kids| (Plan::default(), kids))
+    line(kids, axis, frame, hint).unwrap_or_else(|kids| (Plan::default(), in_order(kids)))
 }
 
 fn sorted(kids: Vec<Layer>, order: &[usize]) -> Vec<Layer> {
@@ -679,7 +680,9 @@ fn line(
             .collect();
         gaps = self::gaps(&kids, axis);
     }
-    let gap = nice(mean(&gaps), gaps.len());
+    let is_beside = kids.iter().any(|kid| kid.words.is_some());
+    let most = if is_beside { BESIDE_WORDS } else { SLIGHT };
+    let gap = nice(mean(&gaps), gaps.len(), most);
     let (justify, along) = justified(&kids, axis, frame, hint, &gaps);
     let (align, across, kids) = aligned(kids, axis, frame, hint);
     let mut padding = [0.0; 4];
@@ -696,7 +699,7 @@ fn line(
             Axis::Down => Way::Column,
         },
         gap: (gap, gap),
-        padding: padding.map(|own| nice(own, 1)),
+        padding: padding.map(|own| nice(own, 1, SLIGHT)),
         justify,
         align,
         wraps: false,
@@ -734,13 +737,21 @@ fn mean(all: &[f64]) -> f64 {
     all.iter().sum::<f64>() / count
 }
 
+/// How much a length may change to be a whole number. An edge that is half a
+/// unit further away looks different.
+const SLIGHT: f64 = 0.26;
+
+/// The same for lengths beside letters, which have no clear edges, and which
+/// nobody makes exactly as wide as others do.
+const BESIDE_WORDS: f64 = 0.6;
+
 /// A length as a person would write it, when nobody can see the difference
 /// even after so many of them.
-fn nice(own: f64, times: usize) -> f64 {
+fn nice(own: f64, times: usize, most: f64) -> f64 {
     #[expect(clippy::cast_precision_loss, reason = "a number of layers")]
     let times = times.max(1) as f64;
     let whole = own.round();
-    if (own - whole).abs() * times <= 0.6 {
+    if (own - whole).abs() * times <= most {
         whole
     } else {
         (own * 100.0).round() / 100.0
@@ -770,11 +781,14 @@ fn justified(
     let grows = kids.iter().any(|kid| kid.hint.grows > 0.0);
     let gap = mean(gaps);
     if kids.len() > 1 && is_given && !grows {
-        if near(before, 0.0) && near(after, 0.0) {
-            let is_apart = asked == Some(Justify::Between) || (kids.len() == 2 && gap > 48.0);
-            if is_apart {
-                return (Justify::Between, told);
-            }
+        // Two that are further from each other than from the sides stand at
+        // both ends, however much space there is.
+        let is_apart =
+            asked == Some(Justify::Between) || (kids.len() == 2 && gap > before.max(48.0));
+        if is_apart && before > -NEAR && near(before, after) {
+            let is_told = near(before, 0.0);
+            let sides = if is_told { told } else { (lead, trail) };
+            return (Justify::Between, sides);
         }
         if asked == Some(Justify::Around) && near(before, gap / 2.0) && near(after, gap / 2.0) {
             return (Justify::Around, told);
@@ -916,7 +930,7 @@ fn fills(own: &Layer) -> bool {
 fn inset(kid: Layer, (from, to): (f64, f64)) -> Layer {
     let own = kid.rect;
     let padding = [0.0, to - own.right(), 0.0, own.x - from];
-    let padding = padding.map(|own| nice(own.max(0.0), 1));
+    let padding = padding.map(|own| nice(own.max(0.0), 1, SLIGHT));
     Layer {
         rect: Rect::new(from, own.y, to - from, own.h),
         paint: kid.paint,
@@ -1027,8 +1041,11 @@ fn wrapped(kids: &[Layer], frame: &Rect, hint: &Hint) -> Option<Plan> {
     });
     Some(Plan {
         way: Way::Row,
-        gap: (nice(mean(&down), down.len()), nice(mean(&across), 1)),
-        padding: [first, told[1], last, told[3]].map(|own| nice(own.max(0.0), 1)),
+        gap: (
+            nice(mean(&down), down.len(), SLIGHT),
+            nice(mean(&across), 1, SLIGHT),
+        ),
+        padding: [first, told[1], last, told[3]].map(|own| nice(own.max(0.0), 1, SLIGHT)),
         justify,
         align: if in_middle {
             Align::Center
@@ -1111,7 +1128,7 @@ fn grid(
     // Between rows there is as much as between columns, unless one sees that
     // it isn't so.
     let row_gap = if rows.is_empty() { gap } else { mean(&rows) };
-    let row_gap = nice(row_gap, rows.len());
+    let row_gap = nice(row_gap, rows.len(), SLIGHT);
     let first = tops.first().copied().filter(|own| *own < f64::MAX)? - frame.y;
     let last = frame.bottom() - bottoms.iter().copied().fold(f64::MIN, f64::max);
     let last = if hint.h == Side::Hug && hint.least.is_none() {
@@ -1134,8 +1151,8 @@ fn grid(
     let is_middle = !kids.iter().all(fills) && kids.iter().all(centered);
     Some(Plan {
         way: Way::Grid(columns.iter().map(|(track, _)| *track).collect()),
-        gap: (row_gap, nice(gap, columns.len())),
-        padding: padding.map(|own| nice(own, 1)),
+        gap: (row_gap, nice(gap, columns.len(), SLIGHT)),
+        padding: padding.map(|own| nice(own, 1, SLIGHT)),
         justify: if is_middle {
             Justify::Center
         } else {
@@ -1158,7 +1175,8 @@ pub(crate) fn named(own: &mut Layer) {
         };
         // Words are called what they say.
         if own.words.is_none() {
-            own.name = if fallback.is_empty() { "Box" } else { fallback }.to_owned();
+            let word = if fallback.is_empty() { "Box" } else { fallback };
+            word.clone_into(&mut own.name);
         }
     }
     own.kids.iter_mut().for_each(named);

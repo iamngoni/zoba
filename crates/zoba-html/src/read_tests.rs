@@ -6,4 +6,74 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! Tests.
+//! Tests for asking a page about itself.
+
+use super::*;
+use crate::{
+    layers_of,
+    testing::{opened, studio, turned},
+};
+
+#[test]
+fn a_page_is_afterwards_as_it_was() {
+    const ALL: &str = "[document.documentElement.outerHTML, \
+        document.querySelector('my-card').shadowRoot.innerHTML, document.adoptedStyleSheets.length, \
+        document.getAnimations().map((own) => own.playState).join(), scrollY].join('\\n')";
+    let own = opened(
+        "<style>.t{transform:rotate(20deg);width:80px;height:40px;background:#C8562F;margin:40px}
+           .f{animation:fade 3s infinite alternate}@keyframes fade{to{opacity:.4}}</style>
+         <div class=t style='color:#fff'>Turned</div><p class=f>Moving</p>
+         <details><summary>More</summary>Folded</details>
+         <my-card></my-card><input value='Typed'>
+         <script>customElements.define('my-card', class extends HTMLElement {
+           constructor() { super(); this.attachShadow({mode: 'open'}).innerHTML = '<b>Inside</b>'; } })</script>",
+    );
+    let before = own.page.run(ALL).unwrap();
+    layers_of(&own.page, None, studio()).unwrap();
+    assert_eq!(own.page.run(ALL).unwrap(), before);
+    // Also when only something on it was asked for, and when there is nothing.
+    layers_of(&own.page, Some(".t"), studio()).unwrap();
+    layers_of(&own.page, Some("#nobody"), studio()).unwrap_err();
+    assert_eq!(own.page.run(ALL).unwrap(), before);
+}
+
+#[test]
+fn parts_are_called_what_the_code_of_the_page_calls_them() {
+    let own = turned(
+        "<style>div,article{background:#eee;padding:10px;margin:10px}</style>
+         <article id=react>One</article><div id=vue>Two</div><div id=svelte>Three</div>
+         <script>
+           const react = {type: 'article'};
+           const card = {type: function PriceCard() {}, child: react};
+           const outer = {type: {displayName: 'ThemeProvider'}, child: card};
+           [react.return, card.return, outer.return] = [card, outer, {type: 'main', child: outer}];
+           document.querySelector('#react').__reactFiber$x1 = react;
+           const vue = document.querySelector('#vue');
+           vue.__vueParentComponent = {type: {__file: 'src/parts/OrderList.vue'}, subTree: {el: vue}};
+           document.querySelector('#svelte').__svelte_meta = {loc: {file: 'src/TotalRow.svelte'}};
+         </script>",
+    );
+    let names = own.names();
+    for name in ["Price card", "Order list", "Total row"] {
+        assert!(names.iter().any(|own| own == name), "{name} in {names:?}");
+    }
+    let card = own.at("Price card");
+    assert_eq!(card["about"], "<PriceCard> article#react");
+}
+
+#[test]
+fn letters_are_in_the_font_that_has_them() {
+    let own =
+        opened("<p style='font-family:Arial'>Latin</p><p style='font-family:Arial'>日本語</p>");
+    let reading = Reading::begin(&own.page, None).unwrap();
+    let mut texts = Vec::new();
+    reading.root.walk(&mut |one| {
+        texts.extend(one.kids.iter().filter_map(|kid| match kid {
+            crate::tree::Kid::Text(own) => Some(own.node),
+            crate::tree::Kid::Element(_) => None,
+        }));
+    });
+    let faces = reading.faces(&texts);
+    assert_eq!(faces[&texts[0]].family, "Arial");
+    assert_ne!(faces[&texts[1]].family, "Arial", "it has no such letters");
+}

@@ -145,9 +145,8 @@ impl Maker<'_> {
         let usual = (!holder.tag.starts_with("::")).then(|| self.height(&holder.style));
         let mut heights = HashMap::new();
         for own in lines.iter().flat_map(|(letters, _)| letters) {
-            if !heights.contains_key(&key(own)) {
-                heights.insert(key(own), self.height(&own.text.style));
-            }
+            let height = || self.height(&own.text.style);
+            heights.entry(key(own)).or_insert_with(height);
         }
         let mut leads = Vec::new();
         for (letters, _) in lines {

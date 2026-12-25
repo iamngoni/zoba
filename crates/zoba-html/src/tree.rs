@@ -21,6 +21,7 @@ const MARK: &str = "data-zoba";
 
 /// What a box holds.
 #[derive(Clone, Debug)]
+#[expect(clippy::large_enum_variant, reason = "most of a page is elements")]
 pub(crate) enum Kid {
     Element(Element),
     Text(Text),

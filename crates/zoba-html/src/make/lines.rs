@@ -20,6 +20,7 @@ use crate::{
 
 /// Something that stands in a line.
 #[derive(Clone, Debug)]
+#[expect(clippy::large_enum_variant, reason = "a line has only a few")]
 pub(super) enum Item<'a> {
     Letters(Letters<'a>),
     /// Where a line ends because the page says so.

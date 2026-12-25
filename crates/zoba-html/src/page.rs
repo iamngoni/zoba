@@ -173,7 +173,9 @@ fn unmixed(own: &mut Piece, under: &mut Vec<(i64, Rect)>) {
         under.push((own.paint, own.rect));
     }
     if let What::Holds(kids) = &mut own.what {
-        kids.iter_mut().for_each(|kid| unmixed(kid, under));
+        for kid in kids {
+            unmixed(kid, under);
+        }
     }
 }
 

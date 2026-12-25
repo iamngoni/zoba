@@ -93,6 +93,25 @@ pub(super) fn outline(style: &Style, scale: f64) -> Option<Json> {
     is_seen.then(|| json!({"paint": color.to_string(), "width": number(width), "align": "center"}))
 }
 
+/// How much of something is seen, and how it blends with what is behind.
+pub(super) fn fade(style: &Style, piece: &mut Piece) {
+    let mut opacity = style.get("opacity").parse::<f64>().unwrap_or(1.0);
+    for (name, value) in functions(style.get("filter")) {
+        if name == "opacity" {
+            opacity *= Along::read(value).map_or(1.0, |own| own.share + own.more);
+        }
+    }
+    if opacity < 0.999 {
+        piece.set("opacity", number(opacity));
+    }
+    let blend = style.get("mix-blend-mode");
+    match blend {
+        "" | "normal" => {}
+        "plus-lighter" => piece.set("blend", "linear-dodge"),
+        other => piece.set("blend", other),
+    }
+}
+
 impl Maker<'_> {
     /// Gives a piece the look of its element.
     pub(super) fn dress(&mut self, own: &Element, lens: Lens, piece: &mut Piece) -> paint::Ground {
@@ -116,13 +135,12 @@ impl Maker<'_> {
             let Some(one) = shadow(one, scale) else {
                 continue;
             };
-            match ring(&one) {
-                // The first in CSS lies on top, and here it is the last.
-                Some(ring) => edges.strokes.push(ring),
-                None => {
-                    is_cast |= one["inner"] != true;
-                    effects.push(one);
-                }
+            // The first in CSS lies on top, and here it is the last.
+            if let Some(ring) = ring(&one) {
+                edges.strokes.push(ring);
+            } else {
+                is_cast |= one["inner"] != true;
+                effects.push(one);
             }
         }
         self.filters(style, scale, &mut effects);
@@ -158,27 +176,8 @@ impl Maker<'_> {
         }
         ground.parts.extend(edges.parts);
         ground.over = edges.over;
-        self.fade(style, piece);
+        fade(style, piece);
         ground
-    }
-
-    /// How much of something is seen, and how it blends with what is behind.
-    pub(super) fn fade(&mut self, style: &Style, piece: &mut Piece) {
-        let mut opacity = style.get("opacity").parse::<f64>().unwrap_or(1.0);
-        for (name, value) in functions(style.get("filter")) {
-            if name == "opacity" {
-                opacity *= Along::read(value).map_or(1.0, |own| own.share + own.more);
-            }
-        }
-        if opacity < 0.999 {
-            piece.set("opacity", number(opacity));
-        }
-        let blend = style.get("mix-blend-mode");
-        match blend {
-            "" | "normal" => {}
-            "plus-lighter" => piece.set("blend", "linear-dodge"),
-            other => piece.set("blend", other),
-        }
     }
 
     /// The effects that a filter comes to.

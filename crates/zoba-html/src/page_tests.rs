@@ -8,7 +8,10 @@
 
 //! Tests for turning whole pages, and parts of them, into layers.
 
-use crate::testing::gallery;
+use serde_json::json;
+use zoba_web::Site;
+
+use crate::testing::{Opened, SMALL, gallery, kids, open, opened, turned_of, words};
 
 /// Checks that pages look as they did once they are layers, with the most of
 /// each that may be clearly different. That is the edges of letters, which
@@ -77,4 +80,91 @@ gallery! {
     turned: 0.012;
     words: 0.034;
     wrap: 0.012;
+}
+
+/// A page with a card in the middle of something dark.
+fn dark() -> Opened {
+    opened(
+        "<div style='background:#101820;color:#fff;padding:40px'>
+           <p id=words style='margin:0'>Only some words</p>
+           <article id=card style='width:200px;padding:16px;background:#fff;color:#111;border-radius:12px'>
+             <h3 style='margin:0'>A card</h3><p style='margin:0'>With two lines</p></article>
+           <div id=bare style='padding:8px;width:120px'><p style='margin:0'>In a box</p><p style='margin:0'>of its own</p></div>
+           <img id=picture src=/photo.png width=60 height=40 alt='A photo'>
+           <i id=nothing></i></div>",
+    )
+}
+
+#[test]
+fn something_on_a_page_comes_alone() {
+    let own = dark();
+    let card = turned_of(&own.page, Some("#card")).unwrap();
+    let layer = &card.layers.layer;
+    assert_eq!(
+        (&layer["name"], &layer["w"]),
+        (&json!("A card"), &json!(232))
+    );
+    assert_eq!(
+        (&layer["fill"], &layer["radius"]),
+        (&json!("#FFFFFF"), &json!(12))
+    );
+    assert_eq!(card.names(), ["A card", "A card", "With two lines"]);
+    assert!(
+        card.layers.is_same && card.apart() < 0.08,
+        "{}",
+        card.apart()
+    );
+    // It is found by its words too.
+    let again = turned_of(&own.page, Some("With two lines")).unwrap();
+    assert_eq!(words(&kids(&again.layers.layer)[0]), "With two lines");
+}
+
+#[test]
+fn something_without_a_ground_gets_the_one_behind_it() {
+    let own = dark();
+    let bare = turned_of(&own.page, Some("#bare")).unwrap().layers.layer;
+    assert_eq!(
+        (&bare["fill"], &bare["padding"]),
+        (&json!("#101820"), &json!(8))
+    );
+    // Words and pictures aren't frames, and what is put into a design is.
+    let text = turned_of(&own.page, Some("#words")).unwrap().layers.layer;
+    assert_eq!(
+        (&text["type"], &text["fill"]),
+        (&json!("frame"), &json!("#101820"))
+    );
+    assert_eq!(kids(&text)[0]["fill"], "#FFFFFF");
+    let picture = turned_of(&own.page, Some("#picture")).unwrap();
+    assert_eq!((picture.own.width, picture.own.height), (120, 80));
+    assert_eq!(kids(&picture.layers.layer)[0]["fill"]["paint"], "image");
+    assert_eq!(picture.layers.assets.len(), 1);
+}
+
+#[test]
+fn it_says_so_when_there_is_nothing_to_show() {
+    let own = dark();
+    let why = |what: &str| turned_of(&own.page, Some(what)).err().unwrap().to_string();
+    assert_eq!(why("#nobody"), "nothing on the page fits `#nobody`");
+    assert_eq!(
+        why("#nothing"),
+        "`#nothing` shows nothing that could become a layer"
+    );
+    // And puts the page back even then.
+    let marks = own
+        .page
+        .run("document.querySelectorAll('[data-zoba]').length");
+    assert_eq!(marks.unwrap(), 0);
+}
+
+#[test]
+fn a_page_is_as_wide_as_what_is_on_it() {
+    let site = Site::new(&[(
+        "/",
+        "<!doctype html><body style='margin:0'><div style='width:900px;height:20px;background:#C8562F'></div>",
+    )]);
+    let wide = turned_of(&open(site, SMALL).page, None).unwrap();
+    let layer = &wide.layers.layer;
+    assert_eq!((&layer["name"], &layer["w"]), (&json!("Page"), &json!(900)));
+    assert_eq!(wide.layers.title, "");
+    assert!(wide.apart() < 0.001);
 }

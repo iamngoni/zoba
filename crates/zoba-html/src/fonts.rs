@@ -40,12 +40,9 @@ pub(crate) struct Family {
 impl Face {
     /// The one that most of a text is in, as the browser tells it.
     pub fn of(fonts: &Json) -> Option<Self> {
-        let count = |own: &&Json| {
-            own["glyphCount"]
-                .as_f64()
-                .map_or(0, |own| own.round() as i64)
-        };
-        let own = fonts.as_array()?.iter().max_by_key(count)?;
+        let count = |own: &Json| own["glyphCount"].as_f64().unwrap_or(0.0);
+        let own = fonts.as_array()?.iter();
+        let own = own.max_by(|a, b| count(a).total_cmp(&count(b)))?;
         let script = own["postScriptName"].as_str().unwrap_or_default();
         Some(Self {
             family: own["familyName"].as_str()?.to_owned(),

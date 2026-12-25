@@ -386,7 +386,7 @@ pub(crate) fn name(own: &Element) -> Name {
     }
     let is_field = matches!(own.tag.as_str(), "input" | "textarea" | "select");
     for attribute in ["aria-label", "alt", "placeholder", "title"] {
-        let label = own.attribute(attribute).map(short).unwrap_or_default();
+        let label = own.attribute(attribute).map_or_default(short);
         let is_name = label.split(' ').count() <= 6;
         if is_name && !label.is_empty() {
             let label = if is_field {
@@ -398,7 +398,10 @@ pub(crate) fn name(own: &Element) -> Name {
         }
     }
     if is_field && let Some(name) = own.attribute("name") {
-        offer(format!("{} field", spoken(name)), TOPIC);
+        let name = spoken(name);
+        if !name.is_empty() {
+            offer(format!("{name} field"), TOPIC);
+        }
     }
     if matches!(own.tag.as_str(), "section" | "article" | "dialog" | "form") {
         offer(heading(own).unwrap_or_default(), TOPIC);

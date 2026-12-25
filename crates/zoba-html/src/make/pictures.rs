@@ -155,8 +155,8 @@ fn is_public(address: &str) -> bool {
         .or_else(|| address.strip_prefix("http://"))
         .and_then(|own| own.split(['/', ':', '?']).next());
     host.is_some_and(|host| {
-        host.contains('.')
-            && !host.ends_with(".local")
+        let end = host.rsplit_once('.').map(|(_, end)| end);
+        end.is_some_and(|end| !end.eq_ignore_ascii_case("local"))
             && !host.starts_with(|own: char| own.is_ascii_digit())
     })
 }
@@ -229,6 +229,31 @@ pub(super) fn gathered(reading: &Reading<'_>) -> HashMap<String, Option<Asset>> 
         }
     });
     found.into_inner().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The sign at the end of a list to choose from.
+pub(super) fn arrow(own: &Element, lens: Lens) -> Piece {
+    let room = own.rect;
+    let side = 16.0_f64.min(room.h);
+    let border = own.style.borders()[1];
+    let place = Rect::new(
+        room.right() - border - side - 6.0,
+        room.y + (room.h - side) / 2.0,
+        side,
+        side,
+    );
+    let mut piece = Piece {
+        what: What::Layer,
+        rect: lens.rect(&place),
+        paint: own.paint,
+        ..Piece::default()
+    };
+    let color = own.style.color("color").unwrap_or_default();
+    piece.set("type", "icon");
+    piece.set("pack", "lucide");
+    piece.set("icon", "chevron-down");
+    piece.set("fill", color.to_string());
+    piece
 }
 
 impl Maker<'_> {
@@ -528,31 +553,6 @@ impl Maker<'_> {
             }
             fonts.wait_past(before, left);
         }
-    }
-
-    /// The sign at the end of a list to choose from.
-    pub(super) fn arrow(&self, own: &Element, lens: Lens) -> Piece {
-        let room = own.rect;
-        let side = 16.0_f64.min(room.h);
-        let border = own.style.borders()[1];
-        let place = Rect::new(
-            room.right() - border - side - 6.0,
-            room.y + (room.h - side) / 2.0,
-            side,
-            side,
-        );
-        let mut piece = Piece {
-            what: What::Layer,
-            rect: lens.rect(&place),
-            paint: own.paint,
-            ..Piece::default()
-        };
-        let color = own.style.color("color").unwrap_or_default();
-        piece.set("type", "icon");
-        piece.set("pack", "lucide");
-        piece.set("icon", "chevron-down");
-        piece.set("fill", color.to_string());
-        piece
     }
 }
 

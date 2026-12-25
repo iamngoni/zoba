@@ -127,3 +127,63 @@ fn what_it_was_in_the_code_is_kept() {
     own.extra.component = Some("PriceCard".to_owned());
     assert_eq!(about(&own), "<PriceCard> article#pro.card.card--wide");
 }
+
+#[test]
+fn tags_and_roles_say_what_something_is() {
+    let called = |tag: &str, role: &str| {
+        let attributes = [("role", role)];
+        let some = if role.is_empty() {
+            &[][..]
+        } else {
+            &attributes
+        };
+        name(&element(tag, some, Vec::new())).words
+    };
+    for (tag, wanted) in [
+        ("main", "Main"),
+        ("footer", "Footer"),
+        ("aside", "Aside"),
+        ("dialog", "Dialog"),
+        ("search", "Search"),
+        ("form", "Form"),
+        ("figure", "Figure"),
+        ("blockquote", "Quote"),
+        ("menu", "List"),
+        ("thead", "Head"),
+        ("td", "Cell"),
+        ("video", "Video"),
+        ("iframe", "Embedded page"),
+        ("hr", "Line"),
+        ("textarea", "Field"),
+        ("span", ""),
+    ] {
+        assert_eq!(called(tag, ""), wanted, "{tag}");
+    }
+    for (role, wanted) in [
+        ("banner", "Header"),
+        ("main", "Main"),
+        ("contentinfo", "Footer"),
+        ("complementary", "Aside"),
+        ("alertdialog", "Dialog"),
+        ("tablist", "Tabs"),
+        ("toolbar", "Toolbar"),
+        ("search", "Search"),
+        ("status", "Notice"),
+        ("button", "Button"),
+        ("list", "List"),
+        ("none", ""),
+    ] {
+        assert_eq!(called("div", role), wanted, "{role}");
+    }
+}
+
+#[test]
+fn fields_are_called_what_they_are_for() {
+    let called = |attributes: &[(&str, &str)]| name(&element("input", attributes, vec![])).words;
+    assert_eq!(called(&[("name", "firstName")]), "First name field");
+    assert_eq!(
+        called(&[("name", "firstName"), ("aria-label", "What to call you")]),
+        "What to call you field"
+    );
+    assert_eq!(called(&[("name", "x7f3a9b2")]), "Field");
+}

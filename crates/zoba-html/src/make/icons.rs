@@ -119,15 +119,14 @@ fn told(own: &Element) -> Option<(Pack, String)> {
         let pack = pack(start).filter(|own| matches!(own, Pack::Lucide | Pack::Feather))?;
         Some((pack, name))
     });
-    let known = data.into_iter().chain(class).find_map(|(pack, name)| {
+    data.into_iter().chain(class).find_map(|(pack, name)| {
         // One that another collection fills in for isn't the same drawing.
         let found = icon(pack, name).filter(|own| own.pack == pack)?;
         let is_whole = icon_font(pack).is_some() || found.name == name;
         // Endings such as `-fill` are part of what it is called.
         let name = if is_whole { found.name } else { name };
         Some((pack, name.to_owned()))
-    });
-    known
+    })
 }
 
 /// The keys of the icon that a drawing in a page is, if it is one.

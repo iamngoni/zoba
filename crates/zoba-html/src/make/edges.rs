@@ -252,6 +252,49 @@ fn slanted(rect: &Rect, ring: &[Side; 4], first: usize, count: usize) -> String 
     path
 }
 
+/// The line around an element that takes no room.
+fn around(own: &Element, corners: &Corners, lens: Lens, to: &mut Edges) {
+    let style = &own.style;
+    let kind = match style.get("outline-style") {
+        "dashed" => Kind::Dashed,
+        "dotted" => Kind::Dotted,
+        "solid" | "double" | "groove" | "ridge" | "inset" | "outset" => Kind::Solid,
+        _ => return,
+    };
+    let width = style.number("outline-width") * lens.scale;
+    let color = style.color("outline-color").filter(|own| own.a > 0);
+    let Some(color) = color.filter(|_| width > 0.0) else {
+        return;
+    };
+    let paint = color.to_string();
+    let mut stroke = json!({"paint": paint, "width": number(width), "align": "outside"});
+    dash(&mut stroke, kind, width);
+    let away = style.number("outline-offset");
+    if away.abs() < 0.5 {
+        to.strokes.push(stroke);
+        return;
+    }
+    let rect = own.rect;
+    let rect = Rect::new(
+        rect.x - away,
+        rect.y - away,
+        away.mul_add(2.0, rect.w),
+        away.mul_add(2.0, rect.h),
+    );
+    if rect.w < 0.5 || rect.h < 0.5 {
+        return;
+    }
+    let mut part = layer(own, "rect", "Outline", lens.rect(&rect));
+    part.set("stroke", stroke);
+    part.keys.extend(
+        corners
+            .grown(away)
+            .json(&rect, lens.scale)
+            .map(|own| ("radius".to_owned(), own)),
+    );
+    to.over = Some(part);
+}
+
 impl Maker<'_> {
     /// A layer with an outline whose points count from `from` on the page.
     pub(super) fn drawn(
@@ -297,7 +340,7 @@ impl Maker<'_> {
                 }
             }
         }
-        self.outline(own, corners, lens, &mut edges);
+        around(own, corners, lens, &mut edges);
         for (at, part) in edges.parts.iter_mut().enumerate() {
             part.paint = own.paint + ROOM / 2 + i64::try_from(at).unwrap_or(0);
         }
@@ -356,49 +399,6 @@ impl Maker<'_> {
                 .map(|own| ("radius".to_owned(), own)),
         );
         to.parts.push(part);
-    }
-
-    /// The line around an element that takes no room.
-    fn outline(&self, own: &Element, corners: &Corners, lens: Lens, to: &mut Edges) {
-        let style = &own.style;
-        let kind = match style.get("outline-style") {
-            "dashed" => Kind::Dashed,
-            "dotted" => Kind::Dotted,
-            "solid" | "double" | "groove" | "ridge" | "inset" | "outset" => Kind::Solid,
-            _ => return,
-        };
-        let width = style.number("outline-width") * lens.scale;
-        let color = style.color("outline-color").filter(|own| own.a > 0);
-        let Some(color) = color.filter(|_| width > 0.0) else {
-            return;
-        };
-        let paint = color.to_string();
-        let mut stroke = json!({"paint": paint, "width": number(width), "align": "outside"});
-        dash(&mut stroke, kind, width);
-        let away = style.number("outline-offset");
-        if away.abs() < 0.5 {
-            to.strokes.push(stroke);
-            return;
-        }
-        let rect = own.rect;
-        let rect = Rect::new(
-            rect.x - away,
-            rect.y - away,
-            away.mul_add(2.0, rect.w),
-            away.mul_add(2.0, rect.h),
-        );
-        if rect.w < 0.5 || rect.h < 0.5 {
-            return;
-        }
-        let mut part = layer(own, "rect", "Outline", lens.rect(&rect));
-        part.set("stroke", stroke);
-        part.keys.extend(
-            corners
-                .grown(away)
-                .json(&rect, lens.scale)
-                .map(|own| ("radius".to_owned(), own)),
-        );
-        to.over = Some(part);
     }
 }
 

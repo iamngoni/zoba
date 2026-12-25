@@ -195,7 +195,7 @@ proptest! {
         let is = cut(&format!("circle({size} at {x} {y})"), &BOX);
         if let Cut::Box(rect, radius) = is {
             prop_assert!((rect.w - rect.h).abs() < 1e-9);
-            prop_assert_eq!(radius, [ROUND; 4]);
+            prop_assert!(radius.iter().all(|own| own.total_cmp(&ROUND).is_eq()));
         } else {
             prop_assert!(matches!(is, Cut::All | Cut::Nothing));
         }
