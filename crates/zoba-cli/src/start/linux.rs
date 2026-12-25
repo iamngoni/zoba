@@ -17,6 +17,7 @@ use std::{
 };
 
 use zoba_engine::Places;
+use zoba_linux::Named;
 
 use super::serve;
 
@@ -47,9 +48,10 @@ const DESKTOP: [&str; 6] = [
 ];
 
 /// The desktop somebody uses, or `None` when there is none. Agents often keep it
-/// from what they start, but the system knows.
+/// from what they start, and a terminal can outlive the one it was opened on, but
+/// the system knows.
 fn screen() -> Option<Screen> {
-    if WINDOWS.iter().any(|name| env::var_os(name).is_some()) {
+    if Named::here().find().is_ok() {
         return Some(Screen::new());
     }
     let user = fs::metadata("/proc/self").ok()?.uid();
@@ -61,7 +63,12 @@ fn screen() -> Option<Screen> {
         .stderr(Stdio::null())
         .output()
         .ok()?;
-    screen_in(&String::from_utf8_lossy(&said.stdout))
+    let screen = screen_in(&String::from_utf8_lossy(&said.stdout))?;
+    let of = |name: &str| {
+        let own = screen.iter().find(|(own, _)| own == name);
+        own.map(|(_, own)| own.into())
+    };
+    Named::elsewhere(of).find().is_ok().then_some(screen)
 }
 
 /// The same from what the system says: a variable on each line.

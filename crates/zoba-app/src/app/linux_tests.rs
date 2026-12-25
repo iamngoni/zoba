@@ -25,3 +25,20 @@ fn programs_are_looked_for_where_linux_has_them() {
         [Path::new("/opt/zoba/zoba")]
     );
 }
+
+#[test]
+fn gpui_hears_nothing_of_a_wayland_that_is_gone() {
+    let all = GraphicalEnvironment {
+        wayland_display: Some("wayland-0".into()),
+        x11_display: Some(":0".into()),
+        xdg_runtime_dir: Some("/run/user/1000".into()),
+        ..GraphicalEnvironment::default()
+    };
+    assert_eq!(
+        only(Screen::Wayland, all.clone()).guess_compositor(),
+        "Wayland"
+    );
+    let own = only(Screen::X11, all);
+    assert_eq!(own.guess_compositor(), "X11");
+    assert_eq!(own.x11_display, Some(":0".into()));
+}

@@ -75,6 +75,7 @@ ash = { version = "0.38", default-features = false, features = ["loaded", "std"]
 # What desktops do for apps. These versions are GPUI's as well.
 ashpd = { version = "0.13", default-features = false, features = ["async-io", "screenshot"] }
 notify-rust = "4.19"
+zoba-linux.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_renderer_wgpu = "=0.3.0"
