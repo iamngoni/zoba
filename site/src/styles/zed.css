@@ -5,6 +5,7 @@
  */
 .zed {
   position: relative;
+  container-type: inline-size;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -98,6 +99,8 @@
   color: var(--c-on-agent);
   background: var(--hue);
   box-shadow: 0 2px 6px rgb(58 18 4 / 0.28);
+  /* Near the screen's edge a name goes to the left, so that all of it can be read. The longest one is 72 pixels wide. */
+  translate: min(0px, 100cqw + var(--side) - 6px - (var(--x) * 1cqw + 17px + 72px));
 }
 .pointer[data-who="Claude"] {
   --hue: var(--c-claude);
@@ -112,13 +115,15 @@
   color: var(--c-on-you);
 }
 
-@media (max-width: 639px) {
+@media (max-width: 899px) {
   .zed {
     --corner: 17px;
   }
   .corner::before {
     border-width: 3.5px;
   }
+}
+@media (max-width: 639px) {
   .pointer svg {
     width: 21px;
     height: 21px;
@@ -133,6 +138,7 @@
     left: auto;
     right: -22px;
     top: 19px;
+    translate: none;
   }
   .pointer[data-who="Codex"] span {
     left: -14px;

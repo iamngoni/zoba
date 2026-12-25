@@ -84,7 +84,13 @@ export function CopyButton({ text, what, className = "" }: CopyButtonProps) {
     timer.current = window.setTimeout(() => setCopied("no"), 2_000);
   };
   return (
-    <button type="button" className={`copy ${className}`} onClick={copy} aria-label={copied === "no" ? `Copy ${what}` : undefined}>
+    <button
+      type="button"
+      className={`copy ${className}`}
+      data-copied={copied}
+      onClick={copy}
+      aria-label={copied === "no" ? `Copy ${what}` : undefined}
+    >
       <Icon name={copied === "yes" ? "check" : "copy"} size={16} />
       <span aria-live="polite">{SAYS[copied]}</span>
     </button>

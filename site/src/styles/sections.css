@@ -124,6 +124,8 @@
 /* The names, each in its own letters. */
 .looks-names {
   display: grid;
+  /* A fieldset is never narrower than what is in it, unless it is told so. */
+  min-width: 0;
   grid-auto-columns: max-content;
   grid-auto-flow: column;
   grid-template-rows: repeat(3, 3rem);
@@ -246,6 +248,16 @@
 .looks-bar :focus-visible {
   outline-offset: -3px;
 }
+@media (max-width: 479px) {
+  /* The five languages need the room, and the sign says it too. */
+  .looks-bar .copy:not([data-copied="failed"]) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 .looks-code pre {
   height: 27rem;
   padding: 1rem 1.2rem 1.5rem;
@@ -318,6 +330,17 @@
   gap: 4rem;
   margin-top: clamp(2.5rem, 5vw, 4.5rem);
 }
+.stops li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+  align-content: start;
+}
+/* What was asked stands above its pin, and on the paper on a phone too. */
+.stops .w-talk[data-is-asked="true"] {
+  bottom: calc((var(--h) - var(--y)) * 1px + 30px / var(--s));
+  left: min(var(--x) * 1px - 14px / var(--s), var(--w) * 1px - 198px / var(--s));
+}
 .call {
   margin-top: 1rem;
   overflow: hidden;
@@ -387,6 +410,7 @@
 
 /* The lines of a design file, with the row they make. */
 .lines-row {
+  max-width: 34rem;
   margin-top: 2rem;
   padding: clamp(2.5rem, 6vw, 4.25rem) clamp(1rem, 3vw, 1.75rem);
   border-radius: 12px;
@@ -517,6 +541,12 @@
 @media (min-width: 640px) {
   .tools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 640px) and (max-width: 899px) {
+  .stops li {
+    grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+    gap: 2rem;
   }
 }
 @media (min-width: 768px) {

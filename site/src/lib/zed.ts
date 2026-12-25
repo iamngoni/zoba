@@ -52,7 +52,7 @@ export const WIDE: Shape = {
   h: 380,
   pen: 132,
   lean: { x: 55, y: 250 },
-  top: { text: "Draw with", x: 26, y: 37 },
+  top: { text: "Draw with", x: 34, y: 37 },
   bottom: { text: "your agents", x: 340, y: 22 },
   size: 0.55,
   ink: 21,
