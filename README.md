@@ -5,8 +5,8 @@
 <h1 align="center">Zoba</h1>
 
 <p align="center">
-  A design tool for the Mac that you and your agents draw in together.<br>
-  <a href="https://zoba.dev">zoba.dev</a> · <a href="https://github.com/iamngoni/zoba/releases">Download</a> · <a href="#connect-your-agents">Connect your agents</a>
+  A design tool for Mac, Windows and Linux that you and your agents draw in together.<br>
+  <a href="https://zoba.dev">zoba.dev</a> · <a href="https://zoba.dev/download">Download</a> · <a href="#connect-your-agents">Connect your agents</a>
 </p>
 
 *Zoba* means "to draw" in Xhosa. You draw in the window, and Claude Code, Codex or any other agent that speaks MCP draws in the same file at the same time. There are no accounts, no cloud service and no limits.
@@ -19,19 +19,19 @@
 - **Find and make pictures.** Agents find photos and art that anybody may use, cut things out of their background, and turn pictures into shapes. New pictures are made by your own Codex or Antigravity.
 - **Bring your work along.** `.pen` files come in with their components and variables, and SVGs as layers you can edit.
 - **Take it anywhere.** Layers go out as PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind or CSS.
-- **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. On a Mac, Zoba also copies designs to your own iCloud Drive while you work.
+- **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. Zoba also copies designs to your own iCloud Drive or OneDrive while you work.
 
 It is a native app, written in Rust with [GPUI](https://www.gpui.rs) for the window and [Skia](https://skia.org) for the canvas.
 
 ## Install
 
-Zoba runs on macOS, Linux and Windows. If there is no download for your system on the Releases page yet, [build it yourself](#contributing).
+[zoba.dev](https://zoba.dev/download) has the right download for your computer, and the [Releases page](https://github.com/iamngoni/zoba/releases) has all of them, each for x64 (Intel and AMD) and for arm64 (Apple silicon and other ARM processors).
+
+From then on Zoba updates itself. Once a day it looks for a newer version and fetches it in the background, and that one goes in when you quit or restart Zoba. In the settings you can have it look only when you ask. `zoba update` does it in a terminal.
 
 ### Mac
 
-You need Apple silicon and macOS 13 or later.
-
-Download the DMG from the [Releases page](https://github.com/iamngoni/zoba/releases), open it and drag Zoba to Applications.
+You need macOS 13 or later. Open the `.dmg` and drag Zoba to Applications.
 
 The `zoba` command is inside the app. To use it in a terminal:
 
@@ -42,18 +42,30 @@ sudo ln -s /Applications/Zoba.app/Contents/Resources/bin/zoba /usr/local/bin/zob
 
 ### Linux
 
-Zoba runs on Linux on x64, with Wayland and with X11, on Ubuntu 22.04 and systems as new as that. Download the `.tar.gz` from the same page, and then:
+You need Ubuntu 22.04 or something as new as that, with Wayland or X11.
+
+The `.AppImage` is the app and the `zoba` command in one file. Put it where it can stay, because agents start it from there:
 
 ```sh
-tar -xzf Zoba-*-linux-x64.tar.gz
-Zoba-*-linux-x64/install.sh
+chmod +x Zoba-*.AppImage
+./Zoba-*.AppImage            # opens Zoba
+./Zoba-*.AppImage connect    # is the same as zoba connect
 ```
 
-That puts the app and the `zoba` command in `~/.local`, for you alone. `install.sh --uninstall` takes them away again and leaves your designs.
+The `.tar.gz` puts the app among your others and the `zoba` command in `~/.local/bin`, for you alone:
+
+```sh
+tar -xzf Zoba-*-linux-*.tar.gz
+Zoba-*-linux-*/install.sh
+```
+
+`install.sh --uninstall` takes them away again and leaves your designs.
 
 ### Windows
 
-Zoba runs on Windows 10 and 11 on x64. Download the `-setup.exe` from the same page and open it. It installs Zoba for you alone, without an administrator, and the `zoba` command works in every terminal opened after that. The installer isn't signed yet, so Windows may ask whether you trust it: choose *More info* and then *Run anyway*. Taking Zoba off in the settings leaves your designs.
+You need Windows 10 or 11. Open the `-setup.exe`. It installs Zoba for you alone, without an administrator, and the `zoba` command works in every terminal opened after that. The installer isn't signed yet, so Windows may say that it protected your PC: choose *More info* and then *Run anyway*. Taking Zoba off in the settings leaves your designs.
+
+The `.zip` is the same without an installer. Unpack it where it can stay.
 
 ## Connect your agents
 
