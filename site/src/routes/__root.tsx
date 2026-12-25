@@ -8,10 +8,11 @@
 
 // The document all pages are in, and the page for addresses that don't exist.
 import latin from "@fontsource-variable/sn-pro/files/sn-pro-latin-wght-normal.woff2?url";
-import { HeadContent, Link, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { HeadContent, Link, Outlet, Scripts, createRootRoute, useRouter } from "@tanstack/react-router";
+import { type ReactNode, useEffect } from "react";
 import { SiteFooter, SiteHeader } from "../components/SiteChrome";
 import { ABOUT, SITE } from "../lib/site";
+import { toStart } from "../lib/start";
 import { getNewest } from "../server/fns";
 import css from "../styles/app.css?url";
 
@@ -44,9 +45,21 @@ export const Route = createRootRoute({
     ],
   }),
   shellComponent: Shell,
-  component: Outlet,
+  component: Page,
   notFoundComponent: Missing,
 });
+
+function Page() {
+  const router = useRouter();
+  useEffect(
+    () =>
+      router.subscribe("onRendered", ({ fromLocation, toLocation, pathChanged }) => {
+        if (fromLocation && pathChanged && !toLocation.hash) toStart();
+      }),
+    [router],
+  );
+  return <Outlet />;
+}
 
 function Shell({ children }: { readonly children: ReactNode }) {
   return (

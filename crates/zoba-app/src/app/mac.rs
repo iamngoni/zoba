@@ -10,9 +10,17 @@
 
 use std::path::{Path, PathBuf};
 
+use gpui_kit::WindowBackgroundAppearance;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlert, NSApplication};
 use objc2_foundation::NSString;
+
+/// Whether a Zoba that is started twice hands its files to the first. The Mac
+/// sees to that itself.
+pub(super) const HANDS_OVER: bool = false;
+
+/// Lets the Zoba that is running come to the front.
+pub(super) const fn make_way() {}
 
 /// How far from the side the tabs start, after the three buttons of the Mac.
 pub(crate) const BEFORE_TABS: f32 = 90.0;
@@ -33,6 +41,11 @@ pub(super) fn alert(title: &str, why: &str) {
     alert.setMessageText(&NSString::from_str(title));
     alert.setInformativeText(&NSString::from_str(why));
     alert.runModal();
+}
+
+/// What is behind the panels.
+pub(super) const fn background() -> WindowBackgroundAppearance {
+    WindowBackgroundAppearance::Opaque
 }
 
 /// Where programs usually are.

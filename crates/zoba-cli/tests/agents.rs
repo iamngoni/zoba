@@ -18,7 +18,6 @@
 use std::{
     fs,
     io::{BufRead as _, BufReader, Write as _},
-    os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
     process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio},
     thread,
@@ -47,7 +46,7 @@ impl Mac {
     }
 
     fn project(&self) -> PathBuf {
-        self.kept.path().canonicalize().unwrap().join("project")
+        zoba_engine::real(self.kept.path()).unwrap().join("project")
     }
 
     fn places(&self) -> Places {
@@ -79,6 +78,16 @@ impl Mac {
 
     /// The Zoba that works for the agents here, by its number.
     fn server(&self) -> Option<String> {
+        #[cfg(windows)]
+        return zoba_windows::testing::users_of(&self.places().data.join("running"))
+            .first()
+            .map(ToString::to_string);
+        #[cfg(unix)]
+        self.lsof()
+    }
+
+    #[cfg(unix)]
+    fn lsof(&self) -> Option<String> {
         let lsof = if cfg!(target_os = "macos") {
             "/usr/sbin/lsof"
         } else {
@@ -167,6 +176,29 @@ impl Agent {
     }
 }
 
+/// Ends a program by force.
+#[cfg(unix)]
+fn kill(program: &str) {
+    let killed = Command::new("/bin/kill").args(["-9", program]).status();
+    assert!(killed.unwrap().success());
+}
+
+#[cfg(windows)]
+use zoba_windows::testing::kill;
+
+/// Asks the Zoba without a window to end. Windows has no signal for one that
+/// has no command line, so it is asked the way the app does it.
+#[cfg(windows)]
+fn end(mac: &Mac, _: &str) {
+    assert!(Door::ask_to_stop(&mac.places()).unwrap());
+}
+
+#[cfg(unix)]
+fn end(_: &Mac, server: &str) {
+    let asked = Command::new("/bin/kill").args(["-TERM", server]).status();
+    assert!(asked.unwrap().success());
+}
+
 fn is_there(path: &Path) -> bool {
     path.exists()
 }
@@ -191,8 +223,7 @@ fn agents_share_a_zoba_and_go_on_when_it_is_killed() {
     codex.told("edit", json!({"file": "home.zob", "code": code}));
 
     // It is killed before it could save.
-    let killed = Command::new("/bin/kill").args(["-9", &first]).status();
-    assert!(killed.unwrap().success());
+    kill(&first);
     let seen = claude.told("read", json!({"file": "home.zob", "layers": ["Home"]}));
     assert!(seen.contains("\"Hello\""), "{seen}");
     let second = mac.server().expect("another Zoba");
@@ -206,9 +237,16 @@ fn agents_share_a_zoba_and_go_on_when_it_is_killed() {
 
 /// Puts a program in a folder.
 fn program(folder: &Path, name: &str, script: &str) {
-    let path = folder.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let script = format!("#!/bin/sh\n{script}\n");
+    #[cfg(windows)]
+    zoba_windows::testing::program(folder, name, &script);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let path = folder.join(name);
+        fs::write(&path, script).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }
 
 #[test]
@@ -220,7 +258,10 @@ fn agents_are_connected_by_name_or_all_at_once() {
     program(
         &folder,
         "claude",
-        &format!("echo \"$@\" > {}", log.display()),
+        &format!(
+            "echo \"$@\" > {}",
+            log.display().to_string().replace('\\', "/")
+        ),
     );
     program(&folder, "codex", "echo 'not today' >&2; exit 1");
     let connect = |agents: &[&str]| {
@@ -240,7 +281,8 @@ fn agents_are_connected_by_name_or_all_at_once() {
     assert_eq!(said, ["Claude Code: connected", "Codex: not today"]);
     let told = fs::read_to_string(&log).unwrap();
     assert!(
-        told.starts_with("mcp add --scope user zoba -- ") && told.ends_with("zoba mcp\n"),
+        told.starts_with("mcp add --scope user zoba -- ")
+            && told.replace(".exe", "").ends_with("zoba mcp\n"),
         "{told}"
     );
     assert_eq!(
@@ -318,8 +360,7 @@ fn people_can_do_it_all_from_the_command_line() {
     assert_eq!(running, "Zoba is running already\n");
     // It ends well when it is asked to.
     let server = mac.server().unwrap();
-    let asked = Command::new("/bin/kill").args(["-TERM", &server]).status();
-    assert!(asked.unwrap().success());
+    end(&mac, &server);
     let since = Instant::now();
     while mac.server().is_some() {
         assert!(since.elapsed() < Duration::from_secs(20), "it goes on");
@@ -339,6 +380,11 @@ fn a_home_that_nothing_can_be_kept_in_is_said_so() {
         assert!(!refused.status.success(), "{args:?}");
         let why = String::from_utf8(refused.stderr).unwrap();
         assert!(why.starts_with("zoba: "), "{why}");
-        assert!(why.contains("Not a directory"), "{why}");
+        let says = if cfg!(windows) {
+            "Cannot create a file when that file already exists"
+        } else {
+            "Not a directory"
+        };
+        assert!(why.contains(says), "{why}");
     }
 }

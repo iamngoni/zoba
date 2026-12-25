@@ -9,7 +9,6 @@
 // The first page. Its address says which look the bird book has on, so that a
 // look can be sent to somebody: zoba.dev/?look=velvet#looks
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
 import { Agents } from "../components/Agents";
 import { Closing } from "../components/Closing";
 import { Connect } from "../components/Connect";
@@ -18,6 +17,7 @@ import { InFile } from "../components/InFile";
 import { Looks } from "../components/Looks";
 import { Questions } from "../components/Questions";
 import { Safe } from "../components/Safe";
+import { usePicked } from "../components/usePicked";
 import { USUAL, lettersOf, loadLook, lookNamed } from "../lib/looks";
 import { ABOUT, about } from "../lib/site";
 import { useNewest } from "../lib/useNewest";
@@ -46,20 +46,9 @@ function Home() {
   const look = Route.useLoaderData();
   const navigate = Route.useNavigate();
   const newest = useNewest();
-  const [wanted, setWanted] = useState(look.name);
-  const [hasFailed, setHasFailed] = useState(false);
-
-  const pick = async (name: string) => {
-    setWanted(name);
-    try {
-      await loadLook(name);
-      setHasFailed(false);
-    } catch {
-      setHasFailed(true);
-      return;
-    }
-    await navigate({ search: name === USUAL ? {} : { look: name }, hash: "looks", replace: true, resetScroll: false, hashScrollIntoView: false });
-  };
+  const { wanted, hasFailed, pick } = usePicked(look.name, (name) =>
+    navigate({ search: name === USUAL ? {} : { look: name }, hash: "looks", replace: true, resetScroll: false, hashScrollIntoView: false }),
+  );
 
   return (
     <>

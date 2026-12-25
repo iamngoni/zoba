@@ -8,14 +8,12 @@
 
 //! Tests for writing changes down, also when that goes wrong.
 
-use std::os::unix::fs::PermissionsExt as _;
-
 use serde_json::json;
 use tempfile::{TempDir, tempdir};
 use zoba_doc::testing::design;
 
 use super::*;
-use crate::{Author, Turn, past::Past};
+use crate::{Author, Turn, past::Past, testing::close};
 
 const NOW: i64 = 1_798_026_000_000;
 
@@ -174,15 +172,12 @@ fn nothing_is_confirmed_without_a_whole_version_to_start_from() {
     let folder = tempdir().unwrap();
     let mut recorder = recorder(&folder);
     fs::create_dir(recorder.folder()).unwrap();
-    let allow = |mode| {
-        let mode = fs::Permissions::from_mode(mode);
-        fs::set_permissions(folder.path().join("design"), mode).unwrap();
-    };
-    allow(0o555);
+    let own = folder.path().join("design");
+    close(&own, true);
     change(&mut recorder, 1);
     assert!(recorder.trouble().is_some());
     assert_eq!(past(&folder).parts, [], "nothing is left of it");
-    allow(0o755);
+    close(&own, false);
     change(&mut recorder, 2);
     assert_eq!(recorder.trouble(), None);
     assert_eq!(past(&folder).version(1), Ok(at(1)));
@@ -199,12 +194,9 @@ fn a_whole_version_is_there_before_the_log_that_needs_it() {
     };
     let part = &past(&folder).parts[0];
     // Zoba may be stopped between the two.
-    if cfg!(target_os = "macos") {
-        assert!(made(&part.base) < made(&part.log));
-    } else {
-        // Clocks of files go in steps there, so both may be in the same one.
-        assert!(made(&part.base) <= made(&part.log));
-    }
+    let [base, log] = [made(&part.base), made(&part.log)];
+    // The clocks files have go in steps elsewhere, so both may be in the same one.
+    assert!(base < log || cfg!(not(target_os = "macos")) && base == log);
 }
 
 #[test]
@@ -290,8 +282,12 @@ fn it_follows_its_folder() {
     let mut recorder = recorder(&folder);
     change(&mut recorder, 1);
     let new = folder.path().join("other");
+    // Nothing is in the way of its folder getting another name.
+    let part = recorder.writer.take().map(Writer::pause);
     fs::rename(recorder.folder(), &new).unwrap();
     recorder.moved(&new);
+    let (name, at_first) = part.unwrap();
+    recorder.writer = Some(Writer::resume(&new.join(name), at_first).unwrap());
     change(&mut recorder, 2);
     write_bases(&mut recorder);
     assert_eq!(recorder.folder(), new);

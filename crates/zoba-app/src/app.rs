@@ -23,7 +23,8 @@ use futures::{
 };
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, Global, Pixels, Point,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, component::Root, point, px, size,
+    Styled as _, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions,
+    component::Root, point, px, size, transparent_black,
 };
 use zoba_engine::{Event, Listening};
 use zoba_mcp::{Desk, Door};
@@ -259,6 +260,7 @@ fn options(is_in_front: bool, cx: &App) -> WindowOptions {
             appears_transparent: true,
             traffic_light_position: Some(BUTTONS),
         }),
+        window_background: system::background(),
         focus: is_in_front,
         app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),
@@ -294,7 +296,15 @@ pub fn open(is_in_front: bool, files: Vec<PathBuf>, cx: &mut App) {
                 look::wear(settings::of(cx).look, window.appearance(), cx);
             })
             .detach();
-        cx.new(|cx| Root::new(shell, window, cx))
+        cx.new(|cx| {
+            let root = Root::new(shell, window, cx);
+            if system::background() == WindowBackgroundAppearance::Opaque {
+                root
+            } else {
+                // The shell paints everything that isn't the canvas.
+                root.bg(transparent_black())
+            }
+        })
     });
     cx.spawn(async move |cx| {
         let opened = opened.await;

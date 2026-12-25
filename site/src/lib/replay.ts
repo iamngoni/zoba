@@ -10,7 +10,9 @@
 // that Claude and Codex drew in Zoba on 25 December 2026. src/data/shiri.json
 // has what Zoba's `history`, `read` and `export` say about each version. The
 // screens are the HTML that Zoba writes, with class names of
-// src/styles/shiri.css, so nothing here is a picture of the app.
+// src/styles/shiri.css, so nothing here is a picture of the app. Two parts lie
+// a little lower on the page than in the file, "Status bar" by 26 and "Tab bar"
+// by 30, because their names would touch what is above them here.
 import data from "../data/shiri.json";
 
 /** Anything a design file can say about a layer. */
@@ -81,6 +83,11 @@ export const LAST = steps.length;
 export function step(n: number): Step {
   const at = Math.min(LAST, Math.max(1, Math.round(n)));
   return steps[at - 1] as Step;
+}
+
+/** What a step did, to go after a name: "added the button and the tabs". */
+export function sentence({ what }: Step): string {
+  return what.charAt(0).toLowerCase() + what.slice(1);
 }
 
 /** What was on the page after a step. */

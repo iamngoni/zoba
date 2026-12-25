@@ -22,7 +22,9 @@ use zoba_doc::{
 };
 use zoba_file::Key;
 
-use crate::{Author, Clock, Design, Done, Engine, Event, Listening, NotMade, Places, design::lock};
+use crate::{
+    Author, Clock, Design, Done, Engine, Event, Listening, NotMade, Places, design::lock, real,
+};
 
 /// Noon on 23 December 2026, in seconds.
 pub(crate) const NOON: i64 = 1_798_026_000;
@@ -36,6 +38,27 @@ pub(crate) struct Mac {
 }
 
 pub(crate) const USER: Author = Author::User;
+
+/// Keeps everybody from putting anything new in a folder, or lets them again.
+#[cfg(unix)]
+pub(crate) fn close(folder: &Path, is_closed: bool) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mode = if is_closed { 0o500 } else { 0o700 };
+    fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// The same. This also counts for whoever may do everything.
+#[cfg(windows)]
+pub(crate) fn close(folder: &Path, is_closed: bool) {
+    let mut command = std::process::Command::new("icacls");
+    command.arg(folder);
+    if is_closed {
+        command.args(["/deny", "*S-1-1-0:(OI)(CI)(WD,AD)"]);
+    } else {
+        command.args(["/remove:d", "*S-1-1-0"]);
+    }
+    assert!(command.output().unwrap().status.success());
+}
 
 impl Mac {
     pub fn new() -> Self {
@@ -78,7 +101,7 @@ impl Mac {
 
     /// Where a design is.
     pub fn at(&self, name: &str) -> PathBuf {
-        let folder = self.folder.path().canonicalize().unwrap();
+        let folder = real(self.folder.path()).unwrap();
         folder.join("designs").join(name)
     }
 

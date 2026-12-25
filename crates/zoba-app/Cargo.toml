@@ -48,5 +48,26 @@ objc2-quartz-core.workspace = true
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple = "=0.3.0"
 
+[target.'cfg(windows)'.dependencies]
+raw-window-handle = "0.6"
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Direct3D12",
+  "Win32_Graphics_Dxgi",
+  "Win32_Graphics_Dxgi_Common",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
+zoba-windows.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
+[target.'cfg(windows)'.dev-dependencies]
+gpui_platform_windows = "=0.3.0"
+gpui_renderer_d3d11 = { version = "=0.3.0", features = ["test-support"] }
+zoba-windows = { workspace = true, features = ["testing"] }
+
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gpui_renderer_wgpu = "=0.3.0"

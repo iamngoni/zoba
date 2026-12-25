@@ -93,7 +93,7 @@ impl Shot {
         let mut cx = HeadlessAppContext::with_platform(
             crate::testing::text_system(),
             Arc::new(Shelf::new(Fonts::default())),
-            gpui_kit::platform::current_headless_renderer,
+            crate::testing::renderer,
         );
         cx.update(|cx| prepare(&room, wanted, cx));
         let desk = room.desk.clone();

@@ -30,7 +30,7 @@ use skia_safe::{
 };
 use zoba_file::{Asset, AssetData, AssetId};
 
-use crate::vector::read_svg;
+use crate::{vector::read_svg, webp::opened};
 
 /// The longest side a picture keeps. Larger ones are made smaller, because no
 /// screen can show more.
@@ -206,7 +206,7 @@ fn decode(bytes: &[u8]) -> Option<Image> {
     if looks_like_svg(bytes) {
         return drawn(bytes);
     }
-    let image = images::deferred_from_encoded_data(Data::new_copy(bytes), None)?;
+    let image = opened(bytes)?;
     let (w, h) = (image.width(), image.height());
     if i64::from(w) * i64::from(h) > MOST_PIXELS {
         return None;

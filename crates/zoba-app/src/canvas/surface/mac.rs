@@ -101,6 +101,13 @@ impl Pane {
         self.0.set_background(paint(ground), cx);
     }
 
+    /// Whether the canvas is under the window, so nothing may be painted where
+    /// it is. GPUI sees to that itself here.
+    #[must_use]
+    pub const fn is_under(&self, _: &App) -> bool {
+        false
+    }
+
     /// What is put in the window.
     #[must_use]
     pub fn element(&self) -> AnyElement {

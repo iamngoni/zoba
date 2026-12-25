@@ -8,15 +8,7 @@
 
 //! Tests for agents that come in, ask for things and leave.
 
-use std::{
-    io::BufReader,
-    net::Shutdown,
-    os::unix::{
-        fs::PermissionsExt as _,
-        net::{UnixListener, UnixStream},
-    },
-    sync::mpsc::channel,
-};
+use std::{io::BufReader, net::Shutdown, sync::mpsc::channel};
 
 use serde_json::{Value as Json, json};
 use zoba_doc::testing::map;
@@ -30,13 +22,13 @@ use crate::{
 
 /// An agent's side that says exactly what a test wants.
 struct Caller {
-    to: UnixStream,
-    from: BufReader<UnixStream>,
+    to: Stream,
+    from: BufReader<Stream>,
 }
 
 impl Caller {
     fn come(door: &Door) -> Self {
-        let to = UnixStream::connect(door.path()).unwrap();
+        let to = Stream::connect(door.path()).unwrap();
         to.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
         let from = BufReader::new(to.try_clone().unwrap());
         Self { to, from }
@@ -55,7 +47,7 @@ impl Caller {
             release: RELEASE.to_owned(),
             name: name.to_owned(),
             folder: Some(folder.to_owned()),
-            stop: false,
+            ..Hello::default()
         };
         say(&mut self.to, &hello).unwrap();
         hear(&mut self.from).unwrap()
@@ -197,12 +189,39 @@ fn a_window_that_opens_asks_the_one_without_to_stop() {
     assert_eq!(office.desk.engine().agents(), []);
 }
 
+#[test]
+fn designs_are_handed_over_to_a_window() {
+    let office = Office::new();
+    let places = office.desk.engine().places();
+    let designs = || vec![office.at("a.zob"), office.at("b.zob")];
+    assert!(
+        !Door::hand_over(places, designs()).unwrap(),
+        "nobody is there"
+    );
+    let door = Door::open(&office.desk, places).unwrap();
+    assert!(
+        !Door::hand_over(places, designs()).unwrap(),
+        "it has no window"
+    );
+    let (tell, told) = channel();
+    door.open_with(move |designs| tell.send(designs).unwrap());
+    door.open_with(|_| panic!("there is a window already"));
+    assert!(Door::hand_over(places, designs()).unwrap());
+    assert_eq!(told.recv().unwrap(), designs());
+    assert!(Door::hand_over(places, Vec::new()).unwrap());
+    assert_eq!(told.recv().unwrap(), Vec::<PathBuf>::new());
+    assert_eq!(format!("{:?}", door.inside.window.get().unwrap()), "Opener");
+    // It isn't an agent, and nobody has to stop.
+    assert_eq!(office.desk.engine().agents(), []);
+    assert!(!lock(&door.inside.people).is_to_stop);
+}
+
 /// Says something that isn't JSON.
 trait Raw {
     fn write_all_line(&mut self, text: &str);
 }
 
-impl Raw for UnixStream {
+impl Raw for Stream {
     fn write_all_line(&mut self, text: &str) {
         io::Write::write_all(self, format!("{text}\n").as_bytes()).unwrap();
     }
@@ -281,18 +300,19 @@ fn closing_waits_for_what_is_being_done() {
     assert_eq!(claude.hear(), None, "the line was cut");
     told.recv_timeout(Duration::from_secs(20)).unwrap();
     closing.join().unwrap();
-    assert!(!path.exists());
-    assert!(UnixStream::connect(&path).is_err());
+    assert!(Stream::connect(&path).is_err());
     assert!(Work::begin(&inside).is_none());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_door_takes_the_place_of_one_that_was_left() {
+    use std::{fs, os::unix::fs::PermissionsExt as _};
     let office = Office::new();
     let places = office.desk.engine().places().clone();
     let path = way_in(&places.data).unwrap();
     // Zoba was killed, and its socket is still there.
-    drop(UnixListener::bind(&path).unwrap());
+    drop(Listener::bind(&path).unwrap());
     assert!(path.exists());
     let door = Door::open(&office.desk, &places).unwrap();
     Caller::named(&door, "Claude", &office.at(""));
@@ -305,11 +325,12 @@ fn a_door_takes_the_place_of_one_that_was_left() {
     fs::remove_dir(&path).unwrap();
 }
 
+#[cfg(unix)]
 #[test]
 fn it_closes_even_when_its_socket_was_deleted() {
     let (office, door) = open();
-    fs::remove_file(door.path()).unwrap();
-    assert!(UnixStream::connect(door.path()).is_err());
+    std::fs::remove_file(door.path()).unwrap();
+    assert!(Stream::connect(door.path()).is_err());
     drop(door);
     drop(office);
 }

@@ -20,7 +20,7 @@ use std::{
 use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::App;
 use zoba_draw::learn_numbers;
-use zoba_engine::{Clock, Engine, EngineError, Places};
+use zoba_engine::{Clock, Engine, EngineError, Places, real};
 use zoba_mcp::{
     Desk, Door,
     connect::{path_of_shell, usual_shell},
@@ -76,6 +76,9 @@ pub fn run() -> ExitCode {
         sorry("This user has no home folder.", given.is_behind);
         return ExitCode::FAILURE;
     };
+    if system::HANDS_OVER && !given.is_behind && hand_over(&places, &given.files) {
+        return ExitCode::SUCCESS;
+    }
     let studio = match Studio::open(places.fonts()) {
         Ok(studio) => studio,
         Err(error) => {
@@ -94,6 +97,15 @@ pub fn run() -> ExitCode {
         let is_behind = given.is_behind;
         match desk(&places, studio) {
             Ok((desk, door)) => {
+                let own = tell.clone();
+                door.open_with(move |files| {
+                    let news = if files.is_empty() {
+                        News::Show
+                    } else {
+                        News::Open(files)
+                    };
+                    drop(own.unbounded_send(news));
+                });
                 prepare(&desk, cx);
                 drop(watch_fonts(&desk, tell.clone()));
                 find_ways(tell.clone());
@@ -110,6 +122,14 @@ pub fn run() -> ExitCode {
         }
     });
     ExitCode::SUCCESS
+}
+
+/// Hands files to the Zoba that is running, if there is one with a window.
+fn hand_over(places: &Places, files: &[PathBuf]) -> bool {
+    // It isn't in the folder these were typed in.
+    let whole = |file: &PathBuf| std::path::absolute(file).unwrap_or_else(|_| file.clone());
+    system::make_way();
+    Door::hand_over(places, files.iter().map(whole).collect()).unwrap_or(false)
 }
 
 /// Everything a window needs before it opens.
@@ -178,15 +198,14 @@ fn usual_path(home: &FilePath) -> OsString {
 
 /// The `zoba` command that came with this app.
 fn command() -> Option<PathBuf> {
-    let own = env::current_exe().ok()?.canonicalize().ok()?;
+    let own = real(&env::current_exe().ok()?).ok()?;
     command_beside(&own)
 }
 
 fn command_beside(own: &FilePath) -> Option<PathBuf> {
     let places = system::commands_beside(own.parent()?);
     // On a Mac `Zoba` and `zoba` are the same file.
-    let is_other =
-        |path: &PathBuf| path.is_file() && path.canonicalize().ok().as_deref() != Some(own);
+    let is_other = |path: &PathBuf| path.is_file() && real(path).ok().as_deref() != Some(own);
     places.into_iter().find(is_other)
 }
 

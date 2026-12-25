@@ -50,8 +50,8 @@ export function Hero({ newest }: { readonly newest: Newest }) {
           <div className="lead max-w-[42rem] text-soft">
             <p>
               This is a real design with its real history. Claude made the parts and the first screen. Codex made the second one while
-              Claude drew the poster, and then a comment changed it. Drag the line to see who did what, or click anything in the window to
-              see what it is made of.
+              Claude drew the poster, and then a comment changed it. Go through the last changes to see the design as it was after each of
+              them, or click anything in it to see what it is made of.
             </p>
             <p className="mt-4">
               The screens aren’t pictures. They are the web pages Zoba writes when you export a design, so they stay sharp at any size.

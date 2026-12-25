@@ -118,7 +118,12 @@ fn a_version_that_is_damaged_says_so() {
     let shelf = Shelf::in_folder(folder.path());
     let path = folder.path().join("one.zob.gz");
     let error = |shelf: &Shelf| shelf.read_version(&path).unwrap_err().to_string();
-    assert!(error(&shelf).contains("No such file"));
+    let gone = if cfg!(windows) {
+        "cannot find the file"
+    } else {
+        "No such file"
+    };
+    assert!(error(&shelf).contains(gone));
     fs::write(&path, b"not packed").unwrap();
     assert!(error(&shelf).contains("gzip"), "{}", error(&shelf));
     fs::write(&path, pack(b"{}").unwrap()).unwrap();

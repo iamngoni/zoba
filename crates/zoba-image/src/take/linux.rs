@@ -20,6 +20,9 @@ use skia_safe::{AlphaType, ColorSpace, ColorType, Data, ImageInfo, images::raste
 use super::CantTake;
 use crate::Pixels;
 
+/// What to do with a picture that can't be read.
+pub(super) const INSTEAD: &str = "Save it as a PNG or a JPEG";
+
 /// Writes a picture again: as the kind with this ending, or else as a PNG, and
 /// no larger than anybody will see.
 pub(super) fn again(

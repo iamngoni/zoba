@@ -107,7 +107,7 @@ impl fmt::Debug for Relay {
 #[must_use]
 pub fn project(said: Option<PathBuf>, here: Option<PathBuf>, home: &Path) -> Option<PathBuf> {
     let folder = said.filter(|said| said.is_dir()).or(here)?;
-    (folder != Path::new("/") && folder != home).then_some(folder)
+    (folder.parent().is_some() && folder != home).then_some(folder)
 }
 
 impl Relay {
@@ -173,7 +173,7 @@ impl Relay {
             release: RELEASE.to_owned(),
             name: name.to_owned(),
             folder: self.folder.clone(),
-            stop: false,
+            ..Hello::default()
         };
         let since = Instant::now();
         let mut started: Option<Instant> = None;

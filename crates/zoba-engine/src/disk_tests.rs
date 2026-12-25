@@ -10,6 +10,7 @@
 
 #[cfg(target_os = "macos")]
 use std::process::Command;
+#[cfg(unix)]
 use std::{
     os::unix::fs::PermissionsExt,
     time::{Duration, SystemTime},
@@ -18,11 +19,12 @@ use std::{
 use tempfile::{TempDir, tempdir};
 
 use super::*;
+use crate::testing::close;
 
 /// A folder with one file in it, that Zoba has read.
 fn there() -> (TempDir, Disk) {
     let folder = tempdir().unwrap();
-    let path = folder.path().canonicalize().unwrap().join("one.zob");
+    let path = real(folder.path()).unwrap().join("one.zob");
     fs::write(&path, b"first").unwrap();
     let (disk, bytes) = Disk::read(&path).unwrap();
     assert_eq!(bytes, b"first");
@@ -48,7 +50,9 @@ fn replacing_leaves_one_whole_file() {
     assert_eq!(files(&folder), ["one.zob"]);
 }
 
+// Windows has other rights and tags. Those are in `windows_tests.rs`.
 #[test]
+#[cfg(unix)]
 fn rights_tags_and_birthday_stay() {
     let (_folder, mut disk) = there();
     let path = disk.path().to_owned();
@@ -111,7 +115,12 @@ fn follows_a_file_that_moves() {
 fn knows_when_a_file_is_gone() {
     let (folder, mut disk) = there();
     let path = disk.path().to_owned();
-    let trash = path.with_file_name(".Trash");
+    let trash = if cfg!(windows) {
+        "$Recycle.Bin"
+    } else {
+        ".Trash"
+    };
+    let trash = path.with_file_name(trash);
     fs::create_dir(&trash).unwrap();
     fs::rename(&path, trash.join("one.zob")).unwrap();
     assert_eq!(disk.look(), Look::Gone, "in the Trash");
@@ -134,8 +143,7 @@ fn never_writes_over_a_file_when_making_one() {
     let new = Disk::create(&disk.path().with_file_name("two.zob"), b"new").unwrap();
     assert_eq!(new.look(), Look::Same);
     assert_eq!(files(&folder), ["one.zob", "two.zob"]);
-    let both = fs::metadata(new.path()).unwrap();
-    assert!(new.is(&both) && !disk.is(&both));
+    assert!(new.is(new.path()) && !disk.is(new.path()));
 }
 
 #[test]
@@ -161,18 +169,20 @@ fn a_locked_file_is_left_alone() {
 fn a_file_that_may_only_be_read_is_left_alone() {
     let (folder, mut disk) = there();
     let path = disk.path().to_owned();
-    let rights = |path: &Path, mode: u32| {
-        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    let lock = |is_locked: bool| {
+        let mut rights = fs::metadata(&path).unwrap().permissions();
+        rights.set_readonly(is_locked);
+        fs::set_permissions(&path, rights).unwrap();
     };
-    rights(&path, 0o444);
+    lock(true);
     let error = disk.replace(b"second").unwrap_err();
     assert_eq!(error.to_string(), "it may only be read");
-    rights(&path, 0o644);
+    lock(false);
     // Nor is it written when that would leave half of it after a crash.
-    rights(folder.path(), 0o500);
+    close(folder.path(), true);
     let error = disk.replace(b"second").unwrap_err();
     let created = Disk::create(&path.with_file_name("two.zob"), b"new");
-    rights(folder.path(), 0o700);
+    close(folder.path(), false);
     assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
     assert_eq!(created.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
     assert_eq!(fs::read(&path).unwrap(), b"first");

@@ -8,6 +8,9 @@
 
 //! The Zoba app.
 
+// Windows would open a window for the command line as well.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::process::ExitCode;
 
 fn main() -> ExitCode {

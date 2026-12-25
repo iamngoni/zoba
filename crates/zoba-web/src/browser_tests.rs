@@ -8,8 +8,6 @@
 
 //! Tests for starting and ending the browser.
 
-use std::os::unix::fs::PermissionsExt as _;
-
 use super::*;
 use crate::testing::browser;
 
@@ -51,6 +49,22 @@ fn pages_hear_when_it_ends_and_the_next_one_starts_it_again() {
     assert_eq!(page.run("1").unwrap(), 1);
 }
 
+/// Puts a program there that ends at once.
+#[cfg(unix)]
+fn put_no_browser(program: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::write(program, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(program, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The same. Asked for nothing it knows, this one leaves.
+#[cfg(windows)]
+fn put_no_browser(program: &Path) {
+    let root = std::env::var_os("SystemRoot").unwrap();
+    let own = Path::new(&root).join(r"System32\whoami.exe");
+    fs::copy(own, program).unwrap();
+}
+
 #[test]
 fn it_says_why_it_cant_start() {
     let folder = tempfile::tempdir().unwrap();
@@ -61,8 +75,7 @@ fn it_says_why_it_cant_start() {
     // One that isn't a browser at all.
     let program = programs.join(find::place_of("Chromium").unwrap());
     fs::create_dir_all(program.parent().unwrap()).unwrap();
-    fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    put_no_browser(&program);
     let why = own.open(Screen::default()).unwrap_err().to_string();
     assert_eq!(why, "Chromium can't be started: it ended at once");
 }

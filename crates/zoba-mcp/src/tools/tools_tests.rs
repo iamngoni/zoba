@@ -115,7 +115,7 @@ fn every_argument_a_tool_names_is_one_it_takes() {
 }
 
 fn plain(office: &Office, text: &str) -> String {
-    text.replace(&office.folder.display().to_string(), "")
+    office.plain(&office.folder, text)
 }
 
 #[test]

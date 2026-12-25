@@ -16,6 +16,9 @@ use std::{
 
 use super::{CantTake, MOST};
 
+/// What to do with a picture that can't be read.
+pub(super) const INSTEAD: &str = "Save it as a PNG or a JPEG";
+
 /// The Mac's own program for pictures.
 pub(super) const SIPS: &str = "/usr/bin/sips";
 

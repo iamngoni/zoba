@@ -446,6 +446,9 @@ fn even() -> Vec<u8> {
     if cfg!(target_os = "macos") {
         return std::fs::read("/System/Library/Fonts/Monaco.ttf").unwrap();
     }
+    if cfg!(windows) {
+        return std::fs::read(r"C:\Windows\Fonts\consola.ttf").unwrap();
+    }
     let asked = std::process::Command::new("fc-match")
         .args(["-f", "%{file}", "monospace"])
         .output();

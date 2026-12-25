@@ -9,18 +9,14 @@
 //! Tests for an agent's side: how it finds Zoba, starts it, and goes on when
 //! it was closed in the meantime.
 
-use std::{
-    os::unix::net::UnixListener,
-    sync::atomic::{AtomicUsize, Ordering},
-};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::json;
 use zoba_doc::testing::map;
 
 use super::*;
-use crate::socket::Stream as UnixStream;
 use crate::{
-    Desk, Door,
+    Desk, Door, socket,
     testing::{HOME, Office, screen},
 };
 
@@ -106,14 +102,14 @@ fn words(answer: &Answer) -> String {
 fn pretend(
     office: &Office,
     welcome: &Welcome,
-    serve: impl Fn(&mut UnixStream, usize, Call) + Send + 'static,
+    serve: impl Fn(&mut Stream, usize, Call) + Send + 'static,
 ) {
     let path = way_in(&office.desk.engine().places().data).unwrap();
-    let listener = UnixListener::bind(path).unwrap();
+    let listener = socket::open(&path).unwrap();
     let welcome = serde_json::to_vec(welcome).unwrap();
     thread::spawn(move || {
-        for (at, line) in listener.incoming().enumerate() {
-            let mut line = line.unwrap();
+        for at in 0.. {
+            let (mut line, ()) = listener.accept().map(|(line, _)| (line, ())).unwrap();
             let mut from = BufReader::new(line.try_clone().unwrap());
             let _: Hello = hear(&mut from).unwrap().unwrap();
             io::Write::write_all(&mut line, &welcome).unwrap();
@@ -129,6 +125,7 @@ fn same() -> Welcome {
     Welcome {
         zoba: VERSION,
         release: RELEASE.to_owned(),
+        opened: false,
     }
 }
 
@@ -280,6 +277,7 @@ fn it_says_why_there_is_no_zoba() {
     let newer = Welcome {
         zoba: VERSION + 1,
         release: "9.0.0".to_owned(),
+        opened: false,
     };
     pretend(&office, &newer, |_, _, _| {});
     let error = read(&relay).unwrap_err().to_string();
@@ -295,7 +293,10 @@ fn an_agent_works_in_a_project_or_in_none() {
     assert_eq!(project(None, some(&own), &home), some(&own));
     // Chats are started in the home folder, or nowhere.
     assert_eq!(project(None, some(&home), &home), None);
-    assert_eq!(project(None, some(Path::new("/")), &home), None);
+    assert_eq!(
+        project(None, some(own.ancestors().last().unwrap()), &home),
+        None
+    );
     assert_eq!(project(None, None, &home), None);
     let gone = office.at("gone");
     assert_eq!(project(some(&gone), some(&own), &home), some(&own));

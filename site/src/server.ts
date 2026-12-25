@@ -10,12 +10,12 @@
 // pages to TanStack Start, and gives every answer the same safe headers.
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { handOut } from "./server/downloads";
-import { redirect, secure } from "./server/headers";
+import { pack, redirect, secure } from "./server/headers";
 import { newest } from "./server/newest";
 
 export default createServerEntry({
   async fetch(request) {
     const answer = redirect(new URL(request.url)) ?? (await handOut(request, newest)) ?? (await handler.fetch(request));
-    return secure(answer);
+    return pack(request, secure(answer));
   },
 });

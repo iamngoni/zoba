@@ -8,12 +8,12 @@
 
 //! A Zoba without a window.
 
-use std::{io, thread, time::Duration};
+#[cfg_attr(unix, path = "serve/unix.rs")]
+#[cfg_attr(windows, path = "serve/windows.rs")]
+mod system;
 
-use signal_hook::{
-    consts::{SIGHUP, SIGINT, SIGTERM},
-    iterator::Signals,
-};
+use std::{io, time::Duration};
+
 use thiserror::Error;
 use zoba_engine::{Clock, Engine, EngineError, Places};
 use zoba_mcp::{Desk, Door};
@@ -46,13 +46,7 @@ pub(crate) fn serve(places: Places, idle: Option<u64>) -> Result<(), CantServe> 
     let studio = Studio::open(fonts).map_err(|error| CantServe::Studio(error.to_string()))?;
     let desk = Desk::new(engine, studio);
     let door = Door::open(&desk, desk.engine().places())?;
-    let mut signals = Signals::new([SIGHUP, SIGINT, SIGTERM])?;
-    let stop = door.stopper();
-    thread::Builder::new().spawn(move || {
-        for _ in signals.forever() {
-            stop();
-        }
-    })?;
+    system::when_told(door.stopper())?;
     println!("Agents can come in through {}", door.path().display());
     door.wait(idle.map(|minutes| Duration::from_secs(minutes * 60)));
     drop(door);

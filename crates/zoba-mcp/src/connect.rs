@@ -108,7 +108,8 @@ impl Known {
     pub fn add(&self, own: &Path, path: &OsStr) -> io::Result<Option<String>> {
         let folders: Vec<_> = std::env::split_paths(path).collect();
         let program = find(self.add[0], &folders).unwrap_or_else(|| self.add[0].into());
-        let done = Command::new(program)
+        let mut command = Command::new(program);
+        let done = system::quiet(&mut command)
             .args(&self.add[1..])
             .arg(own)
             .arg("mcp")
@@ -141,8 +142,7 @@ pub fn by_hand(own: &Path) -> String {
 /// Finds a program by its name.
 #[must_use]
 pub fn find(program: &str, folders: &[PathBuf]) -> Option<PathBuf> {
-    let paths = folders.iter().map(|folder| folder.join(program));
-    paths.into_iter().find(|path| path.is_file())
+    system::find(program, folders)
 }
 
 #[cfg(test)]

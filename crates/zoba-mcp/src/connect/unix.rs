@@ -12,6 +12,7 @@ use std::{
     ffi::{OsStr, OsString},
     io::Read as _,
     os::unix::ffi::OsStringExt as _,
+    path::PathBuf,
     process::{Command, Stdio},
     sync::mpsc,
     thread,
@@ -26,6 +27,17 @@ pub fn usual_shell() -> OsString {
     } else {
         "/bin/sh".into()
     }
+}
+
+/// Finds a program by its name in some folders.
+pub(super) fn find(program: &str, folders: &[PathBuf]) -> Option<PathBuf> {
+    let paths = folders.iter().map(|folder| folder.join(program));
+    paths.into_iter().find(|path| path.is_file())
+}
+
+/// Commands never open a window of their own here.
+pub(super) const fn quiet(command: &mut Command) -> &mut Command {
+    command
 }
 
 /// Where a shell of the user's finds programs. An app that is opened with a

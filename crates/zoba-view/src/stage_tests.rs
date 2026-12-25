@@ -164,6 +164,20 @@ impl Window {
     }
 }
 
+#[test]
+fn what_is_forgotten_is_drawn_again() {
+    let doc = design(&[
+        json!({"id": "box00001", "type": "rect", "x": 5, "y": 5, "w": 90, "h": 60, "fill": "#3366CC"}),
+    ]);
+    let mut window = Window::new(&doc);
+    window.settle();
+    let before = window.pixels();
+    window.stage.forget();
+    assert!(window.stage.shown.is_empty());
+    window.settle();
+    assert!(window.pixels() == before);
+}
+
 fn pixels(image: &Image) -> Vec<u8> {
     let info = ImageInfo::new_n32_premul(image.dimensions(), None);
     let row = info.min_row_bytes();

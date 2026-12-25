@@ -36,13 +36,18 @@ Nothing below `zoba-app` may depend on GPUI.
 `assets/icon/zoba.zob`.
 `tools/package.sh` makes the download, and `.github/workflows/release.yml` publishes it for a `v*` tag.
 
+`site/` is zoba.dev: TanStack Start on a Cloudflare Worker, in strict TypeScript. In it, `npm run dev`,
+`npm run typecheck`, `npm run coverage` (at least 95%) and `npm run deploy`. Its download button asks
+GitHub which release is the newest. `site/src/lib/facts.test.ts` holds what the site says about tools,
+looks, guides and `connect` against the crates, so a change there often needs a line on the site too.
+
 ## Rules
 
 - Rust 2024. `cargo fmt`, and `cargo clippy --all-targets -- -D warnings` must be clean.
 - No `unwrap` or `expect` outside tests. Parse input once into types that can't be wrong.
 - At least 95% line coverage in every crate, and property tests with a pinned seed for new logic.
 - Tests for `foo.rs` live in `foo_tests.rs` beside it.
-- Every handwritten source file starts with the Codecraft header, then a `//!` line saying what it owns.
+- Every handwritten source file starts with the Codecraft header, then a line saying what it owns (`//!` in Rust).
 - No Markdown files except this one and the README. Documents go in Kanso.
 - Never copy text or code from Pen (pen.dev). Match what it does and write our own.
 - Never call Pen's MCP server. The user has only five days of it a month.

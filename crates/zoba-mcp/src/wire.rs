@@ -32,7 +32,7 @@ pub(crate) const VERSION: u32 = 1;
 pub(crate) const RELEASE: &str = env!("CARGO_PKG_VERSION");
 
 /// Who comes in.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Hello {
     /// The version of the way they talk.
     pub zoba: u32,
@@ -46,15 +46,22 @@ pub(crate) struct Hello {
     /// and takes over. One that has a window goes on.
     #[serde(default)]
     pub stop: bool,
+    /// Designs to open in the window. Another Zoba that was started with them
+    /// hands them over and goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Vec<PathBuf>>,
 }
 
 /// Lets somebody in.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Welcome {
     /// The version of the way they talk.
     pub zoba: u32,
     /// Which Zoba is running.
     pub release: String,
+    /// Whether there is a window that opens what was handed over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opened: bool,
 }
 
 /// Asks for a tool to be used.

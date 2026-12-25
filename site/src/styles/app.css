@@ -115,6 +115,10 @@
     outline-offset: 3px;
     border-radius: 4px;
   }
+  /* It is only focused so that the keyboard goes on from there. */
+  #main:focus {
+    outline: none;
+  }
   ::selection {
     background: var(--c-row);
   }

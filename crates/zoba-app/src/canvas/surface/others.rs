@@ -10,10 +10,17 @@
 //!
 //! The drawing thread draws pictures that nobody sees, and the window shows the
 //! latest one that is done. Only that one is ever in GPUI's memory.
+//!
+//! Where the system can show frames under the window by itself, that is what
+//! [`Direct`] does, and the pictures are for when it can't.
 
 use std::{
     fmt,
-    sync::{Arc, Condvar, Mutex, PoisonError},
+    sync::{
+        Arc, Condvar, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread::JoinHandle,
     time::Instant,
 };
@@ -30,23 +37,11 @@ use skia_safe::{AlphaType, ColorSpace, ColorType, ImageInfo, surfaces};
 use zoba_file::Color;
 use zoba_view::Next;
 
-use super::super::{FrameStats, Painter, Shared, SurfaceError, Viewport, wait};
+use super::{
+    super::{FrameStats, Painter, Shared, SurfaceError, Viewport, wait},
+    Direct, Lens,
+};
 use crate::{look::paint, picture::from_pixels};
-
-/// Stands for a hidden pointer. GPUI can't hide it here.
-#[derive(Debug)]
-pub struct Hidden(());
-
-impl Hidden {
-    /// Whether the pointer can be hidden at all.
-    pub const WORKS: bool = false;
-
-    /// Leaves it where it is.
-    #[must_use]
-    pub const fn hide() -> Self {
-        Self(())
-    }
-}
 
 /// A frame that is done: its pixels, with blue first.
 struct Frame {
@@ -56,15 +51,19 @@ struct Frame {
 
 /// Where the drawing thread leaves the latest frame for the window.
 #[derive(Default)]
-struct Slot(Mutex<Option<Frame>>);
+struct Slot {
+    frame: Mutex<Option<Frame>>,
+    /// Whether frames are under the window now, so that it has to be clear.
+    is_under: AtomicBool,
+}
 
 impl Slot {
     fn put(&self, frame: Frame) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(frame);
+        *self.frame.lock().unwrap_or_else(PoisonError::into_inner) = Some(frame);
     }
 
     fn take(&self) -> Option<Frame> {
-        let mut own = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut own = self.frame.lock().unwrap_or_else(PoisonError::into_inner);
         own.take()
     }
 }
@@ -75,6 +74,8 @@ pub struct Surface {
     slot: Arc<Slot>,
     /// Hears of every frame. The window takes this.
     news: Mutex<Option<Receiver<()>>>,
+    /// Tells the thread how it can show frames, once there is a window.
+    place: Option<mpsc::Sender<Option<Direct>>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -100,16 +101,30 @@ impl Surface {
         let slot = Arc::<Slot>::default();
         // One is enough to know that there is something new.
         let (tell, news) = channel(1);
+        let (place, placed) = mpsc::channel::<Option<Direct>>();
         let thread = std::thread::Builder::new()
             .name("zoba-canvas".into())
             .spawn({
                 let (shared, slot) = (Arc::clone(&shared), Arc::clone(&slot));
-                move || draw_until_stopped(&shared, &slot, tell, &mut make())
+                move || {
+                    let mut painter = make();
+                    let direct = placed.recv().ok().flatten();
+                    if let Some(direct) = direct {
+                        let mut tell = tell.clone();
+                        let mut under = |is_under| {
+                            slot.is_under.store(is_under, Ordering::SeqCst);
+                            tell.try_send(()).ok();
+                        };
+                        direct.draw(&shared, &mut painter, &mut under);
+                    }
+                    draw_until_stopped(&shared, &slot, tell, &mut painter);
+                }
             })?;
         Ok(Self {
             shared,
             slot,
             news: Mutex::new(Some(news)),
+            place: Some(place),
             thread: Some(thread),
         })
     }
@@ -139,6 +154,8 @@ impl Surface {
 
 impl Drop for Surface {
     fn drop(&mut self) {
+        // It may still wait for a window.
+        drop(self.place.take());
         self.shared.lock().stop = true;
         self.shared.wake.notify_one();
         if let Some(thread) = self.thread.take() {
@@ -209,6 +226,11 @@ impl Pane {
             .take()
             .ok_or_else(|| SurfaceError::NoView("another window has it".to_owned()))?;
         let slot = Arc::clone(&surface.slot);
+        let (direct, lens) = Direct::of(window, &surface.shared).unzip();
+        if let Some(place) = &surface.place {
+            // When the thread is gone, it has said why.
+            place.send(direct).ok();
+        }
         let glass = cx.new(|cx| {
             cx.on_release_in(window, |glass: &mut Glass, window, cx| {
                 if let Some(image) = glass.image.take() {
@@ -230,6 +252,8 @@ impl Pane {
             Glass {
                 image: None,
                 ground: None,
+                is_under: false,
+                lens,
             }
         });
         Ok(Self(glass))
@@ -240,8 +264,18 @@ impl Pane {
     pub fn set_ground(&self, _: &Surface, ground: Color, cx: &mut App) {
         self.0.update(cx, |glass, cx| {
             glass.ground = Some(ground);
+            if let Some(lens) = &glass.lens {
+                lens.set_ground(ground);
+            }
             cx.notify();
         });
+    }
+
+    /// Whether the canvas is under the window, so nothing may be painted where
+    /// it is.
+    #[must_use]
+    pub fn is_under(&self, cx: &App) -> bool {
+        self.0.read(cx).is_under
     }
 
     /// What is put in the window.
@@ -256,10 +290,19 @@ impl Pane {
 struct Glass {
     image: Option<Arc<RenderImage>>,
     ground: Option<Color>,
+    is_under: bool,
+    /// Knows where the window shows what is under it.
+    lens: Option<Lens>,
 }
 
 impl Glass {
     fn show(&mut self, slot: &Slot, window: &mut Window, cx: &mut Context<Self>) {
+        let is_under = slot.is_under.load(Ordering::SeqCst);
+        if self.is_under != is_under {
+            self.is_under = is_under;
+            // Whatever is around this has to be clear as well, or not any more.
+            window.refresh();
+        }
         let Some(Frame { pixels, size }) = slot.take() else {
             return;
         };
@@ -274,7 +317,13 @@ impl Glass {
 
 impl Render for Glass {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let own = div().size_full().children(
+        let own = div()
+            .size_full()
+            .children(self.lens.as_ref().map(Lens::element));
+        if self.is_under {
+            return own;
+        }
+        let own = own.children(
             self.image
                 .clone()
                 .map(|image| img(image).size_full().into_any_element()),

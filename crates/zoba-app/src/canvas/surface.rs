@@ -28,6 +28,8 @@ use skia_safe::{Canvas, gpu::DirectContext};
 use thiserror::Error;
 use zoba_view::Next;
 
+#[cfg(windows)]
+pub(crate) use self::system::is_clear;
 pub use self::system::{Hidden, Pane, Surface};
 
 /// Why a drawing surface could not be made.
@@ -77,6 +79,10 @@ pub trait Painter {
         gpu: Option<&mut DirectContext>,
         viewport: Viewport,
     ) -> Next;
+
+    /// Lets go of everything that was made on a graphics card, because the next
+    /// frame is drawn by another one.
+    fn forget(&mut self) {}
 }
 
 /// How long the latest frames took.

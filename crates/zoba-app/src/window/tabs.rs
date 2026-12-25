@@ -8,6 +8,11 @@
 
 //! The tabs at the top, one for each design.
 
+#[cfg_attr(target_os = "macos", path = "tabs/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "tabs/linux.rs")]
+#[cfg_attr(windows, path = "tabs/windows.rs")]
+mod system;
+
 use gpui_kit::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, MouseButton, MouseDownEvent,
     ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
@@ -66,6 +71,7 @@ impl Shell {
                     window.start_window_move();
                 }
             })
+            .children(system::before(&self.floats, cx))
             .children(tabs)
             .child(
                 div().flex().items_center().pl(px(8.0)).child(
@@ -77,6 +83,7 @@ impl Shell {
                         }),
                 ),
             )
+            .children(system::after(window, cx))
             .into_any_element()
     }
 
