@@ -52,7 +52,7 @@ export function Looks({ look, wanted, hasFailed, onPick }: LooksProps) {
             <Shown piece={TODAY} isWorn label={`The bird book’s first screen in the look ${look.title}`} />
             <Shown piece={ROLLER} isWorn label={`Its page about the lilac-breasted roller in the look ${look.title}`} />
           </div>
-          <About look={look} hasFailed={hasFailed}>
+          <About look={look} missing={hasFailed ? wanted : null}>
             <button type="button" className="looks-mode" onClick={turn}>
               {isDark ? "Show it in the light" : "Show it in the dark"}
             </button>
@@ -70,11 +70,26 @@ function intoView(names: HTMLElement | null) {
   if (names && own) names.scrollLeft = own.offsetLeft - (names.clientWidth - own.clientWidth) / 2;
 }
 
-function About({ look, hasFailed, children }: { readonly look: Look; readonly hasFailed: boolean; readonly children: ReactNode }) {
+interface AboutProps {
+  readonly look: Look;
+  /** The look that was picked and couldn't be loaded. */
+  readonly missing: string | null;
+  readonly children: ReactNode;
+}
+
+function About({ look, missing, children }: AboutProps) {
   return (
     <div className="looks-about" aria-live="polite">
       <h3>{look.title}</h3>
-      {hasFailed ? <p className="font-bold">That look didn’t load. Check your connection and pick it again.</p> : null}
+      {missing ? (
+        <p className="font-bold">
+          {LOOKS.find((own) => own.name === missing)?.title} didn’t load. When you are online again,{" "}
+          <a href={`/?look=${missing}#looks`} className="underline underline-offset-[0.18em]">
+            open the page with it
+          </a>
+          .
+        </p>
+      ) : null}
       <p>{look.what}</p>
       <p>
         <b>The idea.</b> {look.idea}

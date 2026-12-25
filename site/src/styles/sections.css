@@ -684,7 +684,7 @@
   .reached thead {
     display: none;
   }
-  .reached :is(tbody, tr, th, td) {
+  .reached :is(tbody, tbody tr, tbody th, tbody td) {
     display: block;
     width: auto;
   }

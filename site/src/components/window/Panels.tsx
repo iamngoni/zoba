@@ -17,7 +17,6 @@ import {
   type Layer,
   type Piece,
   REMARK,
-  STEPS,
   find,
   nameOf,
   shown,
@@ -25,7 +24,8 @@ import {
 } from "../../lib/replay";
 import { VARIABLES } from "../../lib/variables";
 import { Icon, type IconName } from "../icons";
-import { sentence } from "./Steps";
+import { Changes } from "./Changes";
+import type { History } from "./useHistory";
 
 /** The icon the app gives a layer. */
 export function iconOf({ keys }: Layer): IconName {
@@ -127,17 +127,19 @@ export function Left({ n, selected, onSelect }: LeftProps) {
 }
 
 interface RightProps {
-  readonly n: number;
+  readonly history: History;
   readonly at: Found | null;
   readonly isDark: boolean;
+  /** Lets go of the layer that is selected. */
+  readonly onDone: () => void;
 }
 
-export function Right({ n, at, isDark }: RightProps) {
+export function Right({ history, at, isDark, onDone }: RightProps) {
   return (
     <div className="w-side">
       <div className="w-side-in">
-        <div className="w-scroll">{at ? <AboutLayer layer={at.layer} isDark={isDark} /> : <AboutPage n={n} isDark={isDark} />}</div>
-        <div className="w-part">
+        {at ? <AboutLayer layer={at.layer} isDark={isDark} onDone={onDone} /> : <AboutPage history={history} isDark={isDark} />}
+        <div className="w-part w-roomy">
           <div className="w-title" style={{ paddingBottom: 0 }}>
             {at ? "Export this layer" : "Export all screens"} <span>PNG, 2x</span>
           </div>
@@ -147,12 +149,21 @@ export function Right({ n, at, isDark }: RightProps) {
   );
 }
 
-function AboutLayer({ layer, isDark }: { readonly layer: Layer; readonly isDark: boolean }) {
+interface AboutLayerProps {
+  readonly layer: Layer;
+  readonly isDark: boolean;
+  readonly onDone: () => void;
+}
+
+function AboutLayer({ layer, isDark, onDone }: AboutLayerProps) {
   return (
-    <>
+    <div className="w-scroll">
       <div className="w-part">
         <div className="w-title" style={{ paddingBottom: 2 }}>
           {nameOf(layer)}
+          <button type="button" className="w-done" onClick={onDone}>
+            Done
+          </button>
         </div>
       </div>
       {inspect(layer).map((section) => (
@@ -169,39 +180,22 @@ function AboutLayer({ layer, isDark }: { readonly layer: Layer; readonly isDark:
           </div>
         </div>
       ))}
-    </>
+    </div>
   );
 }
 
-/** How many of the last changes the panel lists. */
-const RECENT = 6;
-
-function AboutPage({ n, isDark }: { readonly n: number; readonly isDark: boolean }) {
-  const isOpen = n >= ASKED && n < ANSWERED;
+function AboutPage({ history, isDark }: { readonly history: History; readonly isDark: boolean }) {
+  const isOpen = history.n >= ASKED && history.n < ANSWERED;
   return (
     <>
-      <div className="w-part">
+      <div className="w-part w-roomy">
         <div className="w-title" style={{ paddingBottom: 2 }}>
           Bird book
         </div>
       </div>
-      <div className="w-part">
-        <div className="w-title">
-          Last changes <span>{n}</span>
-        </div>
-        {STEPS.slice(Math.max(0, n - RECENT), n)
-          .toReversed()
-          .map((own) => (
-            <div key={own.n} className="w-row" data-who={own.who}>
-              <i className="w-dot" />
-              <span>
-                <span className="w-quiet">{own.who}</span> {sentence(own)}
-              </span>
-            </div>
-          ))}
-      </div>
+      <Changes history={history} />
       {isOpen ? (
-        <div className="w-part">
+        <div className="w-part w-roomy">
           <div className="w-title">Comments</div>
           <div className="w-row" data-who="You">
             <i className="w-dot" />
@@ -209,24 +203,26 @@ function AboutPage({ n, isDark }: { readonly n: number; readonly isDark: boolean
           </div>
         </div>
       ) : null}
-      <div className="w-part">
+      <div className="w-part w-variables w-roomy">
         <div className="w-title">
           Variables <span>{VARIABLES.length}</span>
         </div>
-        {VARIABLES.map((own) => {
-          const value = isDark ? (own.dark ?? own.light) : own.light;
-          return (
-            <div key={own.name} className="w-row">
-              {value.startsWith("#") ? (
-                <i className="w-swatch" style={{ background: value }} />
-              ) : (
-                <i className="grid w-3.5 place-items-center text-faint not-italic">{/^\d/.test(value) ? "#" : "T"}</i>
-              )}
-              <span>{own.name}</span>
-              <span className="w-quiet">{value}</span>
-            </div>
-          );
-        })}
+        <div className="w-scroll">
+          {VARIABLES.map((own) => {
+            const value = isDark ? (own.dark ?? own.light) : own.light;
+            return (
+              <div key={own.name} className="w-row">
+                {value.startsWith("#") ? (
+                  <i className="w-swatch" style={{ background: value }} />
+                ) : (
+                  <i className="grid w-3.5 place-items-center text-faint not-italic">{/^\d/.test(value) ? "#" : "T"}</i>
+                )}
+                <span>{own.name}</span>
+                <span className="w-quiet">{value}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </>
   );
