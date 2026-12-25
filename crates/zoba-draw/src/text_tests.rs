@@ -105,7 +105,9 @@ fn spaces_at_the_end_make_room_in_text_that_is_as_wide_as_it_likes() {
     assert_eq!(wide("~/work $    ", Some(alone)), (alone, 1, ink));
 }
 
+// Elsewhere there is no font to know the numbers of.
 #[test]
+#[cfg(target_os = "macos")]
 fn letters_are_measured_the_way_freetype_scales_them() {
     let wider_at = |size: f32| {
         let style = TextStyle {
@@ -274,10 +276,8 @@ fn runs_keep_their_own_style() {
         .glyphs
         .iter()
         .find(|glyphs| glyphs.starts.first() == Some(&10));
-    assert_eq!(
-        emoji.unwrap().font.typeface().family_name(),
-        "Apple Color Emoji"
-    );
+    let name = emoji.unwrap().font.typeface().family_name();
+    assert!(name.contains("Emoji"), "{name}");
 }
 
 #[test]

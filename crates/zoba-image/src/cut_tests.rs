@@ -53,6 +53,7 @@ fn a_plain_sheet_has_nothing_in_it() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn the_mac_finds_what_a_photo_shows() {
     // A ball in the light, on a floor that isn't quite plain.
     let side = 256usize;

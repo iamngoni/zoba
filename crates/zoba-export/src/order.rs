@@ -51,7 +51,7 @@ impl To {
         let ending = path
             .extension()
             .map(|ending| ending.to_string_lossy().to_string());
-        if path.is_dir() || written.ends_with('/') {
+        if path.is_dir() || written.ends_with(std::path::is_separator) {
             return Ok(Self::Folder(path));
         }
         match ending {

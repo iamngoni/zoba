@@ -12,13 +12,16 @@
 //! which work with the user's own. What is asked for reaches them as plain
 //! text and never through a shell, and they work in an empty folder.
 
+#[cfg_attr(unix, path = "painter/unix.rs")]
+#[cfg_attr(windows, path = "painter/windows.rs")]
+mod system;
+
 use std::{
     env,
     ffi::{OsStr, OsString},
     fmt::Write as _,
     fs::{self, File},
     io,
-    os::unix::process::CommandExt as _,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
@@ -26,7 +29,6 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use rustix::process::{Pid, Signal, kill_process_group};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use thiserror::Error;
@@ -200,9 +202,8 @@ impl Ways {
 
     /// Where a painter's program is.
     fn program(&self, painter: Painter) -> Option<PathBuf> {
-        let folders = env::split_paths(&self.path);
-        let mut paths = folders.map(|folder| folder.join(painter.program()));
-        paths.find(|path| path.is_file())
+        let folders: Vec<_> = env::split_paths(&self.path).collect();
+        system::find(painter.program(), &folders)
     }
 
     /// Whether a painter is installed.
@@ -234,7 +235,7 @@ impl Ways {
         fs::create_dir(&desk).map_err(failed)?;
         fs::create_dir(&notes).map_err(failed)?;
         // Some programs only know folders by their real name.
-        let desk = desk.canonicalize().map_err(failed)?;
+        let desk = system::real(&desk).map_err(failed)?;
         let given = task.picture().map(|picture| {
             let ending = imagesize::image_type(picture).map_or("png", ending);
             let path = desk.join(format!("picture.{ending}"));
@@ -242,7 +243,7 @@ impl Ways {
         });
         let given = given.transpose().map_err(failed)?;
         let words = task.words(painter, shape, given.as_deref());
-        let mut command = Command::new(program);
+        let mut command = Command::new(&program);
         match painter {
             Painter::Codex => {
                 let ask = notes.join("ask");
@@ -268,7 +269,7 @@ impl Ways {
                     .args(["--sandbox", "--mode", "accept-edits"])
                     .args(["--disable-slash-commands", "--output-format", "json"])
                     .args(["--print-timeout", "280s", "-p"])
-                    .arg(words)
+                    .arg(system::fitting(&program, words))
                     .stdin(Stdio::null());
             }
         }
@@ -321,12 +322,11 @@ fn run(
     let failed = |error: io::Error| CantPaint::Start(name, error.to_string());
     let [words, troubles] = ["words", "troubles"].map(|own| notes.join(own));
     // Whatever it starts itself belongs to the same group, and ends with it.
-    let child = command
+    command
         .stdout(File::create(&words).map_err(failed)?)
-        .stderr(File::create(&troubles).map_err(failed)?)
-        .process_group(0)
-        .spawn();
-    let mut child = Running(child.map_err(failed)?);
+        .stderr(File::create(&troubles).map_err(failed)?);
+    let (child, family) = system::start(&mut command).map_err(failed)?;
+    let mut child = Running(child, family);
     let start = Instant::now();
     while child.0.try_wait().map_err(failed)?.is_none() {
         if stop.load(Ordering::Relaxed) {
@@ -348,16 +348,16 @@ fn run(
 }
 
 /// A program that doesn't outlive the one who waits for it.
-struct Running(Child);
+struct Running(Child, system::Family);
 
 impl Drop for Running {
     fn drop(&mut self) {
         // It may have left on its own.
         if let Ok(None) = self.0.try_wait() {
-            if let Some(group) = i32::try_from(self.0.id()).ok().and_then(Pid::from_raw) {
-                let _ = kill_process_group(group, Signal::KILL);
-            }
+            system::end(&self.1);
             drop(self.0.wait());
+        } else {
+            system::let_go(&self.1);
         }
     }
 }

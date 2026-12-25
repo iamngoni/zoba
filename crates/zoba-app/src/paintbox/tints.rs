@@ -28,7 +28,7 @@ use zoba_panel::{
 use super::{Drag, Paintbox, TINT, WIDE};
 use crate::{
     look::{Look, SIDE, SMALL, paint},
-    sampler::sample,
+    sampler::{is_there, sample},
     ui::{Known, known, press, swatch::patch, tip::tip},
 };
 
@@ -185,14 +185,16 @@ impl Paintbox {
             .child(strip(line(clear.to_vec()), cx))
             .child(self.spots.solid.mark())
             .child(knob((share(tint.solid) * LONG, middle), KNOB, color));
-        let sampler = press::small(
-            "paint/sampler",
-            "pipette",
-            "Take a colour from the screen",
-            cx,
-        )
-        .size(px(28.0))
-        .on_click(cx.listener(|own, _, window, cx| own.sample(window, cx)));
+        let sampler = is_there().then(|| {
+            press::small(
+                "paint/sampler",
+                "pipette",
+                "Take a colour from the screen",
+                cx,
+            )
+            .size(px(28.0))
+            .on_click(cx.listener(|own, _, window, cx| own.sample(window, cx)))
+        });
         div()
             .flex()
             .flex_none()
@@ -208,7 +210,7 @@ impl Paintbox {
                     .child(Self::grabbing(hue, || Drag::Hue, cx))
                     .child(Self::grabbing(solid, || Drag::Solid, cx)),
             )
-            .child(sampler)
+            .children(sampler)
             .into_any_element()
     }
 

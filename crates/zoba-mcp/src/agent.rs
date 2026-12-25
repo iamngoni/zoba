@@ -167,7 +167,7 @@ impl Agent {
         let path = path.trim().trim_start_matches("file://");
         let path = match path.strip_prefix("~/") {
             Some(rest) => std::env::home_dir().unwrap_or_default().join(rest),
-            None => PathBuf::from(path),
+            None => zoba_engine::typed(path),
         };
         // One that is absolute stays as it is.
         self.folder().join(path)

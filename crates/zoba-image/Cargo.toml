@@ -16,14 +16,8 @@ testing = []
 [dependencies]
 base64.workspace = true
 imagesize.workspace = true
-objc2.workspace = true
-objc2-core-video.workspace = true
-objc2-foundation.workspace = true
-objc2-natural-language.workspace = true
-objc2-vision.workspace = true
 rayon.workspace = true
 resvg.workspace = true
-rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 skia-safe.workspace = true
@@ -42,3 +36,29 @@ proptest.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }
 zoba-view.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-core-video.workspace = true
+objc2-foundation.workspace = true
+objc2-natural-language.workspace = true
+objc2-vision.workspace = true
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+heifer.workspace = true
+rten.workspace = true
+rten-tensor.workspace = true
+sha2.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+image = { workspace = true, features = ["tiff"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+zoba-windows.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+image = { workspace = true, features = ["tiff"] }
+zoba-windows = { workspace = true, features = ["testing"] }

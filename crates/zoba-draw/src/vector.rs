@@ -21,9 +21,9 @@ use resvg::usvg::{
 use zoba_doc::css;
 use zoba_file::{Color, whole_svg};
 
-use crate::fonts::{INTER, mac_name};
+use crate::fonts::{INTER, in_its_file};
 
-/// The Mac's fonts and Zoba's own. Finding them all takes a moment.
+/// The system's fonts and Zoba's own. Finding them all takes a moment.
 static FONTS: LazyLock<Arc<Database>> = LazyLock::new(|| {
     let mut fonts = Database::new();
     fonts.load_system_fonts();
@@ -41,18 +41,6 @@ pub fn has_font(name: &str) -> bool {
         let mut names = face.families.iter();
         names.any(|(own, _)| own.eq_ignore_ascii_case(name))
     })
-}
-
-/// What a family is called in its file. The Mac's own fonts have names there
-/// that nobody writes into a design.
-fn in_its_file(name: &str) -> &str {
-    match mac_name(name) {
-        ".AppleSystemUIFont" => "System Font",
-        ".AppleSystemUIFontRounded" => ".SF NS Rounded",
-        ".AppleSystemUIFontMonospaced" => ".SF NS Mono",
-        ".AppleSystemUIFontSerif" => ".New York",
-        name => name,
-    }
 }
 
 /// The font a text gets, which is the one it would get in a design.

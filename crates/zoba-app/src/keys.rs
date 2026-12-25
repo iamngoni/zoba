@@ -9,15 +9,23 @@
 //! Everything one can do from the menus and the keyboard, apart from drawing.
 //! What concerns layers is in the hand's own list, [`Act`]; the rest is here.
 //!
-//! The shortcuts are Figma's.
+//! The shortcuts are Figma's. They are written the way a Mac has them, and each
+//! system has its own way to hear and to show them.
+
+#[cfg_attr(target_os = "macos", path = "keys/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "keys/linux.rs")]
+#[cfg_attr(windows, path = "keys/windows.rs")]
+mod system;
 
 use std::rc::Rc;
 
 use gpui_kit::{
-    Action, App, KeyBinding, KeyBindingContextPredicate, Menu as Bar, MenuItem, OsAction,
-    SystemMenuType, actions,
+    Action, App, KeyBinding, KeyBindingContextPredicate, Menu as Bar, MenuItem, Modifiers,
+    OsAction, SystemMenuType, actions,
 };
 use zoba_hand::{Act, Menu, Shape, Tool};
+
+pub use self::system::{shown, typed};
 
 actions!(
     zoba,
@@ -72,7 +80,7 @@ actions!(
         MoveDesign,
         /// Makes another file with the same in it.
         CopyDesign,
-        /// Shows the file in the Finder.
+        /// Shows the file in the folder it is in.
         ShowFile,
         /// Closes the design.
         CloseDesign,
@@ -249,83 +257,6 @@ const PAGE: &str = "Zoba && !Input";
 /// Where the others do.
 const ANYWHERE: &str = "Zoba";
 
-/// How a Mac tells what is typed with ⇧ on a key that has no letter: as what
-/// that gives, without the ⇧.
-const SHIFTED: [(&str, &str); 21] = [
-    ("1", "!"),
-    ("2", "@"),
-    ("3", "#"),
-    ("4", "$"),
-    ("5", "%"),
-    ("6", "^"),
-    ("7", "&"),
-    ("8", "*"),
-    ("9", "("),
-    ("0", ")"),
-    ("-", "_"),
-    ("=", "+"),
-    ("[", "{"),
-    ("]", "}"),
-    ("\\", "|"),
-    (";", ":"),
-    ("'", "\""),
-    (",", "<"),
-    (".", ">"),
-    ("/", "?"),
-    ("`", "~"),
-];
-
-/// A shortcut the way the Mac tells it.
-#[must_use]
-pub fn typed(key: &str) -> String {
-    let split = |keys: &str| {
-        // The key itself can be a hyphen.
-        let at = keys.len().checked_sub(1)?;
-        let at = keys.get(..at)?.rfind('-')?;
-        Some((keys.get(..=at)?.to_owned(), keys.get(at + 1..)?.to_owned()))
-    };
-    let Some((held, last)) = split(key) else {
-        return key.to_owned();
-    };
-    let shifted = SHIFTED.iter().find(|(plain, _)| *plain == last);
-    match shifted.filter(|_| held.contains("shift-") && !held.contains("ctrl-")) {
-        Some((_, shifted)) => format!("{}{shifted}", held.replace("shift-", "")),
-        None => key.to_owned(),
-    }
-}
-
-/// A shortcut the way people read it.
-#[must_use]
-pub fn shown(key: &str) -> String {
-    const HELD: [(&str, &str); 4] = [
-        ("ctrl-", "⌃"),
-        ("alt-", "⌥"),
-        ("shift-", "⇧"),
-        ("cmd-", "⌘"),
-    ];
-    let mut left = key;
-    let mut held = Vec::new();
-    while let Some((at, (word, _))) = HELD
-        .iter()
-        .enumerate()
-        .find(|(_, (word, _))| left.starts_with(word) && left.len() > word.len())
-    {
-        held.push(at);
-        left = &left[word.len()..];
-    }
-    held.sort_unstable();
-    let held: String = held.into_iter().map(|at| HELD[at].1).collect();
-    let own = match left {
-        "backspace" => "⌫".to_owned(),
-        "delete" => "⌦".to_owned(),
-        "enter" => "⏎".to_owned(),
-        "tab" => "⇥".to_owned(),
-        "escape" => "Esc".to_owned(),
-        other => other.to_uppercase(),
-    };
-    held + &own
-}
-
 /// Where a shortcut works.
 fn place(act: Act, key: &str) -> &'static str {
     match act.menu() {
@@ -338,8 +269,15 @@ fn place(act: Act, key: &str) -> &'static str {
     }
 }
 
+/// Whether the key is held that shortcuts have: ⌘ on a Mac, and Ctrl elsewhere.
+#[must_use]
+pub const fn is_command(held: Modifiers) -> bool {
+    held.platform || cfg!(not(target_os = "macos")) && held.control
+}
+
 /// Whether a shortcut is one that could be typed as a letter.
 fn is_plain(key: &str) -> bool {
+    let key = typed(key);
     !key.contains("cmd-") && !key.contains("ctrl-")
 }
 
@@ -371,7 +309,7 @@ fn shortcuts() -> Vec<Shortcut> {
     for (key, action) in own_shortcuts() {
         let place = match key {
             "cmd-shift-r" | "cmd-r" | "cmd-alt-c" | "cmd-alt-v" | "shift-i" => Some(LAYERS),
-            "cmd-z" | "cmd-shift-z" | "cmd-c" | "cmd-x" | "cmd-v" | "cmd-shift-v"
+            "cmd-z" | "cmd-shift-z" | "ctrl-y" | "cmd-c" | "cmd-x" | "cmd-v" | "cmd-shift-v"
             | "cmd-shift-c" => Some(PAGE),
             _ => None,
         };
@@ -381,8 +319,8 @@ fn shortcuts() -> Vec<Shortcut> {
 }
 
 /// The shortcuts of what isn't in the hand's list.
-fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 32] {
-    [
+fn own_shortcuts() -> Vec<(&'static str, Box<dyn Action>)> {
+    let usual: [(&str, Box<dyn Action>); 30] = [
         ("cmd-z", Box::new(Undo)),
         ("cmd-shift-z", Box::new(Redo)),
         ("cmd-c", Box::new(Copy)),
@@ -412,10 +350,19 @@ fn own_shortcuts() -> [(&'static str, Box<dyn Action>); 32] {
         ("ctrl-tab", Box::new(NextTab)),
         ("ctrl-shift-tab", Box::new(PreviousTab)),
         ("cmd-\\", Box::new(Panels)),
-        ("cmd-m", Box::new(Minimize)),
-        ("cmd-h", Box::new(HideZoba)),
         ("cmd-q", Box::new(Quit)),
-    ]
+    ];
+    let mut all = Vec::from(usual);
+    if cfg!(target_os = "macos") {
+        // Elsewhere the desktop has keys of its own for that.
+        all.push(("cmd-m", Box::new(Minimize)));
+        all.push(("cmd-h", Box::new(HideZoba)));
+    }
+    if cfg!(windows) {
+        // What most programs there have, next to the other.
+        all.push(("ctrl-y", Box::new(Redo)));
+    }
+    all
 }
 
 /// The shortcut of something that isn't in the hand's list, the way people
@@ -427,7 +374,7 @@ pub fn key_of(action: &dyn Action) -> Option<String> {
     found.map(|(key, _)| shown(key))
 }
 
-/// The shortcuts, for this Mac's keyboard.
+/// The shortcuts, for this keyboard.
 fn bindings(cx: &App) -> Vec<KeyBinding> {
     let bound = shortcuts().into_iter().filter_map(|own| {
         let place = own.place.map(KeyBindingContextPredicate::parse);
@@ -456,20 +403,7 @@ pub fn menus() -> Vec<Bar> {
     let line = || std::iter::once(MenuItem::separator());
     let tools = Kind::ALL.map(|kind| MenuItem::action(kind.title(), TakeFromMenu(kind)));
     vec![
-        bar(
-            "Zoba",
-            vec![
-                MenuItem::action("Settings…", Settings),
-                MenuItem::separator(),
-                MenuItem::os_submenu("Services", SystemMenuType::Services),
-                MenuItem::separator(),
-                MenuItem::action("Hide Zoba", HideZoba),
-                MenuItem::action("Hide Others", HideOthers),
-                MenuItem::action("Show All", ShowAllApps),
-                MenuItem::separator(),
-                MenuItem::action("Quit Zoba", Quit),
-            ],
-        ),
+        bar("Zoba", about_zoba()),
         bar(
             "File",
             vec![
@@ -483,7 +417,7 @@ pub fn menus() -> Vec<Bar> {
                 MenuItem::action("Save", Save),
                 MenuItem::action("Save a copy…", CopyDesign),
                 MenuItem::action("Rename or move…", MoveDesign),
-                MenuItem::action("Show in Finder", ShowFile),
+                MenuItem::action(system::SHOW_FILE, ShowFile),
                 MenuItem::action("History", History),
                 MenuItem::separator(),
                 MenuItem::action("Close", CloseDesign),
@@ -562,6 +496,27 @@ pub fn menus() -> Vec<Bar> {
             ],
         ),
     ]
+}
+
+/// The menu that is about Zoba itself. Only a Mac hides whole programs, and has
+/// services.
+fn about_zoba() -> Vec<MenuItem> {
+    let mut all = vec![
+        MenuItem::action("Settings…", Settings),
+        MenuItem::separator(),
+    ];
+    if cfg!(target_os = "macos") {
+        all.extend([
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Hide Zoba", HideZoba),
+            MenuItem::action("Hide Others", HideOthers),
+            MenuItem::action("Show All", ShowAllApps),
+            MenuItem::separator(),
+        ]);
+    }
+    all.push(MenuItem::action("Quit Zoba", Quit));
+    all
 }
 
 fn bar(name: &'static str, items: Vec<MenuItem>) -> Bar {

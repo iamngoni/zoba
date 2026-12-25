@@ -6,7 +6,7 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use std::{os::unix::fs::PermissionsExt as _, sync::atomic::AtomicBool};
+use std::sync::atomic::AtomicBool;
 
 use proptest::prelude::*;
 use skia_safe::Color as Ink;
@@ -16,6 +16,30 @@ use zoba_file::testing::config;
 
 use super::*;
 use crate::testing::drawn;
+
+/// Puts a script in a folder, as a program.
+#[cfg(unix)]
+fn put(folder: &Path, name: &str, script: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = folder.join(name);
+    fs::write(&path, script).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(windows)]
+fn put(folder: &Path, name: &str, script: &str) {
+    zoba_windows::testing::program(folder, name, script);
+}
+
+/// Whether a program still runs.
+#[cfg(unix)]
+fn is_there(program: &str) -> bool {
+    let program = program.parse().unwrap();
+    rustix::process::test_kill_process(rustix::process::Pid::from_raw(program).unwrap()).is_ok()
+}
+
+#[cfg(windows)]
+use zoba_windows::testing::is_running as is_there;
 
 /// A home with a program of each painter in it, which only do what a test
 /// says.
@@ -27,20 +51,24 @@ struct Home {
 impl Home {
     fn new(codex: &str, antigravity: &str) -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let home = folder.path().canonicalize().unwrap();
+        let home = system::real(folder.path()).unwrap();
         for (name, does) in [("codex", codex), ("agy", antigravity)] {
             if does.is_empty() {
                 continue;
             }
-            let path = home.join(name);
             // Everything it gets is written down.
-            let notes = "printf '%s\\n' \"$@\" > \"$HOME/args\"; pwd > \"$HOME/desk\"; \
+            let notes = "printf '%s\\n' \"$@\" > \"$HOME/args\"; \
+                         (pwd -W 2>/dev/null || pwd) > \"$HOME/desk\"; \
                          ls > \"$HOME/given\"; env > \"$HOME/env\"; cat > \"$HOME/asked\"";
-            fs::write(&path, format!("#!/bin/sh\n{notes}\n{does}\n")).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+            put(&home, name, &format!("#!/bin/sh\n{notes}\n{does}\n"));
         }
         fs::write(home.join("made.png"), picture()).unwrap();
-        let path = env::join_paths([home.clone(), "/bin".into(), "/usr/bin".into()]).unwrap();
+        let others = if cfg!(windows) {
+            env::split_paths(&env::var_os("PATH").unwrap()).collect()
+        } else {
+            vec!["/bin".into(), "/usr/bin".into()]
+        };
+        let path = env::join_paths([home.clone()].into_iter().chain(others)).unwrap();
         let ways = Ways {
             path,
             codex: home.join("codex home"),
@@ -108,7 +136,9 @@ fn antigravity_leaves_before_the_picture_is_there() {
     let made = home.paint(Painter::Antigravity, &bread(true)).unwrap();
     assert_eq!((made.width, made.height), (30, 20));
     let args = home.has("args");
-    assert!(args.contains("<<<\nbread on a table"));
+    // A script on Windows only takes one line.
+    let start = if cfg!(windows) { "<<< " } else { "<<<\n" };
+    assert!(args.contains(&format!("{start}bread on a table")), "{args}");
     assert!(args.contains("--sandbox\n"));
     // It can't make see-through pictures, and says so nowhere.
     assert!(
@@ -128,14 +158,15 @@ fn a_painter_gets_the_picture_to_go_on_from() {
     assert_eq!(home.has("given"), "picture.png\n");
     let desk = home.has("desk");
     let path = format!("{}/picture.png", desk.trim());
-    assert!(home.has("args").contains(&format!("-i\n{path}\n")));
+    let args = || home.has("args").replace('\\', "/");
+    assert!(args().contains(&format!("-i\n{path}\n")));
     assert!(
         home.has("asked")
             .contains("new version of the attached picture.")
     );
     home.paint(Painter::Antigravity, &change).unwrap();
     let path = format!("{}/picture.png", home.has("desk").trim());
-    assert!(home.has("args").contains(&format!("the picture {path}.")));
+    assert!(args().contains(&format!("the picture {path}.")));
 }
 
 #[test]
@@ -176,7 +207,12 @@ fn it_says_why_there_is_no_picture() {
 
 #[test]
 fn whoever_doesnt_want_it_any_more_can_stop_it() {
-    let home = Home::new("sleep 60 & echo $! > \"$HOME/child\"; wait", "");
+    let home = Home::new(
+        "sleep 60 & \
+         (cat /proc/$!/winpid 2>/dev/null || echo $!) > \"$HOME/started\"; \
+         mv \"$HOME/started\" \"$HOME/child\"; wait",
+        "",
+    );
     let stop = AtomicBool::new(false);
     let start = Instant::now();
     let why = thread::scope(|scope| {
@@ -193,10 +229,9 @@ fn whoever_doesnt_want_it_any_more_can_stop_it() {
     assert_eq!(why, CantPaint::Stopped("Codex"));
     assert!(start.elapsed() < Duration::from_secs(10));
     // What it started itself is gone as well.
-    let child = home.has("child").trim().parse().unwrap();
-    let child = Pid::from_raw(child).unwrap();
+    let child = home.has("child");
     let until = Instant::now() + Duration::from_secs(5);
-    while rustix::process::test_kill_process(child).is_ok() {
+    while is_there(child.trim()) {
         assert!(Instant::now() < until, "it is still there");
         thread::sleep(Duration::from_millis(20));
     }

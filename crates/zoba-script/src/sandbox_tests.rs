@@ -174,14 +174,22 @@ fn stops_what_takes_too_much_room() {
 }
 
 #[test]
-fn lets_calls_go_deep_but_not_for_ever() {
+fn lets_calls_go_deep() {
     assert_eq!(
         result("const sum = (n) => n === 0 ? 0 : n + sum(n - 1); return sum(9000)"),
         json!(40_504_500)
     );
+}
+
+#[test]
+fn calls_do_not_go_on_for_ever() {
     let deep = error("const down = (n) => down(n + 1) + 1;\nreturn down(0)");
     assert_eq!(deep.kind, ScriptErrorKind::Threw, "{deep}");
     assert_eq!(deep.line, Some(1));
+}
+
+#[test]
+fn what_is_returned_can_be_too_deep() {
     assert_eq!(
         error("let a = []; for (let n = 0; n < 1e5; n++) a = [a]; return a").kind,
         ScriptErrorKind::Threw

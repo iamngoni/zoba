@@ -28,6 +28,12 @@ zoba-pen.workspace = true
 zoba-script.workspace = true
 zoba-view.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+zoba-windows.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+zoba-windows = { workspace = true, features = ["testing"] }
+
 [dev-dependencies]
 zoba-image = { workspace = true, features = ["testing"] }
 proptest.workspace = true

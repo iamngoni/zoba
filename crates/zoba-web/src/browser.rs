@@ -8,19 +8,19 @@
 
 //! The hidden browser that shows pages.
 
+#[cfg_attr(unix, path = "browser/unix.rs")]
+#[cfg_attr(windows, path = "browser/windows.rs")]
+mod system;
+
 use std::{
     collections::HashMap,
-    ffi::OsString,
-    fmt, fs, io,
-    os::unix::process::CommandExt as _,
+    fmt, fs,
     path::{Path, PathBuf},
-    process::{Child, ChildStdin, ChildStdout, Command as Program, Stdio},
     sync::{Arc, Mutex, PoisonError},
     thread,
     time::{Duration, Instant},
 };
 
-use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::{Value as Json, json};
 
 use crate::{
@@ -186,12 +186,13 @@ impl Running {
     fn start(name: &str, program: &Path, profile: &Path) -> Result<Self, CantBrowse> {
         let failed = |error: &dyn fmt::Display| CantBrowse::Start(name.into(), error.to_string());
         fs::create_dir_all(profile).map_err(|error| failed(&error))?;
-        let (mut child, to, from) = spawn(program, profile).map_err(|error| failed(&error))?;
+        let (mut child, id, to, from) =
+            system::spawn(program, profile).map_err(|error| failed(&error))?;
         let wire = Wire::new(to, from).map_err(|error| failed(&error))?;
         // From here on it ends when this does, whatever goes wrong.
         let group = Group {
             wire: Arc::clone(&wire),
-            id: i32::try_from(child.id()).ok().and_then(Pid::from_raw),
+            id,
         };
         // Its pipe says so too, but not when another program that was started
         // at the same moment holds on to it.
@@ -262,43 +263,17 @@ fn keep_in_place(wire: &Wire, open: &Mutex<HashMap<String, String>>, method: &st
     }
 }
 
-/// Starts it. It reads commands from its file 3 and writes to its file 4,
-/// which a shell gives it: ours are 0 and 1, and that is all that can be handed
-/// on in safe code.
-fn spawn(program: &Path, profile: &Path) -> io::Result<(Child, ChildStdin, ChildStdout)> {
-    const HAND_ON: &str = "exec \"$@\" 3<&0 4>&1 </dev/null >/dev/null 2>&1";
-    let mut own = OsString::from("--user-data-dir=");
-    own.push(profile);
-    let mut child = Program::new("/bin/sh")
-        .args(["-c", HAND_ON, "sh"])
-        .arg(program)
-        .args(HOW)
-        .arg(format!("--disk-cache-size={CACHE}"))
-        .arg(own)
-        .arg("about:blank")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        // Its helpers belong to it, and what stops Zoba by its group doesn't
-        // reach them.
-        .process_group(0)
-        .spawn()?;
-    let (to, from) = (child.stdin.take(), child.stdout.take());
-    let missing = || io::Error::other("it has no pipe");
-    Ok((child, to.ok_or_else(missing)?, from.ok_or_else(missing)?))
-}
-
 /// The browser and its helpers, which end with this.
 struct Group {
     wire: Arc<Wire>,
-    id: Option<Pid>,
+    id: system::Id,
 }
 
 impl Group {
     /// Ends all of them at once, if they are still there.
     fn end(&self) {
-        if let Some(id) = self.id.filter(|_| !self.wire.is_over()) {
-            let _ = kill_process_group(id, Signal::KILL);
+        if !self.wire.is_over() {
+            system::end(&self.id);
         }
     }
 

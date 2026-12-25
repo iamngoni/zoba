@@ -30,13 +30,14 @@ mod trouble;
 mod who;
 
 pub use design::{Design, NotMade};
+pub use disk::{real, typed};
 pub use earlier::{Reverted, Version};
 pub use engine::{Engine, Listening, Session};
 pub use log::{Note, Turn};
 pub use named::Named;
 pub use past::Lost;
 pub use people::{Event, Selection, View, Worker};
-pub use places::Places;
+pub use places::{BACKED_UP, Places};
 pub use rooms::Known;
 pub use state::{Clash, Done, Edit, Made, Moment, News, Notice, Refused, Stopped, Undone};
 pub use trouble::{EngineError, Trouble};

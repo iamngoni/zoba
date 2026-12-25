@@ -15,6 +15,13 @@ use crate::testing::{Asks, HOME, office, png, screen};
 
 const LOGO: &str = "<svg viewBox='0 0 24 24'><path d='M2 2h20v20H2z' fill='#1E4B3C'/><circle cx='12' cy='12' r='5' fill='#FFF'/></svg>";
 
+/// What the system says about a file that isn't there.
+const GONE: &str = if cfg!(windows) {
+    "The system cannot find the file"
+} else {
+    "No such file"
+};
+
 #[test]
 fn an_svg_goes_in_as_layers() {
     let (_office, design, agent) = office(&[screen()]);
@@ -78,7 +85,7 @@ fn a_picture_goes_in_as_large_as_it_is() {
     assert!(
         agent
             .fail("picture(\"gone.png\")")
-            .contains("gone.png: No such file")
+            .contains(&format!("gone.png: {GONE}"))
     );
 }
 
@@ -87,7 +94,7 @@ fn what_has_no_layers_is_said() {
     let (office, _design, agent) = office(&[screen()]);
     fs::write(office.at("notes.txt"), "Rent").unwrap();
     for (code, why) in [
-        ("svg(\"no.svg\")", "no.svg: No such file"),
+        ("svg(\"no.svg\")", &*format!("no.svg: {GONE}")),
         ("svg(\"notes.txt\")", "the SVG can't be read"),
         (
             "svg(\"Heading\")",

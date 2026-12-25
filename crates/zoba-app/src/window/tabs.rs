@@ -8,8 +8,15 @@
 
 //! The tabs at the top, one for each design.
 
+#[cfg_attr(target_os = "macos", path = "tabs/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "tabs/linux.rs")]
+#[cfg_attr(windows, path = "tabs/windows.rs")]
+mod system;
+
+#[cfg(not(target_os = "linux"))]
+use gpui_kit::MouseDownEvent;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, MouseButton, MouseDownEvent,
+    AnyElement, Context, InteractiveElement as _, IntoElement as _, MouseButton,
     ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
     div, prelude::FluentBuilder as _, px,
 };
@@ -17,6 +24,7 @@ use zoba_hand::Busy;
 
 use super::Shell;
 use crate::{
+    app::system::BEFORE_TABS,
     keys::NewDesign,
     look::{Look, paint},
     ui::{known, press},
@@ -24,8 +32,6 @@ use crate::{
 
 /// How tall the tabs are.
 pub const TALL: f32 = 40.0;
-/// Where the first tab starts, after the three buttons of the Mac.
-const START: f32 = 90.0;
 
 impl Shell {
     pub(super) fn draw_tabs(
@@ -46,8 +52,12 @@ impl Shell {
             let title = board.title();
             tabs.push(self.draw_tab(at, title, dot, look, cx));
         }
-        let start = if window.is_fullscreen() { 12.0 } else { START };
-        div()
+        let start = if window.is_fullscreen() {
+            12.0
+        } else {
+            BEFORE_TABS
+        };
+        let bar = div()
             .id("tabs")
             .flex()
             .flex_none()
@@ -55,14 +65,18 @@ impl Shell {
             .pl(px(start))
             .bg(look.chrome)
             .border_b_1()
-            .border_color(look.line)
-            .on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
-                if event.click_count > 1 {
-                    window.titlebar_double_click();
-                } else {
-                    window.start_window_move();
-                }
-            })
+            .border_color(look.line);
+        #[cfg(target_os = "linux")]
+        let bar = system::hold(bar, window, cx);
+        #[cfg(not(target_os = "linux"))]
+        let bar = bar.on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+            if event.click_count > 1 {
+                window.titlebar_double_click();
+            } else {
+                window.start_window_move();
+            }
+        });
+        bar.children(system::before(&self.floats, cx))
             .children(tabs)
             .child(
                 div().flex().items_center().pl(px(8.0)).child(
@@ -74,6 +88,7 @@ impl Shell {
                         }),
                 ),
             )
+            .children(system::after(window, cx))
             .into_any_element()
     }
 

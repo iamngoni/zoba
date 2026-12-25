@@ -13,7 +13,6 @@ workspace = true
 fastrand.workspace = true
 flate2.workspace = true
 jiff.workspace = true
-rustix.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
@@ -26,3 +25,9 @@ proptest.workspace = true
 tempfile.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+zoba-windows.workspace = true

@@ -15,15 +15,11 @@
 use std::{
     any::Any,
     collections::HashMap,
-    fs, io,
-    os::unix::{
-        fs::PermissionsExt as _,
-        net::{UnixListener, UnixStream},
-    },
+    fmt, io,
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::{
-        Arc, Condvar, Mutex, PoisonError,
+        Arc, Condvar, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
@@ -36,7 +32,8 @@ use zoba_file::JsonMap;
 use crate::{
     Agent, Desk, Reply,
     desk::lock,
-    wire::{Call, Hello, RELEASE, VERSION, Welcome, Word, hear, is_away, say, way_in},
+    socket::{self, Listener, Stream, way_in},
+    wire::{Call, Hello, RELEASE, VERSION, Welcome, Word, hear, is_away, say},
 };
 
 /// How long somebody who comes in may take to say who they are.
@@ -65,16 +62,27 @@ pub struct Door {
 #[derive(Debug)]
 struct Inside {
     desk: Desk,
+    /// What opens designs, if there is a window for them.
+    window: OnceLock<Opener>,
     is_closing: AtomicBool,
     people: Mutex<People>,
     /// Told whenever any of that changes.
     changed: Condvar,
 }
 
+/// Something that opens designs.
+struct Opener(Box<dyn Fn(Vec<PathBuf>) + Send + Sync>);
+
+impl fmt::Debug for Opener {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Opener")
+    }
+}
+
 #[derive(Debug)]
 struct People {
     /// The connections there are.
-    lines: HashMap<u64, UnixStream>,
+    lines: HashMap<u64, Stream>,
     /// How many there have been.
     came: u64,
     /// How many calls are being answered.
@@ -95,15 +103,11 @@ impl Door {
     pub fn open(desk: &Desk, places: &Places) -> io::Result<Self> {
         let path = way_in(&places.data)?;
         // One that is there is from a Zoba that was stopped.
-        match fs::remove_file(&path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        let listener = UnixListener::bind(&path)?;
-        // Nobody else who uses this Mac has any business here.
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        socket::clear(&path)?;
+        let listener = socket::open(&path)?;
         let inside = Arc::new(Inside {
             desk: desk.clone(),
+            window: OnceLock::new(),
             is_closing: AtomicBool::new(false),
             people: Mutex::new(People {
                 lines: HashMap::new(),
@@ -166,6 +170,29 @@ impl Door {
         move || inside.stop()
     }
 
+    /// Has designs opened that another Zoba hands over. They may come on any
+    /// thread, and none at all means that somebody only wants to see the
+    /// window.
+    pub fn open_with(&self, open: impl Fn(Vec<PathBuf>) + Send + Sync + 'static) {
+        // There is only one window, so the first one stays.
+        let _ = self.inside.window.set(Opener(Box::new(open)));
+    }
+
+    /// Hands designs over to the Zoba that keeps its things here, when one is
+    /// running that has a window. Says whether there was one.
+    ///
+    /// # Errors
+    ///
+    /// Says why it can't be reached.
+    pub fn hand_over(places: &Places, designs: Vec<PathBuf>) -> io::Result<bool> {
+        let hello = Hello {
+            open: Some(designs),
+            ..Hello::default()
+        };
+        let welcome = Self::tell(places, hello)?;
+        Ok(welcome.is_some_and(|welcome| welcome.opened))
+    }
+
     /// Asks the Zoba that keeps its things here to stop, when one is running
     /// that has no window. Says whether there was any Zoba to ask.
     ///
@@ -173,8 +200,17 @@ impl Door {
     ///
     /// Says why it can't be asked.
     pub fn ask_to_stop(places: &Places) -> io::Result<bool> {
-        let mut line = match UnixStream::connect(way_in(&places.data)?) {
-            Err(error) if is_away(&error) => return Ok(false),
+        let hello = Hello {
+            stop: true,
+            ..Hello::default()
+        };
+        Ok(Self::tell(places, hello)?.is_some())
+    }
+
+    /// Tells the Zoba that is running one thing, if there is any.
+    fn tell(places: &Places, hello: Hello) -> io::Result<Option<Welcome>> {
+        let mut line = match Stream::connect(&way_in(&places.data)?) {
+            Err(error) if is_away(&error) => return Ok(None),
             line => line?,
         };
         line.set_read_timeout(Some(TO_SAY_HELLO))?;
@@ -182,12 +218,10 @@ impl Door {
             zoba: VERSION,
             release: RELEASE.to_owned(),
             name: "Zoba".to_owned(),
-            folder: None,
-            stop: true,
+            ..hello
         };
         say(&mut line, &hello)?;
-        let welcome: Option<Welcome> = hear(&mut io::BufReader::new(line))?;
-        Ok(welcome.is_some())
+        hear(&mut io::BufReader::new(line))
     }
 }
 
@@ -195,12 +229,12 @@ impl Drop for Door {
     fn drop(&mut self) {
         self.inside.is_closing.store(true, Ordering::SeqCst);
         // Whoever listens only looks up when somebody comes in.
-        if UnixStream::connect(&self.path).is_ok()
+        if Stream::connect(&self.path).is_ok()
             && let Some(listening) = self.listening.take()
         {
             let _ = listening.join();
         }
-        let _ = fs::remove_file(&self.path);
+        let _ = socket::clear(&self.path);
         let people = lock(&self.inside.people);
         let waited = self
             .inside
@@ -222,14 +256,15 @@ impl Inside {
         self.changed.notify_all();
     }
 
-    fn listen(self: &Arc<Self>, listener: &UnixListener) {
+    fn listen(self: &Arc<Self>, listener: &Listener) {
         loop {
             let line = listener.accept();
             if self.is_closing.load(Ordering::SeqCst) {
                 return;
             }
             let own = Arc::clone(self);
-            let begun = line.and_then(|(line, _)| {
+            let begun = line.and_then(|line| {
+                let line = line.0;
                 let thread = thread::Builder::new().name("agent".to_owned());
                 // Whoever goes away, or says something that makes no sense,
                 // is gone.
@@ -243,24 +278,29 @@ impl Inside {
     }
 
     /// Does what somebody asks until they leave.
-    fn let_in(self: &Arc<Self>, line: UnixStream) -> io::Result<()> {
+    fn let_in(self: &Arc<Self>, line: Stream) -> io::Result<()> {
         line.set_read_timeout(Some(TO_SAY_HELLO))?;
         let mut from = io::BufReader::new(line.try_clone()?);
-        let Some(hello) = hear::<Hello>(&mut from)? else {
+        let Some(mut hello) = hear::<Hello>(&mut from)? else {
             return Ok(());
         };
         line.set_read_timeout(None)?;
         let _seat = Seat::take(self, line.try_clone()?);
         let to = Arc::new(Mutex::new(line));
+        let designs = hello.open.take();
+        let is_guest = designs.is_none();
+        let window = self.window.get();
+        let opened = designs.zip(window).map(|(designs, own)| (own.0)(designs));
         let welcome = Welcome {
             zoba: VERSION,
             release: RELEASE.to_owned(),
+            opened: opened.is_some(),
         };
         say(&mut *lock(&to), &welcome)?;
         if hello.stop {
             self.stop();
         }
-        if hello.stop || hello.zoba != VERSION {
+        if hello.stop || !is_guest || hello.zoba != VERSION {
             return Ok(());
         }
         let agent = Arc::new(Agent::new(&self.desk, &hello.name, hello.folder));
@@ -316,7 +356,7 @@ struct Seat {
 }
 
 impl Seat {
-    fn take(inside: &Arc<Inside>, line: UnixStream) -> Self {
+    fn take(inside: &Arc<Inside>, line: Stream) -> Self {
         let mut people = lock(&inside.people);
         people.came += 1;
         let number = people.came;

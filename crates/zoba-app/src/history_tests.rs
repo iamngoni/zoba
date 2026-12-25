@@ -239,7 +239,10 @@ fn one_change_is_taken_back_and_the_rest_stays() {
     assert!(!is_open(&mut shot));
     assert_eq!(shot.keys("homebar0")["h"], 6);
     assert_eq!(shot.keys("homehi00")["text"], "Hello, Tariro");
-    assert!(shot.says("Took back “Made the bar thicker”. ⌘Z undoes that."));
+    assert!(shot.says(&format!(
+        "Took back “Made the bar thicker”. {} undoes that.",
+        crate::keys::shown("cmd-z")
+    )));
     // There is nothing left of it now.
     shot.click("history");
     shot.click(("change", 4_usize));

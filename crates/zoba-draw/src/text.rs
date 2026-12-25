@@ -440,7 +440,7 @@ impl Typesetter {
         let provider = TypefaceFontProvider::new();
         let mut collection = FontCollection::new();
         collection.set_asset_font_manager(Some(provider.clone().into()));
-        // The Mac's fonts fill in for characters a font lacks, such as emoji.
+        // The system's fonts fill in for characters a font lacks, such as emoji.
         collection.set_default_font_manager(Some(system(Clone::clone)), None);
         collection.paragraph_cache_mut().turn_on(false);
         Self {
@@ -679,7 +679,13 @@ fn collect(paragraph: &mut Paragraph, words: &Words, spaced: f32, is_free: bool)
         .map(|(at, line)| {
             let here = glyphs.iter().filter(|glyphs| glyphs.line == at);
             let trail = if is_free { line.trail } else { 0.0 };
-            line.width + here.map(wider).sum::<f32>() + trail
+            // On Linux it is FreeType that has measured them.
+            let wider = if cfg!(target_os = "linux") {
+                0.0
+            } else {
+                here.map(wider).sum()
+            };
+            line.width + wider + trail
         })
         .fold(0.0, f32::max);
     let height: f32 = lines.iter().map(|line| line.height).sum();

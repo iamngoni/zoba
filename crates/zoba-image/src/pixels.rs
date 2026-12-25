@@ -10,9 +10,9 @@
 
 use skia_safe::{
     AlphaType, Codec, ColorSpace, ColorType, CubicResampler, Data, ISize, Image, ImageInfo,
-    codec::EncodedOrigin, image::CachingHint, images, images::raster_from_data,
+    codec::EncodedOrigin, image::CachingHint, images::raster_from_data,
 };
-use zoba_draw::{Format, encode};
+use zoba_draw::{Format, encode, opened};
 
 use crate::take::{CantTake, take_in};
 
@@ -184,7 +184,7 @@ impl Pixels {
 fn open(file: &[u8]) -> Option<Image> {
     // Never ask for a kind of alpha here. The binding hands Skia a pointer to
     // something that is gone by then, which only goes well in debug builds.
-    let image = images::deferred_from_encoded_data(Data::new_copy(file), None)?;
+    let image = opened(file)?;
     if image.is_opaque() {
         return Some(image);
     }

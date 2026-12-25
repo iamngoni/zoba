@@ -19,6 +19,7 @@ zoba-html = { path = "crates/zoba-html" }
 zoba-image = { path = "crates/zoba-image" }
 zoba-file = { path = "crates/zoba-file" }
 zoba-layout = { path = "crates/zoba-layout" }
+zoba-linux = { path = "crates/zoba-linux" }
 zoba-library = { path = "crates/zoba-library" }
 zoba-mcp = { path = "crates/zoba-mcp" }
 zoba-panel = { path = "crates/zoba-panel" }
@@ -26,6 +27,7 @@ zoba-pen = { path = "crates/zoba-pen" }
 zoba-script = { path = "crates/zoba-script" }
 zoba-view = { path = "crates/zoba-view" }
 zoba-web = { path = "crates/zoba-web" }
+zoba-windows = { path = "crates/zoba-windows" }
 
 base64 = "0.22"
 clap = { version = "4.6", features = ["derive"] }
@@ -51,6 +53,11 @@ serde = { version = "1", features = ["derive", "rc"] }
 # Keeps the keys Zoba doesn't know in the order they were written.
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
+# What Linux and Windows have for work that a Mac does by itself: photos of phones, scans, and
+# finding what a photo shows. All of it is Rust, under MIT and Apache-2.0.
+heifer = { version = "1.10", default-features = false, features = ["heic", "avif"] }
+rten = "0.28"
+rten-tensor = "0.28"
 signal-hook = "0.4"
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 smallvec = "1"
@@ -61,6 +68,10 @@ thiserror = "2"
 tokio = { version = "1.55", features = ["io-std", "io-util", "rt"] }
 unicode-segmentation = "1"
 ureq = "3"
+image-webp = "0.2"
+webp = { version = "0.3.1", default-features = false }
+# The version skia-safe has in its functions.
+windows = "0.101"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = "0.3"
@@ -91,7 +102,9 @@ objc2-vision = { version = "0.3", default-features = false, features = [
   "objc2-core-video",
   "std",
 ] }
-skia-safe = { version = "=0.159.0", default-features = false, features = ["binary-cache", "ganesh", "metal", "textlayout", "pdf", "svg", "webp", "jpeg", "embed-icudtl"] }
+# How it reaches the graphics chip is up to each system: `zoba-draw` says it,
+# because everything that draws has that below it.
+skia-safe = { version = "=0.159.0", default-features = false, features = ["binary-cache", "ganesh", "textlayout", "pdf", "svg", "jpeg", "embed-icudtl"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -122,3 +135,9 @@ incremental = false
 # Layout, drawing and text run hot even while developing.
 opt-level = 2
 debug = false
+
+[profile.dev.package.gpui_renderer_d3d11]
+# While it is checked, every window that closes on Windows has all of Direct3D's
+# objects listed. That crashes when another thread has a window of its own, as
+# tests do.
+debug-assertions = false

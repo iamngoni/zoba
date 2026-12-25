@@ -31,6 +31,7 @@ use zoba_panel::{
 
 use crate::{
     board::Board,
+    keys::is_command,
     look::{Look, ROW, SIDE, paint},
     menus,
     ui::{
@@ -303,7 +304,7 @@ impl Layers {
         let keys = event.modifiers();
         let path = row.path.clone();
         let now = self.seen.1.clone();
-        let picked = if keys.platform {
+        let picked = if is_command(keys) {
             let mut picked = now;
             if let Some(at) = picked.iter().position(|own| *own == path) {
                 picked.remove(at);

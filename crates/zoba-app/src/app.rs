@@ -10,6 +10,10 @@
 //! window.
 
 mod begin;
+#[cfg_attr(target_os = "macos", path = "app/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "app/linux.rs")]
+#[cfg_attr(windows, path = "app/windows.rs")]
+pub(crate) mod system;
 
 use std::{path::PathBuf, time::Duration};
 
@@ -19,10 +23,9 @@ use futures::{
 };
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, Global, Pixels, Point,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, component::Root, point, px, size,
+    Styled as _, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowDecorations, WindowOptions, component::Root, point, px, size, transparent_black,
 };
-use objc2::MainThreadMarker;
-use objc2_app_kit::NSApplication;
 use zoba_engine::{Event, Listening};
 use zoba_mcp::{Desk, Door};
 
@@ -182,7 +185,7 @@ fn hear(news: News, cx: &mut App) {
 fn show(cx: &mut App) {
     cx.spawn(async move |cx| {
         for _ in 0..ACTIVE_TRIES {
-            if is_active() {
+            if system::is_active() {
                 return cx.update(|cx| {
                     with_window(cx, |_, window, _| window.activate_window());
                 });
@@ -191,12 +194,6 @@ fn show(cx: &mut App) {
         }
     })
     .detach();
-}
-
-/// Whether the user is in Zoba, and not in another app.
-fn is_active() -> bool {
-    // Only tests are on another thread.
-    MainThreadMarker::new().is_none_or(|main| NSApplication::sharedApplication(main).isActive())
 }
 
 /// What can be done when no window is there to do it.
@@ -263,8 +260,13 @@ fn options(is_in_front: bool, cx: &App) -> WindowOptions {
             appears_transparent: true,
             traffic_light_position: Some(BUTTONS),
         }),
+        window_background: system::background(),
         focus: is_in_front,
         app_owns_titlebar_drag: true,
+        // Only Linux asks for these: what the window belongs to in its
+        // launcher, and that the tabs are its title bar.
+        app_id: Some("zoba".to_owned()),
+        window_decorations: Some(WindowDecorations::Client),
         window_min_size: Some(size(px(LEAST.0), px(LEAST.1))),
         ..WindowOptions::default()
     }
@@ -298,7 +300,15 @@ pub fn open(is_in_front: bool, files: Vec<PathBuf>, cx: &mut App) {
                 look::wear(settings::of(cx).look, window.appearance(), cx);
             })
             .detach();
-        cx.new(|cx| Root::new(shell, window, cx))
+        cx.new(|cx| {
+            let root = Root::new(shell, window, cx);
+            if system::background() == WindowBackgroundAppearance::Opaque {
+                root
+            } else {
+                // The shell paints everything that isn't the canvas.
+                root.bg(transparent_black())
+            }
+        })
     });
     cx.spawn(async move |cx| {
         let opened = opened.await;
@@ -314,6 +324,11 @@ pub fn open(is_in_front: bool, files: Vec<PathBuf>, cx: &mut App) {
             let Some(shell) = shell else { return };
             let own = Place::Open(handle.into(), shell);
             let place = std::mem::replace(&mut cx.global_mut::<Zoba>().place, own);
+            #[cfg(target_os = "linux")]
+            if !is_in_front {
+                // A new window comes to the front there, whatever is asked for.
+                with_window(cx, |_, window, _| window.minimize_window());
+            }
             with_window(cx, move |shell, window, cx| {
                 shell.open_again(files, window, cx);
                 if let Some(ways) = ways {
@@ -328,6 +343,18 @@ pub fn open(is_in_front: bool, files: Vec<PathBuf>, cx: &mut App) {
         });
     })
     .detach();
+}
+
+/// Leaves the window, which is about to be closed by a button of our own.
+#[cfg(target_os = "linux")]
+pub(crate) fn leave_window(cx: &mut App) {
+    let Some(zoba) = cx.try_global::<Zoba>() else {
+        return;
+    };
+    if let Place::Open(_, shell) = &zoba.place {
+        shell.clone().update(cx, Shell::leave);
+        cx.global_mut::<Zoba>().place = Place::Closed;
+    }
 }
 
 /// Saves everything before Zoba goes. Agents are shown out first.

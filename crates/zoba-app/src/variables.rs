@@ -24,7 +24,7 @@ use crate::{
     paintbox::{self, Finder},
     ui::{
         floats::{Floating, Floats, Leave, Place},
-        rule,
+        frame, rule,
         seek::{Seek, Sought},
     },
 };
@@ -215,7 +215,7 @@ impl Variables {
 impl Render for Variables {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (across, _) = self.size(cx);
-        let most = f32::from(window.viewport_size().width) - BESIDE;
+        let most = f32::from(frame(window).size.width) - BESIDE;
         let own = (wide(across) + SIDE * 2.0).min(most).max(NARROW);
         div()
             .flex()

@@ -23,6 +23,7 @@ mod take;
 #[cfg(test)]
 mod testing;
 mod trace;
+#[cfg(target_os = "macos")]
 mod vision;
 
 pub use cut::{CantCut, cut_out};

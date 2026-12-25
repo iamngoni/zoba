@@ -23,7 +23,7 @@ use gpui_kit::{
 };
 
 use super::known;
-use crate::look::Look;
+use crate::{look::Look, ui::frame};
 
 /// How far floating things stay from the edges of the window.
 const MARGIN: f32 = 8.0;
@@ -381,7 +381,10 @@ impl Default for Floats {
 impl Render for Floats {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
-        let size = window.viewport_size();
+        let frame = frame(window);
+        let size = frame.size;
+        // The window's shadow is on all sides, or on none.
+        let margin = frame.origin.x + px(MARGIN);
         let mut all = Vec::new();
         for (at, own) in self.open.iter().enumerate() {
             let inner = Self::draw(own, look, cx);
@@ -402,7 +405,7 @@ impl Render for Floats {
                     .h(size.height)
                     .bg(look.shade)
                     .child(inner);
-                anchored().position(point(px(0.0), px(0.0))).child(shade)
+                anchored().position(frame.origin).child(shade)
             } else {
                 let gap = px(GAP);
                 let (corner, at) = match own.place {
@@ -419,7 +422,7 @@ impl Render for Floats {
                 anchored()
                     .anchor(corner)
                     .position(at)
-                    .snap_to_window_with_margin(px(MARGIN))
+                    .snap_to_window_with_margin(margin)
                     .child(inner)
             };
             all.push(deferred(element).with_priority(1 + at));

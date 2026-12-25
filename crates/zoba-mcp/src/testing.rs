@@ -10,16 +10,14 @@
 
 use std::{
     env, fs,
-    os::unix::fs::PermissionsExt as _,
-    path::PathBuf,
+    path::{MAIN_SEPARATOR, Path, PathBuf, is_separator},
     sync::{Arc, LazyLock},
     time::Duration,
 };
 
 use serde_json::{Value as Json, json};
 use skia_safe::{
-    AlphaType, Color as Ink, ColorSpace, ColorType, Data, ImageInfo, Paint, image::CachingHint,
-    images::deferred_from_encoded_data, surfaces,
+    AlphaType, Color as Ink, ColorSpace, ColorType, ImageInfo, Paint, image::CachingHint, surfaces,
 };
 use tempfile::TempDir;
 pub(crate) use zoba_doc::testing::map;
@@ -42,6 +40,28 @@ pub(crate) const HOME: &str = "home.zob";
 /// Longer than any picture of a test takes.
 const LONG: Duration = Duration::from_secs(30);
 
+/// Puts a program in a folder.
+#[cfg(unix)]
+fn put(folder: &Path, name: &str, script: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = folder.join(name);
+    fs::write(&path, script).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(windows)]
+fn put(folder: &Path, name: &str, script: &str) {
+    zoba_windows::testing::program(folder, name, script);
+}
+
+/// Where the programs are that scripts need.
+fn others() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        return env::split_paths(&env::var_os("PATH").unwrap()).collect();
+    }
+    vec!["/bin".into(), "/usr/bin".into()]
+}
+
 /// A desk with a project folder, which has nothing to do with the computer the
 /// tests run on. It is gone when the test ends.
 pub(crate) struct Office {
@@ -60,7 +80,7 @@ impl Office {
     /// One with a web, and with painters who always make the same.
     pub fn with(web: Shelf, painters: &[(Painter, Vec<u8>)]) -> Self {
         let kept = TempDir::new().unwrap();
-        let folder = fs::canonicalize(kept.path()).unwrap();
+        let folder = zoba_engine::real(kept.path()).unwrap();
         fs::create_dir(folder.join("project")).unwrap();
         let places = Places::in_home(&folder.join("home"));
         let engine = Engine::start(places, Clock::stopped_at(1_800_000_000)).unwrap();
@@ -86,12 +106,10 @@ impl Office {
                      echo \"{\\\"conversation_id\\\": \\\"8-$$\\\"}\"",
                 ),
             };
-            let program = home.join(name);
-            fs::write(&program, format!("#!/bin/sh\n{start}\n{does}\n")).unwrap();
-            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+            put(&home, name, &format!("#!/bin/sh\n{start}\n{does}\n"));
             fs::write(home.join(format!("{name}.png")), makes).unwrap();
         }
-        let path = env::join_paths([home.clone(), "/bin".into(), "/usr/bin".into()]).unwrap();
+        let path = env::join_paths([home.clone()].into_iter().chain(others())).unwrap();
         let web = Arc::new(web);
         let ways = move || Ways {
             path: path.clone(),
@@ -149,6 +167,29 @@ impl Office {
     /// Where a file in the project is.
     pub fn at(&self, name: &str) -> PathBuf {
         self.folder.join("project").join(name)
+    }
+
+    /// What was said, with paths from this folder on and the same on every
+    /// system.
+    pub fn plain(folder: &Path, text: &str) -> String {
+        let own = folder.display().to_string();
+        // Without the folder itself, there is no slash before what is in it.
+        let whole = own.trim_end_matches(is_separator);
+        let is_inside = whole != own;
+        let mut parts = text.split(whole);
+        let mut said = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            let end = part.find([' ', '"', '\n', '`']).unwrap_or(part.len());
+            let (path, rest) = part.split_at(end);
+            let path = path.replace(MAIN_SEPARATOR, "/");
+            said.push_str(
+                path.strip_prefix('/')
+                    .filter(|_| is_inside)
+                    .unwrap_or(&path),
+            );
+            said.push_str(rest);
+        }
+        said
     }
 
     pub fn agent(&self, name: &str) -> Agent {
@@ -310,7 +351,7 @@ pub(crate) struct Pixels {
 
 impl Pixels {
     pub fn of(file: &[u8]) -> Self {
-        let image = deferred_from_encoded_data(Data::new_copy(file), None).unwrap();
+        let image = zoba_draw::opened(file).unwrap();
         let info = ImageInfo::new(
             image.dimensions(),
             ColorType::RGBA8888,

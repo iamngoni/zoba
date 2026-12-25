@@ -25,6 +25,28 @@ fn the_way_to_another_file_moves_with_both() {
     assert_eq!(there("/a/b", "/c/ui.zob"), Path::new("/c/ui.zob"));
 }
 
+#[cfg(windows)]
+#[test]
+fn a_way_is_written_the_same_on_windows() {
+    let way = |from: &str, to: &str| relative(Path::new(from), Path::new(to));
+    assert_eq!(way(r"C:\a\b", r"C:\a\kit\ui.zob"), "../kit/ui.zob");
+    assert_eq!(way(r"C:\Users\Rudo", r"c:\users\rudo\ui.zob"), "ui.zob");
+    // Another disk, or another folder that somebody shares.
+    assert_eq!(way(r"C:\a\b", r"D:\a\ui.zob"), r"D:\a\ui.zob");
+    assert_eq!(way(r"C:\a", r"C:\b\ui.zob"), r"C:\b\ui.zob");
+    assert_eq!(way(r"\\pc\one\a", r"\\pc\one\a\ui.zob"), "ui.zob");
+    assert_eq!(
+        way(r"\\pc\one\a", r"\\pc\two\a\ui.zob"),
+        r"\\pc\two\a\ui.zob"
+    );
+    let there = |from: &str, way: &str| absolute(Path::new(from), way);
+    assert_eq!(
+        there(r"C:\a\b", "../kit/ui.zob").display().to_string(),
+        r"C:\a\kit\ui.zob"
+    );
+    assert_eq!(there(r"C:\a", r"D:\ui.zob"), Path::new(r"D:\ui.zob"));
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         cases: 128,

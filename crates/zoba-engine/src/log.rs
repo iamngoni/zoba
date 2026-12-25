@@ -17,6 +17,7 @@
 //! it.
 
 use std::{
+    ffi::OsString,
     fs::{File, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
@@ -311,6 +312,8 @@ pub(crate) fn part_path(folder: &Path, from: u64, at: i64, ending: &str) -> Path
 #[derive(Debug)]
 pub(crate) struct Writer {
     file: File,
+    /// What the file is called.
+    name: OsString,
     at: i64,
     size: u64,
     /// Whether some of it may not be on the disk yet.
@@ -326,6 +329,7 @@ impl Writer {
             .open(path)?;
         let mut writer = Self {
             file,
+            name: path.file_name().unwrap_or_default().to_owned(),
             at,
             size: 0,
             unsettled: false,
@@ -341,10 +345,18 @@ impl Writer {
         let size = file.metadata()?.len();
         Ok(Self {
             file,
+            name: path.file_name().unwrap_or_default().to_owned(),
             at,
             size,
             unsettled: false,
         })
+    }
+
+    /// Lets go of the file, whose name and time are what it takes to go on.
+    pub fn pause(self) -> (OsString, i64) {
+        // A disk that can't promise this doesn't lose anything yet.
+        let _ = self.file.sync_all();
+        (self.name, self.at)
     }
 
     /// Whether the next change should start another part. After the clock was

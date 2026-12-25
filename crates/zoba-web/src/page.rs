@@ -302,7 +302,11 @@ impl Page {
         let platform = if screen.is_touched {
             "Android"
         } else {
-            "macOS"
+            match std::env::consts::OS {
+                "macos" => "macOS",
+                "windows" => "Windows",
+                _ => "Linux",
+            }
         };
         self.call(
             "Emulation.setUserAgentOverride",
@@ -650,7 +654,7 @@ fn spoken(why: &str) -> String {
     let words = match own {
         "CONNECTION_REFUSED" => "nothing answers there. Is its server running?",
         "NAME_NOT_RESOLVED" => "there is no such address",
-        "INTERNET_DISCONNECTED" => "this Mac isn't online",
+        "INTERNET_DISCONNECTED" => return format!("{} isn't online", crate::HERE),
         "FILE_NOT_FOUND" => "there is no such file",
         "ABORTED" => "it is no page, but something to download",
         "INVALID_URL" => "it isn't an address",
