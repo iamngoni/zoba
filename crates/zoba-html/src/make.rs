@@ -21,6 +21,7 @@ mod paint;
 mod pictures;
 mod room;
 mod spread;
+mod stand;
 mod tone;
 mod words;
 
@@ -35,7 +36,7 @@ use crate::{
     fonts::{Face, Family, family},
     names,
     piece::{Align, Flow, Hint, Justify, Name, Piece, Side, Track, What},
-    read::Reading,
+    read::{Metrics, Reading},
     style::Style,
     tree::{Element, Kid, Way},
 };
@@ -80,6 +81,8 @@ pub(crate) struct Maker<'a> {
     faces: HashMap<Look, Face>,
     /// How wide a space is in each look of letters, with what styles add.
     spaces: HashMap<(Look, [String; 2]), f64>,
+    /// How high letters and their lines are.
+    metrics: HashMap<Look, Metrics>,
     /// How heavy the fonts are that take the place of others.
     heavy: HashMap<heavy::Cut, f64>,
     /// How much further apart letters stand than the page says, by their
@@ -89,7 +92,7 @@ pub(crate) struct Maker<'a> {
     capitals: HashMap<heavy::Cut, bool>,
     pub assets: Vec<Asset>,
     /// The pictures by their addresses, and those that aren't to be had.
-    pictures: HashMap<String, Option<(String, (f64, f64))>>,
+    pictures: HashMap<String, Option<pictures::Kept>>,
     /// Those that nothing has asked for yet.
     ready: HashMap<String, Option<Asset>>,
     /// What pictures became through filters.
@@ -148,6 +151,7 @@ impl<'a> Maker<'a> {
             studio,
             faces,
             spaces: HashMap::new(),
+            metrics: HashMap::new(),
             heavy: HashMap::new(),
             spread: HashMap::new(),
             capitals: HashMap::new(),
@@ -261,7 +265,7 @@ impl<'a> Maker<'a> {
         } else if let Some(svg) = &own.extra.svg {
             is_seen && self.svg(own, svg, lens, &mut piece)
         } else if let Some(source) = &own.extra.picture {
-            is_seen && self.image(own, source, &mut piece)
+            is_seen && self.image(own, source, lens, &mut piece)
         } else {
             let has_letters = !ground.letters.is_empty();
             if has_letters {

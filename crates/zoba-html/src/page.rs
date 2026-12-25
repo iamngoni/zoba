@@ -138,11 +138,42 @@ fn whole(mut own: Piece, reading: &Reading<'_>) -> Piece {
         paint: own.paint,
         ..Piece::default()
     };
-    page.set("fill", fill.unwrap_or_else(|| json!(about.behind)));
-    page.what = What::Holds(tidy(own, &Flow::Block).into_iter().collect());
+    let mut own = tidy(own, &Flow::Block);
+    let fill = fill.unwrap_or_else(|| {
+        // A browser mixes nothing with the paper that it puts under a page.
+        if let Some(own) = &mut own {
+            unmixed(own, &mut Vec::new());
+        }
+        json!(about.behind)
+    });
+    page.set("fill", fill);
+    page.what = What::Holds(own.into_iter().collect());
     Piece {
         clips: true,
         ..flat(joined(page))
+    }
+}
+
+/// Goes over pieces that nothing lies under. Those that mix with what is under
+/// them stay as they are where that is nothing. `under` are the places of all
+/// that comes before.
+fn unmixed(own: &mut Piece, under: &mut Vec<(i64, Rect)>) {
+    let rect = own.reach();
+    let is_over = |(paint, other): &(i64, Rect)| {
+        let (w, h) = (
+            rect.right().min(other.right()) - rect.x.max(other.x),
+            rect.bottom().min(other.bottom()) - rect.y.max(other.y),
+        );
+        *paint < own.paint && w > 1.0 && h > 1.0
+    };
+    if own.keys.contains_key("blend") && !under.iter().any(is_over) {
+        own.keys.shift_remove("blend");
+    }
+    if !own.is_bare() {
+        under.push((own.paint, own.rect));
+    }
+    if let What::Holds(kids) = &mut own.what {
+        kids.iter_mut().for_each(|kid| unmixed(kid, under));
     }
 }
 

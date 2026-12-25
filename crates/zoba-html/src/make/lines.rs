@@ -35,6 +35,25 @@ pub(super) struct Letters<'a> {
     pub link: Option<&'a str>,
     /// How much of them is seen, through what they are in.
     pub opacity: f64,
+    /// Whether something that they are in stands above or below its line.
+    pub is_raised: bool,
+}
+
+/// What elements say about the letters in them.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Around<'a> {
+    link: Option<&'a str>,
+    opacity: f64,
+    is_raised: bool,
+}
+
+impl Around<'_> {
+    /// Nothing.
+    pub const PLAIN: Self = Self {
+        link: None,
+        opacity: 1.0,
+        is_raised: false,
+    };
 }
 
 /// One line of what stands in lines.
@@ -82,7 +101,17 @@ fn is_plain(own: &Element) -> bool {
         && own.extra.way.is_none()
         && room < 1.0
         && !is_seen(style)
-        && matches!(style.get("vertical-align"), "baseline" | "" | "middle")
+        && (matches!(style.get("vertical-align"), "baseline" | "" | "middle")
+            || own.elements().all(is_plain))
+}
+
+/// Whether an element in a line stands above or below it.
+fn is_raised(own: &Element) -> bool {
+    let is_moved = own.style.is("position", "relative")
+        && ["top", "bottom"]
+            .iter()
+            .any(|side| !own.said(side).is_empty());
+    is_moved || !matches!(own.style.get("vertical-align"), "baseline" | "")
 }
 
 /// Whether the box of something can be seen.
@@ -217,12 +246,7 @@ pub(super) struct Gathered<'a> {
 
 /// Puts what stands in lines in order, through elements that only say how
 /// letters look.
-pub(super) fn gather<'a>(
-    kids: &'a [Kid],
-    link: Option<&'a str>,
-    opacity: f64,
-    all: &mut Gathered<'a>,
-) {
+pub(super) fn gather<'a>(kids: &'a [Kid], around: Around<'a>, all: &mut Gathered<'a>) {
     for kid in kids {
         let to = &mut all.items;
         match kid {
@@ -233,15 +257,21 @@ pub(super) fn gather<'a>(
                 Item::Letters(Letters {
                     text,
                     slice: *slice,
-                    link,
-                    opacity,
+                    link: around.link,
+                    opacity: around.opacity,
+                    is_raised: around.is_raised,
                 })
             })),
             Kid::Element(own) if own.tag == "br" => to.push(Item::Break),
             Kid::Element(own) if is_plain(own) => {
                 let address = own.attribute("href").filter(|_| own.tag == "a");
-                let faded = own.style.get("opacity").parse().unwrap_or(1.0);
-                gather(&own.kids, address.or(link), opacity * faded, all);
+                let faded: f64 = own.style.get("opacity").parse().unwrap_or(1.0);
+                let around = Around {
+                    link: address.or(around.link),
+                    opacity: around.opacity * faded,
+                    is_raised: around.is_raised || is_raised(own),
+                };
+                gather(&own.kids, around, all);
             }
             Kid::Element(own) => {
                 to.extend(

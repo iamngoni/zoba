@@ -35,18 +35,22 @@ const TO_START: Duration = Duration::from_secs(30);
 const TO_END: Duration = Duration::from_secs(2);
 
 /// How it runs: without a window, alone, and without calling home.
-const HOW: [&str; 17] = [
+const HOW: &[&str] = &[
     "--headless=new",
     "--remote-debugging-pipe",
     "--no-first-run",
     "--no-default-browser-check",
     "--disable-background-networking",
+    // Its pages lie behind each other, and all of them have to go on.
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
     "--disable-breakpad",
     "--disable-component-update",
     "--disable-default-apps",
     "--disable-domain-reliability",
     "--disable-extensions",
     "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication",
+    "--disable-renderer-backgrounding",
     "--disable-sync",
     // It has no passwords to keep, and asking for the keychain would open a
     // window.

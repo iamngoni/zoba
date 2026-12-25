@@ -47,7 +47,7 @@ pub use paint::{
 };
 pub use real::Real;
 pub use refs::Refs;
-pub use svg::whole_svg;
+pub use svg::{Aspect, has_size, sized_svg, whole_svg};
 pub use text::{Case, Run, TextAlign, TextValue, VAlign};
 pub use value::{
     Align, Bind, Combine, Corners, Device, Edges, FillRule, Flip, Gap, Justify, LayoutMode,

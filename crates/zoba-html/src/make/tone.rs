@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 use serde_json::Value as Json;
 use zoba_doc::css::{self, Along};
 use zoba_draw::Format;
-use zoba_file::{Asset, AssetData, Color, JsonMap};
+use zoba_file::{Aspect, Asset, AssetData, Color, JsonMap, has_size, sized_svg};
 use zoba_image::{Pixels, lighten};
 
 use super::{Maker, look::functions};
@@ -156,7 +156,8 @@ impl Tone {
 
     /// An SVG that shows another through this.
     fn drawing(&self, svg: &str, (w, h): (u32, u32)) -> Option<String> {
-        let own = svg.get(svg.find("<svg")?..)?;
+        let natural = (f64::from(w), f64::from(h));
+        let own = sized_svg(svg, natural, natural)?;
         let mut steps = String::new();
         for step in &self.0 {
             steps.push_str("<feColorMatrix type=\"matrix\" values=\"");
@@ -165,12 +166,18 @@ impl Tone {
             }
             steps.push_str("0 0 0 1 0\"/>");
         }
+        let size = if has_size(svg) {
+            format!(" width=\"{w}\" height=\"{h}\"")
+        } else {
+            String::new()
+        };
+        let aspect = Aspect::of(svg);
         Some(format!(
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" \
-             width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\"><defs><filter id=\"zoba-tone\" \
-             filterUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" width=\"{w}\" height=\"{h}\" \
-             color-interpolation-filters=\"sRGB\">{steps}</filter></defs>\
-             <g filter=\"url(#zoba-tone)\">{own}</g></svg>"
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"\
+             {size} viewBox=\"0 0 {w} {h}\" preserveAspectRatio=\"{aspect}\"><defs>\
+             <filter id=\"zoba-tone\" filterUnits=\"userSpaceOnUse\" x=\"0\" y=\"0\" \
+             width=\"{w}\" height=\"{h}\" color-interpolation-filters=\"sRGB\">{steps}</filter>\
+             </defs><g filter=\"url(#zoba-tone)\">{own}</g></svg>"
         ))
     }
 }

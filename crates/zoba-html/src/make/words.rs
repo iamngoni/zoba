@@ -18,11 +18,12 @@ use zoba_file::JsonMap;
 
 use super::{
     Lens, Maker,
-    lines::{Gathered, Item, Letters, Line, gather, lines},
+    lines::{Around, Gathered, Item, Letters, Line, gather, lines},
     look, lower, paint,
+    stand::Standing,
 };
 use crate::{
-    piece::{Align, Flow, Hint, Justify, Name, Piece, Side, What, Words, number},
+    piece::{Align, Flow, Hint, Justify, Name, Piece, Side, What, Words, number, paints},
     style::Style,
     tree::{Element, Kid, Slice, Text},
 };
@@ -55,20 +56,6 @@ pub(super) fn keeps_spaces(style: &Style) -> bool {
     !matches!(style.get("white-space-collapse"), "collapse" | "")
 }
 
-/// How high the line of some letters is, and where it starts.
-fn line_of(letters: &Letters<'_>, usual: Option<f64>) -> (f64, f64) {
-    let rect = letters.slice.rect;
-    let own = css::length(letters.text.style.get("line-height"), 16.0);
-    let height = match (own, usual) {
-        (Some(own), Some(usual)) => own.max(usual),
-        (Some(own), None) => own,
-        (None, Some(usual)) => usual.max(rect.h),
-        (None, None) => rect.h,
-    };
-    // Browsers put the room that is left half above the letters, and round it.
-    (rect.y - ((height - rect.h) / 2.0).floor(), height)
-}
-
 /// Text on its way to being one: runs, and what joins them.
 #[derive(Default)]
 struct Joined {
@@ -95,8 +82,29 @@ impl Joined {
     }
 }
 
+/// Lines of nothing but letters, each with whether the page says that it ends
+/// there.
+pub(super) type Lines<'a> = [(Vec<Letters<'a>>, bool)];
+
+/// Some of the lines in an element, which are one text.
+struct Part<'t, 'a> {
+    lines: &'t Lines<'a>,
+    /// How letters stand in all of them, and which of those is the first here.
+    standing: &'t Standing,
+    from: usize,
+}
+
+impl Part<'_, '_> {
+    /// How far some letters stand above their line.
+    fn raise(&self, line: usize, nth: usize) -> f64 {
+        let row = self.standing.rows.get(self.from + line);
+        let own = row.and_then(|own| own.as_ref()?.raised.get(nth));
+        own.copied().unwrap_or(0.0)
+    }
+}
+
 /// The letters of a slice as they are written.
-fn written(letters: &Letters<'_>) -> String {
+pub(super) fn written(letters: &Letters<'_>) -> String {
     let own = &letters.text.written;
     let units = own.get(letters.slice.start..letters.slice.end);
     let text = String::from_utf16_lossy(units.unwrap_or_default());
@@ -159,7 +167,7 @@ impl Maker<'_> {
         is_alone: bool,
     ) -> Vec<Piece> {
         let mut gathered = Gathered::default();
-        gather(kids, None, 1.0, &mut gathered);
+        gather(kids, Around::PLAIN, &mut gathered);
         let mut pieces = Vec::new();
         for own in gathered.apart {
             self.float(own);
@@ -272,92 +280,65 @@ impl Maker<'_> {
         own.map_or((room.x, room.right()), |own| own.band(&room, line))
     }
 
-    /// Lines of letters as texts: one, unless they aren't evenly far apart or
-    /// go around something. `is_alone` when they have the whole width that
-    /// there is.
+    /// Lines of letters as texts: one, unless they aren't as far apart as lines
+    /// are or go around something. `is_alone` when they have the whole width
+    /// that there is.
     fn paragraphs(
         &mut self,
         holder: &Element,
-        lines: &[(Vec<Letters<'_>>, bool)],
+        lines: &Lines<'_>,
         lens: Lens,
         is_alone: bool,
     ) -> Vec<Piece> {
-        let usual = css::length(holder.style.get("line-height"), 16.0);
-        let usual = usual.filter(|_| !holder.tag.starts_with("::"));
-        let measured = |letters: &[Letters<'_>]| {
-            let own = letters.iter().map(|own| line_of(own, usual));
-            let own = own.max_by(|a, b| a.1.total_cmp(&b.1))?;
-            let rects = letters.iter().map(|own| own.slice.rect);
-            let ink = rects.reduce(|all, own| all.union(&own))?;
-            let line = Rect::new(ink.x, own.0, ink.w, own.1);
-            let band = is_alone.then(|| {
+        let standing = self.stand(holder, lines);
+        let bands: Vec<Option<(f64, f64)>> = lines
+            .iter()
+            .zip(&standing.rows)
+            .map(|((letters, _), row)| {
+                let rects = letters.iter().map(|own| own.slice.rect);
+                let ink = rects.reduce(|all, own| all.union(&own));
+                let (row, ink) = (row.as_ref().filter(|_| is_alone)?, ink?);
+                let line = Rect::new(ink.x, row.top, ink.w, row.bottom - row.top);
                 // A first line that starts before the others is a text of its
                 // own.
                 let (left, right) = self.band(holder, &line);
-                (left + indent(holder, &ink, left).min(0.0), right)
-            });
-            Some((own.0, own.1, band))
-        };
-        let is_same = |a: Option<(f64, f64)>, b: Option<(f64, f64)>| match (a, b) {
+                Some((left + indent(holder, &ink, left).min(0.0), right))
+            })
+            .collect();
+        let is_same = |a: usize, b: usize| match (bands[a], bands[b]) {
             (Some(a), Some(b)) => (a.0 - b.0).abs() <= 1.0 && (a.1 - b.1).abs() <= 1.0,
             _ => true,
         };
-        let mut ranges = Vec::new();
+        let mut texts = Vec::new();
         let mut at = 0;
         while at < lines.len() {
             // An empty line has nothing to measure, and goes with the others.
-            let Some((top, height, band)) = measured(&lines[at].0) else {
+            if standing.rows[at].is_none() {
                 at += 1;
                 continue;
+            }
+            let count = standing.together(at, |other| is_same(at, other));
+            let part = Part {
+                lines: &lines[at..at + count],
+                standing: &standing,
+                from: at,
             };
-            let mut end = at + 1;
-            let mut pitch = height;
-            let (mut count, mut last) = (1.0, top);
-            while end < lines.len() {
-                let Some((next, high, room)) = measured(&lines[end].0) else {
-                    end += 1;
-                    count += 1.0;
-                    continue;
-                };
-                let step = next - last;
-                let is_even = if end == at + 1 && usual.is_none() {
-                    (step - pitch).abs() <= height * 0.2
-                } else {
-                    (step - pitch * count).abs() <= 1.0 && (high - height).abs() <= 1.0
-                };
-                if !is_even || !is_same(band, room) {
-                    break;
-                }
-                if end == at + 1 && usual.is_none() {
-                    pitch = step;
-                }
-                (count, last) = (1.0, next);
-                end += 1;
-            }
-            // Empty lines at the end belong to nothing.
-            let mut upto = end;
-            while upto > at + 1 && lines[upto - 1].0.is_empty() {
-                upto -= 1;
-            }
-            ranges.push((at..upto, (top, pitch), band));
-            at = end;
+            texts.extend(self.text(holder, &part, lens, bands[at]));
+            at += count;
         }
-        let texts = ranges
-            .into_iter()
-            .filter_map(|(own, places, band)| self.text(holder, &lines[own], places, lens, band));
-        texts.collect()
+        texts
     }
 
-    /// Lines of letters that are evenly far apart, as one text. `band` is where
+    /// Lines of letters that belong together, as one text. `band` is where
     /// they may start and have to end, unless other things are beside them.
     fn text(
         &mut self,
         holder: &Element,
-        lines: &[(Vec<Letters<'_>>, bool)],
-        (top, pitch): (f64, f64),
+        part: &Part<'_, '_>,
         lens: Lens,
         band: Option<(f64, f64)>,
     ) -> Option<Piece> {
+        let lines = part.lines;
         let is_alone = band.is_some();
         let first = lines.first().and_then(|(own, _)| own.first());
         let indent = first.map_or(0.0, |own| {
@@ -371,43 +352,48 @@ impl Maker<'_> {
         let mut is_same = true;
         for (at, (letters, ends)) in lines.iter().enumerate() {
             let mut own: Option<Rect> = None;
-            for (nth, part) in letters.iter().enumerate() {
+            for (nth, letters) in letters.iter().enumerate() {
                 if at > 0 && nth == 0 {
                     if is_ended {
                         joined.add("\n");
                     } else {
-                        if before.is_some_and(|before| has_space_between(&before, part)) {
+                        if before.is_some_and(|before| has_space_between(&before, letters)) {
                             joined.add(" ");
                         }
                         joined.breaks.push(joined.length);
                     }
                 }
-                let (style, is_there) = self.letters(part, pitch, lens);
+                let high = part.standing.height(letters);
+                let (mut style, is_there) = self.letters(letters, high, lens);
+                let raise = part.raise(at, nth);
+                if raise != 0.0 {
+                    style.insert("raise".to_owned(), number(raise * lens.scale));
+                }
                 is_same &= is_there;
                 if at == 0 && nth == 0 && indent > 0.0 {
                     // Room at the start of a paragraph is a space as wide.
-                    let width = indent - self.blank(part.text);
+                    let width = indent - self.blank(letters.text);
                     let mut style = style.clone();
                     style.insert("tracking".to_owned(), number(width * lens.scale));
                     joined.push("\u{A0}", style);
                 }
-                let mut words = written(part);
+                let mut words = written(letters);
                 if !is_there && words.contains(is_sign) {
                     // No other font has the signs of this one.
                     words.retain(|own| !is_sign(own));
-                    let family = part.text.style.get("font-family");
+                    let family = letters.text.style.get("font-family");
                     let family = family.split(',').next().unwrap_or_default();
                     let family = family.trim_matches(['"', '\'']);
                     self.note(&format!(
                         "signs of the font {family}, which Zoba doesn't have"
                     ));
                 }
-                for (words, style) in self.varied(&words, style, &part.text.style, lens) {
+                for (words, style) in self.varied(&words, style, &letters.text.style, lens) {
                     joined.push(words, style);
                 }
-                let rect = part.slice.rect;
+                let rect = letters.slice.rect;
                 own = Some(own.map_or(rect, |own| own.union(&rect)));
-                before = Some(*part);
+                before = Some(*letters);
             }
             if letters.is_empty() && at > 0 {
                 joined.add("\n");
@@ -457,8 +443,8 @@ impl Maker<'_> {
             .filter(|most| style.clips() && count > *most)
             .or_else(|| (is_cut && !wraps && ink.w > right - left + 1.0).then_some(1));
         let shown = most.map_or(count, |most| most.min(count));
-        #[expect(clippy::cast_precision_loss, reason = "far fewer lines than that")]
-        let height = pitch * shown as f64;
+        let (top, bottom) = part.standing.span(part.from, shown)?;
+        let height = bottom - top;
         let rect = if is_alone {
             Rect::new(left, top, right - left, height)
         } else {
@@ -482,13 +468,11 @@ impl Maker<'_> {
         let shadows = look::text_shadows(first, lens.scale);
         let outline = look::outline(first, lens.scale);
         let words = Words {
-            line: pitch * lens.scale,
             breaks: joined
                 .breaks
                 .iter()
                 .map(|own| own - start.min(*own))
                 .collect(),
-            lines: count,
             width: width * lens.scale,
             wraps,
             most,
@@ -536,7 +520,7 @@ impl Maker<'_> {
                     // Only letters that let it through show what is under
                     // them.
                     if run.get("fill").is_none_or(|own| *own == json!("#00000000")) {
-                        run.insert("fill".to_owned(), json!(fills));
+                        run.insert("fill".to_owned(), paints(fills.clone()));
                     }
                 }
             }
@@ -631,8 +615,7 @@ impl Maker<'_> {
             room.x += LIST;
             room.w -= LIST;
         }
-        let line = css::length(own.style.get("line-height"), 16.0).or(value.line);
-        let pitch = line.unwrap_or_else(|| own.style.number("font-size") * 1.2);
+        let pitch = self.height(&own.style);
         let (mut keys, is_same) = self.lettering(&own.style, pitch, lens);
         if let Some(color) = value
             .color
@@ -671,9 +654,7 @@ impl Maker<'_> {
             paint: own.paint,
             what: What::Text(Words {
                 runs: vec![keys],
-                line: pitch * lens.scale,
                 breaks: Vec::new(),
-                lines: count,
                 width: room.w * lens.scale,
                 wraps: value.is_long,
                 most: (!value.is_long).then_some(1),

@@ -1,0 +1,13 @@
+<style>svg,i{display:block;flex:none;width:36px;height:36px}</style>
+<div style="display:flex;flex-wrap:wrap;gap:20px;padding:20px;color:#2d6bff">
+<svg id=drawn viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+<svg id=thin class="lucide lucide-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><title>Done</title><path d="M20 6 9 17l-5-5"/></svg>
+<svg id=told data-icon="lucide:check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+<i id=masked style="background:#e08a66;mask:url(/check.svg) center/contain no-repeat"></i>
+<i id=logo style="background:#58bd92;mask:url(/logo.svg) center/contain no-repeat;opacity:.6"></i>
+<i id=corner style="background:#58bd92;mask:url(/logo.svg) 20px 20px/40px no-repeat"></i>
+<svg id=boxed style="padding:8px;box-sizing:border-box;background:#17231f;border-radius:8px;color:#fff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+<svg id=both viewBox="0 0 24 24"><rect x=2 y=2 width=20 height=20 rx=5 fill="#e08a66"/><path d="M7 12l4 4 7-8" fill="none" stroke="#fff" stroke-width="2"/></svg>
+<svg id=many viewBox="0 0 40 40"></svg><svg id=none viewBox="0 0 24 24"></svg>
+<svg id=photo viewBox="0 0 40 30"><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAE0lEQVR42mN40JUGRAy62f+BCAAwjwbP5S6kRgAAAABJRU5ErkJggg==" width=40 height=30 preserveAspectRatio="none"/></svg></div>
+<script>const many=document.getElementById("many");for(let at=0;at<400;at++){const dot=document.createElementNS("http://www.w3.org/2000/svg","rect");dot.setAttribute("x",(at%20)*2);dot.setAttribute("y",Math.floor(at/20)*2);dot.setAttribute("width",1.2);dot.setAttribute("height",1.2);dot.setAttribute("fill",at%3?"#17231f":"#e08a66");many.append(dot)}</script>

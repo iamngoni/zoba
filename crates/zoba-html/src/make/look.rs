@@ -17,7 +17,7 @@ use zoba_file::Color;
 
 use super::{Lens, Maker, corners::Corners, edges::Edges, paint};
 use crate::{
-    piece::{Hint, Name, Piece, Side, What, number},
+    piece::{Hint, Name, Piece, Side, What, number, paints},
     style::Style,
     tree::Element,
 };
@@ -137,16 +137,16 @@ impl Maker<'_> {
             // The box casts it, and not what is in it.
             ground.fills.push(json!(Color::CLEAR.to_string()));
         }
-        for (key, mut all) in [
+        for (key, all) in [
             ("fill", std::mem::take(&mut ground.fills)),
             ("stroke", edges.strokes),
-            ("effects", effects),
         ] {
-            if all.len() == 1 && key != "effects" {
-                piece.set(key, all.remove(0));
-            } else if !all.is_empty() {
-                piece.set(key, all);
+            if !all.is_empty() {
+                piece.set(key, paints(all));
             }
+        }
+        if !effects.is_empty() {
+            piece.set("effects", effects);
         }
         piece.clips = style.clips();
         if !piece.keys.is_empty() || piece.clips {

@@ -506,23 +506,7 @@ impl Reader<'_> {
                 self.put(Key::Underline, json!(words.contains("underline")));
                 self.put(Key::Strike, json!(words.contains("through")));
             }
-            // For letters in a line, CSS says with this how far up they are.
-            "verticalAlign" | "baselineShift" => {
-                let share = match json.as_str() {
-                    Some("super" | "superscript") => Some(SUPER),
-                    Some("sub" | "subscript") => Some(SUB),
-                    _ => None,
-                };
-                let em = self.font_size();
-                let length = || {
-                    let own = json.as_str().and_then(|own| css::length(own, em));
-                    own.or_else(|| json.as_f64())
-                };
-                let Some(raise) = share.map(|own| own * em).or_else(length) else {
-                    return Ok(false);
-                };
-                self.put(Key::Raise, json!((raise * 100.0).round() / 100.0));
-            }
+            "verticalAlign" | "baselineShift" => return Ok(self.raise(json)),
             "iconName" | "iconFontName" => {
                 let icon = self.tidy(Key::Icon, json)?;
                 self.put(Key::Icon, icon);
@@ -549,6 +533,26 @@ impl Reader<'_> {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+
+    /// Takes how far up letters stand, the way CSS says it for those in a line.
+    /// Gives back whether that was it.
+    fn raise(&mut self, json: &Json) -> bool {
+        let em = self.font_size();
+        let share = match json.as_str() {
+            Some("super" | "superscript") => Some(SUPER),
+            Some("sub" | "subscript") => Some(SUB),
+            _ => None,
+        };
+        let length = || {
+            let own = json.as_str().and_then(|own| css::length(own, em));
+            own.or_else(|| json.as_f64())
+        };
+        let raise = share.map(|own| own * em).or_else(length);
+        if let Some(raise) = raise {
+            self.put(Key::Raise, json!((raise * 100.0).round() / 100.0));
+        }
+        raise.is_some()
     }
 
     fn side(&mut self, at: usize, json: &Json) -> Result<(), Expected> {

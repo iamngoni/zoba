@@ -21,10 +21,10 @@ use std::{
 
 use serde_json::{Value as Json, json};
 use zoba_doc::{Rect, css};
-use zoba_file::{Asset, AssetData, Color, JsonMap};
+use zoba_file::{Aspect, Asset, AssetData, Color, JsonMap, has_size};
 use zoba_image::{Drawing, Pixels, data_in, layers_of, lighten, take_in};
 
-use super::{Lens, Maker, icons, is_gone, paint, tone::recolor};
+use super::{Lens, Maker, icons, is_gone, look::layer, paint, tone::recolor};
 use crate::{
     piece::{Piece, What, same},
     read::Reading,
@@ -51,6 +51,54 @@ const DRAWN: usize = 300;
 
 /// How long to wait for the fonts of a drawing's words.
 const PATIENCE: Duration = Duration::from_secs(10);
+
+/// What a picture is like by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct Natural {
+    pub size: (f64, f64),
+    /// Whether that only tells its shape: some SVGs say no more.
+    pub is_loose: bool,
+    pub aspect: Aspect,
+}
+
+impl Natural {
+    fn of(asset: &Asset) -> Option<Self> {
+        let size = asset
+            .size
+            .map(|(w, h)| (f64::from(w).max(1.0), f64::from(h).max(1.0)))?;
+        let AssetData::Text(svg) = &asset.data else {
+            return Some(Self {
+                size,
+                ..Self::default()
+            });
+        };
+        Some(Self {
+            size,
+            is_loose: !has_size(svg),
+            aspect: Aspect::of(svg),
+        })
+    }
+
+    /// Whether something this large has its shape.
+    fn is_like(&self, size: (f64, f64)) -> bool {
+        let (across, down) = (size.0 / self.size.0, size.1 / self.size.1);
+        (across / down.max(1e-6) - 1.0).abs() < 0.02
+    }
+
+    /// Where it is really seen when it is put into a box `size` large at `at`:
+    /// an SVG may keep its shape in there.
+    pub fn seen(&self, at: (f64, f64), size: (f64, f64)) -> ((f64, f64), (f64, f64)) {
+        let [x, y, w, h] = self.aspect.place(self.size, size);
+        ((at.0 + x, at.1 + y), (w, h))
+    }
+}
+
+/// A picture that is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Kept {
+    pub id: String,
+    pub natural: Natural,
+}
 
 /// What a picture is called, from its address.
 fn called(address: &str) -> String {
@@ -131,11 +179,15 @@ fn ready(reading: &Reading<'_>, address: &str, most: Duration) -> Option<Asset> 
     let file = data_in(address).or_else(|| reading.file(address, most))?;
     let file = lighten(take_in(file).ok()?, SIDE);
     let mut asset = Asset::from_picture(&called(address), file).ok()?;
-    if is_public(address) {
-        let credit = json!({"credit": {"page": address}});
-        asset.extra = credit.as_object().cloned().map(Arc::new);
-    }
+    asset.extra = credit(address);
     Some(asset)
+}
+
+/// Where a picture is from, for those who want to know or to ask for it.
+fn credit(address: &str) -> Option<Arc<JsonMap>> {
+    let own = json!({"credit": {"page": address}});
+    let own = own.as_object().filter(|_| is_public(address));
+    own.cloned().map(Arc::new)
 }
 
 /// The addresses of the pictures that can be seen in an element.
@@ -201,8 +253,8 @@ impl Maker<'_> {
         }
     }
 
-    /// The picture behind an address, and its size. None when there is none.
-    pub(super) fn asset(&mut self, address: &str) -> Option<(String, (f64, f64))> {
+    /// The picture behind an address. None when there is none.
+    pub(super) fn asset(&mut self, address: &str) -> Option<Kept> {
         if let Some(known) = self.pictures.get(address) {
             return known.clone();
         }
@@ -215,11 +267,14 @@ impl Maker<'_> {
         found
     }
 
-    fn fetched(&mut self, address: &str) -> Option<(String, (f64, f64))> {
+    fn fetched(&mut self, address: &str) -> Option<Kept> {
         let own = self.ready.remove(address);
         let asset = own.unwrap_or_else(|| ready(self.reading, address, COMING))?;
-        let size = asset.size.map(|(w, h)| (f64::from(w), f64::from(h)));
-        Some((self.keep(asset), size?))
+        let natural = Natural::of(&asset)?;
+        Some(Kept {
+            id: self.keep(asset),
+            natural,
+        })
     }
 
     /// A paint with a picture of an element as the browser draws it, and the
@@ -266,38 +321,65 @@ impl Maker<'_> {
     }
 
     /// An image of the page.
-    pub(super) fn image(&mut self, own: &Element, source: &Source, piece: &mut Piece) -> bool {
-        let Some((asset, natural)) = self.asset(&source.address) else {
+    pub(super) fn image(
+        &mut self,
+        own: &Element,
+        source: &Source,
+        lens: Lens,
+        piece: &mut Piece,
+    ) -> bool {
+        let Some(Kept { id, natural }) = self.asset(&source.address) else {
             // What an image that isn't there leaves is only its frame.
             return !piece.keys.is_empty();
         };
         let style = &own.style;
-        let room = own.room();
-        let room = (room.w, room.h);
-        // Of an SVG the browser knows how large it wants to be.
-        let natural = if source.size[0] > 0.0 && source.size[1] > 0.0 {
+        let place = own.room();
+        let room = (place.w, place.h);
+        // Of an SVG the browser knows how large it wants to be, if it says so.
+        let is_told = source.size[0] > 0.0 && source.size[1] > 0.0;
+        let wanted = if natural.is_loose {
+            paint::drawn("auto", Some(&natural), room)
+        } else if is_told {
             (source.size[0], source.size[1])
         } else {
-            natural
+            natural.size
         };
-        let scaled = |by: f64| (natural.0 * by, natural.1 * by);
-        let (across, down) = (room.0 / natural.0.max(1e-6), room.1 / natural.1.max(1e-6));
-        let is_even = (across / down.max(1e-6) - 1.0).abs() < 0.02;
+        let scaled = |by: f64| (wanted.0 * by, wanted.1 * by);
+        let (across, down) = (room.0 / wanted.0, room.1 / wanted.1);
         let size = match style.get("object-fit") {
             "cover" => scaled(across.max(down)),
             "contain" => scaled(across.min(down)),
-            "none" => natural,
+            "none" => wanted,
             "scale-down" => scaled(across.min(down).min(1.0)),
             _ => room,
         };
         let at = paint::placed(style.get("object-position"), size, room);
-        let covers = size.0 >= room.0 - 1.0 && size.1 >= room.1 - 1.0;
-        let paint = if size == room && !is_even {
-            json!({"paint": "image", "asset": asset, "fit": "stretch"})
-        } else if covers {
-            paint::shown(&asset, at, size, room)
+        let (at, size) = natural.seen(at, size);
+        let is_even = natural.is_like(size);
+        let near = |a: f64, b: f64| (a - b).abs() <= 1.0;
+        let is_whole = |at: f64, size: f64, room: f64| near(at, 0.0) && near(size, room);
+        let is_middle = |at: f64, size: f64, room: f64| near(at * 2.0 + size, room);
+        let (w, h) = (
+            is_whole(at.0, size.0, room.0),
+            is_whole(at.1, size.1, room.1),
+        );
+        let paint = if w && h && !is_even {
+            json!({"paint": "image", "asset": id, "fit": "stretch"})
+        } else if paint::covers(at, size, room) {
+            paint::shown(&id, at, size, room)
+        } else if (w && is_middle(at.1, size.1, room.1)) || (h && is_middle(at.0, size.0, room.0)) {
+            json!({"paint": "image", "asset": id, "fit": "contain"})
         } else {
-            json!({"paint": "image", "asset": asset, "fit": "contain"})
+            // It is anywhere in its box, and has one of its own there.
+            let rect = Rect::new(place.x + at.0, place.y + at.1, size.0, size.1);
+            let mut inner = layer(own, "rect", "Picture", lens.rect(&rect));
+            inner.set(
+                "fill",
+                json!({"paint": "image", "asset": id, "fit": if is_even { "cover" } else { "stretch" }}),
+            );
+            piece.what = What::Holds(vec![inner]);
+            piece.clips = true;
+            return true;
         };
         let fill = match piece.keys.shift_remove("fill") {
             None => paint,
@@ -323,43 +405,34 @@ impl Maker<'_> {
         let place = lens.rect(&room);
         let is_plain = piece.keys.is_empty();
         let is_square = (place.w - place.h).abs() < 0.5;
-        if let Some(keys) = icons::known(own, svg).filter(|_| is_plain && is_square) {
-            piece.keys = keys;
-            piece.what = What::Layer;
-            piece.rect = place;
-            piece.clips = false;
-            return true;
-        }
-        let Some(drawing) = self.drawing(svg, (place.w, place.h)) else {
-            return self.pictured(own, lens, piece);
-        };
-        if drawing.count() == 0 {
-            return false;
-        }
-        let mut inner = if drawing.count() > DRAWN {
-            let Ok(asset) = Asset::from_picture("drawing.svg", svg.as_bytes().to_vec()) else {
-                return false;
-            };
-            let asset = self.keep(asset);
-            let mut inner = Piece::default();
-            inner.set("type", "rect");
-            inner.set(
-                "fill",
-                json!({"paint": "image", "asset": asset, "fit": "contain"}),
-            );
-            inner
+        let mut inner = Piece::default();
+        if let Some(keys) = icons::known(own, svg).filter(|_| is_square) {
+            inner.keys = keys;
         } else {
-            let mut inner = Piece::default();
-            let assets: Vec<Asset> = drawing.assets.clone();
-            for asset in assets {
-                self.keep(asset);
+            let Some(drawing) = self.drawing(svg, (place.w, place.h)) else {
+                return self.pictured(own, lens, piece);
+            };
+            if drawing.count() == 0 {
+                return false;
             }
-            inner.keys = drawing.framed("");
-            for key in ["name", "w", "h"] {
-                inner.keys.shift_remove(key);
+            if drawing.count() > DRAWN {
+                let Ok(asset) = Asset::from_picture("drawing.svg", svg.as_bytes().to_vec()) else {
+                    return false;
+                };
+                let asset = self.keep(asset);
+                let paint = json!({"paint": "image", "asset": asset, "fit": "contain"});
+                inner.set("type", "rect");
+                inner.set("fill", paint);
+            } else {
+                inner.keys = drawing.framed("");
+                for key in ["name", "w", "h"] {
+                    inner.keys.shift_remove(key);
+                }
+                for asset in drawing.assets {
+                    self.keep(asset);
+                }
             }
-            inner
-        };
+        }
         inner.what = What::Layer;
         inner.rect = place;
         inner.paint = own.paint;
@@ -402,12 +475,13 @@ impl Maker<'_> {
             .color("background-color")
             .filter(|own| own.a > 0 && is_empty)?;
         let address = paint::address(style.get("mask-image"))?.to_owned();
-        let (asset, natural) = self.asset(&address)?;
-        let svg = self.text_of(&asset)?;
+        let Kept { id, natural } = self.asset(&address)?;
+        let svg = self.text_of(&id)?;
         let box_ = own.rect;
         let room = (box_.w, box_.h);
-        let size = paint::drawn(style.get("mask-size"), Some(natural), room);
+        let size = paint::drawn(style.get("mask-size"), Some(&natural), room);
         let at = paint::placed(style.get("mask-position"), size, room);
+        let (at, size) = natural.seen(at, size);
         // One that is cut off or repeated isn't one drawing.
         let is_in = at.0 >= -1.0
             && at.1 >= -1.0

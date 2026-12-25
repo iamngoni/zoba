@@ -15,12 +15,17 @@ use zoba_doc::{
     Rect,
     css::{self, Along},
 };
-use zoba_file::{Asset, Color};
+use zoba_file::{Asset, Color, sized_svg};
 
-use super::{Lens, Maker, corners::Corners, look::layer};
+use super::{
+    Lens, Maker,
+    corners::Corners,
+    look::layer,
+    pictures::{Kept, Natural},
+};
 use crate::{
     order::ROOM,
-    piece::{Piece, number},
+    piece::{Piece, number, paints},
     style::SIDES,
     tree::Element,
 };
@@ -94,7 +99,7 @@ impl Ground {
         };
         let fills: Vec<Json> = fills.into_iter().map(refitted).collect();
         let mut part = layer(own, "rect", "Background", lens.rect(&rect));
-        part.set("fill", fills);
+        part.set("fill", paints(fills));
         let least = by.into_iter().fold(f64::MAX, f64::min);
         let corners = Corners::of(style, &own.rect).grown(-least);
         let radius = corners.json(&rect, lens.scale);
@@ -158,13 +163,16 @@ pub(crate) fn shares(inner: &Rect, outer: &Rect) -> Rect {
 }
 
 /// How large a picture is drawn in some room.
-pub(super) fn drawn(size: &str, natural: Option<(f64, f64)>, room: (f64, f64)) -> (f64, f64) {
-    let (nw, nh) = natural.unwrap_or(room);
+pub(super) fn drawn(size: &str, natural: Option<&Natural>, room: (f64, f64)) -> (f64, f64) {
+    let (nw, nh) = natural.map_or(room, |own| own.size);
     let fitted = |by: f64| (nw * by, nh * by);
     let (across, down) = (room.0 / nw.max(1e-6), room.1 / nh.max(1e-6));
     match size.trim() {
         "cover" => fitted(across.max(down)),
         "contain" => fitted(across.min(down)),
+        "auto" | "auto auto" | "" if natural.is_some_and(|own| own.is_loose) => {
+            fitted(across.min(down))
+        }
         "auto" | "auto auto" | "" => (nw, nh),
         size => {
             let mut sides = css::split(size, ' ').into_iter();
@@ -192,6 +200,11 @@ pub(crate) fn placed(position: &str, size: (f64, f64), room: (f64, f64)) -> (f64
         own.map_or((room - size) / 2.0, |own| own.pixels(room - size))
     };
     (side(size.0, room.0), side(size.1, room.1))
+}
+
+/// Whether something this large fills all of some room.
+pub(super) fn covers(at: (f64, f64), size: (f64, f64), room: (f64, f64)) -> bool {
+    at.0 <= 1.0 && at.1 <= 1.0 && at.0 + size.0 >= room.0 - 1.0 && at.1 + size.1 >= room.1 - 1.0
 }
 
 /// Which part of a picture some room shows, when the picture covers it: left,
@@ -423,17 +436,16 @@ impl Maker<'_> {
             return;
         }
         let picture = picture.flatten();
-        let size = drawn(sheet.size, picture.as_ref().map(|(_, own)| *own), room);
-        if size.0 < 0.1 || size.1 < 0.1 {
+        let natural = picture.as_ref().map(|own| &own.natural);
+        let whole = drawn(sheet.size, natural, room);
+        if whole.0 < 0.1 || whole.1 < 0.1 {
             return;
         }
-        let at = placed(sheet.position, size, room);
-        let covers = at.0 <= 1.0
-            && at.1 <= 1.0
-            && at.0 + size.0 >= room.0 - 1.0
-            && at.1 + size.1 >= room.1 - 1.0;
+        let first = placed(sheet.position, whole, room);
+        let (at, size) = natural.map_or((first, whole), |own| own.seen(first, whole));
+        let covers = covers(at, size, room);
         let paint = match &picture {
-            Some((asset, _)) => Some(shown(asset, at, size, room)),
+            Some(own) => Some(shown(&own.id, at, size, room)),
             None => css::gradient(sheet.image, size),
         };
         let Some(paint) = paint else {
@@ -457,9 +469,15 @@ impl Maker<'_> {
             }
             return;
         }
-        let (across, down) = repeats(sheet.repeat);
-        let place = Rect::new(area.x + at.0, area.y + at.1, size.0, size.1);
+        // One that has the whole box to itself isn't seen again.
+        let is_once = self::covers(first, whole, room);
+        let (across, down) = if is_once {
+            (false, false)
+        } else {
+            repeats(sheet.repeat)
+        };
         if !across && !down {
+            let place = Rect::new(area.x + at.0, area.y + at.1, size.0, size.1);
             let seen = Rect::new(
                 place.x.max(own.rect.x),
                 place.y.max(own.rect.y),
@@ -471,9 +489,9 @@ impl Maker<'_> {
             }
             let inside = shares(&place, &seen);
             let paint = match &picture {
-                Some((asset, _)) => {
+                Some(own) => {
                     let at = (place.x - seen.x, place.y - seen.y);
-                    shown(asset, at, size, (seen.w, seen.h))
+                    shown(&own.id, at, size, (seen.w, seen.h))
                 }
                 None => refit(paint, &inside),
             };
@@ -481,6 +499,7 @@ impl Maker<'_> {
             return;
         }
         // One that repeats only one way is a strip across the box.
+        let place = Rect::new(area.x + first.0, area.y + first.1, whole.0, whole.1);
         let mut strip = own.rect;
         if !across {
             strip.x = place.x.max(own.rect.x);
@@ -491,10 +510,10 @@ impl Maker<'_> {
             strip.h = (place.bottom().min(own.rect.bottom()) - strip.y).max(0.0);
         }
         let offset = (
-            over(place.x - strip.x, size.0),
-            over(place.y - strip.y, size.1),
+            over(place.x - strip.x, whole.0),
+            over(place.y - strip.y, whole.1),
         );
-        let Some(paint) = self.repeated(picture.as_ref(), &paint, size, offset) else {
+        let Some(paint) = self.repeated(picture.as_ref(), &paint, whole, offset) else {
             // What nothing else can be becomes a picture of the whole box.
             match self.shot(own, true) {
                 Some((paint, part)) if part == own.rect => ground.fills.push(paint),
@@ -514,22 +533,20 @@ impl Maker<'_> {
     /// that is whole starts `offset` into the box.
     fn repeated(
         &mut self,
-        picture: Option<&(String, (f64, f64))>,
+        picture: Option<&Kept>,
         paint: &Json,
         size: (f64, f64),
         offset: (f64, f64),
     ) -> Option<Json> {
         let tiled = |asset: &str| json!({"paint": "image", "asset": asset, "fit": "tile"});
-        let inside = if let Some((asset, natural)) = picture {
-            let is_natural = (natural.0 - size.0).abs() < 1.0 && (natural.1 - size.1).abs() < 1.0;
+        let inside = if let Some(Kept { id, natural }) = picture {
+            let own = natural.size;
+            let is_natural = (own.0 - size.0).abs() < 1.0 && (own.1 - size.1).abs() < 1.0;
             if is_natural && offset == (0.0, 0.0) {
-                return Some(tiled(asset));
+                return Some(tiled(id));
             }
-            let svg = self.text_of(asset).filter(|own| own.len() < TILED)?;
-            let own = svg.get(svg.find("<svg")?..)?;
-            let ((w, h), (nw, nh)) = (size, natural);
-            let scale = format!("scale({} {})", w / nw.max(1e-6), h / nh.max(1e-6));
-            format!("<g transform=\"{scale}\">{own}</g>")
+            let svg = self.text_of(id).filter(|own| own.len() < TILED)?;
+            sized_svg(&svg, own, size)?
         } else {
             tile(paint, size)?
         };

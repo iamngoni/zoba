@@ -20,7 +20,7 @@ use crate::{
     CantRead,
     fonts::Face,
     order,
-    style::NAMES,
+    style::{NAMES, Style},
     tree::{self, Element, Extra, Text},
 };
 
@@ -44,6 +44,15 @@ pub(crate) struct Sample {
     pub slant: String,
     pub variation: String,
     pub size: f64,
+}
+
+/// What a browser knows about a font at some size.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub(crate) struct Metrics {
+    /// How far up from their line its letters reach.
+    pub ascent: f64,
+    /// How high a line is when no style says so.
+    pub line: f64,
 }
 
 /// What a page is, while somebody reads it. The page stands still for as long,
@@ -145,6 +154,20 @@ impl<'a> Reading<'a> {
         let (number, nth) = text.place?;
         let own = format!("zobaRead.wide({number}, {nth}, {start}, {end})");
         self.page.within(&own, PATIENCE).ok()?.as_f64()
+    }
+
+    /// What the browser knows about the font of some letters.
+    pub fn metrics(&self, style: &Style) -> Option<Metrics> {
+        let names = [
+            "font-family",
+            "font-size",
+            "font-weight",
+            "font-style",
+            "font-variation-settings",
+        ];
+        let styles = names.map(|name| (name, style.get(name)));
+        let own = format!("zobaRead.metrics({})", json!(HashMap::from(styles)));
+        serde_json::from_value(self.page.within(&own, PATIENCE).ok()?).ok()
     }
 
     /// The same letters in some fonts of the page, one below the other: a

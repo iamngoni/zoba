@@ -88,9 +88,10 @@ pub(crate) struct Extra {
     /// Only a picture can show what it looks like.
     pub shot: bool,
     pub value: Option<Value>,
-    /// How far the letters beside an item of a list reach up, where a browser
-    /// draws its sign itself.
-    pub ascent: Option<f64>,
+    /// Whether it is an item of a list whose sign the browser chooses.
+    pub sign: bool,
+    /// Whether what is in it is folded away.
+    folded: bool,
     /// Where each line of its texts is, for those in columns.
     lines: Vec<Vec<[f64; 4]>>,
     /// What the code of the page calls it.
@@ -129,8 +130,6 @@ pub(crate) struct Value {
     /// How a hint looks, which is there until somebody types.
     pub color: Option<String>,
     pub opacity: Option<f64>,
-    /// How high a line of it is, when its styles don't say.
-    pub line: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -347,6 +346,13 @@ impl Reader {
         own.copied().unwrap_or(0)
     }
 
+    /// Whether something in a `details` is there while that is folded: what
+    /// opens it, which the script has marked, and what styles add.
+    fn is_outside(&self, kid: usize) -> bool {
+        let name = self.string(self.own.nodes.node_name[kid]);
+        name.starts_with("::") || (name == "SUMMARY" && self.numbers[kid].is_some())
+    }
+
     /// Puts together what a node shows. Those without a box of their own only
     /// hold others.
     fn node(&self, node: usize, to: &mut Vec<Kid>) {
@@ -382,7 +388,11 @@ impl Reader {
         let words = boxes[1..].iter();
         let words = words.filter_map(|layout| self.text(node, *layout));
         own.kids.extend(words.map(Kid::Text));
-        for kid in self.kids(node) {
+        let mut kids = self.kids(node);
+        if own.extra.folded {
+            kids.retain(|kid| own.tag == "details" && self.is_outside(*kid));
+        }
+        for kid in kids {
             self.node(kid, &mut own.kids);
         }
         to.push(Kid::Element(own));

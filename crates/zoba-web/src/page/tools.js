@@ -10,8 +10,9 @@ globalThis.zoba = (() => {
     }
   };
 
+  // What is folded away has a size too, once somebody asks for it.
   const isSeen = (own) => {
-    if (!own.getClientRects().length) return false;
+    if (!own.checkVisibility() || !own.getClientRects().length) return false;
     const { width, height } = own.getBoundingClientRect();
     return width > 0 && height > 0 && getComputedStyle(own).visibility === "visible";
   };
@@ -170,30 +171,22 @@ globalThis.zoba = (() => {
 
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-  // Nothing has been added to the page for a while, and nothing came for it,
-  // or it has taken long enough.
-  const calm = (quiet, most) =>
-    new Promise((done) => {
-      let timer;
-      const stop = () => {
-        clearTimeout(timer);
-        clearTimeout(end);
-        seen.disconnect();
-        got.disconnect();
-        done();
-      };
-      const wait = () => {
-        clearTimeout(timer);
-        timer = setTimeout(stop, quiet);
-      };
-      const isNew = (one) => [...one.addedNodes].some((own) => own.nodeType === 1);
-      const seen = new MutationObserver((all) => all.some(isNew) && wait());
-      const got = new PerformanceObserver(wait);
-      seen.observe(document, { childList: true, subtree: true });
-      got.observe({ type: "resource" });
-      const end = setTimeout(stop, most);
-      wait();
-    });
+  // When something was last added to the page, or came for it.
+  let latest = performance.now();
+  const isNew = (one) => [...one.addedNodes].some((own) => own.nodeType === 1);
+  new MutationObserver((all) => {
+    if (all.some(isNew)) latest = performance.now();
+  }).observe(document, { childList: true, subtree: true });
+  new PerformanceObserver(() => {
+    latest = performance.now();
+  }).observe({ type: "resource" });
+
+  // Nothing new has come for a while, or it has taken long enough.
+  const calm = async (quiet, most) => {
+    const until = performance.now() + most;
+    const left = () => Math.min(latest + quiet, until) - performance.now();
+    while (left() > 0) await pause(left());
+  };
 
   // What has changed is drawn, and whoever watches what is seen has been told.
   const drawn = (most) => {
@@ -244,9 +237,11 @@ globalThis.zoba = (() => {
       const step = Math.max(200, own.clientHeight * 0.4);
       for (let at = 0; at < own.scrollHeight && performance.now() < until; at += step) {
         own.scrollTo({ top: at, behavior: "instant" });
-        await drawn(100);
+        await drawn(500);
       }
       own.scrollTo({ top: start, behavior: "instant" });
+      // What was seen may have asked for more.
+      latest = performance.now();
       await settle(Math.max(200, Math.min(2500, until - performance.now())), 400);
       const now = count();
       if (now === before) break;

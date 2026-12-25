@@ -87,12 +87,8 @@ pub(crate) enum What {
 pub(crate) struct Words {
     /// The parts that look the same, as layers have them.
     pub runs: Vec<JsonMap>,
-    /// How high each line is.
-    pub line: f64,
     /// Where the browser breaks lines by itself, in bytes.
     pub breaks: Vec<usize>,
-    /// How many lines there are.
-    pub lines: usize,
     /// How wide the widest of them is.
     pub width: f64,
     /// Whether they break when they reach the end of their box.
@@ -402,6 +398,15 @@ fn joined(mut own: Piece, mut kid: Piece, around: &Flow) -> Piece {
     }
     own.what = What::Holds(vec![kid]);
     own
+}
+
+/// Several paints as layers have them: one alone, or all of them.
+pub(crate) fn paints(mut all: Vec<Json>) -> Json {
+    if all.len() == 1 {
+        all.remove(0)
+    } else {
+        Json::Array(all)
+    }
 }
 
 /// A number without more places than anybody can see.

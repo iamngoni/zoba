@@ -9,14 +9,7 @@
 //! Tests for computed styles.
 
 use super::*;
-
-/// Styles where only these say something.
-pub(crate) fn styles(own: &[(&str, &str)]) -> Style {
-    Style::new(NAMES.map(|name| {
-        let found = own.iter().find(|(one, _)| *one == name);
-        found.map_or("", |(_, value)| value).into()
-    }))
-}
+use crate::testing::styles;
 
 #[test]
 fn every_style_is_found() {
@@ -36,4 +29,40 @@ fn every_style_is_found() {
     assert_eq!(own.padding().map(f64::round), [0.0, 0.0, 0.0, 12.0]);
     assert_eq!(own.borders().map(f64::round), [0.0, 0.0, 0.0, 2.0]);
     assert_eq!(Style::default().get("color"), "");
+}
+
+#[test]
+fn a_box_that_goes_on_in_another_line_is_open_there() {
+    let own = styles(&[
+        ("border-left-width", "2px"),
+        ("border-left-style", "solid"),
+        ("padding-left", "6px"),
+        ("margin-left", "4px"),
+        ("border-top-left-radius", "8px"),
+        ("border-bottom-right-radius", "8px"),
+        ("padding-right", "6px"),
+    ]);
+    let open = own.without("left");
+    assert_eq!(open.borders().map(f64::round), [0.0; 4]);
+    assert_eq!(open.padding().map(f64::round), [0.0, 6.0, 0.0, 0.0]);
+    assert_eq!(open.get("margin-left"), "0px");
+    assert_eq!(open.get("border-top-left-radius"), "0px");
+    assert_eq!(open.get("border-bottom-right-radius"), "8px");
+    assert_eq!(
+        open.get("border-left-style"),
+        "solid",
+        "the rest is as it was"
+    );
+}
+
+#[test]
+fn styles_say_how_something_stands() {
+    let is = |name: &str, value: &str| styles(&[(name, value)]);
+    assert!(is("visibility", "visible").is_seen() && !is("visibility", "hidden").is_seen());
+    assert!(is("display", "inline-flex").is_inline() && is("display", "ruby").is_inline());
+    assert!(!is("display", "block").is_inline());
+    assert!(is("position", "fixed").is_free() && !is("position", "sticky").is_free());
+    let cuts = |x, y| styles(&[("overflow-x", x), ("overflow-y", y)]).clips();
+    assert!(cuts("hidden", "visible") && cuts("visible", "auto"));
+    assert!(!cuts("visible", "visible"));
 }

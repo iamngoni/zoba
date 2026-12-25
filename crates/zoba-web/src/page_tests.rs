@@ -142,6 +142,7 @@ fn a_page_that_goes_elsewhere_at_once_takes_everybody_along() {
 fn things_are_found_by_selectors_and_by_words() {
     let own = open(
         "<p>Please sign in to go on</p><a id=in href='#x'>Sign in</a>
+         <details><summary>More</summary><button>Buy two</button></details>
          <button class='big blue'>Buy <b>two</b></button>
          <button style='display:none'>Hidden</button><label for=name>Your name</label><input id=name>
          <input placeholder='Search'><my-el></my-el>
@@ -153,6 +154,7 @@ fn things_are_found_by_selectors_and_by_words() {
     assert_eq!(name("#in"), "<a#in> \"Sign in\"");
     // What can be pressed goes before what only says so.
     assert_eq!(name("sign in"), "<a#in> \"Sign in\"");
+    // And what is seen before what is folded away.
     assert_eq!(name("Buy two"), "<button.big.blue> \"Buy two\"");
     assert_eq!(name("Search"), "<input> \"Search\"");
     assert_eq!(name("Inside"), "<button> \"Inside\"");
@@ -269,6 +271,22 @@ fn what_comes_late_is_there_after_going_through_the_page() {
     own.unroll(Duration::from_secs(5)).unwrap();
     assert_eq!(text(&own, "#late"), "Here");
     assert_eq!(own.scrolled().unwrap(), (0.0, 0.0));
+}
+
+#[test]
+fn pages_behind_others_go_on() {
+    const FRAMES: &str = "await new Promise((done) => {
+        let count = 0;
+        const next = () => (++count < 20 ? requestAnimationFrame(next) : done(document.visibilityState));
+        next();
+    })";
+    let all: Vec<_> = (0..4).map(|nth| open(&format!("<h1>{nth}</h1>"))).collect();
+    for own in &all {
+        let start = Instant::now();
+        assert_eq!(own.run(FRAMES).unwrap(), "visible");
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(2), "it stood still for {took:?}");
+    }
 }
 
 fn size_of(picture: &Picture) -> (usize, usize) {
@@ -438,6 +456,9 @@ fn scripts_give_what_they_end_with() {
         own.run("({a: [1, null]})").unwrap(),
         json!({"a": [1, null]})
     );
+    assert_eq!(own.run("Promise.resolve([2])").unwrap(), json!([2]));
+    let why = own.run("Promise.reject(new Error('no'))").unwrap_err();
+    assert_eq!(why.to_string(), "the script failed: Error: no");
     assert_eq!(own.run("0 / 0").unwrap(), "NaN");
     assert_eq!(own.run("undefined").unwrap(), Json::Null);
     let why = own.run("let x = 1; x.y.z").unwrap_err();

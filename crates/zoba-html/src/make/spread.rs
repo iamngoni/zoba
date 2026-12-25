@@ -88,9 +88,10 @@ struct Look {
 
 impl Look {
     fn take(&mut self, text: &Text) {
-        // Small capitals may be made of others, which says nothing about how
-        // far apart those stand.
-        if capitals(&text.style) != Capitals::None {
+        // Small capitals may be made of others, and lines that reach both sides
+        // have wider spaces. Neither says how far apart letters stand.
+        let is_odd = capitals(&text.style) != Capitals::None;
+        if is_odd || text.style.is("text-align", "justify") {
             return;
         }
         let more = text.style.number("word-spacing");
@@ -102,7 +103,9 @@ impl Look {
                 continue;
             };
             let words = String::from_utf16_lossy(units);
-            if words.trim().is_empty() || !words.chars().all(is_usual) {
+            // Signs alone are often drawn, and not letters at all.
+            let has_letters = words.chars().any(char::is_alphanumeric);
+            if !has_letters || !words.chars().all(is_usual) {
                 continue;
             }
             self.letters += words.chars().count();

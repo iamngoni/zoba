@@ -1,0 +1,5 @@
+<div style="padding:20px"><x-outer>Loose words <i>and slanted ones</i><b slot=end>at the end</b></x-outer><x-shut>Behind a closed door</x-shut><x-lost><p>Nobody shows this</p></x-lost></div>
+<script>customElements.define("x-inner",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML='<style>:host{display:block;border:1px solid #bbb;padding:12px}</style><slot></slot>'}});
+customElements.define("x-outer",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML='<x-inner><slot></slot></x-inner><div style="columns:2;padding:12px"><slot name=end></slot> and a few more words that go on in the other column, as they do in a newspaper</div>'}});
+customElements.define("x-shut",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"closed"}).innerHTML='<div style="background:#dfe7ff;padding:12px"><slot></slot></div>'}});
+customElements.define("x-lost",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML='<div style="padding:12px">Something else</div>'}})</script>

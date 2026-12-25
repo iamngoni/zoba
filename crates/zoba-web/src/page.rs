@@ -469,11 +469,25 @@ impl Page {
     ///
     /// Says what the script did wrong.
     pub fn run(&self, script: &str) -> Result<Json, CantBrowse> {
+        const HELD: &str = "zoba";
+        let most = Duration::from_secs(60);
         let ask = json!({
-            "expression": script, "awaitPromise": true, "returnByValue": true,
+            "expression": script, "awaitPromise": true, "objectGroup": HELD,
             "userGesture": true, "replMode": true,
         });
-        result_of(&self.call_for("Runtime.evaluate", ask, Duration::from_secs(60))?)
+        let answer = self.call_for("Runtime.evaluate", ask, most)?;
+        let held = answer["result"]["objectId"].as_str();
+        let Some(held) = held.filter(|_| answer["exceptionDetails"].is_null()) else {
+            return result_of(&answer);
+        };
+        // What it ends with may still have to come.
+        let ask = json!({
+            "objectId": held, "functionDeclaration": "function () { return this; }",
+            "awaitPromise": true, "returnByValue": true,
+        });
+        let answer = self.call_for("Runtime.callFunctionOn", ask, most);
+        self.tell("Runtime.releaseObjectGroup", json!({"objectGroup": HELD}));
+        result_of(&answer?)
     }
 
     /// Runs JavaScript in Zoba's own world: with the same document, but out of

@@ -128,6 +128,16 @@ fn weight(weight: f64, wanted: f64, usual: f64, more: f64) -> Option<f64> {
     Some((own / 10.0).round() * 10.0)
 }
 
+/// A better weight than `found`, from how thick lines really are there: they
+/// don't grow evenly. Each is a weight and how thick lines are at it.
+fn nearer(usual: (f64, f64), found: (f64, f64), wanted: f64) -> Option<f64> {
+    let share = (wanted - usual.1) / (found.1 - usual.1);
+    // Further away than twice as far it is a guess, and no better one.
+    let is_known = share.is_finite() && (0.5..=2.0).contains(&share);
+    let own = (found.0 - usual.0).mul_add(share, usual.0);
+    is_known.then(|| (own.clamp(100.0, 900.0) / 10.0).round() * 10.0)
+}
+
 impl Maker<'_> {
     /// How thick the lines of the page's own fonts are.
     fn theirs(&self, cuts: &[(Cut, f64)], texts: &[&Text]) -> Vec<Option<f64>> {
@@ -206,6 +216,10 @@ impl Maker<'_> {
             if let [first, second] = ours[..]
                 && let Some(heavy) = weight(usual, wanted, first, second)
             {
+                let ours = drawn(self.studio, &family.name, is_italic, size, &[heavy]);
+                let heavy = ours.first().map_or(heavy, |own| {
+                    nearer((usual, first), (heavy, *own), wanted).unwrap_or(heavy)
+                });
                 self.heavy.insert(cut, heavy);
             }
         }

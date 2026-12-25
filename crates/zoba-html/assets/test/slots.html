@@ -1,0 +1,3 @@
+<div style="padding:20px"><x-note>Words <b>put</b> into it</x-note><x-plain></x-plain></div>
+<script>customElements.define("x-note",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML='<style>:host{display:block;border:1px solid #bbb;padding:12px;margin-bottom:12px}</style><slot></slot>'}});
+customElements.define("x-plain",class extends HTMLElement{connectedCallback(){this.attachShadow({mode:"open"}).innerHTML='<div style="background:#dfe7ff;padding:12px"><slot>Nothing was put into this one</slot></div>'}})</script>

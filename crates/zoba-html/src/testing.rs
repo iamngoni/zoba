@@ -11,17 +11,26 @@
 
 #![allow(clippy::unwrap_used, reason = "a helper that breaks fails its test")]
 
-use std::{sync::LazyLock, time::Duration};
+use std::{
+    collections::HashMap,
+    path::Path,
+    sync::{Arc, Condvar, LazyLock, Mutex, OnceLock, PoisonError},
+    time::Duration,
+};
 
 use serde_json::Value as Json;
-use zoba_doc::{At, Document, Draft};
+use zoba_doc::{At, Document, Draft, Rect};
 use zoba_draw::{Format, Look, Stock};
 use zoba_file::Id;
 use zoba_image::Pixels;
 use zoba_view::{Behind, Studio, Subject, Views, Wish};
 use zoba_web::{Page, Part, Screen, Site, browser};
 
-use crate::{CantRead, Layers, layers_of};
+use crate::{
+    CantRead, Layers, layers_of,
+    style::{NAMES, Style},
+    tree::{Element, Kid, Slice, Text},
+};
 
 /// How long a page may take to be there.
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -47,6 +56,43 @@ pub(crate) fn studio() -> &'static Studio {
     &STUDIO
 }
 
+/// Styles where only these say something.
+pub(crate) fn styles(own: &[(&str, &str)]) -> Style {
+    for (name, _) in own {
+        assert!(NAMES.contains(name), "`{name}` isn't asked for");
+    }
+    Style::new(NAMES.map(|name| {
+        let found = own.iter().find(|(one, _)| *one == name);
+        found.map_or("", |(_, value)| value).into()
+    }))
+}
+
+/// An element that no browser has seen.
+pub(crate) fn element(tag: &str, [x, y, w, h]: [f64; 4], own: &[(&str, &str)]) -> Element {
+    Element {
+        tag: tag.to_owned(),
+        rect: Rect::new(x, y, w, h),
+        style: styles(own),
+        ..Element::default()
+    }
+}
+
+/// Words on one line of such an element.
+pub(crate) fn text(words: &str, [x, y, w, h]: [f64; 4], own: &[(&str, &str)]) -> Kid {
+    let units: Vec<u16> = words.encode_utf16().collect();
+    Kid::Text(Text {
+        slices: vec![Slice {
+            start: 0,
+            end: units.len(),
+            rect: Rect::new(x, y, w, h),
+        }],
+        shown: units.clone(),
+        written: units,
+        style: styles(own),
+        ..Text::default()
+    })
+}
+
 /// A page that became layers, and what both look like.
 pub(crate) struct Turned {
     pub layers: Layers,
@@ -62,23 +108,94 @@ pub(crate) fn html(inside: &str) -> String {
     )
 }
 
-/// A small page with this in it, open in the browser that tests share.
-pub(crate) fn opened(inside: &str) -> (Site, Page) {
-    let site = Site::new(&[("/", &html(inside))]);
-    let page = open(&site, "/", SMALL);
-    (site, page)
+/// How many pages are open at once. More would only wait for each other, and
+/// take too long where the computer is busy with something else.
+const AT_ONCE: usize = 6;
+
+/// How many are open, and what tells that one of them no longer is.
+static OPEN: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
+/// The right to have a page open.
+struct Turn;
+
+impl Turn {
+    fn wait() -> Self {
+        let open = OPEN.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let open = OPEN.1.wait_while(open, |open| *open >= AT_ONCE);
+        *open.unwrap_or_else(PoisonError::into_inner) += 1;
+        Self
+    }
 }
 
-pub(crate) fn open(site: &Site, path: &str, screen: Screen) -> Page {
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *OPEN.0.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        OPEN.1.notify_one();
+    }
+}
+
+/// A page on a site of its own, open in the browser that tests share.
+pub(crate) struct Opened {
+    pub site: Site,
+    pub page: Page,
+    _turn: Turn,
+}
+
+/// Opens the first page of a site.
+pub(crate) fn open(site: Site, screen: Screen) -> Opened {
+    let turn = Turn::wait();
     let page = browser().open(screen).unwrap();
-    let arrival = page.go(&site.at(path), PATIENCE).unwrap();
+    let arrival = page.go(&site.at("/"), PATIENCE).unwrap();
     assert!(arrival.is_loaded);
-    page
+    Opened {
+        site,
+        page,
+        _turn: turn,
+    }
+}
+
+/// Opens a small page with this in it.
+pub(crate) fn opened(inside: &str) -> Opened {
+    open(Site::new(&[("/", &html(inside))]), SMALL)
+}
+
+/// The pages in `assets/test` that somebody has asked for, as layers.
+static GALLERY: LazyLock<Mutex<HashMap<String, Arc<OnceLock<Turned>>>>> =
+    LazyLock::new(Mutex::default);
+
+/// A page of `assets/test` as layers, and with it what its test looks at. All
+/// tests share it.
+pub(crate) fn gallery<T>(name: &str, look: impl FnOnce(&Turned) -> T) -> T {
+    let own = {
+        let mut all = GALLERY.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(all.entry(name.to_owned()).or_default())
+    };
+    let own = own.get_or_init(|| {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/test");
+        let site = Site::new(&[]);
+        for file in std::fs::read_dir(&folder).unwrap() {
+            let path = file.unwrap().path();
+            let kind = match path.extension().and_then(|own| own.to_str()) {
+                Some("png") => "image/png",
+                Some("svg") => "image/svg+xml",
+                Some("ttf") => "font/ttf",
+                _ => continue,
+            };
+            let file = path.file_name().unwrap().to_str().unwrap();
+            site.put(&format!("/{file}"), kind, &std::fs::read(&path).unwrap());
+        }
+        let inside = std::fs::read_to_string(folder.join(format!("{name}.html"))).unwrap();
+        site.put("/", "text/html; charset=utf-8", html(&inside).as_bytes());
+        let turned = turned_of(&open(site, SMALL).page, None).unwrap();
+        turned.leave(name);
+        turned
+    });
+    look(own)
 }
 
 /// Turns a small page with this in it into layers.
 pub(crate) fn turned(inside: &str) -> Turned {
-    turned_of(&opened(inside).1, None).unwrap()
+    turned_of(&opened(inside).page, None).unwrap()
 }
 
 /// Turns an open page into layers, or something on it.
@@ -157,12 +274,16 @@ impl Turned {
 
     /// Checks that everything is where it was, and that no more than a share
     /// of the page looks different.
-    pub fn is_like(&self, name: &str, most: f64) -> &Self {
+    pub fn is_like(&self, name: &str, most: f64) {
         self.leave(name);
         let apart = self.apart();
+        // For looking at many at once while working on it.
+        eprintln!(
+            "GALLERY {name:10} {apart:.4} {} {} {:?}",
+            self.layers.count, self.layers.is_same, self.layers.notes
+        );
         assert!(apart <= most, "{name}: {apart:.4} of it looks different");
         assert!(self.layers.is_same, "{name}: something isn't in its place");
-        self
     }
 
     /// The first layer of this name, or the first text with these words.
@@ -206,4 +327,14 @@ pub(crate) fn words(own: &Json) -> String {
         Some(runs) => runs.iter().filter_map(|run| run["text"].as_str()).collect(),
         None => own["text"].as_str().unwrap_or_default().to_owned(),
     }
+}
+
+/// The layers in one.
+pub(crate) fn kids(own: &Json) -> &[Json] {
+    own["children"].as_array().map_or(&[], Vec::as_slice)
+}
+
+/// Whether two numbers are the same but for how computers count.
+pub(crate) fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
 }

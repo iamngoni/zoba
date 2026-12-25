@@ -80,21 +80,28 @@ fn every_text_gets_the_family_it_has_on_the_page() {
         there("Helvetica"),
         "what isn't there has no say"
     );
+    // Files often have another name than styles, which may be the right one.
+    let odd = Some(face("Fontfile Bold 2", true));
+    assert_eq!(name(odd, "Lora, serif"), there("Lora"));
     // Without it the next one of the list stands in, or one of its kind.
     for (list, wanted) in [
-        ("Acme, 'No such', Arial, sans-serif", "Arial"),
-        ("Acme, __Acme_Fallback_12ab, Menlo", "Menlo"),
-        ("Acme, monospace", "monospace"),
-        ("Acme", "system-ui"),
+        ("Nobodys, 'No such', Arial, sans-serif", "Arial"),
+        ("Nobodys, __Nobodys_Fallback_12ab, Menlo", "Menlo"),
+        ("Nobodys, monospace", "monospace"),
+        ("Nobodys", "system-ui"),
     ] {
-        let own = family(Some(&face("Acme Corporate Sans", true)), list);
+        let own = family(Some(&face("Nobodys Corporate Sans", true)), list);
         assert_eq!(own.name, wanted);
-        assert_eq!(own.missing.as_deref(), Some("Acme Corporate Sans"));
+        assert_eq!(own.missing.as_deref(), Some("Nobodys"), "as styles say it");
     }
+    let own = family(Some(&face("Nobodys Corporate Sans", true)), "");
+    assert_eq!(own.missing.as_deref(), Some("Nobodys Corporate Sans"));
     let kind = |own: &str| family(Some(&face(own, true)), "").name;
-    assert_eq!(kind("Acme Mono"), "ui-monospace");
-    assert_eq!(kind("Acme Serif"), "ui-serif");
-    assert_eq!(kind("Acme Sans Serif"), "system-ui");
+    assert_eq!(kind("Nobodys Mono"), "ui-monospace");
+    assert_eq!(kind("Nobodys Serif"), "ui-serif");
+    assert_eq!(kind("Nobodys Sans Serif"), "system-ui");
+    assert_eq!(kind(".SF NS Rounded"), "ui-rounded");
+    assert_eq!(kind(".New York"), "ui-serif");
     assert_eq!(family(None, "").name, "system-ui");
 }
 

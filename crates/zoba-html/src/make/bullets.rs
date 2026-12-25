@@ -12,10 +12,10 @@
 use serde_json::json;
 use zoba_doc::Rect;
 
-use super::{Lens, Maker, look::layer, paint};
+use super::{Lens, Maker, look::layer, paint, pictures::Kept};
 use crate::{
     piece::{Piece, number},
-    tree::{Element, Kid, Source},
+    tree::{Element, Kid},
 };
 
 /// How large the sign of something that folds is, as a share of its letters.
@@ -68,14 +68,28 @@ impl Maker<'_> {
         let mut piece = layer(own, "rect", "Bullet", lens.rect(&own.rect));
         piece.is_free = false;
         if let Some(address) = paint::address(own.style.get("list-style-image")) {
-            let source = Source {
-                address: address.to_owned(),
-                size: [own.rect.w, own.rect.h],
+            let Kept { id, natural } = self.asset(address)?;
+            let metrics = self.metrics(&own.style);
+            // One that doesn't say how large it is gets half as high as letters.
+            let side = metrics.ascent.round() / 2.0;
+            let (w, h) = if natural.is_loose {
+                paint::drawn("auto", Some(&natural), (side, side))
+            } else {
+                natural.size
             };
-            return self.image(own, &source, &mut piece).then_some(piece);
+            // It stands on the line that the letters stand on.
+            let lead = ((self.height(&own.style) - metrics.line) / 2.0).floor();
+            let above = lead + metrics.ascent.round();
+            let top = own.rect.y + (above - h).max(0.0);
+            piece.rect = lens.rect(&Rect::new(own.rect.x, top, w, h));
+            piece.set(
+                "fill",
+                json!({"paint": "image", "asset": id, "fit": "cover"}),
+            );
+            return Some(piece);
         }
-        let ascent = holder.extra.ascent?;
-        let sign = Sign::named(own.style.get("list-style-type"))?;
+        let sign = Sign::named(own.style.get("list-style-type")).filter(|_| holder.extra.sign)?;
+        let ascent = self.metrics(&own.style).ascent;
         let letters = own.kids.iter().find_map(|kid| match kid {
             Kid::Text(own) => own.slices.first().map(|own| own.rect),
             Kid::Element(_) => None,

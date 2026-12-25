@@ -21,7 +21,7 @@ use super::{
     paint::{Ground, wide},
 };
 use crate::{
-    piece::{Flow, Hint, NEAR, Name, Piece, Side, What, number},
+    piece::{Flow, Hint, NEAR, Name, Piece, Side, What, number, paints},
     tree::Element,
 };
 
@@ -329,11 +329,17 @@ fn ringed(mut own: Piece, widths: [f64; 4]) -> Piece {
     own
 }
 
-/// Whether a piece looks the same when only its box gets smaller.
-fn is_plain(own: &Piece) -> bool {
+/// Whether a piece can hide what sticks out of it by itself, and look the same:
+/// with round corners, or with another box when that `is_other`.
+fn is_plain(own: &Piece, is_other: bool) -> bool {
     let is_color = |own: &serde_json::Value| own.is_string();
-    let is_fill = own.keys.get("fill").is_none_or(is_color);
-    is_fill && !own.keys.contains_key("stroke") && !matches!(own.what, What::Text(_) | What::Layer)
+    let is_kind = match own.what {
+        What::Box | What::Holds(_) => true,
+        What::Layer => !is_other && own.keys.get("type").is_some_and(|own| own == "rect"),
+        What::Text(_) => false,
+    };
+    let is_fill = !is_other || own.keys.get("fill").is_none_or(is_color);
+    is_kind && is_fill && !own.keys.contains_key("stroke")
 }
 
 impl Maker<'_> {
@@ -437,8 +443,7 @@ impl Maker<'_> {
             match (ground.fills.len(), ground.parts.len()) {
                 (0, 0) => continue,
                 (0, 1) => mask = ground.parts.remove(0),
-                (1, 0) => mask.set("fill", ground.fills.remove(0)),
-                (_, 0) => mask.set("fill", ground.fills),
+                (_, 0) => mask.set("fill", paints(ground.fills)),
                 _ => {
                     self.note("a mask of several parts");
                     continue;
@@ -472,9 +477,9 @@ fn held(mut own: Piece, rect: Rect, radius: [f64; 4], is_turned: bool) -> Piece 
     let is_same = crate::piece::same(&rect, &own.rect);
     // Shadows would be outside.
     own.keys.shift_remove("effects");
-    if is_plain(&own) && (is_same || (own.is_free && !is_turned)) {
+    if is_plain(&own, !is_same) && (is_same || (own.is_free && !is_turned)) {
         own.rect = rect;
-        own.clips = true;
+        own.clips = !matches!(own.what, What::Layer);
         match radius {
             Some(radius) => own.set("radius", radius),
             None if !is_same => drop(own.keys.shift_remove("radius")),

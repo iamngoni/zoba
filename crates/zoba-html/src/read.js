@@ -264,11 +264,11 @@ globalThis.zobaRead = (() => {
     return style.writingMode !== "horizontal-tb" && above === "horizontal-tb";
   };
 
-  let pen;
-  const ascent = ({ fontStyle, fontWeight, fontSize, fontFamily }) => {
-    pen ??= document.createElement("canvas").getContext("2d");
-    pen.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
-    return pen.measureText("x").fontBoundingBoxAscent;
+  // Whether what is in an element is folded away. It would be laid out as soon
+  // as it is asked for anything.
+  const isFolded = (own, style) => {
+    const holder = own.localName === "details" ? getComputedStyle(own, "::details-content") : style;
+    return holder.contentVisibility === "hidden";
   };
 
   const DRAWN = /^(canvas|video|iframe|embed|object|progress|meter|audio|fencedframe)$/;
@@ -291,12 +291,7 @@ globalThis.zobaRead = (() => {
     }
     if (Object.keys(said).length) about.said = said;
     const tag = own.localName;
-    // How far up the letters beside an item reach, for the sign that browsers
-    // draw there themselves.
-    if (style.display.includes("list-item")) {
-      const marker = getComputedStyle(own, "::marker");
-      if (marker.content === "normal") about.ascent = ascent(marker);
-    }
+    if (style.display.includes("list-item")) about.sign = getComputedStyle(own, "::marker").content === "normal";
     const way = turned(own, style);
     if (way) about.way = way;
     if (tag === "svg") {
@@ -358,18 +353,17 @@ globalThis.zobaRead = (() => {
     return own;
   };
 
-  // How high a line is in the fonts of some fields whose styles don't say.
-  const heights = (fields) => {
-    const room = add(document.documentElement, { position: "absolute", visibility: "hidden", display: "block" });
-    const rows = fields.map(({ own }) => {
-      const style = getComputedStyle(own);
-      const names = ["font-family", "font-size", "font-weight", "font-style", "font-variation-settings"];
-      const styles = Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
-      return add(room, { ...styles, display: "block" }, "x");
-    });
-    const all = rows.map((row) => row.getBoundingClientRect().height);
-    room.remove();
-    return all;
+  // How far up letters reach in a font, and how high a line of them is when no
+  // style says so.
+  let pen;
+  const metrics = (styles) => {
+    pen ??= document.createElement("canvas").getContext("2d");
+    pen.font = ["font-style", "font-weight", "font-size", "font-family"].map((name) => styles[name]).join(" ");
+    const { fontBoundingBoxAscent: ascent } = pen.measureText("x");
+    const own = add(document.documentElement, { ...styles, position: "absolute", visibility: "hidden", display: "block" }, "x");
+    const { height: line } = own.getBoundingClientRect();
+    own.remove();
+    return { ascent, line };
   };
 
   // Marks everything in an element, and gives what can't be seen from outside.
@@ -383,7 +377,6 @@ globalThis.zobaRead = (() => {
     await still(roots);
     zoba.unfold();
     const extras = [];
-    const fields = [];
     const columned = new Set();
     const walk = async (own, isColumned) => {
       const style = getComputedStyle(own);
@@ -391,14 +384,20 @@ globalThis.zobaRead = (() => {
       marked.push(own);
       const about = await extra(own, style);
       extras.push(about);
-      if (about.value && style.lineHeight === "normal") fields.push({ own, value: about.value });
       if (about.svg || about.shot || about.value || about.picture) return;
+      about.folded = isFolded(own, style);
+      const kids = elementsOf(own);
+      if (about.folded) {
+        // There is only what it is opened with.
+        const summary = own.localName === "details" && kids.find((one) => one.localName === "summary");
+        if (summary) await walk(summary, isColumned);
+        return;
+      }
       const isIn = isColumned || style.columnCount !== "auto" || style.columnWidth !== "auto";
       if (isIn) columned.add(own);
-      for (const one of elementsOf(own)) await walk(one, isIn);
+      for (const one of kids) await walk(one, isIn);
     };
     await walk(root, false);
-    if (fields.length) heights(fields).forEach((high, at) => (fields[at].value.line = high));
     // Only now, so that nothing had to be laid out anew in between.
     marked.forEach((own, at) => {
       own.setAttribute(MARK, at);
@@ -495,5 +494,5 @@ globalThis.zobaRead = (() => {
     [marked, undo, sheets, files] = [[], [], [], new Map()];
   };
 
-  return { begin, only, all, wide, show, unshow, end };
+  return { begin, only, all, wide, metrics, show, unshow, end };
 })();

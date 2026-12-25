@@ -8,47 +8,73 @@
 
 //! Tests for turning whole pages, and parts of them, into layers.
 
-use crate::testing::{SMALL, Turned, html, open, turned_of};
-use zoba_web::Site;
+use crate::testing::gallery;
 
-/// For looking at many at once while working on it.
-#[test]
-fn gallery() {
-    let folder = std::path::PathBuf::from(std::env::var("GALLERY").unwrap());
-    let only = std::env::var("ONLY_PAGE").unwrap_or_default();
-    let mut all: Vec<_> = std::fs::read_dir(&folder)
-        .unwrap()
-        .map(|own| own.unwrap().path())
-        .collect();
-    all.retain(|own| own.extension().is_some_and(|own| own == "html"));
-    all.retain(|own| only.is_empty() || only.split(',').any(|one| own.file_stem().unwrap() == one));
-    all.sort();
-    let site = Site::new(&[]);
-    let photo = std::fs::read(folder.join("photo.png")).unwrap();
-    site.put("/photo.png", "image/png", &photo);
-    site.put("/dot.svg", "image/svg+xml", br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#e08a66"/></svg>"##);
-    site.put("/logo.svg", "image/svg+xml", br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 30" width="40" height="30"><rect width="40" height="30" rx="6" fill="#17231f"/><path d="M8 22 20 8l12 14z" fill="#f2c14e"/></svg>"##);
-    site.put("/sprite.svg", "image/svg+xml", br##"<svg xmlns="http://www.w3.org/2000/svg"><symbol id="star" viewBox="0 0 24 24"><path d="M12 2l3 7h7l-6 4 3 8-7-5-7 5 3-8-6-4h7z" fill="currentColor"/></symbol></svg>"##);
-    std::thread::scope(|scope| {
-        for path in &all {
-            let site = &site;
-            scope.spawn(move || {
-                let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
-                site.put(
-                    &format!("/{name}"),
-                    "text/html; charset=utf-8",
-                    html(&std::fs::read_to_string(path).unwrap()).as_bytes(),
-                );
-                let page = open(site, &format!("/{name}"), SMALL);
-                let own: Turned = turned_of(&page, None).unwrap();
-                let far = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| own.apart()))
-                    .unwrap_or(9.0);
-                own.leave(&name);
-                eprintln!(
-                    "GALLERY {name:10} {far:.4} {} {} {:?}",
-                    own.layers.count, own.layers.is_same, own.layers.notes
-                );
-            });
+/// Checks that pages look as they did once they are layers, with the most of
+/// each that may be clearly different. That is the edges of letters, which
+/// everybody draws a little differently, and nothing else.
+macro_rules! gallery {
+    ($($name:ident: $most:literal;)*) => {
+        mod looks {
+            $(
+                #[test]
+                fn $name() {
+                    let name = stringify!($name);
+                    super::gallery(name, |own| own.is_like(name, $most));
+                }
+            )*
         }
-    });
+    };
+}
+
+gallery! {
+    added: 0.007;
+    back: 0.021;
+    back2: 0.012;
+    below: 0.004;
+    beside: 0.055;
+    borders: 0.004;
+    breaks: 0.026;
+    broken: 0.047;
+    bullets: 0.035;
+    canvas: 0.002;
+    column: 0.002;
+    custom: 0.004;
+    cuts: 0.002;
+    dress: 0.013;
+    edges: 0.006;
+    fields: 0.008;
+    filters: 0.009;
+    flow: 0.018;
+    folds: 0.016;
+    free: 0.004;
+    gradients: 0.002;
+    grid: 0.012;
+    hero: 0.025;
+    hidden: 0.004;
+    icons: 0.001;
+    inline: 0.016;
+    layouts: 0.013;
+    letters: 0.035;
+    masks: 0.004;
+    moving: 0.155;
+    nested: 0.021;
+    over: 0.004;
+    pictures: 0.004;
+    row: 0.002;
+    scaled: 0.004;
+    setting: 0.044;
+    shadows: 0.002;
+    shifted: 0.022;
+    sides: 0.044;
+    signs: 0.002;
+    slots: 0.007;
+    small: 0.027;
+    standin: 0.028;
+    table: 0.012;
+    tiles: 0.003;
+    tricks: 0.003;
+    turned: 0.012;
+    words: 0.034;
+    wrap: 0.012;
 }

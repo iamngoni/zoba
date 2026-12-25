@@ -32,6 +32,10 @@ const SEEN: f64 = 2.0;
 /// How much darker or lighter the sides of a border get that looks pressed in.
 const SHADE: f64 = 0.33;
 
+/// The brightest colour that both sides of such a border are lighter than. It
+/// has no room below it.
+const DARK: Color = Color::rgb(0x20, 0x20, 0x20);
+
 /// How a line is broken.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Kind {
@@ -72,22 +76,28 @@ pub(super) struct Edges {
 
 /// A colour as it is where light comes from, or where it doesn't.
 fn shaded(own: Color, is_light: bool) -> Color {
+    let is_dark = own.luminance() <= DARK.luminance();
+    let own = if is_dark { brighter(own, SHADE) } else { own };
+    match (is_light, is_dark) {
+        (true, _) => brighter(own, SHADE),
+        (false, true) => own,
+        (false, false) => brighter(own, -SHADE),
+    }
+}
+
+/// A colour whose strongest part is brighter by `by`, and the others with it.
+fn brighter(own: Color, by: f64) -> Color {
     let most = f64::from(own.r.max(own.g).max(own.b)) / 255.0;
     if most <= 0.0 {
-        let grey = if is_light { 84 } else { 0 };
-        return Color::rgb(grey, grey, grey).with_alpha(own.a);
+        return Color::rgb(84, 84, 84).with_alpha(own.a);
     }
-    let by = if is_light {
-        (most + SHADE).min(1.0)
-    } else {
-        (most - SHADE).max(0.0)
-    };
+    let times = (most + by).clamp(0.0, 1.0) / most;
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "from 0 to 255"
     )]
-    let part = |own: u8| (f64::from(own) * by / most).round().min(255.0) as u8;
+    let part = |own: u8| (f64::from(own) * times).round().min(255.0) as u8;
     Color::rgb(part(own.r), part(own.g), part(own.b)).with_alpha(own.a)
 }
 
