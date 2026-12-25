@@ -17,7 +17,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  # One can still tell what is wrong while the next is on its way. Whoever pushes
+  # stops what has become of no use.
+  group: windows-${{ github.sha }}
   cancel-in-progress: true
 
 env:
@@ -77,22 +79,6 @@ jobs:
           name: shots-${{ matrix.name }}
           path: ${{ runner.temp }}\shots
           if-no-files-found: ignore
-
-  script:
-    runs-on: windows-2022
-    timeout-minutes: 30
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - run: |
-          foreach ($test in 'lets_calls_go_deep', 'calls_do_not_go_on_for_ever', 'what_is_returned_can_be_too_deep', 'works_again_after_a_script_was_stopped') {
-            cargo test -p zoba-script --lib -- $test
-            echo "$test ended with $LASTEXITCODE"
-          }
-        shell: pwsh
 
   try:
     runs-on: windows-2022
