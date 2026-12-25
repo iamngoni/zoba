@@ -16,17 +16,16 @@ use gpui_kit::{
     AnyElement, App, Context, Decorations, Entity, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, RenderOnce, Role,
     StatefulInteractiveElement as _, Styled as _, Window, WindowButton, WindowButtonLayout,
-    component::menu::PopupMenu, div, point, px,
+    component::menu::PopupMenu, div, px,
 };
 
-use super::TALL;
 use crate::{
-    app::system::BEFORE_TABS,
     keys::menus,
     look::Look,
     ui::{
+        Spot,
         floats::{Floats, Place},
-        icon, known, press,
+        frame, icon, known,
     },
 };
 
@@ -76,15 +75,28 @@ pub(super) fn hold<E: InteractiveElement>(own: E, window: &mut Window, cx: &mut 
 /// What comes before the first tab.
 #[expect(clippy::unnecessary_wraps, reason = "other systems have nothing here")]
 pub(super) fn before(floats: &Entity<Floats>, cx: &App) -> Option<AnyElement> {
-    let floats = floats.clone();
-    let button = press::small("menus", "menu", "Menu", cx)
+    let (floats, spot) = (floats.clone(), Spot::default());
+    let mark = spot.mark();
+    let look = Look::of(cx);
+    // Without a hint, which would lie over the menu.
+    let button = known("menus")
+        .role(Role::Button)
+        .aria_label("Menu")
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
         .size(px(28.0))
+        .rounded(px(5.0))
+        .text_color(look.mute)
+        .hover(|own| own.bg(look.over).text_color(look.text))
+        .child(icon("menu", 14.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |event, window, cx| {
-            // The window's own buttons may be before it.
-            let x = event.position().x.min(px(BEFORE_TABS + 100.0));
+        .relative()
+        .child(mark)
+        .on_click(move |_, window, cx| {
             floats.update(cx, |floats, cx| {
-                let place = Place::At(point(x, px(TALL)));
+                let place = Place::Under(spot.bounds());
                 floats.menu("menus", place, window, cx, all);
             });
         });
@@ -112,7 +124,7 @@ pub(super) fn after(_: &Window, _: &App) -> Option<AnyElement> {
 fn all(menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> PopupMenu {
     let mut own = menus().into_iter();
     let zoba = own.next();
-    let room = window.viewport_size().height - px(FREE);
+    let room = frame(window).size.height - px(FREE);
     let mut menu = menu.min_w(px(200.0));
     for bar in own {
         let at = bar.name.clone();

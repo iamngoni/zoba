@@ -21,7 +21,7 @@ use zoba_panel::inspect::{Cell, Did, Goes, Lead, Line, Section, Shows};
 use super::{Cells, Wish, draw::said, name_of};
 use crate::{
     look::{FIELD, Look, ROW, SMALL},
-    ui::{Known, face::face_of, icon, known, press, tip::tip, typist},
+    ui::{Known, face::face_of, frame, icon, known, press, tip::tip, typist},
 };
 
 /// How many lines of a list are shown before somebody wants to see them all.
@@ -390,7 +390,7 @@ impl Cells {
             reason = "there are a few thousand at most"
         )]
         let tall = count as f32 * ROW;
-        let room = f32::from(window.viewport_size().height) - AROUND;
+        let room = f32::from(frame(window).size.height) - AROUND;
         let head = titles.iter().enumerate().map(|(at, title)| {
             column(at)
                 .px(px(OUT))

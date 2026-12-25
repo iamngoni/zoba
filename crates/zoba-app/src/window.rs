@@ -52,7 +52,7 @@ use crate::{
     ui::{
         Spot,
         floats::{self, Floats, Place, open_menu},
-        known, press,
+        frame, known, press,
     },
 };
 
@@ -560,7 +560,7 @@ impl Shell {
             Wish::Export(None) => self.export_again(window, cx),
             Wish::Export(Some(at)) => {
                 let mut beside = *at;
-                beside.origin.x = window.viewport_size().width - px(RIGHT);
+                beside.origin.x = frame(window).right() - px(RIGHT);
                 self.open_export(Place::LeftOf(beside), window, cx);
             }
             Wish::All => {}
@@ -585,7 +585,7 @@ impl Shell {
             let is_there = canvas.read(cx).bounds().contains(&at);
             is_there && own.read(cx).hand().coat().is_some()
         };
-        let edge = window.viewport_size().width - px(RIGHT);
+        let edge = frame(window).right() - px(RIGHT);
         let view = paintbox::open(
             name,
             paintbox::in_panel(name),

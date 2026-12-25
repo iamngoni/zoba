@@ -32,6 +32,7 @@ use crate::{
     ui::{
         ask::{Question, ask},
         floats::{Floating, Floats, Leave, Place},
+        frame,
         seek::{Seek, Sought},
     },
 };
@@ -132,7 +133,7 @@ impl Focusable for History {
 
 /// How big it is in this window.
 fn size(window: &Window) -> (f32, f32) {
-    let own = window.viewport_size();
+    let own = frame(window).size;
     let fit = |most: f32, there: f32| most.min(there - BESIDE).max(200.0);
     (
         fit(SIZE.0, f32::from(own.width)),

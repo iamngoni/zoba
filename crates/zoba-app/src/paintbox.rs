@@ -44,7 +44,7 @@ use crate::{
         Spot,
         floats::{Floating, Floats, Leave, Place},
         follow::{Dragged, follow},
-        icon, known,
+        frame, icon, known,
         swatch::patch,
         tip::tip,
     },
@@ -690,7 +690,7 @@ impl Render for Paintbox {
             .flex()
             .flex_col()
             .w(px(WIDE + SIDE * 2.0))
-            .max_h(window.viewport_size().height - px(24.0))
+            .max_h(frame(window).size.height - px(24.0))
             .overflow_y_scroll()
             .pt(px(10.0))
             .on_key_down(cx.listener(Self::key_down))
