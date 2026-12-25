@@ -8,6 +8,7 @@
 
 // What an agent sends to Zoba and what it gets back: the true story of one
 // comment, with the poster after each stop, and the tools there are.
+import type { CSSProperties } from "react";
 import { type Call, STOPS, type Stop, TOOLS } from "../lib/calls";
 import { type Piece, REMARK, shown } from "../lib/replay";
 import { Code } from "./Code";
@@ -15,7 +16,7 @@ import { Shown } from "./Shown";
 
 export function Agents() {
   return (
-    <section id="agents" aria-labelledby="agents-title" className="bg-canvas py-[clamp(4.5rem,9vw,8rem)]">
+    <section id="agents" aria-labelledby="agents-title" className="overflow-x-clip bg-canvas py-[clamp(4.5rem,9vw,8rem)]">
       <div className="column">
         <div className="grid gap-x-14 gap-y-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <h2 id="agents-title" className="title-2 max-w-[13ch]">
@@ -49,17 +50,21 @@ function Told({ stop }: { readonly stop: Stop }) {
   const poster = shown(stop.version).find((piece) => piece.id === REMARK.on) as Piece;
   return (
     <li>
-      <p className="flex justify-between pb-1.5 text-[0.8125rem] text-soft" aria-hidden="true">
-        <span>Poster</span>
-        <span>Version {stop.version}</span>
-      </p>
-      <Shown piece={poster} label={`The poster as it was in version ${stop.version}`}>
-        <Said poster={poster} stop={stop} />
-      </Shown>
-      <h3 className="title-3 mt-7">{stop.title}</h3>
-      {stop.calls.map((call) => (
-        <Called key={call.answer} call={call} />
-      ))}
+      <div>
+        <p className="flex justify-between pb-1.5 text-[0.8125rem] text-soft" aria-hidden="true">
+          <span>Poster</span>
+          <span>Version {stop.version}</span>
+        </p>
+        <Shown piece={poster} label={`The poster as it was in version ${stop.version}`}>
+          <Said poster={poster} stop={stop} />
+        </Shown>
+      </div>
+      <div className="min-w-0">
+        <h3 className="title-3">{stop.title}</h3>
+        {stop.calls.map((call) => (
+          <Called key={call.answer} call={call} />
+        ))}
+      </div>
     </li>
   );
 }
@@ -70,14 +75,14 @@ function Said({ poster, stop }: { readonly poster: Piece; readonly stop: Stop })
   if (!isAsked && stop !== STOPS.at(-1)) return null;
   const x = REMARK.x - poster.x;
   return (
-    <>
+    <div style={{ "--x": x, "--y": REMARK.y } as CSSProperties}>
       <div className="w-pin" data-who="You" style={{ left: x, top: REMARK.y }}>
         Y
       </div>
-      <div className="w-talk" style={isAsked ? { left: x - 26, top: REMARK.y - 140 } : { left: x + 12, top: REMARK.y + 126, width: 302 }}>
+      <div className="w-talk" data-is-asked={isAsked}>
         <b>{isAsked ? "You" : "Claude"}</b> {isAsked ? REMARK.words : REMARK.answer}
       </div>
-    </>
+    </div>
   );
 }
 

@@ -52,7 +52,7 @@ export const WIDE: Shape = {
   h: 380,
   pen: 132,
   lean: { x: 55, y: 250 },
-  top: { text: "Draw with", x: 26, y: 37 },
+  top: { text: "Draw with", x: 34, y: 37 },
   bottom: { text: "your agents", x: 340, y: 22 },
   size: 0.55,
   ink: 21,
@@ -64,9 +64,9 @@ export const TALL: Shape = {
   h: 226,
   pen: 80,
   lean: { x: 14, y: 148 },
-  top: { text: "Draw with", x: 17, y: 14 },
-  bottom: { text: "your agents", x: 17, y: 8 },
-  size: 0.203,
+  top: { text: "Draw with", x: 20, y: 14 },
+  bottom: { text: "your agents", x: 24, y: 8 },
+  size: 0.192,
   ink: 22,
 };
 
@@ -153,6 +153,19 @@ export function mend(rest: Point, pulled: Point, target: Point, after: number): 
     return { hand: at, corner: at };
   }
   return { hand: between(target, rest, ease((after - COMING - BRINGING) / LEAVING)), corner: target };
+}
+
+/** How long Claude takes to pull its own corner a little and to bring it back, in milliseconds. */
+export const TUGGING = 1_300;
+/** How much of that the way there and the way back take. In between it holds still. */
+const [THERE, BACK] = [0.38, 0.5];
+
+/** Where Claude's corner is at a time of that. It moves into the drawing, so that nothing leaves the screen. */
+export function tug(shape: Shape, after: number): Point {
+  const from = home(shape)[restOf("Claude")];
+  const part = after / TUGGING;
+  const far = Math.min(ease(part / THERE), ease((1 - part) / BACK));
+  return { x: from.x - far * shape.w * 0.055, y: from.y + far * shape.w * 0.06 };
 }
 
 /** Starts and ends softly. Anything outside of 0 to 1 counts as the nearer end. */

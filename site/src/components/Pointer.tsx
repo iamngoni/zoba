@@ -20,7 +20,7 @@ interface PointerProps {
 }
 
 export function Pointer({ who, x, y, at = 0 }: PointerProps) {
-  const style = { left: `${x}%`, top: `${y}%`, "--at": at } as CSSProperties;
+  const style = { left: `${x}%`, top: `${y}%`, "--x": x, "--at": at } as CSSProperties;
   return (
     <div className="pointer" data-who={who} style={style} aria-hidden="true">
       <svg viewBox="0 0 26 26">

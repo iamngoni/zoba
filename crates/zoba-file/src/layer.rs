@@ -338,6 +338,12 @@ impl Layer {
         self.is_on(Key::Component)
     }
 
+    /// Whether what is in it are the variants of one component.
+    #[must_use]
+    pub fn has_variants(&self) -> bool {
+        self.get(Key::Variants).is_some()
+    }
+
     /// How it places its children.
     #[must_use]
     pub fn layout(&self) -> LayoutMode {

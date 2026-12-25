@@ -11,8 +11,8 @@
 // has what Zoba's `history`, `read` and `export` say about each version. The
 // screens are the HTML that Zoba writes, with class names of
 // src/styles/shiri.css, so nothing here is a picture of the app. Two parts lie
-// a little lower on the page than in the file, "Status bar" by 26 and "Tab bar"
-// by 30, because their names would touch what is above them here.
+// a little lower on the page than in the file, "Status bar" by 38 and "Tab bar"
+// by 42, because their names would touch what is above them here.
 import data from "../data/shiri.json";
 
 /** Anything a design file can say about a layer. */
@@ -143,6 +143,11 @@ export function focus(n: number): Piece | null {
     if (own) return shown(n).find((piece) => piece.id === own.id) ?? own;
   }
   return null;
+}
+
+/** What a phone can go to: the screens, and the row that has the other components around it. */
+export function places(n: number): readonly Piece[] {
+  return shown(n).filter((piece) => piece.h > 400 || piece.name === "Bird row");
 }
 
 /** An agent that is at work in the file. */

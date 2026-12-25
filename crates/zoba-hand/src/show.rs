@@ -174,7 +174,8 @@ impl Hand {
                 set.size.h,
             );
             titles.push(Title {
-                is_reuse: node.of.is_some() || layer.is_some_and(|layer| layer.is_component()),
+                is_reuse: node.of.is_some()
+                    || layer.is_some_and(|layer| layer.is_component() || layer.has_variants()),
                 path: node.path.clone(),
                 at,
                 set,
@@ -603,9 +604,9 @@ fn ruler_step(zoom: f64) -> f64 {
 fn ink(view: &View, path: &Path, inks: &Inks) -> Color {
     let doc = view.doc();
     let is_reuse = path.as_id().is_none()
-        || doc
-            .layer(path.last())
-            .is_some_and(|layer| layer.is_component() || layer.kind == Kind::Use);
+        || doc.layer(path.last()).is_some_and(|layer| {
+            layer.is_component() || layer.has_variants() || layer.kind == Kind::Use
+        });
     if is_reuse { inks.reuse } else { inks.pick }
 }
 

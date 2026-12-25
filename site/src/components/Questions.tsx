@@ -45,7 +45,7 @@ const QUESTIONS: readonly (readonly [question: string, answer: ReactNode])[] = [
     "Can I bring my .pen files?",
     "Yes. They come in with their layers, components, variables, themes and pictures. Your .pen file stays as it is.",
   ],
-  ["Is there a version for Windows, Linux or Intel Macs?", "No. Zoba needs a Mac with Apple silicon, and macOS 13 or later."],
+  ["Is there a version for Windows, Linux or Intel Macs?", "Not yet. Today Zoba needs a Mac with Apple silicon, and macOS 13 or later."],
   [
     "How do I get new versions?",
     <>
@@ -57,7 +57,7 @@ const QUESTIONS: readonly (readonly [question: string, answer: ReactNode])[] = [
     </>,
   ],
   [
-    "Something is broken or missing",
+    "What if something is broken or missing?",
     <>
       Please{" "}
       <a href={`${SOURCE}/issues`} className="link">

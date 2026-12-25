@@ -9,7 +9,10 @@
 // Why nobody has to be afraid of letting agents into a design.
 
 const FACTS: readonly (readonly [title: string, words: string])[] = [
-  ["Undo is yours", "⌘Z takes back your own last change. What your agents did in the meantime stays as it is, and theirs has an Undo too."],
+  [
+    "Undo is yours",
+    "⌘Z takes back your own last change. What your agents did in the meantime stays as it is, and each agent has its own Undo too.",
+  ],
   [
     "Every version stays",
     "The history says who did what, and when. Go back to any version, or take back a single change from the middle of it.",

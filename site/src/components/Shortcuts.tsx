@@ -20,14 +20,48 @@ interface Group {
 
 const GROUPS = groups as unknown as readonly Group[];
 
-/** The shortcuts whose name, key or group has all of some words in it. */
-export function matching(words: string): readonly Group[] {
-  const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
+/** What people call the keys that have a sign of their own. */
+const CALLED: Readonly<Record<string, string>> = {
+  "⌘": "cmd command",
+  "⇧": "shift",
+  "⌥": "opt option alt",
+  "⌃": "ctrl control",
+  "⏎": "return enter",
+  "⇥": "tab",
+  "⌫": "backspace delete",
+  "⌦": "delete",
+  "=": "= + plus",
+  "-": "- minus",
+};
+
+/** Everything a key can be found by: "⇧⌘K" is also "shift", "cmd", "command" and "k". */
+export function called(key: string): readonly string[] {
+  return `${key} ${[...key].map((own) => CALLED[own] ?? own).join(" ")}`.toLowerCase().split(" ");
+}
+
+/** The words of a search, where "cmd+k" says the same as "cmd k". */
+export function wordsOf(search: string): readonly string[] {
+  return search
+    .toLowerCase()
+    .split(/\s+|(?<=\S)\+(?=\S)/)
+    .filter(Boolean);
+}
+
+/**
+ * The shortcuts that a search finds: those whose name and group have all of its words, or have some of them and the rest in one
+ * key. A single letter is a key, so "cmd a" isn't "Save a copy", unless all of it is a name, as "make a component" is.
+ */
+export function matching(search: string): readonly Group[] {
+  const words = wordsOf(search);
   return GROUPS.map((group) => ({
     ...group,
     keys: group.keys.filter(([does, keys]) => {
-      const all = `${group.title} ${does} ${keys.join(" ")}`.toLowerCase();
-      return wanted.every((word) => all.includes(word));
+      const says = `${group.title} ${does}`.toLowerCase();
+      const isLetter = (word: string) => word.length === 1;
+      const isNamed = words.every((word) => (isLetter(word) ? says.split(" ") : says).includes(word)) && !words.every(isLetter);
+      const rest = words.filter((word) => isLetter(word) || !says.includes(word));
+      const isIn = (word: string, key: string) => called(key).some((own) => own === word || (!isLetter(word) && own.includes(word)));
+      return isNamed || rest.length === 0 || keys.some((key) => rest.every((word) => isIn(word, key)));
     }),
   })).filter((group) => group.keys.length > 0);
 }
@@ -39,7 +73,7 @@ export function Shortcuts() {
     <>
       <label className="find">
         <span>Find a shortcut</span>
-        <input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder="align, zoom, ⌘K" />
+        <input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder="align, zoom, cmd k" />
       </label>
       {found.length === 0 ? (
         <p role="status">No shortcut is called that. Every command is in the list that opens with ⌘K, also those without a shortcut.</p>

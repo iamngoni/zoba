@@ -9,7 +9,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { clipboard } from "../test/browser";
-import { Breaking, Code, CopyButton } from "./Code";
+import { Breaking, Code, CopyButton, Lines } from "./Code";
 
 describe("code on the page", () => {
   it("reads as the code it is, with a swatch before each colour", () => {
@@ -36,9 +36,42 @@ describe("code on the page", () => {
   it("breaks only what is allowed to", () => {
     const { container } = render(<Code code='{"a":1,"b":2}' />);
     expect(container.querySelector("wbr")).toBeNull();
-    const { container: broken } = render(<Code code='{"a":1,"b":2}' breaks />);
+    const { container: broken } = render(<Code code='{"a":1,"b":2}' breaks="comma" />);
     expect(broken.querySelector("wbr")).not.toBeNull();
     expect(broken.textContent).toBe('{"a":1,"b":2}');
+    // The words in a design may have commas too.
+    const { container: words } = render(<Code code='"Two, digging"' breaks="comma" />);
+    expect(words.querySelector("wbr")).toBeNull();
+  });
+
+  it("lets a path go on below after each folder, and never leaves a slash alone", () => {
+    const pieces = (text: string) => {
+      const { container, unmount } = render(<Breaking text={text} after="folder" />);
+      const all = container.innerHTML.split("<wbr>");
+      unmount();
+      return all;
+    };
+    expect(pieces("zoba -- /Applications/Zoba.app/bin/zoba mcp")).toEqual(["zoba -- /Applications/", "Zoba.app/", "bin/", "zoba mcp"]);
+    expect(pieces("git clone https://github.com/iamngoni/zoba.git")).toEqual(["git clone https://github.com/", "iamngoni/", "zoba.git"]);
+    const { container } = render(<Code code='"command": "/Applications/Zoba.app"' breaks="folder" />);
+    expect(container.querySelectorAll("wbr")).toHaveLength(1);
+  });
+});
+
+describe("lines for a terminal or a file", () => {
+  it("are the lines there are, each in a box of its own, so that a long one can go on further in", () => {
+    fc.assert(
+      fc.property(fc.array(fc.stringMatching(/^[a-z{}" :,/#0-9]{0,12}$/), { minLength: 1, maxLength: 6 }), fc.boolean(), (lines, isColoured) => {
+        const { container, unmount } = render(<Lines code={lines.join("\n")} isColoured={isColoured} />);
+        expect(container.textContent).toBe(lines.join("\n"));
+        const boxes = [...container.querySelectorAll("pre > span")];
+        expect(boxes.map((own) => own.textContent?.replace("\n", ""))).toEqual(lines);
+        // It goes on further in than it begins.
+        const spaces = lines.map((line) => line.length - line.trimStart().length);
+        expect(boxes.map((own) => Number((own as HTMLElement).style.getPropertyValue("--in")))).toEqual(spaces);
+        unmount();
+      }),
+    );
   });
 });
 

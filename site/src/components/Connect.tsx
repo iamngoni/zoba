@@ -8,17 +8,17 @@
 
 // How agents get to know Zoba, and what to ask them for first.
 import { AGENTS, ASKS, BY_HAND, CONNECT } from "../lib/connect";
-import { Code, CopyButton } from "./Code";
+import { CopyButton, Lines } from "./Code";
+
+const ALL = "All agents";
 
 /** A command with its name, and a button that copies it. */
 function Command({ name, command }: { readonly name: string; readonly command: string }) {
   return (
     <li className="command">
       <b>{name}</b>
-      <pre tabIndex={0} aria-label={`The command for ${name}`}>
-        {command}
-      </pre>
-      <CopyButton text={command} what={`the command for ${name}`} />
+      <Lines code={command} />
+      <CopyButton text={command} what={`the command for ${name === ALL ? "all agents" : name}`} />
     </li>
   );
 }
@@ -27,15 +27,13 @@ function Command({ name, command }: { readonly name: string; readonly command: s
 export function Commands() {
   return (
     <ul className="commands">
-      <Command name="All it finds" command={CONNECT} />
+      <Command name={ALL} command={CONNECT} />
       {AGENTS.map(([name, command]) => (
         <Command key={name} name={name} command={command} />
       ))}
       <li className="command" data-is-long="true">
         <b>Any other</b>
-        <pre tabIndex={0} aria-label="Settings for any other agent">
-          <Code code={BY_HAND} />
-        </pre>
+        <Lines code={BY_HAND} isColoured />
         <CopyButton text={BY_HAND} what="the settings for any other agent" />
       </li>
     </ul>
@@ -57,13 +55,14 @@ export function Connect() {
         </div>
         <div className="mt-10 lg:mt-14">
           <Commands />
+          <p className="mt-5 text-soft">An agent that is already running knows about Zoba once you start it again.</p>
         </div>
         <h3 className="title-3 mt-14">Then ask for something</h3>
         <ul className="asks">
           {ASKS.map((ask) => (
             <li key={ask}>
               <p>{ask}</p>
-              <CopyButton text={ask} what="these words" />
+              <CopyButton text={ask} what={`“${ask}”`} />
             </li>
           ))}
         </ul>

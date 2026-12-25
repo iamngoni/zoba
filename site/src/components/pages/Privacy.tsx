@@ -92,7 +92,7 @@ const PARTS: readonly { readonly id: string; readonly title: string; readonly bo
             ))}
           </tbody>
         </table>
-        <p>As every site does, they also see your internet address. Only the last two learn anything about a design.</p>
+        <p>As every site does, they also see your internet address. Only the last two see anything from your design.</p>
         <p>
           Web pages that you export load their typefaces from Google Fonts, and those with Tailwind load Tailwind from jsDelivr, until you
           change that in the page.

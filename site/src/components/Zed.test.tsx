@@ -7,7 +7,7 @@
 //
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { MENDING, TALL, WIDE } from "../lib/zed";
+import { MENDING, TALL, TUGGING, WIDE } from "../lib/zed";
 import { prefers, putAt } from "../test/browser";
 import { Zed } from "./Zed";
 
@@ -43,6 +43,50 @@ describe("the headline's Z", () => {
     expect(corner("lower right")).toHaveAccessibleName(
       "Move the lower right corner of the Z with the arrow keys. Codex brings it back.",
     );
+  });
+
+  it("has Claude pull its corner once, so that everybody sees that they can be pulled", () => {
+    const button = corner("upper right");
+    const [home, others] = [at(button), () => ["upper left", "lower left", "lower right"].map((name) => at(corner(name)))];
+    const rest = others();
+    pass(2_290);
+    expect(at(button)).toEqual(home);
+    pass(TUGGING / 2);
+    expect(at(button)[0]).toBeLessThan(home[0]);
+    expect(at(button)[1]).toBeGreaterThan(home[1]);
+    expect(at(pointer("Claude"))).toEqual(at(button));
+    expect(others()).toEqual(rest);
+    pass(TUGGING / 2 + 50);
+    expect([at(button), at(pointer("Claude"))]).toEqual([home, home]);
+    // Everything that moves by itself is over before five seconds are, and doesn't come again.
+    pass(60_000);
+    expect(at(button)).toEqual(home);
+  });
+
+  it("doesn't pull a corner by itself once somebody has done it, or wants less motion", () => {
+    fireEvent.keyDown(corner("lower left"), { key: "ArrowRight" });
+    const home = at(corner("upper right"));
+    pass(2_300 + TUGGING / 2);
+    expect(at(corner("upper right"))).toEqual(home);
+    prefers({ still: true });
+    render(<Zed shape={TALL} className="own" />);
+    const own = document.querySelectorAll(".zed.own .corner")[1] as Element;
+    const before = at(own);
+    pass(2_300 + TUGGING / 2);
+    expect(at(own)).toEqual(before);
+  });
+
+  it("lets go when somebody takes one of its corners, and brings both back", () => {
+    const [left, right] = [corner("upper left"), corner("upper right")];
+    const home = [at(left), at(right)];
+    pass(2_300 + TUGGING / 2);
+    const half = at(right);
+    expect(half).not.toEqual(home[1]);
+    fireEvent.keyDown(left, { key: "ArrowDown" });
+    pass(300);
+    expect(at(right)).toEqual(half);
+    pass(900 + 2 * MENDING + 200);
+    expect([at(left), at(right)]).toEqual(home);
   });
 
   it("lets a corner be pulled, and has the agent whose corner it is bring it back", () => {

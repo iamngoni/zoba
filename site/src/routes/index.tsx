@@ -17,6 +17,7 @@ import { InFile } from "../components/InFile";
 import { Looks } from "../components/Looks";
 import { Questions } from "../components/Questions";
 import { Safe } from "../components/Safe";
+import { SiteFooter, SiteHeader } from "../components/SiteChrome";
 import { usePicked } from "../components/usePicked";
 import { USUAL, lettersOf, loadLook, lookNamed } from "../lib/looks";
 import { ABOUT, about } from "../lib/site";
@@ -52,14 +53,18 @@ function Home() {
 
   return (
     <>
-      <Hero newest={newest} />
-      <Agents />
-      <Looks look={look} wanted={wanted} hasFailed={hasFailed} onPick={(name) => void pick(name)} />
-      <InFile />
-      <Safe />
-      <Connect />
-      <Questions />
-      <Closing newest={newest} />
+      <SiteHeader isOnEmber />
+      <main id="main">
+        <Hero newest={newest} />
+        <Agents />
+        <Looks look={look} wanted={wanted} hasFailed={hasFailed} onPick={(name) => void pick(name)} />
+        <InFile />
+        <Safe />
+        <Connect />
+        <Questions />
+        <Closing newest={newest} />
+      </main>
+      <SiteFooter isOnEmber />
     </>
   );
 }
