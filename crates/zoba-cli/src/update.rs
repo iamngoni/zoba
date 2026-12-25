@@ -9,7 +9,7 @@
 //! `zoba update`.
 
 use std::{
-    io::{IsTerminal as _, Write as _, stderr},
+    io::{IsTerminal as _, Write, stderr, stdout},
     ops::ControlFlow,
     process::ExitCode,
     thread,
@@ -18,7 +18,7 @@ use std::{
 
 use zoba_engine::{Clock, Engine, EngineError, Places};
 use zoba_mcp::{Asked, Door};
-use zoba_update::{Progress, Updates, Version};
+use zoba_update::{CantUpdate, Progress, Stuck, Updates, Version};
 
 /// Where people get Zoba.
 const DOWNLOAD: &str = "https://zoba.dev/download";
@@ -30,21 +30,34 @@ const TO_GO: Duration = Duration::from_secs(20);
 /// somebody only wants to know.
 pub(crate) fn update(places: &Places, only_looks: bool) -> Result<ExitCode, String> {
     let updates = Updates::here(&places.data);
+    bring(&updates, places, only_looks, &mut stdout())
+}
+
+/// The same for any Zoba, which says what it does.
+fn bring(
+    updates: &Updates,
+    places: &Places,
+    only_looks: bool,
+    out: &mut dyn Write,
+) -> Result<ExitCode, String> {
+    let mut say = |line: String| writeln!(out, "{line}").map_err(|why| why.to_string());
     updates.tidy();
     let newer = updates
         .look()
         .map_err(|why| format!("it can't tell whether there is a newer one: {why}"))?;
     let own = Version::OWN;
     let Some(newer) = newer else {
-        println!("Zoba {own} is the newest");
+        say(format!("Zoba {own} is the newest"))?;
         return Ok(ExitCode::SUCCESS);
     };
     let version = newer.version();
-    println!("Zoba {version} is out, and this is {own}");
-    println!("What is new: {}", newer.notes());
+    say(format!("Zoba {version} is out, and this is {own}"))?;
+    say(format!("What is new: {}", newer.notes()))?;
     if let Some(why) = newer.stuck() {
-        println!("It can't take the place of this one by itself: {why}");
-        println!("Get it from {DOWNLOAD}");
+        say(format!(
+            "It can't take the place of this one by itself: {why}"
+        ))?;
+        say(format!("Get it from {DOWNLOAD}"))?;
         return Ok(if only_looks {
             ExitCode::SUCCESS
         } else {
@@ -59,14 +72,17 @@ pub(crate) fn update(places: &Places, only_looks: bool) -> Result<ExitCode, Stri
     let mut line = Line::new();
     let ready = updates.prepare(&newer, &mut |now| line.tell(now));
     line.end();
-    let ready = ready.map_err(|why| why.to_string())?;
+    let ready = ready.map_err(|why| match why {
+        CantUpdate::Unfit(why) => Stuck::Unfit(version, why).to_string(),
+        why => why.to_string(),
+    })?;
     let alone = alone(places)?;
     ready
         .put()
         .map_err(|why| format!("it can't take the place of this one: {why}"))?;
     drop(alone);
     updates.tidy();
-    println!("Zoba is {version} now");
+    say(format!("Zoba is {version} now"))?;
     Ok(ExitCode::SUCCESS)
 }
 
