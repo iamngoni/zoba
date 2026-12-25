@@ -11,7 +11,7 @@ import { waitUntil } from "cloudflare:workers";
 import { remembering } from "./downloads";
 
 /** An address of our own that no page has. */
-const KEY = "https://zoba.dev/.kept/newest-build";
+const KEY = "https://zoba.dev/.kept/newest-files";
 
 /** Cloudflare's cache for the place a visitor is near to. */
 const near = () => (caches as unknown as { readonly default: Cache }).default;

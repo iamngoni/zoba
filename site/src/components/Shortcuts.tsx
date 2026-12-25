@@ -6,11 +6,13 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-// All of Zoba's shortcuts, and a field that finds one. src/data/keys.json has
-// them as the app has them (crates/zoba-hand/src/acts.rs and
-// crates/zoba-app/src/keys.rs).
+// All of Zoba's shortcuts as the visitor's system has them, and a field that
+// finds one. src/data/keys.json has them as the app has them on a Mac
+// (crates/zoba-hand/src/acts.rs and crates/zoba-app/src/keys.rs).
 import { useState } from "react";
 import groups from "../data/keys.json";
+import { type System, isLikeMac, keyOn } from "../lib/system";
+import { useVisit } from "../lib/useVisit";
 import { Key } from "./Article";
 
 interface Group {
@@ -30,13 +32,19 @@ const CALLED: Readonly<Record<string, string>> = {
   "⇥": "tab",
   "⌫": "backspace delete",
   "⌦": "delete",
+  Ctrl: "control",
+  Alt: "option opt",
+  Del: "delete",
+  Enter: "return",
   "=": "= + plus",
   "-": "- minus",
 };
 
-/** Everything a key can be found by: "⇧⌘K" is also "shift", "cmd", "command" and "k". */
+/** Everything a key can be found by: "⇧⌘K" is also "shift", "cmd", "command" and "k", and so is "Ctrl+Shift+K" by its words. */
 export function called(key: string): readonly string[] {
-  return `${key} ${[...key].map((own) => CALLED[own] ?? own).join(" ")}`.toLowerCase().split(" ");
+  // On Windows and Linux the words are apart already.
+  const parts = /\w\+/.test(key) || /^\w{2,}$/.test(key) ? key.split(/(?<=\w)\+/).flatMap((own) => [own, CALLED[own] ?? own]) : [...key].map((own) => CALLED[own] ?? own);
+  return `${key} ${parts.join(" ")}`.toLowerCase().split(" ");
 }
 
 /** The words of a search, where "cmd+k" says the same as "cmd k". */
@@ -51,11 +59,12 @@ export function wordsOf(search: string): readonly string[] {
  * The shortcuts that a search finds: those whose name and group have all of its words, or have some of them and the rest in one
  * key. A single letter is a key, so "cmd a" isn't "Save a copy", unless all of it is a name, as "make a component" is.
  */
-export function matching(search: string): readonly Group[] {
+export function matching(search: string, system: System | null = null): readonly Group[] {
   const words = wordsOf(search);
   return GROUPS.map((group) => ({
     ...group,
-    keys: group.keys.filter(([does, keys]) => {
+    keys: group.keys.filter(([does, printed]) => {
+      const keys = printed.map((key) => keyOn(system, key));
       const says = `${group.title} ${does}`.toLowerCase();
       const isLetter = (word: string) => word.length === 1;
       const isNamed = words.every((word) => (isLetter(word) ? says.split(" ") : says).includes(word)) && !words.every(isLetter);
@@ -67,16 +76,19 @@ export function matching(search: string): readonly Group[] {
 }
 
 export function Shortcuts() {
+  const { system } = useVisit();
   const [words, setWords] = useState("");
-  const found = matching(words);
+  const found = matching(words, system);
   return (
     <>
       <label className="find">
         <span>Find a shortcut</span>
-        <input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder="align, zoom, cmd k" />
+        <input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder={`align, zoom, ${isLikeMac(system) ? "cmd" : "ctrl"} k`} />
       </label>
       {found.length === 0 ? (
-        <p role="status">No shortcut is called that. Every command is in the list that opens with ⌘K, also those without a shortcut.</p>
+        <p role="status">
+          No shortcut is called that. Every command is in the list that opens with {keyOn(system, "⌘K")}, also those without a shortcut.
+        </p>
       ) : null}
       <div className="shortcuts">
         {found.map((group) => (

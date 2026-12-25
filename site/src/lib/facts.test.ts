@@ -9,7 +9,7 @@
 // What the site says about Zoba, held against Zoba's own files. A test that
 // fails here means that the app has changed and the site has to say so.
 import { STOPS, TOOLS } from "./calls";
-import { AGENTS, BY_HAND, CONNECT } from "./connect";
+import { INSIDE, agentsOn, byHandOn, connectOn } from "./connect";
 import { DIFF, LINES, idOf } from "./lines";
 import { LOOKS } from "./looks";
 import { LAST, REMARK, find, shown, step } from "./replay";
@@ -44,15 +44,17 @@ describe("what the site says about Zoba", () => {
   });
 
   it("connects agents with the commands that Zoba uses", () => {
-    expect(CONNECT).toMatch(/\/zoba connect$/);
-    for (const [, command] of AGENTS) {
-      const [before] = command.split(" /Applications/") as [string];
-      const words = before.split(" ").map((word) => `"${word}"`);
-      expect(connect).toContain(`&[${words.join(", ")}]`);
-      expect(command).toMatch(/Zoba\.app\/Contents\/Resources\/bin\/zoba mcp$/);
+    expect(INSIDE).toMatch(/Zoba\.app\/Contents\/Resources\/bin\/zoba$/);
+    for (const [system, zoba] of [["mac", INSIDE], [null, INSIDE], ["windows", "zoba"], ["linux", "zoba"]] as const) {
+      expect(connectOn(system)).toBe(`${zoba} connect`);
+      for (const [, command] of agentsOn(system)) {
+        expect(command.endsWith(` ${zoba} mcp`)).toBe(true);
+        const before = command.slice(0, -` ${zoba} mcp`.length);
+        const words = before.split(" ").map((word) => `"${word}"`);
+        expect(connect).toContain(`&[${words.join(", ")}]`);
+      }
+      expect(JSON.parse(byHandOn(system))).toEqual({ mcpServers: { zoba: { command: zoba, args: ["mcp"] } } });
     }
-    const { mcpServers } = JSON.parse(BY_HAND) as { readonly mcpServers: { readonly zoba: { readonly command: string } } };
-    expect(`${mcpServers.zoba.command} connect`).toBe(CONNECT);
   });
 });
 

@@ -10,13 +10,13 @@
 // what a test says it is. Import it for what it does.
 import type { ReactNode } from "react";
 import { vi } from "vitest";
-import type { Newest } from "../lib/release";
+import type { Visit } from "../lib/useVisit";
 
-const held = vi.hoisted(() => ({ newest: { is: "none" } as unknown }));
+const held = vi.hoisted(() => ({ visit: { newest: { is: "none" }, system: "mac" } as unknown }));
 
-/** Says which build is the newest from now on. */
-export function setNewest(newest: Newest): void {
-  held.newest = newest;
+/** Says who looks at the page from now on, and which build is the newest. */
+export function setVisit(visit: Visit): void {
+  held.visit = visit;
 }
 
 interface LinkProps {
@@ -32,5 +32,5 @@ vi.mock("@tanstack/react-router", () => ({
       {children}
     </a>
   ),
-  getRouteApi: () => ({ useLoaderData: () => held.newest }),
+  getRouteApi: () => ({ useLoaderData: () => held.visit }),
 }));

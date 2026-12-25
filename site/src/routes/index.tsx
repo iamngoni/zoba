@@ -21,7 +21,7 @@ import { SiteFooter, SiteHeader } from "../components/SiteChrome";
 import { usePicked } from "../components/usePicked";
 import { USUAL, lettersOf, loadLook, lookNamed } from "../lib/looks";
 import { ABOUT, about } from "../lib/site";
-import { useNewest } from "../lib/useNewest";
+import { useVisit } from "../lib/useVisit";
 
 interface Search {
   /** Left out for the usual one. */
@@ -46,7 +46,7 @@ export const Route = createFileRoute("/")({
 function Home() {
   const look = Route.useLoaderData();
   const navigate = Route.useNavigate();
-  const newest = useNewest();
+  const visit = useVisit();
   const { wanted, hasFailed, pick } = usePicked(look.name, (name) =>
     navigate({ search: name === USUAL ? {} : { look: name }, hash: "looks", replace: true, resetScroll: false, hashScrollIntoView: false }),
   );
@@ -55,14 +55,14 @@ function Home() {
     <>
       <SiteHeader isOnEmber />
       <main id="main">
-        <Hero newest={newest} />
+        <Hero {...visit} />
         <Agents />
         <Looks look={look} wanted={wanted} hasFailed={hasFailed} onPick={(name) => void pick(name)} />
         <InFile />
         <Safe />
         <Connect />
         <Questions />
-        <Closing newest={newest} />
+        <Closing {...visit} />
       </main>
       <SiteFooter isOnEmber />
     </>

@@ -10,7 +10,7 @@
 
 export const SITE = "https://zoba.dev";
 export const ABOUT =
-  "Zoba is a free design app for the Mac. You, Claude and Codex draw in the same file at the same time, and every change keeps the name of who made it.";
+  "Zoba is a free design app for Mac, Windows and Linux. You, Claude and Codex draw in the same file at once, and every change keeps the name of who made it.";
 
 /** The title, description and address of one page. */
 export function about(title: string, description: string, path: string) {

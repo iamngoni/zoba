@@ -7,11 +7,13 @@
 //
 
 // Why nobody has to be afraid of letting agents into a design.
+import { keyOn } from "../lib/system";
+import { useVisit } from "../lib/useVisit";
 
-const FACTS: readonly (readonly [title: string, words: string])[] = [
+const factsWith = (undo: string): readonly (readonly [title: string, words: string])[] => [
   [
     "Undo is yours",
-    "⌘Z takes back your own last change. What your agents did in the meantime stays as it is, and each agent has its own Undo too.",
+    `${undo} takes back your own last change. What your agents did in the meantime stays as it is, and each agent has its own Undo too.`,
   ],
   [
     "Every version stays",
@@ -23,7 +25,7 @@ const FACTS: readonly (readonly [title: string, words: string])[] = [
   ],
   [
     "There is a second copy",
-    "When iCloud Drive is on, a design you work on is copied there every ten minutes: the last 30 copies, and one a day for 90 days.",
+    "When iCloud Drive or OneDrive is on, a design you work on is copied there every ten minutes: the last 30 copies, and one a day for 90 days.",
   ],
   ["Large designs are fine", "A design with 19,663 layers opens in 0.4 seconds on an M4 Pro."],
   [
@@ -33,13 +35,14 @@ const FACTS: readonly (readonly [title: string, words: string])[] = [
 ];
 
 export function Safe() {
+  const { system } = useVisit();
   return (
     <section aria-labelledby="safe-title" className="column pb-[clamp(4.5rem,9vw,8rem)]">
       <h2 id="safe-title" className="title-2">
         Nothing gets lost
       </h2>
       <dl className="mt-10 grid gap-x-14 gap-y-9 sm:grid-cols-2 lg:mt-14 lg:grid-cols-3">
-        {FACTS.map(([title, words]) => (
+        {factsWith(keyOn(system, "⌘Z")).map(([title, words]) => (
           <div key={title}>
             <dt className="title-3">{title}</dt>
             <dd className="mt-2 text-soft">{words}</dd>

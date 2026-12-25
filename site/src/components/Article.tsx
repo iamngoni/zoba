@@ -8,6 +8,8 @@
 
 // A page to read: a title, a list of its parts, and the parts.
 import type { ReactNode } from "react";
+import { keyOn } from "../lib/system";
+import { useVisit } from "../lib/useVisit";
 import { CopyButton, Lines } from "./Code";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 
@@ -61,17 +63,26 @@ export function Article({ title, lead, parts }: ArticleProps) {
   );
 }
 
+interface TerminalProps {
+  readonly code: string;
+  /** What the button says it copies. */
+  readonly what: string;
+  /** For long lines. */
+  readonly isWide?: boolean;
+}
+
 /** Lines for a terminal, with a button that copies them. */
-export function Terminal({ code, what }: { readonly code: string; readonly what: string }) {
+export function Terminal({ code, what, isWide }: TerminalProps) {
   return (
-    <div className="terminal">
+    <div className="terminal" data-is-wide={isWide}>
       <Lines code={code} />
       <CopyButton text={code} what={what} />
     </div>
   );
 }
 
-/** A key as it is printed on a keyboard. */
-export function Key({ children }: { readonly children: ReactNode }) {
-  return <kbd className="key">{children}</kbd>;
+/** A shortcut as the visitor's system prints it. It is given as a Mac does. */
+export function Key({ children }: { readonly children: string }) {
+  const { system } = useVisit();
+  return <kbd className="key">{keyOn(system, children)}</kbd>;
 }

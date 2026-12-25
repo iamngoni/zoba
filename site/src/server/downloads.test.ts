@@ -7,11 +7,11 @@
 //
 
 import fc from "fast-check";
-import { type Newest, SOURCE, parseSums } from "../lib/release";
+import { FILES, type Newest, SOURCE, parseSums } from "../lib/release";
 import { type Ask, type Shelf, handOut, look, remembering, wayTo } from "./downloads";
 
 const SUM = "ab12".repeat(16);
-const sums = (version: string) => `${SUM}  Zoba-${version}-macos-arm64.dmg\n`;
+const sums = (version: string) => FILES.map(([, , end]) => `${SUM}  Zoba-${version}-${end}\n`).join("");
 const LIST = `${SOURCE}/releases/latest/download/SHA256SUMS`;
 const HEAD = { "content-length": "48213004", "last-modified": "Sun, 27 Dec 2026 10:00:00 GMT" };
 
@@ -23,23 +23,25 @@ function gitHub(version: string | null): Ask {
   };
 }
 
-const out = (version: string): Newest => ({
-  is: "out",
-  release: { ...(parseSums(sums(version)) as NonNullable<ReturnType<typeof parseSums>>), size: 48_213_004, published: "2026-12-27" },
-});
+function out(version: string): Extract<Newest, { is: "out" }> {
+  const release = parseSums(sums(version));
+  if (!release) throw new Error(`${version} has no files`);
+  const downloads = release.downloads.map((own) => ({ ...own, size: 48_213_004 }));
+  return { is: "out", release: { ...release, published: "2026-12-27", downloads } };
+}
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("asking GitHub", () => {
-  it("finds the newest build, how large it is and since when it is there", async () => {
+  it("finds the newest build, how large its files are and since when they are there", async () => {
     const ask = vi.fn(gitHub("0.1.0"));
     expect(await look(ask)).toEqual(out("0.1.0"));
-    expect(ask.mock.calls.map(([address, { method }]) => [method, address])).toEqual([
-      ["GET", LIST],
-      ["HEAD", `${SOURCE}/releases/download/v0.1.0/Zoba-0.1.0-macos-arm64.dmg`],
-    ]);
+    const heads = FILES.map(([, , end]) => ["HEAD", `${SOURCE}/releases/download/v0.1.0/Zoba-0.1.0-${end}`]);
+    expect(ask.mock.calls.map(([address, { method }]) => [method, address])).toEqual([["GET", LIST], ...heads]);
+    // A Worker may ask fifty times, and GitHub sends it on up to twice each time.
+    expect(ask.mock.calls.length * 3).toBeLessThan(50);
   });
 
   it("says that there is none before the first release", async () => {
@@ -61,7 +63,7 @@ describe("asking GitHub", () => {
     ["is refused", async () => new Response(null, { status: 403, headers: HEAD })],
   ])("still offers the build when asking for its size %s", async (_, head) => {
     const found = await look((address) => (address === LIST ? Promise.resolve(new Response(sums("0.2.0"))) : head()));
-    expect(found).toMatchObject({ is: "out", release: { version: "0.2.0", size: null, published: null } });
+    expect(found).toEqual({ is: "out", release: parseSums(sums("0.2.0")) });
   });
 
   it("gives up on an answer that doesn't come", async () => {
@@ -225,16 +227,27 @@ describe("remembering the newest build", () => {
 describe("the way to the file", () => {
   const ask = (path: string, method = "GET") => new Request(`https://zoba.dev${path}`, { method });
 
-  it("goes to the newest build", async () => {
-    const answer = await handOut(ask("/download/mac"), async () => out("0.1.0"));
+  it.each([
+    ["mac", "macos-arm64.dmg"],
+    ["mac-intel", "macos-x64.dmg"],
+    ["windows", "windows-x64-setup.exe"],
+    ["windows-arm", "windows-arm64-setup.exe"],
+    ["linux", "linux-x64.AppImage"],
+    ["linux-arm", "linux-arm64.AppImage"],
+  ])("goes from /download/%s to the newest %s", async (word, end) => {
+    const answer = await handOut(ask(`/download/${word}`), async () => out("0.1.0"));
     expect(answer?.status).toBe(302);
-    expect(answer?.headers.get("location")).toBe(`${SOURCE}/releases/download/v0.1.0/Zoba-0.1.0-macos-arm64.dmg`);
+    expect(answer?.headers.get("location")).toBe(`${SOURCE}/releases/download/v0.1.0/Zoba-0.1.0-${end}`);
     expect(answer?.headers.get("cache-control")).toBe("no-store");
+    expect(FILES.some((own) => own[2] === end)).toBe(true);
   });
 
-  it("goes to a page that explains it when there is none, and to GitHub when nobody knows", () => {
-    expect(wayTo({ is: "none" })).toBe("/download");
-    expect(wayTo({ is: "unknown" })).toBe(`${SOURCE}/releases`);
+  it("goes to the page about downloads when there is no such file, and to GitHub when nobody knows", () => {
+    const { release } = out("0.1.0");
+    const without = { ...release, downloads: release.downloads.slice(1) };
+    expect(wayTo({ is: "out", release: without }, "macos-arm64.dmg")).toBe("/download");
+    expect(wayTo({ is: "none" }, "macos-arm64.dmg")).toBe("/download");
+    expect(wayTo({ is: "unknown" }, "macos-arm64.dmg")).toBe(`${SOURCE}/releases`);
   });
 
   it("leaves other addresses alone, without asking anybody", async () => {

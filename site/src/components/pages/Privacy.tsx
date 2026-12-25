@@ -7,8 +7,9 @@
 //
 
 // What Zoba and this site do with what belongs to other people. Each line here
-// was checked in the code: crates/zoba-fonts/src/site.rs, crates/zoba-image/src
-// and crates/zoba-export/src/page/whole.rs for the app, src/server for the site.
+// was checked in the code: crates/zoba-update/src/net.rs, crates/zoba-fonts/src/site.rs,
+// crates/zoba-image/src and crates/zoba-export/src/page/whole.rs for the app,
+// src/server for the site.
 import type { ReactNode } from "react";
 import { Article, type Part } from "../Article";
 import { SOURCE } from "../../lib/release";
@@ -22,9 +23,14 @@ interface Reach {
 /** Everybody the app talks to. */
 const REACHED: readonly Reach[] = [
   {
+    when: "Once a day, unless you turn it off in the settings, and when you ask for it",
+    who: "GitHub",
+    learns: "That somebody looks for the newest Zoba, and which file is fetched when there is one.",
+  },
+  {
     when: "A design uses a typeface for the first time",
     who: "Google Fonts",
-    learns: "Which typeface it is. The file then stays on your Mac.",
+    learns: "Which typeface it is. The file then stays on your computer.",
   },
   {
     when: "You or an agent look for a photo or a work of art",
@@ -37,14 +43,19 @@ const REACHED: readonly Reach[] = [
     learns: "That somebody fetched it.",
   },
   {
+    when: "Something is cut out of a photo for the first time on Windows or Linux",
+    who: "Hugging Face",
+    learns: "That somebody fetched the model that does it. The cutting out then happens on your computer, as it does on a Mac.",
+  },
+  {
     when: "You or an agent ask for a new picture",
     who: "Your own Codex or Antigravity",
     learns: "What the picture should show, and pictures that go with it. It is your account with them.",
   },
   {
-    when: "A design changes while iCloud Drive is on",
-    who: "Your own iCloud Drive",
-    learns: "It gets a copy of the design. Without iCloud Drive there are no copies.",
+    when: "A design changes while iCloud Drive or OneDrive is on",
+    who: "Your own iCloud Drive or OneDrive",
+    learns: "It gets a copy of the design. Without it, nothing is sent.",
   },
 ];
 
@@ -56,7 +67,7 @@ const PARTS: readonly { readonly id: string; readonly title: string; readonly bo
       <>
         <p>
           Nothing. There are no accounts and no server of ours. Zoba doesn’t count what you do, and it sends no reports when something goes
-          wrong. Your designs, their history and your settings are files on your Mac.
+          wrong. Your designs, their history and your settings are files on your computer.
         </p>
         <p>
           You don’t have to take our word for it. The{" "}
@@ -105,7 +116,7 @@ const PARTS: readonly { readonly id: string; readonly title: string; readonly bo
     title: "What your agents see",
     body: (
       <p>
-        An agent that you connect can open and change designs on your Mac. What it reads and the pictures it asks for go to the company that
+        An agent that you connect can open and change designs on your computer. What it reads and the pictures it asks for go to the company that
         runs it, just as your code does. What that company does with them is up to your agreement with it. An agent you don’t connect sees
         nothing.
       </p>
@@ -117,8 +128,9 @@ const PARTS: readonly { readonly id: string; readonly title: string; readonly bo
     body: (
       <>
         <p>
-          Nothing either. There are no cookies and no analytics. Cloudflare delivers the site, and GitHub delivers the download. Both see your
-          internet address, because they couldn’t answer you without it, and count how often they are asked.
+          Nothing either. There are no cookies and no analytics. Your browser says which system it runs on, so the site offers you the
+          download for that, and keeps no note of it. Cloudflare delivers the site, and GitHub delivers the download. Both see your internet
+          address, because they couldn’t answer you without it, and count how often they are asked.
         </p>
         <p>
           If this ever changes, this page will say so first, and{" "}
@@ -136,7 +148,7 @@ export function Privacy() {
   return (
     <Article
       title="Privacy"
-      lead="Your designs are yours, and they stay on your Mac. This page says what goes over the internet anyway, and why."
+      lead="Your designs are yours, and they stay on your computer. This page says what goes over the internet anyway, and why."
       parts={PARTS as readonly Part[]}
     />
   );

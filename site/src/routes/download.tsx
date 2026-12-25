@@ -13,6 +13,6 @@ import { about } from "../lib/site";
 
 export const Route = createFileRoute("/download")({
   head: () =>
-    about("Download Zoba", "Zoba for Macs with Apple silicon and macOS 13 or later. Free and open source, with no account.", "/download"),
+    about("Download Zoba", "Zoba for Mac, Windows and Linux, on Intel, AMD and ARM. Free and open source, with no account.", "/download"),
   component: Download,
 });
