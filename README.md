@@ -27,7 +27,7 @@ It is a native app, written in Rust with [GPUI](https://www.gpui.rs) for the win
 
 Zoba needs a Mac with Apple silicon and macOS 13 or later.
 
-Download the DMG from the [Releases page](https://github.com/iamngoni/zoba/releases), open it and drag Zoba to Applications. If there is no release there yet, [build it yourself](#build-it-yourself).
+Download the DMG from the [Releases page](https://github.com/iamngoni/zoba/releases), open it and drag Zoba to Applications. If there is no release there yet, [build it yourself](#contributing).
 
 The `zoba` command is inside the app. To use it in a terminal:
 
@@ -72,43 +72,27 @@ zoba export poster.zob Poster --to poster.png
 
 `zoba help` lists the rest. `zoba merge` puts two versions of a design together, and `zoba merge --help` says how to have git use it.
 
-## Build it yourself
+## Contributing
 
-With [Rust](https://rustup.rs) and Xcode's command line tools installed:
+Found a bug or missing something? [Open an issue](https://github.com/iamngoni/zoba/issues). Pull requests are welcome too; for anything big, open an issue first so we can agree on it.
+
+To build Zoba you need [Rust](https://rustup.rs) and Xcode's command line tools:
 
 ```sh
 git clone https://github.com/iamngoni/zoba.git
 cd zoba
-tools/bundle.sh --install
+cargo run -p zoba-app
 ```
 
-This builds `Zoba.app` and puts it in Applications. While working on Zoba, `cargo run -p zoba-app` opens the window without that.
+`tools/bundle.sh --install` builds the whole app and puts it in Applications.
 
-The code is in `crates/`, and [AGENTS.md](AGENTS.md) says what each crate owns and which rules the code follows. Before you send a change:
+Before you open a pull request, make sure these pass:
 
 ```sh
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
-
-## Release
-
-1. Set the version in `Cargo.toml` and run `cargo check`, so `Cargo.lock` has it too.
-2. Commit that to `main`.
-3. Push a tag with the same version: `git tag v0.1.0 && git push origin v0.1.0`.
-
-The [Release workflow](.github/workflows/release.yml) then builds and signs Zoba, has Apple check it, and publishes the DMG with its checksum. Run by hand from the Actions tab, it only makes the DMG.
-
-It needs these secrets in the `release` environment, which only `main` and `v*` tags may use:
-
-| Secret | What it is |
-|---|---|
-| `MACOS_CERT_P12_BASE64` | The Developer ID Application certificate with its key, as a `.p12` in base64 |
-| `MACOS_CERT_PASSWORD` | The password of that `.p12` |
-| `APPLE_API_KEY_P8_BASE64` | An App Store Connect API key, in base64 |
-| `APPLE_API_KEY_ID` | The ID of that key |
-| `APPLE_API_ISSUER` | Its issuer |
 
 ## Licence
 
