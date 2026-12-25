@@ -268,7 +268,7 @@ impl Family {
     /// What the system has of a family.
     fn on_system(name: &str) -> Arc<Self> {
         let faces = from_system(name);
-        let state = if faces.is_empty() {
+        let state = if faces.is_empty() || is_only_like_it(name, &faces) {
             State::Missing
         } else {
             State::Here
@@ -659,8 +659,36 @@ fn read_faces(files: &[Arc<[u8]>]) -> Vec<Face> {
         .collect()
 }
 
+/// Whether these faces only take the place of a family that nobody but a Mac
+/// has. They look much like it, but people should know.
+fn is_only_like_it(name: &str, faces: &[Face]) -> bool {
+    const APPLES: [&str; 7] = [
+        "sf ",
+        "san francisco",
+        "new york",
+        "helvetica neue",
+        "monaco",
+        "avenir",
+        "apple",
+    ];
+    let name = name.to_lowercase();
+    let is_other = |face: &Face| face.typeface.family_name().to_lowercase() != name;
+    cfg!(not(target_os = "macos"))
+        && APPLES.iter().any(|own| name.starts_with(own))
+        && faces.iter().all(is_other)
+}
+
 /// A family installed on the system, or nothing.
 fn from_system(name: &str) -> Vec<Face> {
+    if name != FONT && own_name(name) == FONT {
+        // Zoba brings that itself. It follows the size of the letters as Apple's
+        // own does, which it takes the place of.
+        let own = INTER.map(|bytes| {
+            let own = system(|fonts| fonts.new_from_data(Data::new_with_owner(bytes), None));
+            own.map(Face::of_system)
+        });
+        return own.into_iter().flatten().collect();
+    }
     let faces: Vec<_> = system(|fonts| {
         let mut family = fonts.match_family(own_name(name));
         (0..family.count())

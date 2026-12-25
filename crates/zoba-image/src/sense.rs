@@ -218,6 +218,19 @@ const MEANS: [(&str, &str); 63] = [
     ),
 ];
 
+/// Words that belong together, for systems that see nothing in a picture and so
+/// have no names for that either.
+const PAIRS: &str = "living_room dining_room bathroom bedroom classroom meeting_room waiting_room \
+     laundry_room changing_room hot_dog ice_cream solar_panel wind_turbine traffic_light \
+     street_light street_food fast_food swimming_pool washing_machine sewing_machine \
+     coffee_machine coffee_shop coffee_cup coffee_bean credit_card business_card \
+     post_office fire_engine fire_truck police_car police_officer train_station bus_stop \
+     bus_station petrol_station gas_station parking_lot car_park shopping_cart \
+     shopping_bag shopping_center shopping_centre stained_glass orange_juice maize_field \
+     rice_field wheat_field football_pitch football_field tennis_court golf_course \
+     power_line palm_tree christmas_tree birthday_cake wedding_dress wedding_ring \
+     lab_coat high_heel running_shoe tea_cup wine_glass";
+
 /// British words, and what they are called in American, which is all the Mac
 /// knows.
 const BRITISH: [(&str, &str); 24] = [
@@ -284,7 +297,12 @@ pub(crate) fn alike(word: String) -> String {
 /// What two plain words mean together, such as `living room`.
 pub(crate) fn pair(one: &str, other: &str) -> Option<&'static str> {
     let both = one_of(other).flat_map(|other| [format!("{one}_{other}"), format!("{one}{other}")]);
-    both.collect::<Vec<_>>().iter().find_map(|own| thing(own))
+    let both: Vec<String> = both.collect();
+    if THINGS.is_empty() {
+        let mut pairs = PAIRS.split(' ');
+        return pairs.find(|own| both.iter().any(|both| both == own));
+    }
+    both.iter().find_map(|own| thing(own))
 }
 
 fn means(word: &str) -> Option<&'static str> {

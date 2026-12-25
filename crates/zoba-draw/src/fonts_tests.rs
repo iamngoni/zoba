@@ -123,7 +123,7 @@ fn a_family_nobody_has_is_set_in_inter_and_named() {
 fn a_list_of_families_uses_the_first_that_exists() {
     let fonts = Fonts::default();
     let pick = fonts.pick(&style("'Not A Real Font', Menlo, Inter", 400.0, false));
-    assert_eq!(pick.typeface.family_name(), "Menlo");
+    assert_eq!(pick.typeface.family_name(), own_name("Menlo"));
 }
 
 #[test]
@@ -181,10 +181,11 @@ fn a_family_that_never_arrives_is_missing() {
 fn the_mac_fills_in_until_the_real_family_arrives() {
     let (fonts, _) = shop("Menlo", Supply::Coming);
     let ask = style("Menlo", 400.0, false);
-    assert_eq!(fonts.pick(&ask).typeface.family_name(), "Menlo");
+    let own = own_name("Menlo");
+    assert_eq!(fonts.pick(&ask).typeface.family_name(), own);
     assert_eq!(fonts.coming(), ["Menlo".into()]);
     fonts.give_up("Menlo");
-    assert_eq!(fonts.pick(&ask).typeface.family_name(), "Menlo");
+    assert_eq!(fonts.pick(&ask).typeface.family_name(), own);
     assert!(fonts.missing().is_empty() && fonts.coming().is_empty());
 }
 
@@ -206,15 +207,31 @@ fn the_macs_own_fonts_go_by_the_names_designers_use() {
         assert!(pick.alias.starts_with(name), "{name}: {}", pick.alias);
         assert!(!pick.fake_bold, "{name} has a bold of its own");
     }
-    assert!(fonts.missing().is_empty());
+    let only_apples: &[Arc<str>] = if cfg!(target_os = "macos") {
+        &[]
+    } else {
+        &[
+            "New York",
+            "SF Mono",
+            "SF Pro",
+            "SF Pro Display",
+            "SF Pro Rounded",
+        ]
+        .map(Into::into)
+    };
+    assert_eq!(fonts.missing(), only_apples);
 }
 
 #[test]
 fn what_a_family_lacks_is_faked() {
     let fonts = Fonts::default();
-    let plain = fonts.pick(&style("Chalkduster", 500.0, false));
+    let mut only = Face::read(Data::new_with_owner(INTER[0])).unwrap();
+    only.axes.clear();
+    only.weight = (400.0, 400.0);
+    fonts.keep(Family::new("Chalk", vec![only], State::Here));
+    let plain = fonts.pick(&style("Chalk", 500.0, false));
     assert!(!plain.fake_bold && !plain.fake_italic);
-    let bold = fonts.pick(&style("Chalkduster", 700.0, true));
+    let bold = fonts.pick(&style("Chalk", 700.0, true));
     assert!(bold.fake_bold && bold.fake_italic);
 }
 
@@ -274,7 +291,7 @@ fn the_macs_own_fonts_follow_the_size_of_the_letters() {
     let (small, large) = (at(12.0, &[]), at(40.0, &[]));
     assert!(width(&large, "Hamburg") < width(&small, "Hamburg") - 1.0);
     // What a design asks for wins, and then every size is the same face.
-    let (one, other) = (at(12.0, &[("opsz", 28.0)]), at(40.0, &[("opsz", 28.0)]));
+    let (one, other) = (at(12.0, &[("opsz", 32.0)]), at(40.0, &[("opsz", 32.0)]));
     assert_eq!(one.alias, other.alias);
     assert!((width(&one, "Hamburg") - width(&large, "Hamburg")).abs() < 0.01);
     // Every size is only made once.
@@ -424,13 +441,21 @@ fn a_weak_handle_does_not_keep_fonts() {
 /// A source that takes its time to read a font it has.
 struct SlowShelf;
 
-/// Every letter is as wide as every other in it.
-const MONACO: &str = "/System/Library/Fonts/Monaco.ttf";
+/// A font where every letter is as wide as every other.
+fn even() -> Vec<u8> {
+    if cfg!(target_os = "macos") {
+        return std::fs::read("/System/Library/Fonts/Monaco.ttf").unwrap();
+    }
+    let asked = std::process::Command::new("fc-match")
+        .args(["-f", "%{file}", "monospace"])
+        .output();
+    std::fs::read(String::from_utf8(asked.unwrap().stdout).unwrap()).unwrap()
+}
 
 impl FontSource for SlowShelf {
     fn family(&self, _: &str) -> Supply {
         std::thread::sleep(Duration::from_millis(60));
-        Supply::Files(vec![std::fs::read(MONACO).unwrap().into()])
+        Supply::Files(vec![even().into()])
     }
 }
 
