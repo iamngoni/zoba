@@ -7,8 +7,8 @@
 #
 # A `v*` tag builds Zoba, has Apple check it and publishes a GitHub release
 # with the download. Run by hand on main, it only makes the download, which
-# stays with the run for a week. tools/package.sh does the work, here and on
-# any Mac.
+# stays with the run for a week. tools/package.sh does the work for the Mac and
+# tools/bundle-linux.sh for Linux, here and on any computer of that kind.
 #
 # The certificate and Apple's key are secrets of the `release` environment,
 # which only main and `v*` tags may use. The job that has them can't write to
@@ -142,10 +142,55 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # In the oldest Ubuntu that is looked after, because what is made there runs on
+  # every newer system. It is a container, so it stays when GitHub has no such
+  # machines any more.
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    timeout-minutes: 60
+    steps:
+      - name: Packages
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates clang cmake curl git \
+            pkg-config libfontconfig-dev libfreetype-dev libssl-dev libwayland-dev libx11-xcb-dev \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      # The version in rust-toolchain.toml.
+      - name: Rust
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+
+      # The same name as the Mac's, which has seen to it that the tag is right.
+      - name: Package
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$GITHUB_REF_TYPE" = tag ] || version="$version-dev.${GITHUB_SHA::7}"
+          tools/bundle-linux.sh "$version" --glibc 2.35 --glibcxx 3.4.30
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Zoba-linux-x64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
   publish:
     name: Publish
     if: github.ref_type == 'tag'
-    needs: mac
+    needs: [mac, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -153,6 +198,10 @@ jobs:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: Zoba-${{ needs.mac.outputs.name }}-macos-arm64
+          path: dist
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: Zoba-linux-x64
           path: dist
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
@@ -166,7 +215,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           NAME: ${{ needs.mac.outputs.name }}
         run: |
-          (cd dist && sha256sum --check --strict SHA256SUMS)
+          # The Mac's says that its download came through whole. The one that is
+          # published has every download in it.
+          (cd dist && sha256sum --check --strict SHA256SUMS && sha256sum -- Zoba-* >SHA256SUMS)
           kind=(--latest)
           case "$NAME" in *-*) kind=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
