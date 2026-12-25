@@ -12,32 +12,83 @@
 #   tools/bundle-linux.sh             named after the version in Cargo.toml
 #   tools/bundle-linux.sh <name>      named otherwise, such as 0.2.0-dev.1a2b3c4
 #   tools/bundle-linux.sh --install   ...and installs it for this user
+#   tools/bundle-linux.sh --glibc 2.35 --glibcxx 3.4.30
+#                                     ...and fails when it needs newer ones
 #
-# It runs on systems whose C library is as new as that of the one it is made on.
-# So what is published is best made on the oldest one that is still looked after.
+# It runs on systems whose C and C++ libraries are as new as those of the one it
+# is made on. So what is published is best made on the oldest one that is still
+# looked after. The script says which versions it needs in the end, and the two
+# above are those of Ubuntu 22.04.
 set -eu
 cd "$(dirname "$0")/.."
 
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 name=$version
 install=0
-for arg in "$@"; do
-    case "$arg" in
+most_glibc=
+most_glibcxx=
+while [ $# -gt 0 ]; do
+    case "$1" in
     --install) install=1 ;;
+    --glibc | --glibcxx)
+        case "${2:-}" in
+        '' | *[!0-9.]*)
+            echo "bundle-linux: $1 takes a version, such as 2.35" >&2
+            exit 1
+            ;;
+        esac
+        if [ "$1" = --glibc ]; then most_glibc=$2; else most_glibcxx=$2; fi
+        shift
+        ;;
     -*)
-        echo "bundle-linux: there is no option $arg" >&2
+        echo "bundle-linux: there is no option $1" >&2
         exit 1
         ;;
-    *) name=$arg ;;
+    *) name=$1 ;;
     esac
+    shift
 done
 if [ "$(uname -sm)" != "Linux x86_64" ]; then
     echo "bundle-linux: this makes Zoba for Linux x64, on such a system" >&2
     exit 1
 fi
 
+# The newest version of a library that these programs don't start without. What
+# they can do without is marked with 0x02.
+newest() {
+    family=$1
+    shift
+    objdump -p "$@" | awk -v family="${family}_" '
+        /^Version References:/ { is_in = 1; next }
+        /^$/ { is_in = 0 }
+        is_in && $2 == "0x00" && index($4, family) == 1 {
+            print substr($4, length(family) + 1)
+        }' | sort -V | tail -1
+}
+
+# Says which version is needed, and fails when that is newer than the most.
+check() {
+    family=$1
+    most=$2
+    shift 2
+    needs=$(newest "$family" "$@")
+    if [ -z "$needs" ]; then
+        echo "bundle-linux: can't tell which $family the programs need" >&2
+        exit 1
+    fi
+    echo "needs $family $needs"
+    if [ -n "$most" ] && [ "$(printf '%s\n' "$needs" "$most" | sort -V | tail -1)" != "$most" ]; then
+        echo "bundle-linux: that is newer than $most, because of:" >&2
+        objdump -T "$@" | awk -v version="${family}_$needs" '
+            NF > 1 && ($(NF - 1) == version || $(NF - 1) == "(" version ")") { print "  " $NF }
+        ' | sort -u >&2
+        exit 1
+    fi
+}
+
 cargo build --release --locked -p zoba-app -p zoba-cli
 
+target=${CARGO_TARGET_DIR:-target}
 whole="Zoba-$name-linux-x64"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -45,9 +96,11 @@ to="$work/$whole"
 mkdir -p "$to/bin" "$to/share/applications" "$to/share/mime/packages" "$work/home"
 # `zoba` finds the app beside it, and the app finds `zoba` there.
 for program in zoba zoba-app; do
-    install -m 755 "target/release/$program" "$to/bin/$program"
+    install -m 755 "$target/release/$program" "$to/bin/$program"
     strip --strip-unneeded "$to/bin/$program"
 done
+check GLIBC "$most_glibc" "$to/bin/zoba" "$to/bin/zoba-app"
+check GLIBCXX "$most_glibcxx" "$to/bin/zoba" "$to/bin/zoba-app"
 
 # Each size is drawn by itself: a small one made from a large one is blurry.
 for size in 16 24 32 48 64 128 256 512; do

@@ -79,6 +79,15 @@ pub fn run() -> ExitCode {
     if system::HANDS_OVER && !given.is_behind && hand_over(&places, &given.files) {
         return ExitCode::SUCCESS;
     }
+    #[cfg(target_os = "linux")]
+    let screen = match system::screen() {
+        Ok(screen) => screen,
+        Err(why) => {
+            // Nor is there anything to show a box on.
+            eprintln!("Zoba can't open its window: {why}.");
+            return ExitCode::FAILURE;
+        }
+    };
     let studio = match Studio::open(places.fonts()) {
         Ok(studio) => studio,
         Err(error) => {
@@ -89,6 +98,8 @@ pub fn run() -> ExitCode {
     let (tell, told) = news();
     let shelf = Shelf::new(studio.stock().fonts.clone());
     let app = gpui_kit::application().with_assets(shelf);
+    #[cfg(target_os = "linux")]
+    let app = app.with_windowing(screen);
     let own = tell.clone();
     app.on_open_urls(move |urls| drop(own.unbounded_send(News::Open(paths_of(&urls)))));
     let own = tell.clone();

@@ -9936,6 +9936,7 @@ dependencies = [
  "zoba-file",
  "zoba-hand",
  "zoba-image",
+ "zoba-linux",
  "zoba-mcp",
  "zoba-panel",
  "zoba-view",
@@ -9956,6 +9957,7 @@ dependencies = [
  "zoba-doc",
  "zoba-engine",
  "zoba-file",
+ "zoba-linux",
  "zoba-mcp",
  "zoba-view",
  "zoba-windows",
@@ -10134,6 +10136,16 @@ dependencies = [
  "zoba-file",
  "zoba-fonts",
  "zoba-script",
+]
+
+[[package]]
+name = "zoba-linux"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "tempfile",
+ "wayland-client",
+ "x11rb",
 ]
 
 [[package]]

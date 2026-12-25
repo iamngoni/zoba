@@ -38,7 +38,7 @@ sudo ln -s /Applications/Zoba.app/Contents/Resources/bin/zoba /usr/local/bin/zob
 
 ### Linux
 
-Zoba runs on Linux on x64, with Wayland and with X11. Download the `.tar.gz` from the same page, and then:
+Zoba runs on Linux on x64, with Wayland and with X11, on Ubuntu 22.04 and systems as new as that. Download the `.tar.gz` from the same page, and then:
 
 ```sh
 tar -xzf Zoba-*-linux-x64.tar.gz

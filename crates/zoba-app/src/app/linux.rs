@@ -10,8 +10,9 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::WindowBackgroundAppearance;
+use gpui_kit::{GraphicalEnvironment, WindowBackgroundAppearance, WindowingRequest};
 use notify_rust::Notification;
+use zoba_linux::{Named, NoScreen, Screen};
 
 /// Whether a Zoba that is started twice hands its files to the first.
 pub(super) const HANDS_OVER: bool = true;
@@ -21,6 +22,26 @@ pub(super) const fn make_way() {}
 
 /// How far from the side the tabs start.
 pub(crate) const BEFORE_TABS: f32 = 12.0;
+
+/// What the window opens on. GPUI takes Wayland whenever it is named, stops
+/// Zoba when nobody answers there, and does without a window when nothing is
+/// named. So it only hears of what works.
+pub(super) fn screen() -> Result<WindowingRequest, NoScreen> {
+    let screen = Named::here().find()?;
+    let all = GraphicalEnvironment::detect();
+    Ok(WindowingRequest::Windowed(only(screen, all)))
+}
+
+fn only(screen: Screen, all: GraphicalEnvironment) -> GraphicalEnvironment {
+    match screen {
+        // Programs that Zoba starts may still want the other.
+        Screen::Wayland => all,
+        Screen::X11 => GraphicalEnvironment {
+            wayland_display: None,
+            ..all
+        },
+    }
+}
 
 /// Whether the user is in Zoba, and not in another app. Nobody but the user
 /// asks for the window here.
