@@ -32,6 +32,11 @@ run-name: Rest of ${{ inputs.name }}${{ inputs.mac && format(', Mac {0} on {1}',
 permissions:
   contents: read
 
+# One after the other, because each looks at what the one before has published.
+concurrency:
+  group: rest-${{ inputs.name }}-${{ inputs.mac || 'publish' }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
