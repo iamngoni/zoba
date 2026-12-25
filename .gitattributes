@@ -1,0 +1,10 @@
+# Designs are read line by line, and so are the scripts that Macs run.
+* text=auto eol=lf
+*.ps1 text eol=lf
+*.png binary
+*.icns binary
+*.ico binary
+*.heic binary
+*.avif binary
+# These are other people's, and stay as they came.
+crates/zoba-draw/assets/** -text

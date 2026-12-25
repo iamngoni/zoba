@@ -29,7 +29,7 @@ impl Run {
     fn new() -> Self {
         let room = Room::new();
         let mut cx = HeadlessAppContext::with_platform(
-            Arc::new(gpui_platform_apple::AppleTextSystem::new()),
+            crate::testing::text_system(),
             Arc::new(Shelf::new(Fonts::default())),
             gpui_kit::platform::current_headless_renderer,
         );
@@ -160,6 +160,35 @@ fn what_agents_begin_with_is_shown_on_the_start_screen() {
     engine.create(&path, None, &claude()).unwrap();
     run.settle();
     assert_eq!(run.tabs().0, ["drawn.zob"]);
+}
+
+#[test]
+fn a_design_is_shown_once_when_who_made_it_left_at_once() {
+    for is_opened in [false, true] {
+        let mut run = Run::new();
+        run.tell(News::Show);
+        let engine = run.room.desk.engine().clone();
+        let path = run.room.folder.join("drawn.zob");
+        let gone = engine.create(&path, None, &claude()).unwrap();
+        // The window hears of it only after this.
+        engine.close(&gone, &claude()).unwrap();
+        assert_eq!(engine.designs(), []);
+        if is_opened {
+            run.tell(News::Open(vec![path.clone()]));
+        }
+        run.settle();
+        assert_eq!(run.tabs(), (vec!["drawn.zob".to_owned()], Some(0)));
+        let shown = run.cx.update(|cx| {
+            let Place::Open(_, shell) = &cx.global::<Zoba>().place else {
+                unreachable!()
+            };
+            shell.read(cx).board().unwrap().read(cx).design().clone()
+        });
+        assert_ne!(shown, gone);
+        assert_eq!(engine.designs(), [shown]);
+        run.tell(News::Open(vec![path]));
+        assert_eq!(run.tabs().0.len(), 1);
+    }
 }
 
 #[test]

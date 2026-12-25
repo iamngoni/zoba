@@ -30,6 +30,13 @@ mod spec;
 pub mod testing;
 mod vars;
 
+/// What people call the computer that Zoba runs on.
+pub const HERE: &str = if cfg!(target_os = "macos") {
+    "this Mac"
+} else {
+    "this computer"
+};
+
 pub use clash::Wrote;
 pub use css::{gradient_line, stretched_line};
 pub use delta::{Applied, Change, Delta, Kept, Removing, Touched};

@@ -57,9 +57,9 @@ fn clicks_select_one_more_or_all_between() {
     shot.pick(&["in000000"]);
     shot.click("row/two00000");
     assert_eq!(shot.picked(), ["two00000"]);
-    shot.click_with("row/in000000", Modifiers::command());
+    shot.click_with("row/in000000", crate::testing::COMMAND);
     assert_eq!(shot.picked(), ["two00000", "in000000"]);
-    shot.click_with("row/two00000", Modifiers::command());
+    shot.click_with("row/two00000", crate::testing::COMMAND);
     assert_eq!(shot.picked(), ["in000000"]);
     shot.click("row/in000000");
     shot.click_with("row/one00000", Modifiers::shift());

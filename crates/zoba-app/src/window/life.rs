@@ -57,7 +57,7 @@ impl Shell {
         // What it goes back to when it isn't as large as the screen any more.
         let (WindowBounds::Windowed(own)
         | WindowBounds::Maximized(own)
-        | WindowBounds::Fullscreen(own)) = window.window_bounds();
+        | WindowBounds::Fullscreen(own)) = window.inner_window_bounds();
         let place = [own.origin.x, own.origin.y, own.size.width, own.size.height];
         settings::change(cx, |kept| kept.window = Some(place.map(f32::from)));
     }

@@ -36,7 +36,7 @@ fn complaints(said: &str) -> Vec<&str> {
         .lines()
         .take_while(|line| line.starts_with("- "))
         .collect();
-    let is_font = |line: &str| line.contains("isn't on this Mac or among Google's");
+    let is_font = |line: &str| line.contains("or among Google's");
     let named = |line: &str| line.split('`').nth(1).map(str::to_owned);
     let without: Vec<_> = lines
         .iter()

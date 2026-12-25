@@ -14,7 +14,7 @@ use serde_json::json;
 use zoba_file::Key;
 
 use super::*;
-use crate::testing::{Mac, USER, add, change_file, edit, get, update};
+use crate::testing::{Mac, USER, add, change_file, close, edit, get, update};
 
 fn x(design: &Design) -> serde_json::Value {
     get(&design.now().doc, "card0001", Key::X)
@@ -277,22 +277,34 @@ fn a_deleted_file_stays_deleted_until_it_is_saved_on_purpose() {
 fn a_save_that_goes_wrong_is_tried_again() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");
-    let lock = |flag: &str| {
-        let done = std::process::Command::new("chflags")
+    // Only a Mac lets anybody lock a file. Elsewhere it can be made read-only.
+    let (lock, unlock, why) = if cfg!(target_os = "macos") {
+        ("uchg", "nouchg", "it is locked in Finder")
+    } else if cfg!(windows) {
+        ("+r", "-r", "it may only be read")
+    } else {
+        ("444", "644", "it may only be read")
+    };
+    let set = |flag: &str| {
+        let program = if cfg!(target_os = "macos") {
+            "chflags"
+        } else if cfg!(windows) {
+            "attrib"
+        } else {
+            "chmod"
+        };
+        let done = std::process::Command::new(program)
             .arg(flag)
             .arg(design.path())
             .status();
         assert!(done.unwrap().success());
     };
-    lock("uchg");
+    set(lock);
     update(&design, &USER, "card0001", json!({"x": 10}));
     mac.wait(2);
     let troubles = design.troubles();
-    assert_eq!(
-        troubles,
-        [Trouble::Unsaved("it is locked in Finder".into())]
-    );
-    lock("nouchg");
+    assert_eq!(troubles, [Trouble::Unsaved(why.into())]);
+    set(unlock);
     mac.wait(4);
     assert_eq!(design.troubles(), troubles, "only every ten seconds");
     mac.wait(6);
@@ -306,8 +318,13 @@ fn says_when_the_history_cannot_be_written() {
     let design = mac.create("bills.zob");
     let history = mac.folder.path().join("Zoba/History");
     let aside = history.with_file_name("aside");
-    fs::rename(&history, &aside).unwrap();
-    fs::write(&history, "in the way").unwrap();
+    // Windows doesn't let a folder go while Zoba writes in it.
+    if cfg!(windows) {
+        close(&history, true);
+    } else {
+        fs::rename(&history, &aside).unwrap();
+        fs::write(&history, "in the way").unwrap();
+    }
     mac.clock.advance(86_400_000);
     update(&design, &USER, "card0001", json!({"x": 10}));
     mac.wait(2);
@@ -316,8 +333,12 @@ fn says_when_the_history_cannot_be_written() {
         [Trouble::NoHistory(_), ..]
     ));
     assert!(design.is_saved(), "the file is written all the same");
-    fs::remove_file(&history).unwrap();
-    fs::rename(&aside, &history).unwrap();
+    if cfg!(windows) {
+        close(&history, false);
+    } else {
+        fs::remove_file(&history).unwrap();
+        fs::rename(&aside, &history).unwrap();
+    }
     mac.wait(2);
     let is_history = |trouble: &Trouble| matches!(trouble, Trouble::NoHistory(_));
     assert!(!design.troubles().iter().any(is_history));

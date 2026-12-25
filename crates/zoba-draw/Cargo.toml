@@ -28,6 +28,19 @@ tempfile.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+skia-safe = { workspace = true, features = ["metal", "webp"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+skia-safe = { workspace = true, features = ["vulkan", "webp"] }
+
+# These are the parts that a finished Skia can be had with, so nobody has to
+# build one. WebP isn't in there and comes from elsewhere.
+[target.'cfg(windows)'.dependencies]
+image-webp.workspace = true
+skia-safe = { workspace = true, features = ["d3d", "gl", "vulkan"] }
+webp.workspace = true
+
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true

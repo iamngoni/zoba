@@ -158,13 +158,25 @@ impl Combo {
         Ok(Self { held, key })
     }
 
+    /// What is held here for it. Where there is no ⌘, ⌃ does what that does.
+    const fn held_here(&self) -> Held {
+        let mut held = self.held;
+        if cfg!(not(target_os = "macos")) && held.cmd {
+            held.cmd = false;
+            held.ctrl = true;
+        }
+        held
+    }
+
     /// What a browser hears when it is pressed and when it is let go.
     pub(crate) fn events(&self) -> [Json; 2] {
         let named = NAMED.iter().find(|(_, key, ..)| *key == self.key);
         let letter = self.key.chars().next().filter(|_| named.is_none());
         let number = named.map_or_else(|| number_of(&self.key), |(.., number, _)| *number);
         let shift = |edit: &Held| *edit == self.held;
-        let edits = EDITS.iter().filter(|(held, key, _)| {
+        // Elsewhere the browser knows by itself.
+        let edits = EDITS.iter().filter(|_| cfg!(target_os = "macos"));
+        let edits = edits.filter(|(held, key, _)| {
             shift(held)
                 && *key
                     == if letter.is_some() {
@@ -188,7 +200,7 @@ impl Combo {
                 "code": code_of(&self.key),
                 "windowsVirtualKeyCode": number,
                 "nativeVirtualKeyCode": number,
-                "modifiers": self.held.bits(),
+                "modifiers": self.held_here().bits(),
             })
         };
         let mut down = base(if text.is_empty() {

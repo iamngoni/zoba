@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Zoba
+GenericName=Design Tool
+Comment=Draw designs together with your agents
+Exec=zoba-app %F
+TryExec=zoba-app
+Icon=zoba
+Terminal=false
+Categories=Graphics;2DGraphics;VectorGraphics;
+Keywords=design;vector;draw;prototype;mockup;agent;
+MimeType=application/x-zoba;application/x-pen-design;
+StartupNotify=true
+StartupWMClass=zoba

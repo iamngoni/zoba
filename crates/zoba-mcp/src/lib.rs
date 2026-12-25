@@ -34,6 +34,7 @@ mod say;
 mod server;
 mod sheet;
 mod snippet;
+mod socket;
 #[cfg(test)]
 mod testing;
 mod tools;

@@ -15,7 +15,6 @@
 
 use std::{
     fs, io,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -23,7 +22,10 @@ use std::{
 use serde::{Deserialize, Serialize};
 use zoba_file::Id;
 
-use crate::shelf::{digest, write_whole};
+use crate::{
+    disk::patiently,
+    shelf::{digest, write_whole},
+};
 
 const KNOWN: &str = "design.json";
 
@@ -40,7 +42,7 @@ pub struct Known {
 
 /// What a design's folder is called.
 fn called(id: Id, path: &Path) -> String {
-    format!("{id}-{}", &digest(path.as_os_str().as_bytes())[..8])
+    format!("{id}-{}", &digest(path.as_os_str().as_encoded_bytes())[..8])
 }
 
 fn known(room: &Path) -> Option<Known> {
@@ -68,14 +70,14 @@ pub(crate) fn room(history: &Path, id: Id, path: &Path) -> PathBuf {
         .into_iter()
         .filter(|room| {
             let name = room.file_name().unwrap_or_default();
-            name.as_bytes().starts_with(start.as_bytes())
+            name.as_encoded_bytes().starts_with(start.as_bytes())
         })
         .filter_map(|room| Some((known(&room)?, room)))
         .filter(|(known, _)| is_gone(&known.path))
         .max_by_key(|(known, _)| known.opened);
     match moved {
         // When it can't get its new name now, it can the next time.
-        Some((_, room)) if fs::rename(&room, &own).is_err() => room,
+        Some((_, room)) if patiently(|| fs::rename(&room, &own)).is_err() => room,
         _ => own,
     }
 }
@@ -89,9 +91,10 @@ pub(crate) fn rename(room: &Path, id: Id, path: &Path) -> io::Result<PathBuf> {
     if own.exists() {
         // The history of a file that was here before, with the same ID.
         let aside = format!("before-{:08x}", fastrand::u32(..));
-        fs::rename(&own, own.with_added_extension(aside))?;
+        let aside = own.with_added_extension(aside);
+        patiently(|| fs::rename(&own, &aside))?;
     }
-    fs::rename(room, &own)?;
+    patiently(|| fs::rename(room, &own))?;
     Ok(own)
 }
 

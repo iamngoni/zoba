@@ -199,6 +199,12 @@ impl Stage {
         self.work
     }
 
+    /// Lets go of every picture. Those that a graphics card has are of no use
+    /// to another one.
+    pub fn forget(&mut self) {
+        self.shown.clear();
+    }
+
     /// Draws a frame over the whole canvas.
     pub fn paint(&mut self, canvas: &Canvas, scene: &Scene, moment: &Moment) -> Next {
         let scale = scene.camera.zoom * moment.scale;

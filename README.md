@@ -19,15 +19,19 @@
 - **Find and make pictures.** Agents find photos and art that anybody may use, cut things out of their background, and turn pictures into shapes. New pictures are made by your own Codex or Antigravity.
 - **Bring your work along.** `.pen` files come in with their components and variables, and SVGs as layers you can edit.
 - **Take it anywhere.** Layers go out as PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind or CSS.
-- **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. Zoba also copies designs to your own iCloud Drive while you work.
+- **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. On a Mac, Zoba also copies designs to your own iCloud Drive while you work.
 
 It is a native app, written in Rust with [GPUI](https://www.gpui.rs) for the window and [Skia](https://skia.org) for the canvas.
 
 ## Install
 
-Zoba needs a Mac with Apple silicon and macOS 13 or later.
+Zoba runs on macOS, Linux and Windows. If there is no download for your system on the Releases page yet, [build it yourself](#contributing).
 
-Download the DMG from the [Releases page](https://github.com/iamngoni/zoba/releases), open it and drag Zoba to Applications. If there is no release there yet, [build it yourself](#contributing).
+### Mac
+
+You need Apple silicon and macOS 13 or later.
+
+Download the DMG from the [Releases page](https://github.com/iamngoni/zoba/releases), open it and drag Zoba to Applications.
 
 The `zoba` command is inside the app. To use it in a terminal:
 
@@ -35,6 +39,21 @@ The `zoba` command is inside the app. To use it in a terminal:
 sudo mkdir -p /usr/local/bin
 sudo ln -s /Applications/Zoba.app/Contents/Resources/bin/zoba /usr/local/bin/zoba
 ```
+
+### Linux
+
+Zoba runs on Linux on x64, with Wayland and with X11, on Ubuntu 22.04 and systems as new as that. Download the `.tar.gz` from the same page, and then:
+
+```sh
+tar -xzf Zoba-*-linux-x64.tar.gz
+Zoba-*-linux-x64/install.sh
+```
+
+That puts the app and the `zoba` command in `~/.local`, for you alone. `install.sh --uninstall` takes them away again and leaves your designs.
+
+### Windows
+
+Zoba runs on Windows 10 and 11 on x64. Download the `-setup.exe` from the same page and open it. It installs Zoba for you alone, without an administrator, and the `zoba` command works in every terminal opened after that. The installer isn't signed yet, so Windows may ask whether you trust it: choose *More info* and then *Run anyway*. Taking Zoba off in the settings leaves your designs.
 
 ## Connect your agents
 
@@ -76,7 +95,7 @@ zoba export poster.zob Poster --to poster.png
 
 Found a bug or missing something? [Open an issue](https://github.com/iamngoni/zoba/issues). Pull requests are welcome too; for anything big, open an issue first so we can agree on it.
 
-To build Zoba you need [Rust](https://rustup.rs) and Xcode's command line tools:
+To build Zoba you need [Rust](https://rustup.rs), and Xcode's command line tools on a Mac:
 
 ```sh
 git clone https://github.com/iamngoni/zoba.git
@@ -85,6 +104,15 @@ cargo run -p zoba-app
 ```
 
 `tools/bundle.sh --install` builds the whole app and puts it in Applications.
+
+On Ubuntu or Debian it needs these packages instead, and `tools/bundle-linux.sh --install` does the same there:
+
+```sh
+sudo apt install clang cmake pkg-config libfontconfig-dev libfreetype-dev libssl-dev \
+  libwayland-dev libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers
+```
+
+On Windows it needs [Visual Studio's build tools](https://visualstudio.microsoft.com/downloads/) for C++, and `tools/bundle-windows.ps1` makes the installer.
 
 Before you open a pull request, make sure these pass:
 

@@ -21,6 +21,8 @@ use thiserror::Error;
 use zoba_doc::Document;
 use zoba_file::{Asset, AssetData, NotZob};
 
+use crate::disk::patiently;
+
 /// The most a version may unpack to, so a damaged file can't fill the memory.
 const MOST: u64 = 2 << 30;
 
@@ -217,7 +219,7 @@ pub(crate) fn sweep(folder: &Path, start: &str) -> io::Result<()> {
 /// Writes a file in one go: either all of it is there, or none.
 pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let beside = path.with_added_extension(part_ending());
-    let written = fs::write(&beside, bytes).and_then(|()| fs::rename(&beside, path));
+    let written = fs::write(&beside, bytes).and_then(|()| patiently(|| fs::rename(&beside, path)));
     if written.is_err() {
         // What is left of it is of no use, and may be in the way of others.
         let _ = fs::remove_file(&beside);

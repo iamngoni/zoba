@@ -6,15 +6,13 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use std::fs;
-
-use tempfile::tempdir;
-
 use super::*;
 
+#[cfg(unix)]
 #[test]
 fn a_link_is_told_rather_than_what_it_leads_to() {
-    let kept = tempdir().unwrap();
+    use std::fs;
+    let kept = tempfile::tempdir().unwrap();
     let own = env::current_exe().unwrap();
     let folders = [kept.path().join("a"), kept.path().join("b")];
     for folder in &folders {
@@ -29,6 +27,18 @@ fn a_link_is_told_rather_than_what_it_leads_to() {
     assert_eq!(own_path(&folders).unwrap(), folders[1].join("zoba"));
     assert_eq!(find("zoba", &folders), Some(folders[1].join("zoba")));
     assert_eq!(find("nothing", &folders), None);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_program_that_is_not_this_one_is_not_told() {
+    // The installer always puts it in the same place, so it is told by that.
+    let kept = tempfile::tempdir().unwrap();
+    let own = env::current_exe().unwrap();
+    let folders = [kept.path().to_owned()];
+    assert_eq!(own_path(&folders).unwrap(), own);
+    std::fs::write(kept.path().join("zoba.exe"), "").unwrap();
+    assert_eq!(own_path(&folders).unwrap(), own);
 }
 
 #[test]

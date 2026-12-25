@@ -12,6 +12,7 @@ Change the note in the same piece of work when a decision changes.
 | Crate | Owns | May depend on |
 |---|---|---|
 | `zoba-file` | Reading and writing `.zob` | nothing of ours |
+| `zoba-windows` | Everything Zoba asks of Windows itself, in safe Rust | nothing of ours |
 | `zoba-doc` | Layers, edits, undo, components, variables, themes | file |
 | `zoba-layout` | Sizes and positions | doc |
 | `zoba-draw` | Skia drawing, text, shaders, pictures, SVG and PDF | doc, layout |
@@ -24,6 +25,7 @@ Change the note in the same piece of work when a decision changes.
 | `zoba-image` | Pictures from elsewhere: taken in, made, found, traced, cut out | doc |
 | `zoba-library` | Guides, styles, kits, shaders, scripts | doc |
 | `zoba-engine` | Open files, queues, journal, history, backups | all above |
+| `zoba-linux` | What Zoba asks of Linux itself: which screen a window can open on | nothing of ours |
 | `zoba-hand` | What a mouse, keys and menus do to a design | view |
 | `zoba-panel` | What the panels show, and what an answer in them changes | hand, engine, export |
 | `zoba-mcp` | The tools and agent sessions | engine, export |
@@ -34,6 +36,8 @@ Nothing below `zoba-app` may depend on GPUI.
 
 `tools/bundle.sh` makes `Zoba.app` (`--debug`, `--install`), and `tools/icon.sh` its icon from
 `assets/icon/zoba.zob`.
+`tools/bundle-windows.ps1` makes the zip and the installer for Windows (`packaging/windows`).
+`tools/bundle-linux.sh` makes the download for Linux, with what is in `tools/linux`.
 `tools/package.sh` makes the download, and `.github/workflows/release.yml` publishes it for a `v*` tag.
 
 `site/` is zoba.dev: TanStack Start on a Cloudflare Worker, in strict TypeScript. In it, `npm run dev`,

@@ -17,13 +17,24 @@ path = "src/main.rs"
 base64.workspace = true
 clap.workspace = true
 serde_json.workspace = true
-signal-hook.workspace = true
 thiserror.workspace = true
 zoba-doc.workspace = true
 zoba-engine.workspace = true
 zoba-file.workspace = true
 zoba-mcp.workspace = true
 zoba-view.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+signal-hook.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zoba-linux.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+zoba-windows.workspace = true
+
+[target.'cfg(windows)'.dev-dependencies]
+zoba-windows = { workspace = true, features = ["testing"] }
 
 [dev-dependencies]
 proptest.workspace = true

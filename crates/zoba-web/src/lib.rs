@@ -30,6 +30,13 @@ mod state;
 mod testing;
 mod wire;
 
+/// What people call the computer that Zoba runs on.
+const HERE: &str = if cfg!(target_os = "macos") {
+    "this Mac"
+} else {
+    "this computer"
+};
+
 pub use browser::Browser;
 pub use error::CantBrowse;
 pub use keys::{Combo, Held};

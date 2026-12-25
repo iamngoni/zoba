@@ -14,10 +14,8 @@
 //! Everything is a line of JSON.
 
 use std::{
-    fs,
     io::{self, BufRead, Write},
-    os::unix::fs::{DirBuilderExt as _, MetadataExt as _},
-    path::{Path, PathBuf},
+    path::PathBuf,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -33,12 +31,8 @@ pub(crate) const VERSION: u32 = 1;
 /// Which Zoba this is.
 pub(crate) const RELEASE: &str = env!("CARGO_PKG_VERSION");
 
-/// How long the way to a socket can be. The system has room for 104 bytes,
-/// and the last is a zero.
-const LONGEST: usize = 103;
-
 /// Who comes in.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Hello {
     /// The version of the way they talk.
     pub zoba: u32,
@@ -52,15 +46,22 @@ pub(crate) struct Hello {
     /// and takes over. One that has a window goes on.
     #[serde(default)]
     pub stop: bool,
+    /// Designs to open in the window. Another Zoba that was started with them
+    /// hands them over and goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<Vec<PathBuf>>,
 }
 
 /// Lets somebody in.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Welcome {
     /// The version of the way they talk.
     pub zoba: u32,
     /// Which Zoba is running.
     pub release: String,
+    /// Whether there is a window that opens what was handed over.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opened: bool,
 }
 
 /// Asks for a tool to be used.
@@ -164,42 +165,6 @@ pub(crate) fn is_away(error: &io::Error) -> bool {
         UnexpectedEof,
     ];
     kinds.contains(&error.kind())
-}
-
-/// Where the socket is that agents come in through, for the Zoba that keeps
-/// its things in this folder.
-pub(crate) fn way_in(data: &Path) -> io::Result<PathBuf> {
-    let path = data.join("agents.sock");
-    if path.as_os_str().len() <= LONGEST {
-        return Ok(path);
-    }
-    // Where that is too long, a short way stands for it.
-    let own = fs::metadata(data)?.uid();
-    let folder = PathBuf::from(format!("/tmp/zoba-{own}"));
-    private(&folder, own)?;
-    let name = short(data.as_os_str().as_encoded_bytes());
-    Ok(folder.join(format!("{name:016x}.sock")))
-}
-
-/// Makes a folder that only this user can use. Where anybody can make one,
-/// one that is there already may be somebody else's.
-fn private(folder: &Path, own: u32) -> io::Result<()> {
-    let _ = fs::DirBuilder::new().mode(0o700).create(folder);
-    let meta = fs::symlink_metadata(folder)?;
-    let others_can = meta.mode() & 0o077;
-    if meta.is_dir() && meta.uid() == own && others_can == 0 {
-        return Ok(());
-    }
-    let what = format!("{} isn't a folder only you can use", folder.display());
-    Err(io::Error::new(io::ErrorKind::PermissionDenied, what))
-}
-
-/// A number for some bytes, the same in every Zoba there will be.
-fn short(bytes: &[u8]) -> u64 {
-    // FNV-1a.
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |sum, byte| {
-        (sum ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
-    })
 }
 
 #[cfg(test)]

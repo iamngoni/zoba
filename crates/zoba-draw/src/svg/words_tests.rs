@@ -44,10 +44,13 @@ fn letters_are_outlines_that_say_what_they_are() {
 
 #[test]
 fn emoji_are_pictures() {
+    // Those of Windows have a hard black line around them. It is as wide here as
+    // there, but a picture between two pixels has a softer edge.
+    let most = if cfg!(windows) { 25 } else { 10 };
     let svg = looks_near(
         &[],
         &[json!({"type": "text", "text": "Hi \u{1F44B}", "x": 10, "y": 10, "size": 32})],
-        10,
+        most,
     );
     assert_eq!(svg.matches("<image ").count(), 1);
     assert_eq!(svg.matches("<path ").count(), 1);

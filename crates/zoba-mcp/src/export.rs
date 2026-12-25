@@ -11,7 +11,7 @@
 //! Making a file and writing it are two steps. A snippet makes its files
 //! while it runs, but they are only written once its changes are in.
 
-use std::path::PathBuf;
+use std::path::{MAIN_SEPARATOR, PathBuf};
 
 use serde_json::Value as Json;
 use zoba_draw::Letters;
@@ -126,7 +126,7 @@ fn said(error: &CantMake) -> String {
             kind.name()
         ),
         CantMake::NeedsFolder { count, folder } => format!(
-            "`to` has to be a folder for {count} files, such as \"{}/\"",
+            "`to` has to be a folder for {count} files, such as \"{}{MAIN_SEPARATOR}\"",
             folder.display()
         ),
         error => error.to_string(),
@@ -180,7 +180,9 @@ pub(crate) fn write(done: &Done) -> Answer<Vec<String>> {
             let folder = first.path.parent().unwrap_or(&first.path).display();
             let size = weight(done.extras.iter().map(|file| file.data.len()).sum());
             let count = others.len() + 1;
-            lines.push(format!("{folder}/ ({count} pictures, {size})"));
+            lines.push(format!(
+                "{folder}{MAIN_SEPARATOR} ({count} pictures, {size})"
+            ));
         }
     }
     Ok(lines)

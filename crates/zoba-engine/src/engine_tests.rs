@@ -44,7 +44,10 @@ fn a_file_is_one_design_whatever_it_is_called() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");
     let link = mac.at("link.zob");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(design.path(), &link).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(design.path(), &link).unwrap();
     fs::hard_link(design.path(), mac.at("other.zob")).unwrap();
     for name in ["bills.zob", "link.zob", "../designs/bills.zob", "other.zob"] {
         assert_eq!(mac.open(name), design, "{name}");
@@ -79,7 +82,12 @@ fn says_why_a_file_cannot_be_opened() {
         why("both.zob", "<<<<<<< HEAD\n=======\n>>>>>>> main\n"),
         "both.zob has a git conflict in it. Resolve that first"
     );
-    assert!(why("", "").contains("directory"));
+    let folder = if cfg!(windows) {
+        "Access is denied"
+    } else {
+        "directory"
+    };
+    assert!(why("", "").contains(folder));
     assert_eq!(mac.engine.designs(), []);
 }
 

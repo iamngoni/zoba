@@ -23,7 +23,7 @@ fn to(folder: &str) -> To {
 
 fn named(files: &[Made]) -> Vec<String> {
     let names = files.iter().map(|file| file.path.display().to_string());
-    names.collect()
+    names.map(|own| own.replace('\\', "/")).collect()
 }
 
 fn names(done: &Done) -> Vec<String> {

@@ -128,8 +128,17 @@ impl Brush {
 }
 
 impl Painter for Brush {
-    fn paint(&mut self, canvas: &Canvas, _: &mut DirectContext, viewport: Viewport) -> Next {
+    fn paint(
+        &mut self,
+        canvas: &Canvas,
+        _: Option<&mut DirectContext>,
+        viewport: Viewport,
+    ) -> Next {
         self.draw(canvas, f64::from(viewport.scale))
+    }
+
+    fn forget(&mut self) {
+        self.stage.forget();
     }
 }
 

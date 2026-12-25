@@ -10,7 +10,10 @@
 
 use std::{collections::HashMap, mem};
 
-use crate::sense::{Class, Sense, Sign, alike, pair};
+use crate::{
+    look::THINGS,
+    sense::{Class, Sense, Sign, alike, pair},
+};
 
 /// Words that say nothing about a picture.
 const EMPTY: [&str; 34] = [
@@ -269,6 +272,10 @@ impl<'a> Words<'a> {
 
     /// What a Mac would see in a picture of it.
     pub(super) fn signs(&self) -> Signs {
+        if THINGS.is_empty() {
+            // Nobody will look at the pictures.
+            return Signs::default();
+        }
         let sense = Sense::new();
         let count = self.all.len();
         let both = |at: usize| {

@@ -120,8 +120,15 @@ fn view_box(words: &str) -> Option<(f64, f64)> {
 /// Whether a photo is stored on its side, so that its width is its height. A
 /// PNG may say so too, but nothing that draws them listens.
 pub(crate) fn is_on_its_side(file: &[u8]) -> bool {
+    way_up(file) >= 5
+}
+
+/// Which way up a photo was taken, from 1 to 8 as cameras count it. From 5 on
+/// it is on its side, and 1 is one that says nothing.
+#[must_use]
+pub fn way_up(file: &[u8]) -> u16 {
     let note = jpeg_note(file).or_else(|| webp_note(file));
-    note.and_then(way_up).is_some_and(|way| way >= 5)
+    note.and_then(way_in).unwrap_or(1)
 }
 
 /// Some bytes of a file, if it is that long.
@@ -184,8 +191,8 @@ fn webp_note(file: &[u8]) -> Option<&[u8]> {
     }
 }
 
-/// Which way up a photo was taken, from 1 to 8. From 5 on it is on its side.
-fn way_up(note: &[u8]) -> Option<u16> {
+/// The same, from the notes.
+fn way_in(note: &[u8]) -> Option<u16> {
     let is_little = match note.get(..4)? {
         b"II*\0" => true,
         b"MM\0*" => false,

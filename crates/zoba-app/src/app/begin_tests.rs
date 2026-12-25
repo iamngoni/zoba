@@ -24,6 +24,7 @@ fn it_is_known_what_it_was_started_with() {
     assert_eq!(own.files, [PathBuf::from("/a/home.zob"), "b.pen".into()]);
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn the_command_is_in_the_app_or_beside_it() {
     let folder = tempdir().unwrap();
@@ -49,8 +50,33 @@ fn the_command_is_in_the_app_or_beside_it() {
 fn a_shell_that_says_nothing_leaves_the_usual_places() {
     let path = usual_path(FilePath::new("/Users/rudo"));
     let folders: Vec<PathBuf> = env::split_paths(&path).collect();
-    assert_eq!(folders[0], PathBuf::from("/Users/rudo/.local/bin"));
-    assert!(folders.contains(&"/opt/homebrew/bin".into()));
+    let (first, usual) = if cfg!(target_os = "macos") {
+        ("/Users/rudo/.local/bin", "/opt/homebrew/bin")
+    } else if cfg!(windows) {
+        (
+            r"\Users\rudo\AppData\Roaming\npm",
+            r"\Users\rudo\.local\bin",
+        )
+    } else {
+        ("/Users/rudo/.local/bin", "/usr/local/bin")
+    };
+    assert_eq!(folders[0], PathBuf::from(first));
+    assert!(folders.contains(&usual.into()));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn the_command_is_beside_the_app() {
+    let folder = tempdir().unwrap();
+    let root = real(folder.path()).unwrap();
+    let [app, command] = ["zoba-app", "zoba"].map(|name| {
+        let ending = env::consts::EXE_SUFFIX;
+        root.join(format!("{name}{ending}"))
+    });
+    fs::write(&app, "").unwrap();
+    assert_eq!(command_beside(&app), None);
+    fs::write(&command, "").unwrap();
+    assert_eq!(command_beside(&app), Some(command));
 }
 
 #[test]

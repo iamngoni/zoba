@@ -6,22 +6,19 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! What holds the sheet in a window: the Metal view, or a picture of the sheet
-//! where there is no screen to draw on.
+//! What holds the sheet in a window: the surface, or a picture of the sheet where
+//! there is no screen to draw on.
 
 use std::sync::Arc;
 
-use gpui_kit::{
-    AnyElement, App, IntoElement as _, NativeView, RenderImage, Styled as _, Window, img,
-};
+use gpui_kit::{AnyElement, App, IntoElement as _, RenderImage, Styled as _, Window, img};
 use zoba_draw::Stock;
 
 use crate::{
     canvas::{
         Brush, Sheet,
-        surface::{Surface, SurfaceError, Viewport},
+        surface::{Pane, Surface, SurfaceError, Viewport},
     },
-    look::paint,
     picture::from_pixels,
 };
 
@@ -29,10 +26,10 @@ use crate::{
 pub enum Easel {
     /// It is drawn on its own thread, as fast as the screen can show it.
     Live {
-        /// The thread and its layer.
+        /// The thread that draws.
         surface: Surface,
-        /// The view it is in.
-        view: NativeView,
+        /// Where it is seen in the window.
+        pane: Pane,
     },
     /// A picture of it is made whenever the window is drawn. This is for
     /// windows that nobody sees.
@@ -72,11 +69,8 @@ impl Easel {
     ) -> Result<Self, SurfaceError> {
         let stock = stock.clone();
         let surface = Surface::new(move || Brush::new(&stock, sheet))?;
-        // SAFETY: The view is alive, and in no other window.
-        #[expect(unsafe_code, reason = "GPUI can't know that the view is alive")]
-        let view = unsafe { NativeView::new(surface.view(), window, cx) };
-        let view = view.map_err(|error| SurfaceError::NoView(error.to_string()))?;
-        Ok(Self::Live { surface, view })
+        let pane = Pane::new(&surface, window, cx)?;
+        Ok(Self::Live { surface, pane })
     }
 
     /// One that is a picture.
@@ -117,16 +111,22 @@ impl Easel {
     /// The colour that shows before the first frame, and for a moment where
     /// the canvas has just become larger.
     pub fn set_ground(&self, ground: zoba_file::Color, cx: &mut App) {
-        if let Self::Live { surface, view } = self {
-            surface.set_ground(ground);
-            view.set_background(paint(ground), cx);
+        if let Self::Live { surface, pane } = self {
+            pane.set_ground(surface, ground, cx);
         }
+    }
+
+    /// Whether the canvas is under the window, so nothing may be painted where
+    /// it is.
+    #[must_use]
+    pub fn is_under(&self, cx: &App) -> bool {
+        matches!(self, Self::Live { pane, .. } if pane.is_under(cx))
     }
 
     /// What is put in the window.
     pub fn element(&mut self) -> Option<AnyElement> {
         match self {
-            Self::Live { view, .. } => Some(view.clone().into_any_element()),
+            Self::Live { pane, .. } => Some(pane.element()),
             Self::Still {
                 brush,
                 viewport,

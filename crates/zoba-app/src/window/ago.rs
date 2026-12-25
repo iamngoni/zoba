@@ -19,6 +19,7 @@ use zoba_panel::past::Step;
 use super::{Shell, files::sentence};
 use crate::{
     history::{History, Wish},
+    keys::shown,
     ui::floats::Place,
 };
 
@@ -30,6 +31,11 @@ fn why(error: &NotMade<Lost>) -> String {
     }
 }
 
+/// How to take back what was just done.
+fn undoes() -> String {
+    format!("{} undoes that.", shown("cmd-z"))
+}
+
 /// What to say of taking back a change.
 fn said(done: &Reverted) -> (String, bool) {
     let kept = match done.kept.len() {
@@ -38,7 +44,7 @@ fn said(done: &Reverted) -> (String, bool) {
         count => format!(" {count} things stayed, because they were changed since."),
     };
     match (&done.made, kept.is_empty()) {
-        (Some(made), _) => (format!("{}.{kept} ⌘Z undoes that.", made.note.what), false),
+        (Some(made), _) => (format!("{}.{kept} {}", made.note.what, undoes()), false),
         (None, true) => ("Nothing is left of that to take back.".to_owned(), false),
         (None, false) => (
             "All of that was changed since, so it stays as it is.".to_owned(),
@@ -118,8 +124,8 @@ impl Shell {
             let done = done.map_err(|error| why(&error))?;
             let words = match (&done.made, &step.name) {
                 (None, _) => "The design is like that already.".to_owned(),
-                (_, Some(name)) => format!("This is “{name}” again. ⌘Z undoes that."),
-                (_, None) => format!("This is how it was after “{}”. ⌘Z undoes that.", step.what),
+                (_, Some(name)) => format!("This is “{name}” again. {}", undoes()),
+                (_, None) => format!("This is how it was after “{}”. {}", step.what, undoes()),
             };
             Ok((words, false))
         });

@@ -18,7 +18,8 @@ pub enum CantBrowse {
     /// There is no browser that can.
     #[error(
         "Zoba shows web pages in Chrome or a relative of it, such as Edge or Brave, and there is \
-         none on this Mac"
+         none on {here}",
+        here = crate::HERE
     )]
     Nobody,
     /// It can't be started.

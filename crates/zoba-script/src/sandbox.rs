@@ -27,7 +27,8 @@ use crate::{ScriptError, engine::Engine};
 /// How much stack a script's calls can take before JavaScript says they go too
 /// deep: about as many calls as a browser lets it make. Only what is used is
 /// ever taken from the computer.
-pub(crate) const STACK: usize = 16 << 20;
+/// The same calls take about twice as much on Windows.
+pub(crate) const STACK: usize = if cfg!(windows) { 40 << 20 } else { 16 << 20 };
 
 /// How much a script may use before it is stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

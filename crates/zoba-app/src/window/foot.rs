@@ -14,6 +14,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, component::menu::PopupMenuItem, div, px,
 };
 use jiff::tz::TimeZone;
+use zoba_engine::BACKED_UP;
 use zoba_hand::Act;
 use zoba_panel::when::when;
 
@@ -61,7 +62,7 @@ impl Shell {
         };
         let copied = design
             .backed_up_at()
-            .map(|own| format!("Backed up to iCloud Drive {}", at(own)));
+            .map(|own| format!("{BACKED_UP} {}", at(own)));
         let (spot, floats) = (Spot::default(), self.floats.clone());
         let mark = spot.mark();
         foot.child(

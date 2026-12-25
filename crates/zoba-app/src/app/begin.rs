@@ -6,7 +6,7 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! From the click in the Dock to the window.
+//! From the click on its icon to the window.
 
 use std::{
     env,
@@ -19,15 +19,15 @@ use std::{
 
 use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::App;
-use objc2::MainThreadMarker;
-use objc2_app_kit::NSAlert;
-use objc2_foundation::{NSString, ns_string};
 use zoba_draw::learn_numbers;
-use zoba_engine::{Clock, Engine, EngineError, Places};
-use zoba_mcp::{Desk, Door, connect::path_of_shell};
+use zoba_engine::{Clock, Engine, EngineError, Places, real};
+use zoba_mcp::{
+    Desk, Door,
+    connect::{path_of_shell, usual_shell},
+};
 use zoba_view::Studio;
 
-use super::{News, news, open, start, watch_fonts};
+use super::{News, news, open, start, system, watch_fonts};
 use crate::{
     assets::Shelf,
     connect::Ways,
@@ -76,6 +76,18 @@ pub fn run() -> ExitCode {
         sorry("This user has no home folder.", given.is_behind);
         return ExitCode::FAILURE;
     };
+    if system::HANDS_OVER && !given.is_behind && hand_over(&places, &given.files) {
+        return ExitCode::SUCCESS;
+    }
+    #[cfg(target_os = "linux")]
+    let screen = match system::screen() {
+        Ok(screen) => screen,
+        Err(why) => {
+            // Nor is there anything to show a box on.
+            eprintln!("Zoba can't open its window: {why}.");
+            return ExitCode::FAILURE;
+        }
+    };
     let studio = match Studio::open(places.fonts()) {
         Ok(studio) => studio,
         Err(error) => {
@@ -86,6 +98,8 @@ pub fn run() -> ExitCode {
     let (tell, told) = news();
     let shelf = Shelf::new(studio.stock().fonts.clone());
     let app = gpui_kit::application().with_assets(shelf);
+    #[cfg(target_os = "linux")]
+    let app = app.with_windowing(screen);
     let own = tell.clone();
     app.on_open_urls(move |urls| drop(own.unbounded_send(News::Open(paths_of(&urls)))));
     let own = tell.clone();
@@ -94,9 +108,20 @@ pub fn run() -> ExitCode {
         let is_behind = given.is_behind;
         match desk(&places, studio) {
             Ok((desk, door)) => {
+                let own = tell.clone();
+                door.open_with(move |files| {
+                    let news = if files.is_empty() {
+                        News::Show
+                    } else {
+                        News::Open(files)
+                    };
+                    drop(own.unbounded_send(news));
+                });
                 prepare(&desk, cx);
                 drop(watch_fonts(&desk, tell.clone()));
                 find_ways(tell.clone());
+                #[cfg(target_os = "linux")]
+                crate::sampler::ask();
                 start(&desk, Some(door), Drawn::Live, (tell, told), cx);
                 if !is_behind {
                     cx.activate(true);
@@ -110,6 +135,14 @@ pub fn run() -> ExitCode {
         }
     });
     ExitCode::SUCCESS
+}
+
+/// Hands files to the Zoba that is running, if there is one with a window.
+fn hand_over(places: &Places, files: &[PathBuf]) -> bool {
+    // It isn't in the folder these were typed in.
+    let whole = |file: &PathBuf| std::path::absolute(file).unwrap_or_else(|_| file.clone());
+    system::make_way();
+    Door::hand_over(places, files.iter().map(whole).collect()).unwrap_or(false)
 }
 
 /// Everything a window needs before it opens.
@@ -158,7 +191,7 @@ fn find_ways(tell: UnboundedSender<News>) {
         let (Some(command), Some(home)) = (command(), env::home_dir()) else {
             return;
         };
-        let shell = env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
+        let shell = env::var_os("SHELL").unwrap_or_else(usual_shell);
         let path = path_of_shell(&shell, TO_SAY).unwrap_or_else(|| usual_path(&home));
         drop(tell.unbounded_send(News::Ways(Ways {
             command,
@@ -170,13 +203,7 @@ fn find_ways(tell: UnboundedSender<News>) {
 
 /// Where programs usually are.
 fn usual_path(home: &FilePath) -> OsString {
-    let usual = [
-        home.join(".local/bin"),
-        "/opt/homebrew/bin".into(),
-        "/usr/local/bin".into(),
-        "/usr/bin".into(),
-        "/bin".into(),
-    ];
+    let usual = system::usual_folders(home);
     let now = env::var_os("PATH").unwrap_or_default();
     let all = usual.into_iter().chain(env::split_paths(&now));
     env::join_paths(all).unwrap_or(now)
@@ -184,19 +211,14 @@ fn usual_path(home: &FilePath) -> OsString {
 
 /// The `zoba` command that came with this app.
 fn command() -> Option<PathBuf> {
-    let own = env::current_exe().ok()?.canonicalize().ok()?;
+    let own = real(&env::current_exe().ok()?).ok()?;
     command_beside(&own)
 }
 
 fn command_beside(own: &FilePath) -> Option<PathBuf> {
-    let folder = own.parent()?;
-    let places = [
-        folder.parent()?.join("Resources/bin/zoba"),
-        folder.join("zoba"),
-    ];
+    let places = system::commands_beside(own.parent()?);
     // On a Mac `Zoba` and `zoba` are the same file.
-    let is_other =
-        |path: &PathBuf| path.is_file() && path.canonicalize().ok().as_deref() != Some(own);
+    let is_other = |path: &PathBuf| path.is_file() && real(path).ok().as_deref() != Some(own);
     places.into_iter().find(is_other)
 }
 
@@ -204,13 +226,9 @@ fn command_beside(own: &FilePath) -> Option<PathBuf> {
 /// it, and nobody is disturbed.
 fn sorry(why: &str, is_behind: bool) {
     eprintln!("Zoba can't start. {why}");
-    let Some(main) = MainThreadMarker::new().filter(|_| !is_behind) else {
-        return;
-    };
-    let alert = NSAlert::new(main);
-    alert.setMessageText(ns_string!("Zoba can't start"));
-    alert.setInformativeText(&NSString::from_str(why));
-    alert.runModal();
+    if !is_behind {
+        system::alert("Zoba can't start", why);
+    }
 }
 
 #[cfg(test)]

@@ -83,10 +83,17 @@ fn a_key_that_writes_brings_its_letter() {
 #[test]
 fn shortcuts_do_in_a_field_what_a_mac_does() {
     let does = |words: &str| Combo::read(words).unwrap().events()[0]["commands"].clone();
-    assert_eq!(does("cmd+a"), json!(["selectAll"]));
-    assert_eq!(does("cmd+shift+z"), json!(["redo"]));
-    assert_eq!(does("cmd+z"), json!(["undo"]));
-    assert_eq!(does("alt+backspace"), json!(["deleteWordBackward"]));
+    if cfg!(target_os = "macos") {
+        assert_eq!(does("cmd+a"), json!(["selectAll"]));
+        assert_eq!(does("cmd+shift+z"), json!(["redo"]));
+        assert_eq!(does("cmd+z"), json!(["undo"]));
+        assert_eq!(does("alt+backspace"), json!(["deleteWordBackward"]));
+    } else {
+        // The browser knows by itself what Ctrl does.
+        assert_eq!(does("cmd+a"), Json::Null);
+        let [down, _] = Combo::read("cmd+shift+z").unwrap().events();
+        assert_eq!(down["modifiers"], 0b1010);
+    }
     assert_eq!(does("a"), Json::Null);
     let [down, _] = Combo::read("cmd+a").unwrap().events();
     assert_eq!(

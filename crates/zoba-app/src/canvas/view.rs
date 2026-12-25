@@ -15,6 +15,7 @@ use gpui_kit::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, Modifiers, ParentElement as _,
     Pixels, Point, Render, Styled as _, Subscription, Task, Window, div,
+    prelude::FluentBuilder as _,
 };
 use serde_json::json;
 use zoba_draw::Stock;
@@ -73,7 +74,7 @@ pub struct CanvasView {
     turn: u64,
     /// The digit that was typed last, and when.
     digit: Option<(u8, Instant)>,
-    /// The Mac's own pointer, while it is hidden.
+    /// The system's own pointer, while it is hidden.
     hidden: Option<Hidden>,
     /// Whether the caret can be seen now, and what makes it blink.
     caret: (bool, Option<Task<()>>),
@@ -230,7 +231,8 @@ impl CanvasView {
             Cursor::Turn(degrees) => Some(degrees),
             _ => None,
         };
-        let is_drawn = shown.turn.is_some() && matches!(self.easel, Easel::Live { .. });
+        let is_drawn =
+            Hidden::WORKS && shown.turn.is_some() && matches!(self.easel, Easel::Live { .. });
         if is_drawn != self.hidden.is_some() {
             self.hidden = is_drawn.then(Hidden::hide);
         }
@@ -411,7 +413,8 @@ impl CanvasView {
             alt,
             ..
         } = self.keys(event.keystroke.modifiers);
-        if control || alt {
+        // Elsewhere ⌃ is what ⌘ is on a Mac.
+        if (cfg!(target_os = "macos") && control) || alt {
             return false;
         }
         if !command
@@ -501,6 +504,13 @@ impl CanvasView {
         Some(hint.into_any_element())
     }
 
+    /// Whether the canvas is under the window, so nothing may be painted where
+    /// it is.
+    #[must_use]
+    pub fn is_under(&self, cx: &App) -> bool {
+        self.easel.is_under(cx)
+    }
+
     /// Does one of the things in the menus.
     pub fn act(&mut self, act: Act, cx: &mut Context<Self>) {
         self.stay_seen();
@@ -525,7 +535,9 @@ impl Render for CanvasView {
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(paint(self.worn.ground.unwrap_or(look.canvas)))
+            .when(!self.is_under(cx), |own| {
+                own.bg(paint(self.worn.ground.unwrap_or(look.canvas)))
+            })
             .children(self.easel.element())
             .child(press::pane(cx.entity()))
             .child(super::write::ear(cx.entity()))

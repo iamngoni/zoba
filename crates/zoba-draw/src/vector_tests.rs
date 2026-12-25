@@ -58,11 +58,16 @@ fn it_writes_in_the_fonts_a_design_would() {
         }
     };
     same("monospace", "Menlo");
+    let system = if cfg!(target_os = "macos") {
+        ("System Font", "'.SF NS Mono'")
+    } else {
+        ("Inter", "Menlo")
+    };
     same("sans-serif", "Helvetica");
     same("serif", "Times");
     same("No such font", "Times");
-    same("-apple-system, Georgia", "System Font");
-    same("ui-monospace", "'.SF NS Mono'");
+    same("-apple-system, Georgia", system.0);
+    same("ui-monospace", system.1);
     let of = |font: &str| width(&format!("font-family='{font}'"));
     assert!((of("system-ui") - of("Helvetica")).abs() > 0.1);
 }

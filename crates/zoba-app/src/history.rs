@@ -32,6 +32,7 @@ use crate::{
     ui::{
         ask::{Question, ask},
         floats::{Floating, Floats, Leave, Place},
+        frame,
         seek::{Seek, Sought},
     },
 };
@@ -63,7 +64,12 @@ actions!(
 
 /// Lets its key work.
 pub fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("cmd-enter", GoBack, Some("History"))]);
+    const GO: &str = if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    };
+    cx.bind_keys([KeyBinding::new(GO, GoBack, Some("History"))]);
 }
 
 /// What somebody wants to do about a change.
@@ -127,7 +133,7 @@ impl Focusable for History {
 
 /// How big it is in this window.
 fn size(window: &Window) -> (f32, f32) {
-    let own = window.viewport_size();
+    let own = frame(window).size;
     let fit = |most: f32, there: f32| most.min(there - BESIDE).max(200.0);
     (
         fit(SIZE.0, f32::from(own.width)),

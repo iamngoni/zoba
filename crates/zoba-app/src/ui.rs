@@ -22,10 +22,12 @@ pub mod typist;
 use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
-    Bounds, Div, ElementId, InteractiveElement as _, ParentElement as _, Pixels, Stateful,
-    Styled as _,
+    Bounds, Div, ElementId, InteractiveElement as _, ParentElement as _, Pixels, Point, Stateful,
+    Styled as _, Window,
     base::{ObservedElement, TestSupportExt as _},
-    canvas, div,
+    canvas,
+    component::window_paddings,
+    div, point,
 };
 
 pub use self::icon::icon;
@@ -66,6 +68,18 @@ impl Spot {
             .absolute()
             .inset_0()
     }
+}
+
+/// Where Zoba is in its window. On Linux a window has its own shadow around that,
+/// and everywhere else there is nothing.
+#[must_use]
+pub fn frame(window: &Window) -> Bounds<Pixels> {
+    let around = window_paddings(window);
+    let whole = Bounds::new(Point::default(), window.viewport_size());
+    Bounds::from_corners(
+        whole.origin + point(around.left, around.top),
+        whole.bottom_right() - point(around.right, around.bottom),
+    )
 }
 
 /// A thin line across.

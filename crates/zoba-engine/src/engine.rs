@@ -27,7 +27,7 @@ use zoba_file::IdMaker;
 use crate::{
     Author, Clock, Design, EngineError, Event, Known, Made, Notice, Places, Trouble,
     design::{has_conflict, lock},
-    disk::Disk,
+    disk::{Disk, real},
     rooms,
     shelf::{digest, text},
     state::State,
@@ -213,7 +213,7 @@ impl Engine {
     ///
     /// Says why it can't be opened.
     pub fn open(&self, path: &Path, by: &Author) -> Result<Design, EngineError> {
-        let path = fs::canonicalize(path).map_err(|error| cannot_read(path, error))?;
+        let path = real(path).map_err(|error| cannot_read(path, error))?;
         let opening = lock(&self.0.opening);
         let design = self.0.open_at(&path)?;
         let is_new = design.hold(by.key());
@@ -442,9 +442,8 @@ impl Shared {
 
     /// Opens the design at a path. Whoever calls this has `opening`.
     fn open_at(self: &Arc<Self>, path: &Path) -> Result<Design, EngineError> {
-        let meta = fs::metadata(path).map_err(|error| cannot_read(path, error))?;
         let known = self.designs().into_iter();
-        if let Some(design) = known.into_iter().find(|design| design.is_at(path, &meta)) {
+        if let Some(design) = known.into_iter().find(|design| design.is_at(path)) {
             return Ok(design);
         }
         let (disk, bytes) = Disk::read(path).map_err(|error| cannot_read(path, error))?;
@@ -497,7 +496,7 @@ impl Shared {
         let mut missing = Vec::new();
         for library in doc.libraries() {
             let at = folder.join(&*library.file);
-            let opened = fs::canonicalize(&at)
+            let opened = real(&at)
                 .map_err(|error| cannot_read(&at, error))
                 .and_then(|at| self.open_at(&at));
             match opened {

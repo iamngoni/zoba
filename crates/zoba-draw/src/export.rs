@@ -12,7 +12,6 @@ use skia_safe::{
     AlphaType, Canvas, ColorSpace, ColorType, Image, ImageInfo,
     jpeg_encoder::{self, Downsample},
     surfaces,
-    webp_encoder::{self, Compression},
 };
 use thiserror::Error;
 use zoba_doc::{Node, Rect};
@@ -23,6 +22,7 @@ use crate::{
     num::{px, sk_color},
     png,
     scene::Artist,
+    webp,
 };
 
 /// The most pixels a side of a picture can have.
@@ -200,16 +200,7 @@ pub fn encode(image: &Image, format: Format) -> Result<Vec<u8>, CantExport> {
             )
         }
         Format::Webp(quality) => {
-            let options = webp_encoder::Options {
-                quality: f32::from(quality.min(100)),
-                compression: if quality >= 100 {
-                    Compression::Lossless
-                } else {
-                    Compression::Lossy
-                },
-                ..webp_encoder::Options::default()
-            };
-            (webp_encoder::encode_image(None, image, &options), "WebP")
+            return webp::write(image, quality.min(100)).ok_or(CantExport::Failed("WebP"));
         }
     };
     data.map(|data| data.as_bytes().to_vec())

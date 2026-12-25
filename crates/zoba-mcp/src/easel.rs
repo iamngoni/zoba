@@ -74,7 +74,7 @@ impl Default for Supplies {
     /// The web, and what is on this Mac.
     fn default() -> Self {
         let ways = || {
-            let shell = env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
+            let shell = env::var_os("SHELL").unwrap_or_else(connect::usual_shell);
             let path = connect::path_of_shell(&shell, TO_SAY);
             Ways::of_user(path.or_else(|| env::var_os("PATH")).unwrap_or_default())
         };

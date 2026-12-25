@@ -1,6 +1,6 @@
 //
 //  Zoba
-//  stage.rs
+//  main.rs
 //
 //  Created by Ngonidzashe Mangudya on 24/12/2026.
 //  Copyright (c) 2026 Codecraft Solutions.
@@ -19,6 +19,11 @@
     reason = "a tool for whoever works on Zoba"
 )]
 
+#[cfg_attr(target_os = "macos", path = "mac.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+mod system;
+
 use std::{
     env, fs,
     path::Path,
@@ -26,12 +31,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use objc2::rc::Retained;
-use objc2_metal::{MTLCreateSystemDefaultDevice, MTLDevice};
 use serde_json::json;
 use skia_safe::{
     ImageInfo,
-    gpu::{self, Budgeted, DirectContext, SurfaceOrigin, mtl},
+    gpu::{self, Budgeted, DirectContext, SurfaceOrigin},
 };
 use zoba_doc::{Document, Draft};
 use zoba_draw::{Format, encode};
@@ -125,16 +128,7 @@ fn main() {
         began.elapsed()
     );
 
-    let device = MTLCreateSystemDefaultDevice().unwrap();
-    let queue = device.newCommandQueue().unwrap();
-    // SAFETY: Both are alive until the end.
-    let backend = unsafe {
-        mtl::BackendContext::new(
-            Retained::as_ptr(&device).cast_mut().cast(),
-            Retained::as_ptr(&queue).cast_mut().cast(),
-        )
-    };
-    let mut gpu = gpu::direct_contexts::make_metal(&backend, None).unwrap();
+    let mut gpu = system::gpu();
     let info = ImageInfo::new_n32_premul(SIZE, skia_safe::ColorSpace::new_srgb());
     let surface = gpu::surfaces::render_target(
         &mut gpu,

@@ -189,7 +189,7 @@ fn the_wheel_moves_the_page_and_goes_closer_with_command(cx: &mut TestAppContext
         (after.y - before.y - 30.0).abs() < 1e-6,
         "{before:?} {after:?}"
     );
-    let closer = scroll(&mut table, 40.0, Modifiers::command());
+    let closer = scroll(&mut table, 40.0, crate::testing::COMMAND);
     assert!(closer.zoom > after.zoom);
     // What is under the pointer stays there.
     let under = |camera: zoba_view::Camera| camera.page((200.0, 150.0));
@@ -232,7 +232,9 @@ fn space_moves_the_page_with_the_mouse(cx: &mut TestAppContext) {
 fn arrows_move_what_is_selected_and_grow_it_with_command(cx: &mut TestAppContext) {
     let mut table = table(cx);
     table.click(150.0, 150.0);
-    table.cx.simulate_keystrokes("right shift-down cmd-right");
+    table
+        .cx
+        .simulate_keystrokes(&crate::testing::here("right shift-down cmd-right"));
     let card = table.keys("card0001");
     assert_eq!(
         (&card["x"], &card["y"], &card["w"]),
@@ -275,7 +277,7 @@ fn a_double_click_on_a_text_lets_one_write_in_it(cx: &mut TestAppContext) {
     assert!(table.hand(Hand::is_typing));
     assert!(table.canvas.read_with(table.cx, |own, _| own.is_typing()));
     // Letters are letters now, also those that take a tool.
-    table.cx.simulate_keystrokes("cmd-a");
+    table.cx.simulate_keystrokes(&crate::testing::here("cmd-a"));
     table.cx.simulate_input("river");
     table.cx.simulate_keystrokes("left backspace enter");
     assert_eq!(table.hand(|hand| hand.tool().clone()), Tool::Move);
@@ -288,7 +290,7 @@ fn a_double_click_on_a_text_lets_one_write_in_it(cx: &mut TestAppContext) {
 fn input_methods_can_write_too(cx: &mut TestAppContext) {
     let mut table = table(cx);
     table.double_click(120.0, 325.0);
-    table.cx.simulate_keystrokes("cmd-a");
+    table.cx.simulate_keystrokes(&crate::testing::here("cmd-a"));
     let canvas = table.canvas.clone();
     canvas.update_in(table.cx, |canvas, window, cx| {
         canvas.replace_and_mark_text_in_range(None, "né", Some(2..2), window, cx);

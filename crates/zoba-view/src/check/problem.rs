@@ -10,7 +10,7 @@
 
 use std::{fmt, sync::Arc};
 
-use zoba_doc::{Node, TroubleKind};
+use zoba_doc::{HERE, Node, TroubleKind};
 use zoba_draw::ShaderError;
 use zoba_file::{AssetId, Color, Name, Pack, Path};
 use zoba_script::ScriptError;
@@ -369,7 +369,7 @@ impl fmt::Display for Problem {
             }
             Self::Font(name) => write!(
                 f,
-                "the font \"{name}\" isn't on this Mac or among Google's, so another is used"
+                "the font \"{name}\" isn't on {HERE} or among Google's, so another is used"
             ),
             Self::NoSize { w, h, is_squeezed } => {
                 write!(
