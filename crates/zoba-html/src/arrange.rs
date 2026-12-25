@@ -863,11 +863,14 @@ fn aligned(
     let told = other.sides(hint.padding);
     // Space that nothing reaches into counts, unless something does. So does
     // what is left beside things that fill all the room they are given, or in
-    // something that is only as large as what is in it.
+    // something that is only as large as what is in it. There, a hair more can
+    // be because of how the letters of a line stand.
     let is_filled = axis == Axis::Down && kids.iter().any(fills);
     let is_tight = other.side(hint) == Side::Hug && hint.least.is_none();
+    let is_long = kids.iter().any(|kid| lines(kid) > LONG);
     let side = |own: f64, told: f64| {
-        if is_filled || is_tight || own < told - NEAR {
+        let is_more = is_tight && own > told + if is_long { 0.0 } else { NEAR * 2.0 };
+        if is_filled || is_more || own < told - NEAR {
             own.max(0.0)
         } else {
             told
@@ -876,7 +879,6 @@ fn aligned(
     let space = (side(first, told.0), side(last, told.1));
     let (from, to) = (start + space.0, end - space.1);
     let place = |kid: &Layer| (other.start(&kid.rect) - from, to - other.end(&kid.rect));
-    let is_long = kids.iter().any(|kid| lines(kid) > LONG);
     let kids: Vec<Layer> = kids
         .into_iter()
         .map(|kid| {
