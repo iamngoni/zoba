@@ -127,8 +127,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      # Two Zobas have to be from the same hand. This one is made up, and only
-      # this machine trusts it.
+      # Two Zobas have to be from the same hand. This one is made up, and nobody
+      # trusts it, which signing doesn't mind.
       - name: Certificate
         run: |
           cd "$RUNNER_TEMP"
@@ -144,9 +144,7 @@ jobs:
           security import cert.p12 -k "$keychain" -P trial -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k trial "$keychain" >/dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
-          sudo security authorizationdb write com.apple.trust-settings.admin allow
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
-          security find-identity -v -p codesigning
+          security find-identity -p codesigning
           echo "ZOBA_SIGN_IDENTITY=Zoba Trial" >>"$GITHUB_ENV"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2

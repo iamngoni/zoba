@@ -34,6 +34,13 @@ fn what_openssl_signs_counts() {
     assert_eq!(keys.0.len(), 1);
     assert!(keys.signed(LIST.as_bytes(), SIGNATURE));
     assert!(!keys.signed(LIST.trim_end().as_bytes(), SIGNATURE));
+    // `openssl base64` and `base64` break it after 64 and 76 letters.
+    for width in [64, 76] {
+        let (line, rest) = SIGNATURE.split_at(width);
+        assert!(keys.signed(LIST.as_bytes(), &format!("{line}\n{rest}")));
+        assert!(keys.signed(LIST.as_bytes(), &format!("{line}\r\n{rest}")));
+        assert!(!keys.signed(LIST.as_bytes(), line));
+    }
 }
 
 #[test]

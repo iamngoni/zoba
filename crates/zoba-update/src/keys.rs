@@ -28,8 +28,7 @@ impl Keys {
         let blocks = text.split(BEGIN).skip(1);
         let keys = blocks.filter_map(|block| {
             let (key, _) = block.split_once(END)?;
-            let key: String = key.split_whitespace().collect();
-            BASE64.decode(key).ok()
+            unpack(key)
         });
         Self(keys.collect())
     }
@@ -43,7 +42,7 @@ impl Keys {
     /// Whether one of them signed exactly this. The signature is Ed25519's, in
     /// Base64.
     pub(crate) fn signed(&self, words: &[u8], signature: &str) -> bool {
-        let Ok(signature) = BASE64.decode(signature.trim()) else {
+        let Some(signature) = unpack(signature) else {
             return false;
         };
         self.0.iter().any(|key| {
@@ -51,6 +50,12 @@ impl Keys {
             key.verify(words, &signature).is_ok()
         })
     }
+}
+
+/// What is in Base64, which most programs break over several lines.
+fn unpack(text: &str) -> Option<Vec<u8>> {
+    let text: String = text.split_whitespace().collect();
+    BASE64.decode(text).ok()
 }
 
 #[cfg(test)]

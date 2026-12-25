@@ -310,7 +310,7 @@ jobs:
             -in dist/SHA256SUMS -out "$RUNNER_TEMP/signature"
           openssl pkeyutl -verify -rawin -pubin -inkey crates/zoba-update/keys/releases.pem \
             -in dist/SHA256SUMS -sigfile "$RUNNER_TEMP/signature"
-          base64 "$RUNNER_TEMP/signature" >dist/SHA256SUMS.sig
+          base64 --wrap=0 "$RUNNER_TEMP/signature" >dist/SHA256SUMS.sig
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
