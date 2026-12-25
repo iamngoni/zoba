@@ -14,7 +14,7 @@ use zoba_doc::css;
 use zoba_file::Color;
 
 /// The styles that are asked for, in order.
-pub(crate) const NAMES: [&str; 109] = [
+pub(crate) const NAMES: [&str; 111] = [
     "-webkit-line-clamp",
     "-webkit-text-fill-color",
     "-webkit-text-stroke-color",
@@ -54,6 +54,8 @@ pub(crate) const NAMES: [&str; 109] = [
     "color",
     "column-count",
     "column-gap",
+    "column-span",
+    "column-width",
     "content",
     "direction",
     "display",

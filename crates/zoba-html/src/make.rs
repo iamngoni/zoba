@@ -8,12 +8,15 @@
 
 //! Turns the elements of a page into pieces, each with its look and its place.
 
+mod corners;
 mod cuts;
+mod edges;
 mod heavy;
 mod icons;
 mod look;
 mod paint;
 mod pictures;
+mod room;
 mod spread;
 mod tone;
 mod words;
@@ -22,7 +25,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use serde_json::Value as Json;
 use zoba_doc::{Rect, css};
-use zoba_file::Asset;
+use zoba_file::{Asset, Color};
 use zoba_view::Studio;
 
 use crate::{
@@ -90,6 +93,8 @@ pub(crate) struct Maker<'a> {
     shots: usize,
     /// The paints that letters let through, with the box those are for.
     under: Vec<(Vec<Json>, Rect)>,
+    /// What lines go around, of everything that they stand in.
+    rooms: Vec<room::Room>,
 }
 
 fn look_of(style: &Style) -> Look {
@@ -98,14 +103,29 @@ fn look_of(style: &Style) -> Look {
 
 impl<'a> Maker<'a> {
     pub fn new(reading: &'a Reading<'a>, studio: &'a Studio) -> Self {
-        let mut looks: HashMap<Look, i64> = HashMap::new();
+        let mut texts = Vec::new();
         reading.root.walk(&mut |own| {
-            for kid in &own.kids {
-                if let Kid::Text(text) = kid {
-                    looks.entry(look_of(&text.style)).or_insert(text.node);
-                }
-            }
+            let own = own.kids.iter().filter_map(|kid| match kid {
+                Kid::Text(own) => Some(own),
+                Kid::Element(_) => None,
+            });
+            texts.extend(own);
         });
+        // The text of each look with the most letters tells its font. A sign
+        // alone often comes from another one.
+        let mut looks: HashMap<Look, (usize, i64)> = HashMap::new();
+        for text in &texts {
+            let count = spread::usual(text);
+            let own = looks.entry(look_of(&text.style));
+            let own = own.or_insert((count, text.node));
+            if count > own.0 {
+                *own = (count, text.node);
+            }
+        }
+        let looks: HashMap<Look, i64> = looks
+            .into_iter()
+            .map(|(look, (_, node))| (look, node))
+            .collect();
         let mut nodes: Vec<i64> = looks.values().copied().collect();
         nodes.sort_unstable();
         nodes.dedup();
@@ -129,15 +149,8 @@ impl<'a> Maker<'a> {
             notes: BTreeSet::new(),
             shots: 0,
             under: Vec::new(),
+            rooms: Vec::new(),
         };
-        let mut texts = Vec::new();
-        reading.root.walk(&mut |own| {
-            let own = own.kids.iter().filter_map(|kid| match kid {
-                Kid::Text(own) => Some(own),
-                Kid::Element(_) => None,
-            });
-            texts.extend(own);
-        });
         own.weigh(&texts);
         own.measure(&texts);
         own
@@ -190,10 +203,15 @@ impl<'a> Maker<'a> {
         } else {
             self.fade(style, &mut piece);
         }
+        let (mut oval, over) = (ground.oval.take(), ground.over.take());
         let lettered = icons::lettered(own).filter(|_| is_seen);
         let is_stencil = is_seen && self.stencil(own, lens, &mut piece);
         // A picture of it is without what its clip and masks hide already.
         let is_cut = own.extra.shot || is_stencil;
+        if is_cut || lettered.is_some() {
+            oval = None;
+        }
+        let mut under = Vec::new();
         let made = if is_stencil {
             true
         } else if own.extra.shot {
@@ -225,10 +243,15 @@ impl<'a> Maker<'a> {
                 self.under.push((ground.letters, own.rect));
             }
             let mut kids = ground.parts;
-            kids.extend(self.content(own, lens));
+            let (own, flow) = self.held(own, holder, lens);
+            kids.extend(own);
+            if let Some(flow) = flow {
+                piece.hint.flow = flow;
+            }
             if has_letters {
                 self.under.pop();
             }
+            (under, kids) = apart(kids, &piece);
             if !kids.is_empty() {
                 piece.what = What::Holds(kids);
             }
@@ -237,6 +260,10 @@ impl<'a> Maker<'a> {
         if !made {
             return Vec::new();
         }
+        if let Some(corners) = oval {
+            corners::ovaled(own, &corners, lens, &mut piece);
+        }
+        let beside = over.and_then(|over| put_over(&mut piece, over));
         if !is_cut {
             let Some(own) = self.cut(own, lens, piece, turn.is_some()) else {
                 return Vec::new();
@@ -254,7 +281,38 @@ impl<'a> Maker<'a> {
                 piece.set("flip", flip);
             }
         }
-        vec![piece]
+        under.push(piece);
+        under.extend(beside);
+        under
+    }
+
+    /// What is in an element, and how it follows each other where the styles
+    /// of that aren't all there is to it.
+    fn held(
+        &mut self,
+        own: &Element,
+        holder: Option<&Element>,
+        lens: Lens,
+    ) -> (Vec<Piece>, Option<Flow>) {
+        let Some(room) = room::Room::of(own, holder) else {
+            return (self.content(own, lens), None);
+        };
+        self.rooms.push(room);
+        let pieces = self.content(own, lens);
+        match self.rooms.pop() {
+            Some(room) => room.columned(pieces, own, lens),
+            None => (pieces, None),
+        }
+    }
+
+    /// An element that lines go around.
+    fn float(&mut self, own: &Element) {
+        if let Some(room) = self.rooms.last_mut()
+            && !own.style.is("float", "none")
+            && !own.style.is_free()
+        {
+            room.float(own);
+        }
     }
 
     /// What is in an element, in order.
@@ -283,6 +341,7 @@ impl<'a> Maker<'a> {
                     }
                     let is_apart = kid.style.is_free() || !kid.style.is("float", "none");
                     if is_apart {
+                        self.float(kid);
                         pieces.extend(self.element(kid, Some(own), lens));
                         continue;
                     }
@@ -300,10 +359,63 @@ impl<'a> Maker<'a> {
         }
         pieces.extend(self.inline(own, &line, lens, !is_spread));
         match marker {
-            Some(marker) => vec![marked(marker, pieces, lens.rect(&own.rect))],
+            Some(marker) => {
+                let (mut under, pieces) = lower(pieces, own.paint);
+                under.push(marked(marker, pieces, lens.rect(&own.rect)));
+                under
+            }
             None => pieces,
         }
     }
+}
+
+/// Puts something over everything in a piece. Gives it back when it has to
+/// stand beside that, which would cut it off or can't hold anything.
+fn put_over(piece: &mut Piece, mut over: Piece) -> Option<Piece> {
+    fn last(own: &Piece) -> i64 {
+        own.kids().iter().map(last).fold(own.paint, i64::max)
+    }
+    over.paint = last(piece) + 1;
+    match &mut piece.what {
+        What::Holds(kids) if !piece.clips => kids.push(over),
+        What::Box if !piece.clips => piece.what = What::Holds(vec![over]),
+        _ => return Some(over),
+    }
+    None
+}
+
+/// What is painted before something, and the rest.
+fn lower(pieces: Vec<Piece>, paint: i64) -> (Vec<Piece>, Vec<Piece>) {
+    pieces.into_iter().partition(|own| own.paint < paint)
+}
+
+/// Takes out what is painted before the box that it is in: it lies under that,
+/// where one can see it at all.
+fn apart(kids: Vec<Piece>, own: &Piece) -> (Vec<Piece>, Vec<Piece>) {
+    let shows = |key: &str| own.keys.contains_key(key);
+    if !["fill", "stroke", "effects"].into_iter().any(shows) {
+        return (Vec::new(), kids);
+    }
+    let (under, mut kids) = lower(kids, own.paint);
+    let is_solid = own.keys.get("fill").and_then(Json::as_str);
+    let is_solid = is_solid.and_then(|own| own.parse::<Color>().ok());
+    let is_solid = is_solid.is_some_and(|own| own.a == u8::MAX);
+    let is_inside = |kid: &Piece| own.rect.union(&kid.reach()) == own.rect;
+    let mut out = Vec::new();
+    for (at, mut kid) in under.into_iter().enumerate() {
+        if own.clips && !is_inside(&kid) {
+            // What this hides of it, it would hide no longer.
+            if !is_solid {
+                kids.insert(at.min(kids.len()), kid);
+            }
+            continue;
+        }
+        kid.is_free = true;
+        (kid.hint.w, kid.hint.h) = (Side::Is, Side::Is);
+        kid.hint.ends = (false, false);
+        out.push(kid);
+    }
+    (out, kids)
 }
 
 /// The sign of a list's item beside what is in it.
@@ -313,6 +425,7 @@ fn marked(marker: Piece, mut pieces: Vec<Piece>, rect: Rect) -> Piece {
     } else {
         Piece {
             rect,
+            paint: marker.paint,
             hint: Hint {
                 w: Side::Fill,
                 ..Hint::default()

@@ -19,6 +19,7 @@ use zoba_web::{Area, CantBrowse, Page};
 use crate::{
     CantRead,
     fonts::Face,
+    order,
     style::NAMES,
     tree::{self, Element, Extra, Text},
 };
@@ -103,7 +104,8 @@ impl<'a> Reading<'a> {
             json!({"computedStyles": NAMES.as_slice(), "includePaintOrder": true}),
         )?;
         let extras = std::mem::take(&mut about.extras);
-        let root = tree::read(seen, extras).ok_or(CantRead::Odd)?;
+        let mut root = tree::read(seen, extras).ok_or(CantRead::Odd)?;
+        order::sort(&mut root);
         std::mem::forget(restore);
         Ok(Self { page, root, about })
     }

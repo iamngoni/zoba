@@ -305,12 +305,12 @@ pub(crate) fn flat(mut page: Piece) -> Piece {
         return page;
     };
     let mut parts = Vec::with_capacity(kids.len());
+    let is_wide = |own: &Piece| !own.is_free && (own.rect.w - page.rect.w).abs() <= NEAR;
     for kid in kids {
         let is_between = kid.is_bare()
-            && !kid.is_free
-            && (kid.rect.w - page.rect.w).abs() <= NEAR
+            && is_wide(&kid)
             && matches!(kid.hint.flow, Flow::Block | Flow::Column { .. })
-            && kid.kids().iter().all(|own| !own.is_free);
+            && kid.kids().iter().all(is_wide);
         if is_between && let What::Holds(own) = flat(kid.clone()).what {
             parts.extend(own);
         } else {

@@ -15,45 +15,30 @@ use zoba_doc::{
 };
 use zoba_file::Color;
 
-use super::{Lens, Maker, paint};
+use super::{Lens, Maker, corners::Corners, edges::Edges, paint};
 use crate::{
-    piece::{Piece, number},
+    piece::{Hint, Name, Piece, Side, What, number},
     style::Style,
     tree::Element,
 };
 
-/// A radius that no box is large enough for, which makes its ends round
-/// whatever becomes of it.
-pub(super) const ROUND: f64 = 999.0;
-
-/// The corners of a box, in the order layers have them.
-pub(super) fn radius(style: &Style, rect: &Rect, scale: f64) -> Option<Json> {
-    let corner = |name: &str| {
-        let own = style.get(&format!("border-{name}-radius"));
-        let mut sides = css::split(own, ' ').into_iter();
-        let across = sides.next().and_then(Along::read).unwrap_or_default();
-        let down = sides.next().and_then(Along::read).unwrap_or(across);
-        // Layers have round corners only, so an oval one is as round as its
-        // shorter side.
-        let radius = across.pixels(rect.w).min(down.pixels(rect.h));
-        let half = rect.w.min(rect.h) / 2.0;
-        if radius >= half - 0.01 && half > 0.0 && radius > 0.0 {
-            ROUND
-        } else {
-            radius * scale
-        }
+/// A layer for a part of how an element looks, which stands where it is.
+pub(super) fn layer(own: &Element, kind: &str, name: &str, rect: Rect) -> Piece {
+    let mut part = Piece {
+        what: What::Layer,
+        rect,
+        name: Name::new(name, 1),
+        paint: own.paint,
+        is_free: true,
+        hint: Hint {
+            w: Side::Is,
+            h: Side::Is,
+            ..Hint::default()
+        },
+        ..Piece::default()
     };
-    let corners = ["top-left", "top-right", "bottom-right", "bottom-left"].map(corner);
-    if corners.iter().all(|own| *own < 0.05) {
-        return None;
-    }
-    let is_one = corners.iter().all(|own| (own - corners[0]).abs() < 0.05);
-    if is_one {
-        return Some(number(corners[0]));
-    }
-    // Corners of their own can't be rounder than there is room for.
-    let most = rect.w.min(rect.h) * scale / 2.0;
-    Some(json!(corners.map(|own| number(own.min(most)))))
+    part.set("type", kind);
+    part
 }
 
 /// The functions of a filter, each with what is in its brackets.
@@ -113,26 +98,31 @@ impl Maker<'_> {
     pub(super) fn dress(&mut self, own: &Element, lens: Lens, piece: &mut Piece) -> paint::Ground {
         let style = &own.style;
         let scale = lens.scale;
+        let corners = Corners::of(style, &own.rect);
         let mut ground = self.ground(own, lens);
-        let mut borders = paint::border(own, ground.border.take(), lens);
+        let shows = ground.border.take();
+        let has_picture = paint::address(style.get("border-image-source")).is_some();
+        let picture = has_picture.then(|| self.shot(own, true)).flatten();
+        let mut edges = if let Some((paint, _)) = picture {
+            // It shows what is under the border as well.
+            (ground.fills, ground.parts) = (vec![paint], Vec::new());
+            Edges::default()
+        } else {
+            self.edges(own, shows, &corners, lens)
+        };
         let mut effects = Vec::new();
+        let mut is_cast = false;
         for one in css::shadows(style.get("box-shadow")).unwrap_or_default() {
             let Some(one) = shadow(one, scale) else {
                 continue;
             };
             match ring(&one) {
                 // The first in CSS lies on top, and here it is the last.
-                Some(ring) => borders.push(ring),
-                None => effects.push(one),
-            }
-        }
-        if style.is("outline-style", "solid") && style.number("outline-width") > 0.0 {
-            let color = style.color("outline-color").filter(|own| own.a > 0);
-            let is_beside = style.number("outline-offset").abs() < 1.0;
-            if let Some(color) = color.filter(|_| is_beside) {
-                let width = number(style.number("outline-width") * scale);
-                borders
-                    .push(json!({"paint": color.to_string(), "width": width, "align": "outside"}));
+                Some(ring) => edges.strokes.push(ring),
+                None => {
+                    is_cast |= one["inner"] != true;
+                    effects.push(one);
+                }
             }
         }
         self.filters(style, scale, &mut effects);
@@ -143,9 +133,13 @@ impl Maker<'_> {
                 effects.push(json!({"effect": "backdrop-blur", "radius": number(radius * scale)}));
             }
         }
+        if is_cast && ground.fills.is_empty() {
+            // The box casts it, and not what is in it.
+            ground.fills.push(json!(Color::CLEAR.to_string()));
+        }
         for (key, mut all) in [
             ("fill", std::mem::take(&mut ground.fills)),
-            ("stroke", borders),
+            ("stroke", edges.strokes),
             ("effects", effects),
         ] {
             if all.len() == 1 && key != "effects" {
@@ -154,16 +148,16 @@ impl Maker<'_> {
                 piece.set(key, all);
             }
         }
-        let has_look = !piece.keys.is_empty();
-        if (has_look || style.clips())
-            && let Some(radius) = radius(style, &own.rect, scale)
-        {
-            piece.set("radius", radius);
-        }
         piece.clips = style.clips();
-        if !has_look && !piece.clips {
-            piece.keys.shift_remove("radius");
+        if !piece.keys.is_empty() || piece.clips {
+            if corners.is_oval() {
+                ground.oval = Some(corners);
+            } else if let Some(radius) = corners.json(&own.rect, scale) {
+                piece.set("radius", radius);
+            }
         }
+        ground.parts.extend(edges.parts);
+        ground.over = edges.over;
         self.fade(style, piece);
         ground
     }

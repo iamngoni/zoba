@@ -65,6 +65,13 @@ const fn is_usual(own: char) -> bool {
     matches!(own, ' '..='\u{24F}' | '\u{2010}'..='\u{2027}' | '\u{20AC}' | '\u{2122}')
 }
 
+/// How many letters of a text are in the font it should be in.
+pub(super) fn usual(text: &Text) -> usize {
+    let own = char::decode_utf16(text.shown.iter().copied()).flatten();
+    own.filter(|own| is_usual(*own) && !own.is_whitespace())
+        .count()
+}
+
 /// Words in the same look.
 #[derive(Debug, Default)]
 struct Look {

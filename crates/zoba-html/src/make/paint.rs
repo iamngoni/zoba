@@ -17,9 +17,11 @@ use zoba_doc::{
 };
 use zoba_file::{Asset, Color};
 
-use super::{Lens, Maker};
+use super::{Lens, Maker, corners::Corners, look::layer};
 use crate::{
-    piece::{Name, Piece, What, number},
+    order::ROOM,
+    piece::{Piece, number},
+    style::SIDES,
     tree::Element,
 };
 
@@ -37,6 +39,69 @@ pub(crate) struct Ground {
     pub letters: Vec<Json>,
     /// What its border shows, where that isn't a colour.
     pub border: Option<Json>,
+    /// Its corners, where they aren't round.
+    pub oval: Option<Corners>,
+    /// What lies over its content.
+    pub over: Option<Piece>,
+}
+
+impl Ground {
+    /// Adds a picture that only covers a part of the box.
+    fn put(&mut self, own: &Element, paint: Json, rect: Rect) {
+        let mut part = layer(own, "rect", "Background", rect);
+        // Later ones lie on top, and borders over all of them.
+        let count = i64::try_from(self.parts.len()).unwrap_or(0);
+        part.paint += (count + 1).min(ROOM / 2 - 1);
+        part.set("fill", paint);
+        self.parts.push(part);
+    }
+
+    /// Makes the paints of a box a layer of their own, where they end before
+    /// its edge and one can see that: under a border that lets them through,
+    /// or where the padding begins.
+    fn inset(&mut self, own: &Element, clip: &str, lens: Lens) {
+        let style = &own.style;
+        let (borders, padding) = (style.borders(), style.padding());
+        let is_open = SIDES.iter().zip(borders).any(|(side, width)| {
+            let color = style.color(&format!("border-{side}-color"));
+            let is_whole = style.is(&format!("border-{side}-style"), "solid");
+            width > 0.0 && !(is_whole && color.is_some_and(|own| own.a == u8::MAX))
+        });
+        let by: [f64; 4] = match clip {
+            "padding-box" if is_open => borders,
+            "content-box" => std::array::from_fn(|at| borders[at] + padding[at]),
+            _ => return,
+        };
+        let is_plain = |own: &Json| own.is_string() || own.get("stops").is_some();
+        let is_all = by.iter().all(|own| *own <= 0.0);
+        if is_all || self.fills.is_empty() || !self.fills.iter().all(is_plain) {
+            return;
+        }
+        let rect = Rect::new(
+            own.rect.x + by[3],
+            own.rect.y + by[0],
+            (own.rect.w - by[1] - by[3]).max(0.0),
+            (own.rect.h - by[0] - by[2]).max(0.0),
+        );
+        let place = shares(&own.rect, &rect);
+        let fills = std::mem::take(&mut self.fills);
+        let refitted = |own: Json| {
+            if own.is_object() {
+                refit(own, &place)
+            } else {
+                own
+            }
+        };
+        let fills: Vec<Json> = fills.into_iter().map(refitted).collect();
+        let mut part = layer(own, "rect", "Background", lens.rect(&rect));
+        part.set("fill", fills);
+        let least = by.into_iter().fold(f64::MAX, f64::min);
+        let corners = Corners::of(style, &own.rect).grown(-least);
+        let radius = corners.json(&rect, lens.scale);
+        part.keys
+            .extend(radius.map(|own| ("radius".to_owned(), own)));
+        self.parts.insert(0, part);
+    }
 }
 
 /// One of the pictures or gradients of a background.
@@ -245,21 +310,6 @@ fn tile(paint: &Json, (w, h): (f64, f64)) -> Option<String> {
     ))
 }
 
-/// A background that isn't as large as its box.
-fn background(own: &Element, paint: Json, rect: Rect) -> Piece {
-    let mut part = Piece {
-        what: What::Layer,
-        rect,
-        name: Name::new("Background", 1),
-        paint: own.paint,
-        is_free: true,
-        ..Piece::default()
-    };
-    part.set("type", "rect");
-    part.set("fill", paint);
-    part
-}
-
 impl Maker<'_> {
     /// What is under the content of an element that is `rect` large on the
     /// page.
@@ -294,7 +344,7 @@ impl Maker<'_> {
             && nth(&clips, count - 1) == "border-box"
             && nth(&clips, count - 2) == "padding-box"
             && style.borders().iter().any(|own| *own > 0.0)
-            && crate::style::SIDES.iter().all(|side| is_clear(side));
+            && SIDES.iter().all(|side| is_clear(side));
         for at in (0..count).rev() {
             if is_ring && at == count - 1 {
                 ground.border = css::gradient(images[at], (own.rect.w, own.rect.h));
@@ -320,6 +370,9 @@ impl Maker<'_> {
                     }
                 }
             }
+        }
+        if ground.border.is_none() {
+            ground.inset(own, last, lens);
         }
         ground
     }
@@ -424,7 +477,7 @@ impl Maker<'_> {
                 }
                 None => refit(paint, &inside),
             };
-            ground.parts.push(background(own, paint, lens.rect(&seen)));
+            ground.put(own, paint, lens.rect(&seen));
             return;
         }
         // One that repeats only one way is a strip across the box.
@@ -445,7 +498,7 @@ impl Maker<'_> {
             // What nothing else can be becomes a picture of the whole box.
             match self.shot(own, true) {
                 Some((paint, part)) if part == own.rect => ground.fills.push(paint),
-                Some((paint, part)) => ground.parts.push(background(own, paint, lens.rect(&part))),
+                Some((paint, part)) => ground.put(own, paint, lens.rect(&part)),
                 None => {}
             }
             return;
@@ -453,7 +506,7 @@ impl Maker<'_> {
         if across && down {
             ground.fills.push(paint);
         } else if strip.w >= 0.5 && strip.h >= 0.5 {
-            ground.parts.push(background(own, paint, lens.rect(&strip)));
+            ground.put(own, paint, lens.rect(&strip));
         }
     }
 
@@ -491,56 +544,6 @@ impl Maker<'_> {
         tile.size = Some((side(size.0), side(size.1)));
         Some(tiled(&self.keep(tile)))
     }
-}
-
-/// The border of an element, which may show something else than a colour.
-pub(super) fn border(own: &Element, shows: Option<Json>, lens: Lens) -> Vec<Json> {
-    let style = &own.style;
-    let widths = style.borders().map(|own| own * lens.scale);
-    if widths.iter().all(|own| *own <= 0.0) {
-        return Vec::new();
-    }
-    let image = style.get("border-image-source");
-    let shows = shows.or_else(|| css::gradient(image, (own.rect.w, own.rect.h)));
-    if let Some(paint) = shows {
-        return vec![json!({"paint": paint, "width": wide(widths)})];
-    }
-    let sides = crate::style::SIDES;
-    let mut borders: Vec<(Color, String, [f64; 4])> = Vec::new();
-    for (at, side) in sides.iter().enumerate() {
-        let color = style.color(&format!("border-{side}-color"));
-        let Some(color) = color.filter(|own| own.a > 0 && widths[at] > 0.0) else {
-            continue;
-        };
-        let kind = style.get(&format!("border-{side}-style")).to_owned();
-        let same = borders
-            .iter_mut()
-            .find(|(own, one, _)| *own == color && *one == kind);
-        if let Some((_, _, all)) = same {
-            all[at] = widths[at];
-        } else {
-            let mut all = [0.0; 4];
-            all[at] = widths[at];
-            borders.push((color, kind, all));
-        }
-    }
-    let one = |(color, kind, widths): (Color, String, [f64; 4])| {
-        let most = widths.into_iter().fold(0.0, f64::max);
-        let mut border = json!({"paint": color.to_string(), "width": wide(widths)});
-        match kind.as_str() {
-            "dashed" => {
-                let dash = if most < 3.0 { most * 3.0 } else { most * 2.0 };
-                border["dash"] = json!([number(dash), number(dash)]);
-            }
-            "dotted" => {
-                border["dash"] = json!([0.1, number(most * 2.0)]);
-                border["cap"] = json!("round");
-            }
-            _ => {}
-        }
-        border
-    };
-    borders.into_iter().map(one).collect()
 }
 
 /// The widths of a border, as one number where they are the same.

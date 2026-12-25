@@ -257,6 +257,7 @@ pub(crate) fn again(own: &mut Layer) {
 /// The layout of what is in a box, with the layers in their order. Those with
 /// places of their own stand between the others where they are painted.
 fn planned(kids: Vec<Layer>, rect: &Rect, hint: &Hint) -> (Plan, Vec<Layer>) {
+    let kids = loosened(kids);
     let (mut free, mut flow): (Vec<_>, Vec<_>) = kids.into_iter().partition(|kid| kid.is_free);
     let over = crossings(&flow);
     for (at, kid) in flow.iter_mut().enumerate() {
@@ -285,6 +286,40 @@ fn planned(kids: Vec<Layer>, rect: &Rect, hint: &Hint) -> (Plan, Vec<Layer>) {
         kids.insert(at, one);
     }
     (plan, kids)
+}
+
+/// Boxes that nobody sees give way to what is in them, where only their empty
+/// room lies over others. A paragraph beside a picture that floats is as wide
+/// as if there was none.
+fn loosened(kids: Vec<Layer>) -> Vec<Layer> {
+    let is_loose = |own: &Layer| {
+        let is_bare = own.keys.is_empty() && !own.clips && own.plan.is_some();
+        is_bare && !own.is_free && own.kids.len() > 1
+    };
+    let gives_way = |at: usize| {
+        let own = &kids[at];
+        let mut others = kids.iter().enumerate();
+        let mut over = others
+            .by_ref()
+            .filter(|(nth, other)| *nth != at && !other.is_free)
+            .filter(|(_, other)| common(&own.rect, &other.rect).is_some())
+            .peekable();
+        let is_clear = |other: &Layer| {
+            let mut inner = own.kids.iter().filter_map(reach);
+            inner.all(|kid| common(&kid, &other.rect).is_none())
+        };
+        is_loose(own) && over.peek().is_some() && over.all(|(_, other)| is_clear(other))
+    };
+    let ways: Vec<bool> = (0..kids.len()).map(gives_way).collect();
+    let mut all = Vec::with_capacity(kids.len());
+    for (own, gives_way) in kids.into_iter().zip(ways) {
+        if gives_way {
+            all.extend(own.kids);
+        } else {
+            all.push(own);
+        }
+    }
+    all
 }
 
 /// Where both of two boxes are, if one can see that they lie over each other.
@@ -805,6 +840,18 @@ fn aligned(
             }
     };
     let count = |align: Align| kids.iter().filter(|kid| fits(kid, align)).count();
+    // How far from their places all of them would be together.
+    let away = |align: Align| -> f64 {
+        let own = kids.iter().map(|kid| {
+            let (before, after) = place(kid);
+            match align {
+                Align::Start => before.abs(),
+                Align::End => after.abs(),
+                _ => (before - after).abs() / 2.0,
+            }
+        });
+        own.sum()
+    };
     let mut order = [Align::Start, Align::Center, Align::End];
     if let Some(at) = order.iter().position(|own| Some(*own) == hint.align) {
         order[..=at].rotate_right(1);
@@ -814,7 +861,8 @@ fn aligned(
     }
     let mut best = order[0];
     for align in order {
-        if count(align) > count(best) {
+        let is_closer = count(align) == count(best) && away(align) + NEAR / 2.0 < away(best);
+        if count(align) > count(best) || is_closer {
             best = align;
         }
     }

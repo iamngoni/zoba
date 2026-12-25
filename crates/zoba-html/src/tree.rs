@@ -88,6 +88,8 @@ pub(crate) struct Extra {
     /// Only a picture can show what it looks like.
     pub shot: bool,
     pub value: Option<Value>,
+    /// Where each line of its texts is, for those in columns.
+    lines: Vec<Vec<[f64; 4]>>,
     /// Where something that is put into a custom element is shown.
     slot: Option<usize>,
     /// The element whose words are shown in this slot.
@@ -350,16 +352,24 @@ impl Reader {
             .by_ref()
             .filter(|kid| self.own.nodes.node_type[**kid] == 3);
         let nth = texts.take_while(|kid| **kid != node).count();
+        let place = self.numbers[parent].map(|number| (number, nth));
+        let mut slices = slices.clone();
+        let lines = place.and_then(|(number, nth)| self.extras.get(number)?.lines.get(nth));
+        if let Some(lines) = lines.filter(|own| own.len() == slices.len()) {
+            for (slice, line) in slices.iter_mut().zip(lines) {
+                slice.rect = rect(*line);
+            }
+        }
         Some(Text {
             node: self.own.nodes.backend_node_id[parent],
-            place: self.numbers[parent].map(|number| (number, nth)),
+            place,
             written: if written.len() == shown.len() {
                 written
             } else {
                 shown.clone()
             },
             shown,
-            slices: slices.clone(),
+            slices,
             is_apart: self.has_space.take(),
             style: self.style(layout),
             paint: self.paint(layout),

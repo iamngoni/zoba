@@ -137,7 +137,11 @@ fn flowing(kid: &Layer, axis: Axis, around: &Around<'_>) -> Size {
     let own = axis.size(&kid.rect);
     // Words with more room than they need have it because of something else.
     let is_roomy = kid.words.is_some() && natural(kid, axis) < own - NEAR;
-    let hug = if can_hug && !is_roomy { Size::Hug } else { Size::Is };
+    let hug = if can_hug && !is_roomy {
+        Size::Hug
+    } else {
+        Size::Is
+    };
     if matches!(around.plan.way, Way::Grid(_)) {
         return match (axis, told) {
             (Axis::Across, Side::Fill) => Size::Fill,
@@ -255,7 +259,10 @@ pub(crate) fn natural(own: &Layer, axis: Axis) -> f64 {
         if axis.side(&own.hint) != Side::Fill || plan.way != Way::Free {
             return size;
         }
-        let ends = own.kids.iter().map(|kid| axis.end(&kid.rect) - axis.start(&own.rect));
+        let ends = own
+            .kids
+            .iter()
+            .map(|kid| axis.end(&kid.rect) - axis.start(&own.rect));
         return ends.fold(0.0, f64::max).min(size);
     }
     let wanted = |kid: &Layer| match axis.side(&kid.hint) {

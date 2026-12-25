@@ -334,6 +334,16 @@ globalThis.zobaRead = (() => {
     return paper();
   };
 
+  // Where each line of the texts in an element is.
+  const linesOf = (own) =>
+    [...own.childNodes]
+      .filter((one) => one.nodeType === 3)
+      .map((one) => {
+        const range = document.createRange();
+        range.selectNodeContents(one);
+        return [...range.getClientRects()].map(({ x, y, width, height }) => [x + scrollX, y + scrollY, width, height]);
+      });
+
   // Marks everything in an element, and gives what can't be seen from outside.
   const begin = async (what) => {
     const root = what ? zoba.find(what)[0] : document.documentElement;
@@ -345,16 +355,19 @@ globalThis.zobaRead = (() => {
     await still(roots);
     zoba.unfold();
     const extras = [];
-    const walk = async (own) => {
+    const columned = new Set();
+    const walk = async (own, isColumned) => {
       const style = getComputedStyle(own);
       if (style.display === "none" || own.localName === "style" || own.localName === "script") return;
       marked.push(own);
       const about = await extra(own, style);
       extras.push(about);
       if (about.svg || about.shot || about.value || about.picture) return;
-      for (const one of inside(own)) await walk(one);
+      const isIn = isColumned || style.columnCount !== "auto" || style.columnWidth !== "auto";
+      if (isIn) columned.add(own);
+      for (const one of inside(own)) await walk(one, isIn);
     };
-    await walk(root);
+    await walk(root, false);
     const numbers = new Map(marked.map((own, at) => [own, at]));
     for (const about of extras) {
       if (about.slot) about.slot = numbers.get(about.slot);
@@ -365,6 +378,11 @@ globalThis.zobaRead = (() => {
       own.setAttribute(MARK, at);
       const { way } = extras[at];
       if (Array.isArray(way)) restyle(own, { transform: "translate(0px)", rotate: "none", scale: "none", translate: "none" });
+    });
+    // Of words that go on in the next column, a browser only tells where they
+    // would be in the first one.
+    marked.forEach((own, at) => {
+      if (columned.has(own)) extras[at].lines = linesOf(own);
     });
     const page = document.scrollingElement ?? document.documentElement;
     return {

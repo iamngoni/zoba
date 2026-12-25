@@ -17,7 +17,7 @@ use zoba_doc::{
 
 use super::{
     Lens, Maker,
-    look::ROUND,
+    corners::ROUND,
     paint::{Ground, wide},
 };
 use crate::{

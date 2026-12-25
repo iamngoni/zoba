@@ -76,8 +76,23 @@ pub(crate) fn settle(top: &mut Layer, studio: &Studio) -> bool {
         let fits = studio.each(&texts, |artist, text| fit(artist, text));
         if std::env::var_os("SETTLE").is_some() {
             fn show(own: &Layer, node: &Node, deep: usize) {
-                eprintln!("DEBUG {}{:?} w {:?} h {:?} want {:.0}x{:.0} is {:.0}x{:.0} at {:.0},{:.0} {}", "  ".repeat(deep), own.plan.as_ref().map(|p| (&p.way, p.align, p.justify)), own.w, own.h, own.rect.w, own.rect.h, node.rect.w, node.rect.h, node.rect.x, node.rect.y, own.name);
-                for (own, node) in own.kids.iter().zip(&node.children) { show(own, node, deep + 1); }
+                eprintln!(
+                    "DEBUG {}{:?} w {:?} h {:?} want {:.0}x{:.0} is {:.0}x{:.0} at {:.0},{:.0} {}",
+                    "  ".repeat(deep),
+                    own.plan.as_ref().map(|p| (&p.way, p.align, p.justify)),
+                    own.w,
+                    own.h,
+                    own.rect.w,
+                    own.rect.h,
+                    node.rect.w,
+                    node.rect.h,
+                    node.rect.x,
+                    node.rect.y,
+                    own.name
+                );
+                for (own, node) in own.kids.iter().zip(&node.children) {
+                    show(own, node, deep + 1);
+                }
             }
             eprintln!("DEBUG round {round} before");
             show(top, &laid.node, 0);
@@ -90,8 +105,23 @@ pub(crate) fn settle(top: &mut Layer, studio: &Studio) -> bool {
         check.frame(top, &laid.node, (true, true), (false, false));
         if std::env::var_os("SETTLE").is_some() {
             fn show(own: &Layer, node: &Node, deep: usize) {
-                eprintln!("DEBUG {}{:?} w {:?} h {:?} want {:.0}x{:.0} is {:.0}x{:.0} at {:.0},{:.0} {}", "  ".repeat(deep), own.plan.as_ref().map(|p| (&p.way, p.align, p.justify)), own.w, own.h, own.rect.w, own.rect.h, node.rect.w, node.rect.h, node.rect.x, node.rect.y, own.name);
-                for (own, node) in own.kids.iter().zip(&node.children) { show(own, node, deep + 1); }
+                eprintln!(
+                    "DEBUG {}{:?} w {:?} h {:?} want {:.0}x{:.0} is {:.0}x{:.0} at {:.0},{:.0} {}",
+                    "  ".repeat(deep),
+                    own.plan.as_ref().map(|p| (&p.way, p.align, p.justify)),
+                    own.w,
+                    own.h,
+                    own.rect.w,
+                    own.rect.h,
+                    node.rect.w,
+                    node.rect.h,
+                    node.rect.x,
+                    node.rect.y,
+                    own.name
+                );
+                for (own, node) in own.kids.iter().zip(&node.children) {
+                    show(own, node, deep + 1);
+                }
             }
             eprintln!("DEBUG round {round} faults {}", check.faults);
             show(top, &laid.node, 0);
