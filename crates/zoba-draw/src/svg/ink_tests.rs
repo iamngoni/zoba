@@ -214,7 +214,8 @@ fn pictures_keep_their_kind_when_everybody_can_read_it() {
     };
     let jpeg = of("photo", quarters(EncodedImageFormat::JPEG));
     assert!(jpeg.contains("data:image/jpeg;base64,/9j/"), "{jpeg}");
-    let webp = of("photo", quarters(EncodedImageFormat::WEBP));
+    let own = crate::webp::opened(&quarters(EncodedImageFormat::PNG)).unwrap();
+    let webp = of("photo", crate::webp::write(&own, 100).unwrap());
     assert!(webp.contains("data:image/png;base64,iVBOR"), "{webp}");
     let drawing = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><path d=\"M0 0H9V9Z\"/></svg>";
     let svg = of("mark", drawing.as_bytes().to_vec());

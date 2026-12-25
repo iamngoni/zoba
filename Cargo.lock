@@ -4223,6 +4223,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "libwebp-sys"
+version = "0.9.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54cd30df7c7165ce74a456e4ca9732c603e8dc5e60784558c1c6dc047f876733"
+dependencies = [
+ "cc",
+ "glob",
+]
+
+[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6947,6 +6957,7 @@ dependencies = [
  "percent-encoding",
  "skia-bindings",
  "skia-svg-macros",
+ "windows 0.101.0",
 ]
 
 [[package]]
@@ -8272,6 +8283,15 @@ checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "webp"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c071456adef4aca59bf6a583c46b90ff5eb0b4f758fc347cea81290288f37ce1"
+dependencies = [
+ "libwebp-sys",
 ]
 
 [[package]]
@@ -9790,6 +9810,7 @@ dependencies = [
  "zoba-file",
  "zoba-mcp",
  "zoba-view",
+ "zoba-windows",
 ]
 
 [[package]]
@@ -9810,6 +9831,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
+ "image-webp",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "proptest",
@@ -9820,6 +9842,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "unicode-segmentation",
+ "webp",
  "zoba-doc",
  "zoba-file",
  "zoba-layout",
@@ -9841,6 +9864,7 @@ dependencies = [
  "thiserror 2.0.24",
  "zoba-doc",
  "zoba-file",
+ "zoba-windows",
 ]
 
 [[package]]
@@ -9932,6 +9956,7 @@ dependencies = [
  "zoba-fonts",
  "zoba-layout",
  "zoba-view",
+ "zoba-windows",
 ]
 
 [[package]]
@@ -9982,6 +10007,7 @@ dependencies = [
  "zoba-pen",
  "zoba-script",
  "zoba-view",
+ "zoba-windows",
 ]
 
 [[package]]
@@ -10062,6 +10088,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "zoba-windows",
 ]
 
 [[package]]
@@ -10071,6 +10098,7 @@ dependencies = [
  "fastrand",
  "proptest",
  "tempfile",
+ "thiserror 2.0.24",
  "windows 0.101.0",
 ]
 
