@@ -1,0 +1,67 @@
+#
+#  Zoba
+#  windows.yml
+#
+#  Created by Ngonidzashe Mangudya on 25/12/2026.
+#  Copyright (c) 2026 Codecraft Solutions.
+#
+# Temporary: builds and tries Zoba on Windows while it is being brought there.
+name: Windows
+
+on:
+  push:
+    branches: [windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  spike:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: spike
+    steps:
+      - name: LF line endings
+        run: git config --global core.autocrlf false
+        working-directory: .
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          workspaces: spike
+          cache-on-failure: true
+      - run: cargo build
+      - run: |
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          Add-Type 'using System;using System.Runtime.InteropServices;public class U{[DllImport("user32.dll")]public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int t,bool r);[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int c);}'
+          New-Item -ItemType Directory -Force out | Out-Null
+          function Shot($n) { $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.X,$b.Y,0,0,$i.Size); $i.Save("$PWD\out\$n.png") }
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          $p = Start-Process target\debug\spike.exe -PassThru -RedirectStandardOutput out\log.txt -RedirectStandardError out\err.txt
+          Start-Sleep 12; Shot 1-start
+          $p.Refresh(); $h=$p.MainWindowHandle
+          [U]::MoveWindow($h,20,20,960,680,$true); Shot 2-resizing; Start-Sleep 3; Shot 3-resized
+          [U]::ShowWindow($h,6); Start-Sleep 2; Shot 4-minimised; [U]::ShowWindow($h,9); Start-Sleep 2; Shot 5-restored
+          [U]::ShowWindow($h,3); Start-Sleep 3; Shot 6-maximised
+          if (!$p.HasExited) { $p.Kill() } else { "exit $($p.ExitCode)" }
+          Get-Content out\log.txt; Get-Content out\err.txt | Select-Object -First 40
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: spike
+          path: spike/out
+          retention-days: 3
