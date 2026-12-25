@@ -116,6 +116,13 @@ impl Easel {
         }
     }
 
+    /// Whether the canvas is under the window, so nothing may be painted where
+    /// it is.
+    #[must_use]
+    pub fn is_under(&self, cx: &App) -> bool {
+        matches!(self, Self::Live { pane, .. } if pane.is_under(cx))
+    }
+
     /// What is put in the window.
     pub fn element(&mut self) -> Option<AnyElement> {
         match self {

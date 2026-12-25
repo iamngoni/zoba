@@ -15,6 +15,7 @@ use gpui_kit::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, Modifiers, ParentElement as _,
     Pixels, Point, Render, Styled as _, Subscription, Task, Window, div,
+    prelude::FluentBuilder as _,
 };
 use serde_json::json;
 use zoba_draw::Stock;
@@ -503,6 +504,13 @@ impl CanvasView {
         Some(hint.into_any_element())
     }
 
+    /// Whether the canvas is under the window, so nothing may be painted where
+    /// it is.
+    #[must_use]
+    pub fn is_under(&self, cx: &App) -> bool {
+        self.easel.is_under(cx)
+    }
+
     /// Does one of the things in the menus.
     pub fn act(&mut self, act: Act, cx: &mut Context<Self>) {
         self.stay_seen();
@@ -527,7 +535,9 @@ impl Render for CanvasView {
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(paint(self.worn.ground.unwrap_or(look.canvas)))
+            .when(!self.is_under(cx), |own| {
+                own.bg(paint(self.worn.ground.unwrap_or(look.canvas)))
+            })
             .children(self.easel.element())
             .child(press::pane(cx.entity()))
             .child(super::write::ear(cx.entity()))

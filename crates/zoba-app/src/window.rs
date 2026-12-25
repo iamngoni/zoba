@@ -676,6 +676,8 @@ impl Render for Shell {
         let look = Look::of(cx);
         let has_board = self.board().is_some();
         let has_panels = self.has_panels && has_board;
+        // Then only the panels may be painted.
+        let is_under = has_board && self.canvas.read(cx).is_under(cx);
         let floats = self.floats.clone();
         let own = div()
             .id("zoba")
@@ -688,7 +690,7 @@ impl Render for Shell {
             .flex()
             .flex_col()
             .size_full()
-            .bg(look.chrome)
+            .when(!is_under, |own| own.bg(look.chrome))
             .text_color(look.text)
             .text_size(px(SIZE))
             .line_height(px(SIZE * 1.35));
