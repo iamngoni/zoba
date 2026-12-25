@@ -104,6 +104,11 @@ newest() {
         }' | sort -V | tail -1
 }
 
+# The libraries that these programs are linked to.
+libraries() {
+    objdump -p "$@" | sed -n 's/^  NEEDED *//p' | sort -u
+}
+
 # Says which version is needed, and fails when that is newer than the most.
 check() {
     family=$1
@@ -124,9 +129,24 @@ check() {
     fi
 }
 
+target=${CARGO_TARGET_DIR:-target}
+
+# What reads fonts for the window wants a FreeType that is a little newer than
+# Ubuntu 22.04's. Where it finds none, it quietly makes the app one of its own,
+# which can't read emoji. The system's has everything that is used, so it is told
+# that it is new enough.
+wanted=24.3.18
+has=$(pkg-config --modversion freetype2)
+if [ "$(printf '%s\n' "$has" "$wanted" | sort -V | head -1)" != "$wanted" ]; then
+    mkdir -p "$target/told"
+    told=$(cd "$target/told" && pwd)
+    sed "s/^Version:.*/Version: $wanted/" "$(pkg-config --variable=pcfiledir freetype2)/freetype2.pc" \
+        >"$told/freetype2.pc"
+    export PKG_CONFIG_PATH="$told${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+fi
+
 cargo build --release --locked -p zoba-app -p zoba-cli
 
-target=${CARGO_TARGET_DIR:-target}
 whole="Zoba-$name-linux-$processor"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -139,6 +159,12 @@ for program in zoba zoba-app; do
 done
 check GLIBC "$most_glibc" "$to/bin/zoba" "$to/bin/zoba-app"
 check GLIBCXX "$most_glibcxx" "$to/bin/zoba" "$to/bin/zoba-app"
+for program in zoba zoba-app; do
+    if ! libraries "$to/bin/$program" | grep -qx libfreetype.so.6; then
+        echo "bundle-linux: $program has a FreeType of its own, and that can't read emoji" >&2
+        exit 1
+    fi
+done
 
 # Each size is drawn by itself: a small one made from a large one is blurry.
 for size in 16 24 32 48 64 128 256 512; do
@@ -160,11 +186,6 @@ if [ "$said" != "zoba $version" ]; then
     echo "bundle-linux: the command says \"$said\", and Cargo.toml $version" >&2
     exit 1
 fi
-
-# The libraries that these programs are linked to.
-libraries() {
-    objdump -p "$@" | sed -n 's/^  NEEDED *//p' | sort -u
-}
 
 # Where this system has one of them.
 place_of() {

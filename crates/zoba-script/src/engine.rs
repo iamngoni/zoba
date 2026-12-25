@@ -230,8 +230,12 @@ impl<'a> Engine<'a> {
         let result = evaluate(ctx, loaded, job, &mut stage, &mut odd, &mut is_last)
             .map_err(|error| self.explain(ctx, error, &job.file, stage))
             .and_then(|text| {
-                text.map(|text| serde_json::from_str(&text).map_err(ScriptError::engine))
-                    .transpose()
+                let text = text.map(|text| serde_json::from_str(&text));
+                text.transpose().map_err(|error| {
+                    // It is JSON, so it goes too deep or has half a letter in it.
+                    let why = format!("What it returns can't be taken over: {error}");
+                    ScriptError::new(ScriptErrorKind::Threw, why)
+                })
             });
         // Reading the lines runs a little JavaScript too.
         self.line.clock.start(self.limits);

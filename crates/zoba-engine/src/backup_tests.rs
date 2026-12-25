@@ -145,9 +145,15 @@ fn enough_copies_stay_and_their_pictures_with_them() {
             assert!(matches!(asset.data, zoba_file::AssetData::Bytes(_)));
         }
     }
-    // Of a day long ago the last one stays.
-    let hours: HashSet<&str> = copies[..60].iter().map(|name| &name[11..13]).collect();
-    assert_eq!(hours.len(), 1);
+    // Of a day long ago the last one stays. Where clocks are changed in between,
+    // that isn't the same hour on every day.
+    let late = (1..=100).map(|days| {
+        let time = moment(NOW - days * A_DAY + 3_600_000);
+        let time = time.to_zoned_datetime(TimeZone::system());
+        time.strftime("%Y-%m-%d %H.%M.%S.zob.gz").to_string()
+    });
+    let late: HashSet<String> = late.collect();
+    assert!(copies[..60].iter().all(|name| late.contains(name)));
 }
 
 #[test]

@@ -96,7 +96,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends libfontconfig-dev libfreetype-dev libwayland-dev \
             libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers libegl1 \
-            libgl1-mesa-dri xvfb xauth dbus fonts-dejavu-core
+            libgl1-mesa-dri xvfb xauth dbus fonts-dejavu-core fonts-liberation fonts-noto-color-emoji
           echo "WITHIN=xvfb-run -a dbus-run-session --" >>"$GITHUB_ENV"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
@@ -114,6 +114,26 @@ jobs:
           path: shots
           if-no-files-found: ignore
           retention-days: 3
+
+  # Whether macOS 15 reads some PDFs otherwise, or only Intel does.
+  older-mac:
+    name: Test, ${{ matrix.runner }}, draw
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-14]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: older-${{ matrix.runner }}
+          cache-on-failure: true
+      - run: cargo test --no-fail-fast -p zoba-draw
 
   # As in release.yml.
   pack-linux:
@@ -187,7 +207,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends xvfb xauth dbus openbox xdotool imagemagick \
             x11-xserver-utils desktop-file-utils shared-mime-info mesa-vulkan-drivers libegl1 libgl1-mesa-dri \
-            libxkbcommon-x11-0 libfontconfig1 libfreetype6 fonts-dejavu-core fonts-noto-color-emoji
+            libxkbcommon-x11-0 libfontconfig1 libfreetype6 fonts-dejavu-core fonts-liberation fonts-noto-color-emoji
           (cd dist && sha256sum --check --strict SHA256SUMS)
           xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- .github/try/linux.sh dist tried
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

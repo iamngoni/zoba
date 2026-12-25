@@ -152,6 +152,17 @@ $screen = [Windows.Forms.SystemInformation]::VirtualScreen
 Write-Host "screen: $($screen.Width) x $($screen.Height)"
 Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion | Out-Host
 
+Step 'nothing is in the way' {
+    # Windows 11 asks new users about their privacy, all over the screen.
+    foreach ($try in 1..5) {
+        $asks = Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue
+        if (-not $asks) { break }
+        $asks | Select-Object Name, Id | Out-Host
+        $asks | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep 2
+    }
+    Shot '00-before'
+}
 Step 'install' {
     $setup = Get-ChildItem $Dist -Filter *-setup.exe | Select-Object -First 1
     $ran = Start-Process $setup.FullName '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$Out\install.log" -Wait -PassThru

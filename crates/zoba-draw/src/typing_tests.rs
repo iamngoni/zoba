@@ -136,7 +136,7 @@ fn what_people_see_as_one_stays_one() {
         );
         let words = words(&whole);
         let marked = set(&words, None).marked(&words, WIDE, 1..1 + text.len());
-        assert_eq!(marked.len(), 1);
+        assert_eq!(marked.len(), 1, "{text}: {marked:?}");
         assert!((marked[0].x - places[1]).abs() < 0.01);
         assert!((marked[0].right() - places[2]).abs() < 0.01);
     }

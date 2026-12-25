@@ -48,7 +48,17 @@ draws() {
     xdotool key r; sleep 0.3
     xdotool mousemove 700 700 mousedown 1 mousemove 760 740 mousemove 820 780 mouseup 1
     sleep 1.5; shot 03-drawn
-    "$zoba" read poster.zob | tee /dev/stderr | grep -ci rect
+    "$zoba" read poster.zob Poster --depth 5 | tee /dev/stderr | grep -q '"name":"Rectangle"'
+}
+smiles() {
+    # Emoji are pictures inside a font, and have many colours.
+    echo 'insert({type: "text", name: "Smile", text: "😀", size: 200})' >smile.js
+    "$zoba" new smile.zob
+    "$zoba" edit smile.zob smile.js
+    "$zoba" export smile.zob Smile --to "$out/smile.png"
+    colours=$(identify -format %k "$out/smile.png")
+    echo "$colours colours"
+    [ "$colours" -gt 100 ]
 }
 in_an_editor() {
     # What an editor that is an AppImage starts hears of that one.
@@ -78,6 +88,7 @@ step export exports
 step behind behind
 step open opens
 step draw draws
+step emoji smiles
 step in-an-editor in_an_editor
 step mcp python3 "$here/mcp.py" "$PWD/poster.zob" "$zoba" mcp
 step uninstall uninstall
@@ -87,6 +98,7 @@ mounts() { grep -c mount_Zoba /proc/mounts; }
 closed() { [ "$(mounts)" = 0 ]; }
 image_says() {
     cp "$dist"/Zoba-*.AppImage "$image"
+    chmod +x "$image"
     [ "$("$image" --version)" = "zoba $version" ]
     wait_for 10 closed
     # What puts AppImages among the apps reads these.
