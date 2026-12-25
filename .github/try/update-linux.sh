@@ -35,7 +35,8 @@ begin() {
     reads
 }
 # Clicks on what is blue at the right end of the window, from one height to
-# another: the sign, or the button in the card under it.
+# another: the sign, or the button in the card under it. The window is told to
+# be a little lower than it is, by as much as its title is high.
 click_blue() {
     eval "$(xdotool getwindowgeometry --shell "$(window | tail -1)")"
     left=$((X + WIDTH - 220)) top=$((Y + $1))
@@ -51,7 +52,7 @@ restarts() {
     wait_for 60 has_looked
     sleep 1
     shot "$2-ready"
-    click_blue 0 40
+    click_blue -30 30
     shot "$2-card"
     app >first.txt
     click_blue 45 250
@@ -63,7 +64,7 @@ restarts() {
     is_new
     reads
     [ "$(app | wc -l)" = 1 ]
-    left
+    wait_for 20 left
 }
 another() { app && ! app | diff -q first.txt -; }
 quits() {
@@ -79,8 +80,9 @@ quits() {
     wait_for 40 gone
     is_new
     reads
+    # The new one tidies up, a moment after it was started.
+    wait_for 20 left
     leave
-    left
 }
 only_when_asked() {
     forget
