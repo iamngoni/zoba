@@ -8,7 +8,7 @@
 
 //! The surface on Windows.
 //!
-//! GPUI puts its panels over its window with DirectComposition, and nothing of
+//! GPUI puts its panels over its window with `DirectComposition`, and nothing of
 //! its own under them. So the canvas is a chain of Direct3D 12 frames on the
 //! window itself, which Windows shows wherever the panels leave it clear.
 //! Where that can't be, pictures are made as on other systems.

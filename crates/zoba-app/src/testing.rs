@@ -13,7 +13,7 @@
 #[cfg_attr(windows, path = "testing/windows.rs")]
 mod system;
 
-use std::{fs, path::PathBuf, sync::LazyLock};
+use std::{path::PathBuf, sync::LazyLock};
 
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
@@ -67,7 +67,7 @@ pub(crate) struct Room {
 impl Room {
     pub fn new() -> Self {
         let kept = TempDir::new().unwrap();
-        let folder = fs::canonicalize(kept.path()).unwrap();
+        let folder = zoba_engine::real(kept.path()).unwrap();
         let places = Places::in_home(&folder.join("home"));
         let clock = Clock::stopped_at(1_800_000_000);
         let engine = Engine::start(places, clock.clone()).unwrap();

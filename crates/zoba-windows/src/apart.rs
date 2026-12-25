@@ -9,7 +9,7 @@
 //! Programs that go on when whoever started them is gone, and what ends them.
 
 use std::{
-    io::{self, IsTerminal},
+    io,
     os::windows::{io::AsRawHandle, process::CommandExt as _},
     process::Command,
     sync::OnceLock,
@@ -87,9 +87,13 @@ fn lets_out() -> bool {
 
 /// Keeps what this program reads and writes from what it starts. Otherwise
 /// whoever listens to this one would wait for the others to end as well.
+///
+/// Nothing may be asked about them, not even whether they are a command line's.
+/// While another thread waits to hear something from a pipe, Windows only
+/// answers when that is over, and `zoba mcp` always waits for its agent.
 fn keep_ours() {
-    fn keep(own: &(impl AsRawHandle + IsTerminal)) {
-        if own.is_terminal() || own.as_raw_handle().is_null() {
+    fn keep(own: &impl AsRawHandle) {
+        if own.as_raw_handle().is_null() {
             return;
         }
         // What can't be kept was never handed on.

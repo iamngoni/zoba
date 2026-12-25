@@ -65,14 +65,11 @@ fn all(menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> Pop
         menu = menu.submenu(bar.name, window, cx, move |menu, _, _| {
             // It is made again whenever it opens.
             let bar = menus().into_iter().find(|bar| bar.name == at);
-            let items = bar.map(|bar| bar.items).unwrap_or_default();
+            let items = bar.map_or_default(|bar| bar.items);
             fill(menu.scrollable(true).max_h(room), items)
         });
     }
-    fill(
-        menu.separator(),
-        zoba.map(|bar| bar.items).unwrap_or_default(),
-    )
+    fill(menu.separator(), zoba.map_or_default(|bar| bar.items))
 }
 
 fn fill(menu: PopupMenu, items: Vec<gpui_kit::MenuItem>) -> PopupMenu {

@@ -188,9 +188,9 @@ begin
   { Kept unless somebody says otherwise. A silent uninstall never asks. }
   if UninstallSilent or not DirExists(Data) then
     Exit;
-  if MsgBox('Also delete what Zoba remembers: its settings, and earlier versions of your designs?' +
-            #13#10 + #13#10 + Data + #13#10 + #13#10 +
-            'The designs themselves stay where they are.',
+  if MsgBox('Also delete what Zoba remembers: its settings, and earlier versions of your designs?' + #13#10 +
+            '' + #13#10 + Data + #13#10 +
+            '' + #13#10 + 'The designs themselves stay where they are.',
             mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     DelTree(Data, True, True, True);
 end;

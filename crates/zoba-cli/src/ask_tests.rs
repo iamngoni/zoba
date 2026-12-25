@@ -152,7 +152,7 @@ fn pictures_become_files() {
 fn a_file_is_called_what_it_is() {
     let named = |path: &str, mime: &str| {
         let path = numbered(Path::new(path), mime, None);
-        path.display().to_string()
+        path.display().to_string().replace('\\', "/")
     };
     assert_eq!(named("a/home.png", "image/png"), "a/home.png");
     assert_eq!(named("home.PNG", "image/png"), "home.PNG");
