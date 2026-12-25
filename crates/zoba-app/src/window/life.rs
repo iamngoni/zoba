@@ -97,9 +97,7 @@ impl Shell {
         cx.spawn(async move |shell, cx| {
             made.await;
             let done = shell.update(cx, |shell: &mut Self, cx| {
-                if shell.boards.is_empty() {
-                    shell.home.update(cx, crate::home::Home::refresh);
-                }
+                shell.look_home(cx);
             });
             // The window may be gone by now.
             done.ok();

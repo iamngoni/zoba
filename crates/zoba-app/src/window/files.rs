@@ -273,10 +273,12 @@ impl Shell {
             .iter()
             .map(|(board, _)| board.read(cx).design().path())
             .collect();
-        let front = self.front.unwrap_or_default();
+        let front = self.front.or_else(|| self.left()).unwrap_or_default();
+        let is_home = self.front.is_none();
         settings::change(cx, |own| {
             own.open = open;
             own.front = front;
+            own.is_home = is_home;
         });
     }
 
@@ -301,6 +303,9 @@ impl Shell {
                 }
                 if kept.front < shell.boards.len() {
                     shell.turn_to(kept.front, window, cx);
+                }
+                if kept.is_home {
+                    shell.turn_home(window, cx);
                 }
                 shell.open(files, window, cx);
             });

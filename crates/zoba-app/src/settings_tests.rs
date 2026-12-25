@@ -32,6 +32,7 @@ fn what_is_written_is_read_again() {
         window: Some([10.0, 20.0, 1200.0, 800.0]),
         open: vec![PathBuf::from("/Users/rudo/dueo.zob")],
         front: 0,
+        is_home: true,
         done: vec!["ZoomIn".to_owned()],
         export: exported(),
         exports: Some("/Users/rudo/Downloads".into()),

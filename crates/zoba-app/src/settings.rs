@@ -42,6 +42,9 @@ pub struct Settings {
     /// The one that was in front.
     #[serde(deserialize_with = "or_usual")]
     pub front: usize,
+    /// Whether the start screen was in front of that one.
+    #[serde(deserialize_with = "or_usual")]
+    pub is_home: bool,
     /// What was done last with the palette, the latest first.
     #[serde(deserialize_with = "or_usual")]
     pub done: Vec<String>,

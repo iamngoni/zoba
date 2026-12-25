@@ -6,8 +6,8 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! What the window shows while no design is open: where to begin, the designs
-//! there were, and the agents that can draw here.
+//! What the window shows while no design is in front: where to begin, the
+//! designs there were, and the agents that can draw here.
 
 use std::{
     collections::HashMap,
@@ -79,6 +79,12 @@ impl Home {
             covers: HashMap::new(),
             has_looked: false,
         }
+    }
+
+    /// How many designs have a picture.
+    #[cfg(test)]
+    pub(crate) fn covers(&self) -> usize {
+        self.covers.len()
     }
 
     /// Looks which designs there were.

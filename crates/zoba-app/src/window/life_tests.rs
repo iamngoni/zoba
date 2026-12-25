@@ -67,6 +67,32 @@ fn a_window_that_goes_keeps_what_is_open() {
 }
 
 #[test]
+fn a_window_that_was_at_the_start_screen_is_there_again() {
+    let mut shot = Shot::blind();
+    let path = shot.room.folder.join("settings.json");
+    shot.with(|_, _, cx| settings::open(path.clone(), cx));
+    for name in ["first.zob", "second.zob", "third.zob"] {
+        shot.open(name, &[]);
+    }
+    shot.click("tab/1");
+    shot.click("tab/home");
+    shot.with(|shell, _, cx| {
+        shell.update(cx, crate::window::Shell::leave);
+        settings::flush(cx);
+    });
+    let kept = settings::Settings::read(&path);
+    assert_eq!((kept.open.len(), kept.front, kept.is_home), (3, 1, true));
+    shot.with(|shell, window, cx| {
+        shell.update(cx, |shell, cx| shell.open_again(Vec::new(), window, cx));
+    });
+    shot.settle();
+    assert!(shot.find("tab/home").selected() == Some(true) && shot.has("tab/2"));
+    // And behind it is what was there.
+    shot.press("cmd-w");
+    assert!(shot.find("tab/1").selected() == Some(true));
+}
+
+#[test]
 fn covers_are_made_while_somebody_works() {
     let mut shot = Shot::blind();
     let design = shot.open("home.zob", &[rect("one00000", 0.0, 0.0, 50.0, 50.0)]);

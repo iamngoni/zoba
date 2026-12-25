@@ -123,7 +123,10 @@ type Tab = (Entity<Board>, [Subscription; 2]);
 pub struct Shell {
     desk: Desk,
     boards: Vec<Tab>,
+    /// The tab that is shown. Without one it is the start screen.
     front: Option<usize>,
+    /// The design that was shown before somebody went to the start screen.
+    behind: Option<EntityId>,
     canvas: Entity<CanvasView>,
     pages: Entity<Pages>,
     layers: Entity<Layers>,
@@ -219,6 +222,7 @@ impl Shell {
             desk: desk.clone(),
             boards: Vec::new(),
             front: None,
+            behind: None,
             canvas,
             pages,
             layers,
@@ -373,7 +377,32 @@ impl Shell {
 
     /// Goes to a tab.
     pub fn turn_to(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.front = (at < self.boards.len()).then_some(at);
+        self.turn(Some(at), window, cx);
+    }
+
+    /// Goes to the start screen. The designs stay open beside it.
+    pub fn turn_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(board) = self.board() {
+            self.behind = Some(board.entity_id());
+            // Those that are open are among the pictures there.
+            let all: Vec<_> = self.boards.iter().map(|(own, _)| own.clone()).collect();
+            for board in all {
+                self.cover(&board, true, cx);
+            }
+            self.turn(None, window, cx);
+        }
+    }
+
+    /// The tab that somebody left for the start screen, or the last one when
+    /// that is gone.
+    fn left(&self) -> Option<usize> {
+        let is_it = |(board, _): &Tab| Some(board.entity_id()) == self.behind;
+        let at = self.boards.iter().position(is_it);
+        at.or_else(|| self.boards.len().checked_sub(1))
+    }
+
+    fn turn(&mut self, to: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        self.front = to.filter(|at| *at < self.boards.len());
         self.floats
             .update(cx, |floats, cx| floats.close_all(window, cx));
         let board = self.board().cloned();
@@ -388,12 +417,17 @@ impl Shell {
         self.agents.update(cx, |agents, cx| agents.show(design, cx));
         self.inspector
             .update(cx, |inspector, cx| inspector.show(board, cx));
-        if self.boards.is_empty() {
-            self.home.update(cx, Home::refresh);
-        }
+        self.look_home(cx);
         self.keep_tabs(cx);
         self.go_home(window, cx);
         cx.notify();
+    }
+
+    /// What the start screen shows may have changed, if anybody sees it.
+    fn look_home(&self, cx: &mut Context<Self>) {
+        if self.front.is_none() {
+            self.home.update(cx, Home::refresh);
+        }
     }
 
     /// Something happened to one of the designs.
@@ -423,6 +457,7 @@ impl Shell {
                     // an agent begins with.
                     self.show(design.clone(), window, cx);
                 }
+                self.look_home(cx);
                 cx.notify();
             }
             Event::Closed(_) => {
@@ -436,6 +471,7 @@ impl Shell {
                 cx.notify();
             }
             Event::Moved(_) => {
+                self.look_home(cx);
                 self.keep_tabs(cx);
                 cx.notify();
             }

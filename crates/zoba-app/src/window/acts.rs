@@ -57,18 +57,23 @@ impl Shell {
                 shell.has_panels = !shell.has_panels;
                 cx.notify();
             }))
+            .on_action(cx.listener(|shell, _: &keys::Home, window, cx| {
+                shell.turn_home(window, cx);
+            }))
             .on_action(cx.listener(|shell, _: &keys::NextTab, window, cx| {
                 shell.turn_by(1, window, cx);
             }))
             .on_action(cx.listener(|shell, _: &keys::PreviousTab, window, cx| {
                 shell.turn_by(-1, window, cx);
             }))
-            .on_action(cx.listener(
-                |shell, _: &keys::CloseDesign, window, cx| match shell.front {
-                    Some(at) => shell.close(at, window, cx),
-                    None => window.remove_window(),
-                },
-            ))
+            .on_action(cx.listener(|shell, _: &keys::CloseDesign, window, cx| {
+                // The start screen goes from in front of a design, too.
+                match (shell.front, shell.left()) {
+                    (Some(at), _) => shell.close(at, window, cx),
+                    (None, Some(at)) => shell.turn_to(at, window, cx),
+                    (None, None) => window.remove_window(),
+                }
+            }))
             .on_action(cx.listener(|shell, _: &keys::Save, _, cx| shell.save(cx)))
             .on_action(|_: &keys::Minimize, window, _| window.minimize_window())
             .map(|own| Self::hear_files(own, cx))
@@ -185,10 +190,14 @@ impl Shell {
 
     fn turn_by(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         let count = self.boards.len();
-        if let Some(at) = self.front.filter(|_| count > 1) {
-            let next = (at + count).saturating_add_signed(by) % count;
-            self.turn_to(next, window, cx);
-        }
+        let next = match self.front {
+            Some(_) if count < 2 => return,
+            Some(at) => (at + count).saturating_add_signed(by) % count,
+            // The start screen comes before the first and after the last.
+            None if by > 0 => 0,
+            None => count.saturating_sub(1),
+        };
+        self.turn_to(next, window, cx);
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
@@ -232,12 +241,14 @@ impl Shell {
         drop(self.boards.remove(at));
         self.layers
             .update(cx, |layers, _| layers.forget(board.entity_id()));
-        let front = self.front.unwrap_or_default();
-        let next = if front > at || front == self.boards.len() {
-            front.saturating_sub(1)
-        } else {
-            front
-        };
-        self.turn_to(next, window, cx);
+        // Whoever closes one at the start screen stays there.
+        let next = self.front.map(|front| {
+            if front > at || front == self.boards.len() {
+                front.saturating_sub(1)
+            } else {
+                front
+            }
+        });
+        self.turn(next, window, cx);
     }
 }

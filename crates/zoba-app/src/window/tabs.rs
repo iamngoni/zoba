@@ -27,11 +27,17 @@ use crate::{
     app::system::BEFORE_TABS,
     keys::NewDesign,
     look::{Look, paint},
-    ui::{known, press},
+    ui::{icon, known, press, tip::tip},
 };
 
 /// How tall the tabs are.
 pub const TALL: f32 = 40.0;
+
+/// How tall one of them is. The line under them doesn't go under the one in
+/// front.
+const fn tall(is_front: bool) -> f32 {
+    if is_front { TALL } else { TALL - 1.0 }
+}
 
 impl Shell {
     pub(super) fn draw_tabs(
@@ -57,15 +63,23 @@ impl Shell {
         } else {
             BEFORE_TABS
         };
+        // A border would go over the tab in front.
+        let line = div()
+            .absolute()
+            .bottom_0()
+            .left_0()
+            .right_0()
+            .h(px(1.0))
+            .bg(look.line);
         let bar = div()
             .id("tabs")
+            .relative()
             .flex()
             .flex_none()
             .h(px(TALL))
             .pl(px(start))
             .bg(look.chrome)
-            .border_b_1()
-            .border_color(look.line);
+            .child(line);
         #[cfg(target_os = "linux")]
         let bar = system::hold(bar, window, cx);
         #[cfg(not(target_os = "linux"))]
@@ -77,6 +91,7 @@ impl Shell {
             }
         });
         bar.children(system::before(&self.floats, cx))
+            .child(self.draw_home(look, cx))
             .children(tabs)
             .child(
                 div().flex().items_center().pl(px(8.0)).child(
@@ -89,6 +104,39 @@ impl Shell {
                 ),
             )
             .children(system::after(self.draw_update(cx), window, cx))
+            .into_any_element()
+    }
+
+    /// The tab of the start screen, which is always there.
+    fn draw_home(&self, look: &'static Look, cx: &mut Context<Self>) -> AnyElement {
+        let is_front = self.front.is_none();
+        known("tab/home")
+            .role(Role::Tab)
+            .aria_label("Home")
+            .aria_selected(is_front)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .w(px(TALL))
+            .h(px(tall(is_front)))
+            .border_l_1()
+            .border_r_1()
+            .border_color(look.line)
+            .text_color(if is_front { look.text } else { look.mute })
+            .when(is_front, |own| own.bg(look.panel))
+            .when(!is_front, |own| {
+                own.hover(move |own| own.text_color(look.text))
+                    .tooltip(tip("Home", None))
+            })
+            .child(icon("house", 15.0))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|shell, _, window, cx| {
+                    cx.stop_propagation();
+                    shell.turn_home(window, cx);
+                }),
+            )
             .into_any_element()
     }
 
@@ -113,11 +161,9 @@ impl Shell {
             .max_w(px(240.0))
             .items_center()
             .gap(px(8.0))
-            // The line under the tabs doesn't go under this one.
-            .h(px(if is_front { TALL } else { TALL - 1.0 }))
+            .h(px(tall(is_front)))
             .px(px(16.0))
             .border_r_1()
-            .when(at == 0, gpui_kit::Styled::border_l_1)
             .border_color(look.line)
             .text_color(if is_front { look.text } else { look.mute })
             .when(is_front, |own| own.bg(look.panel))

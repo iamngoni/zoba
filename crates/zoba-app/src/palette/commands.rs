@@ -118,6 +118,11 @@ pub(super) fn about(name: &str) -> Option<(&'static str, &'static str, Needs)> {
         ),
         "FindLayer" => ("layers", "search", Needs::Design),
         "Panels" => ("panel-left", "sidebar full screen canvas", Needs::Design),
+        "Home" => (
+            "house",
+            "start screen recent designs files agents",
+            Needs::Design,
+        ),
         "NextTab" => ("arrow-right", "tab file", Needs::Design),
         "PreviousTab" => ("arrow-left", "tab file previous", Needs::Design),
         _ => return None,

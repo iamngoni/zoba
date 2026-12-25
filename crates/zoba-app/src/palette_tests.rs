@@ -169,7 +169,7 @@ fn a_design_is_opened_or_brought_to_the_front() {
     let mut shot = Shot::blind();
     shot.open("site.zob", &[]);
     shot.press("cmd-w");
-    shot.open("home.zob", &[]);
+    shot.open("bills.zob", &[]);
     shot.open("other.zob", &[]);
     let front = |shot: &mut Shot| {
         shot.with(|shell, _, cx| {
@@ -177,7 +177,7 @@ fn a_design_is_opened_or_brought_to_the_front() {
             shell.titles(cx)[shell.front().unwrap()].clone()
         })
     };
-    for name in ["home", "site"] {
+    for name in ["bills", "site"] {
         shot.press("cmd-k");
         shot.write(name);
         assert_eq!(seen(&mut shot)[0], name);

@@ -39,7 +39,7 @@ fn the_start_screen_shows_what_there_was() {
         after_work(&mut shot);
         shot.take(name);
         assert!(shot.says("dueo-mobile.zob") && shot.says("site.zob"));
-        let covers = shot.with(|shell, _, cx| shell.read(cx).home.read(cx).covers.len());
+        let covers = shot.with(|shell, _, cx| shell.read(cx).home.read(cx).covers());
         assert_eq!(covers, 2, "an empty one has nothing to show");
     }
 }

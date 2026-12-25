@@ -102,6 +102,106 @@ fn each_design_has_a_tab() {
 }
 
 #[test]
+fn the_start_screen_is_beside_the_tabs() {
+    let mut shot = Shot::blind();
+    for name in ["first.zob", "second.zob", "third.zob"] {
+        shot.open(name, &[rect("one00000", 0.0, 0.0, 50.0, 50.0)]);
+    }
+    shot.click("tab/1");
+    assert!(shot.find("tab/home").selected() == Some(false) && !shot.has("home/new"));
+    shot.click("tab/home");
+    shot.settle();
+    assert!(shot.find("tab/home").selected() == Some(true) && shot.has("home/new"));
+    let all = ["first.zob", "second.zob", "third.zob"];
+    assert_eq!(titles(&mut shot), all, "they are still open");
+    let engine = shot.room.desk.engine().clone();
+    assert_eq!((engine.front(), engine.designs().len()), (None, 3));
+    // Each has a picture of how it is now.
+    let covers = shot.with(|shell, _, cx| shell.read(cx).home.read(cx).covers());
+    assert_eq!(covers, 3);
+    // Closing what is in front goes back to it, and not out of the window.
+    shot.press("cmd-w");
+    assert_eq!(titles(&mut shot)[1], "*second.zob");
+    // The next one from there is the first, and the one before is the last.
+    shot.click("tab/home");
+    shot.press("ctrl-tab");
+    assert_eq!(titles(&mut shot)[0], "*first.zob");
+    shot.click("tab/home");
+    shot.press("ctrl-shift-tab");
+    assert_eq!(titles(&mut shot)[2], "*third.zob");
+    // Whoever closes one there stays there.
+    shot.click("tab/home");
+    shot.hover("tab/2");
+    shot.click("tab/2/close");
+    assert_eq!(titles(&mut shot), ["first.zob", "second.zob"]);
+    // What was left is gone, so it is another one.
+    shot.press("cmd-w");
+    assert_eq!(titles(&mut shot), ["first.zob", "*second.zob"]);
+    // The start screen has those that are open, too.
+    shot.click("tab/home");
+    shot.settle();
+    let mut cards = 0..3_usize;
+    let first = cards.find(|at| shot.label(("recent", *at)) == "first.zob");
+    shot.click(("recent", first.unwrap()));
+    shot.settle();
+    assert_eq!(titles(&mut shot), ["*first.zob", "second.zob"]);
+}
+
+#[test]
+fn designs_of_agents_show_up_on_the_start_screen() {
+    let mut shot = Shot::blind();
+    shot.open("mine.zob", &[]);
+    shot.click("tab/home");
+    shot.settle();
+    let path = shot.room.folder.join("theirs.zob");
+    let engine = shot.room.desk.engine().clone();
+    let design = engine.create(&path, None, &crate::testing::claude());
+    let opened = Event::Opened(design.unwrap());
+    shot.with(|shell, window, cx| shell.update(cx, |shell, cx| shell.hear(&opened, window, cx)));
+    shot.settle();
+    assert!(shot.says("theirs.zob"));
+    assert_eq!(titles(&mut shot), ["mine.zob"], "nobody asked for a tab");
+}
+
+/// How many colours there are from one place down to another.
+fn colors(image: &image::RgbaImage, x: f32, from: f32, to: f32) -> usize {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "places in a small picture"
+    )]
+    let pixel = |own: f32| (own * 2.0) as u32;
+    let mut all: Vec<_> = (pixel(from)..pixel(to))
+        .map(|y| image.get_pixel(pixel(x), y).0)
+        .collect();
+    all.dedup();
+    all.len()
+}
+
+#[test]
+fn the_window_looks_right_on_the_start_screen() {
+    for (wanted, name) in [
+        (Wanted::Dark, "tabs-home-dark"),
+        (Wanted::Light, "tabs-home-light"),
+    ] {
+        let mut shot = Shot::new(wanted, (1200.0, 700.0));
+        shot.open("dueo-mobile.zob", &dueo());
+        shot.open("site.zob", &[]);
+        shot.take(&format!("{name}-beside"));
+        shot.click("tab/home");
+        shot.settle();
+        let image = shot.take(name);
+        // There is a line under all of them but the one in front.
+        let [home, tab] = ["tab/home", "tab/0"].map(|own| {
+            let place = shot.place(own);
+            let x = f32::from(place.left()) + 6.0;
+            colors(&image, x, 36.0, 44.0)
+        });
+        assert_eq!((home, tab), (1, 3));
+    }
+}
+
+#[test]
 fn tools_are_taken_from_the_strip_and_the_keyboard() {
     let mut shot = Shot::with_design(&[rect("one00000", 0.0, 0.0, 50.0, 50.0)]);
     let on = |shot: &mut Shot, id: &'static str| shot.find(id).selected() == Some(true);

@@ -88,6 +88,8 @@ actions!(
         CloseDesign,
         /// Writes the file now.
         Save,
+        /// The start screen, beside the designs that are open.
+        Home,
         /// The design in the next tab.
         NextTab,
         /// The design in the tab before.
@@ -493,6 +495,7 @@ pub fn menus() -> Vec<Bar> {
             vec![
                 MenuItem::action("Minimize", Minimize),
                 MenuItem::separator(),
+                MenuItem::action("Home", Home),
                 MenuItem::action("Next design", NextTab),
                 MenuItem::action("Design before", PreviousTab),
             ],
