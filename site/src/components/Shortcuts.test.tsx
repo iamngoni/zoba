@@ -65,6 +65,21 @@ describe("finding a shortcut", () => {
     expect(does("cmd +")).toEqual(["Zoom in"]);
     expect(does("cmd++")).toEqual(["Zoom in"]);
     expect(does("make a component")).toEqual(["Make a component"]);
+    expect(does("find a")).toEqual(["Find a layer"]);
+  });
+
+  it("doesn't take the letter of a key for the word a", () => {
+    const keys = (search: string) => matching(search).flatMap((group) => group.keys.flatMap(([, own]) => own));
+    for (const [search, sign] of [
+      ["cmd a", "⌘"],
+      ["cmd+a", "⌘"],
+      ["shift a", "⇧"],
+      ["opt a", "⌥"],
+    ] as const) {
+      expect(keys(search).length).toBeGreaterThan(0);
+      expect(keys(search).filter((key) => !(key.includes(sign) && key.endsWith("A")))).toEqual([]);
+    }
+    expect(keys("ctrl a")).toEqual([]);
   });
 
   it("doesn't mind the case, or spaces", () => {

@@ -49,7 +49,8 @@
   --c-ember: linear-gradient(150deg, #f0774a, #d6502c 55%, #a93519);
 }
 
-@media (min-width: 640px) {
+/* In letters, so that it is right for those who read larger ones too. */
+@media (min-width: 45em) {
   :root {
     --foot: 6rem;
   }
@@ -193,7 +194,6 @@
     height: var(--head);
   }
   .site-footer {
-    min-height: var(--foot);
     padding-block: 1.5rem 1.75rem;
   }
   .on-ember {
@@ -205,6 +205,8 @@
     margin-bottom: calc(var(--head) * -1);
   }
   .site-footer.on-ember {
+    align-content: end;
+    min-height: var(--foot);
     margin-top: calc(var(--foot) * -1);
   }
   .under-header {

@@ -103,10 +103,13 @@ export function Canvas({ n, mode, at, selected, onSelect }: CanvasProps) {
             .map((found) => (
               <div key={`${n} ${found.layer.id}`} className="w-touch" data-who={now.who} style={{ ...place(found.box), ...turned(found) }} />
             ))}
-          {now.who === "You" && !picked ? touched.map((found) => <Picked key={found.layer.id} found={found} isYours />) : null}
+          {/* What was only written about has its pin instead. */}
+          {now.who === "You" && n !== ASKED && !picked
+            ? touched.map((found) => <Picked key={found.layer.id} found={found} isYours />)
+            : null}
           {passed ? <div className="w-over" style={{ ...place(passed.box), ...turned(passed) }} /> : null}
           {picked ? <Picked found={picked} /> : null}
-          {n >= ASKED && n <= ANSWERED ? <Remark isAnswered={n === ANSWERED} /> : null}
+          {n >= ASKED && n <= ANSWERED ? <Remark on={pieces.find((piece) => piece.id === REMARK.on)} isAnswered={n === ANSWERED} /> : null}
         </div>
       </div>
     </div>
@@ -134,15 +137,21 @@ function Picked({ found, isYours = false }: { readonly found: Found; readonly is
   );
 }
 
-function Remark({ isAnswered }: { readonly isAnswered: boolean }) {
+interface RemarkProps {
+  readonly on: Piece | undefined;
+  readonly isAnswered: boolean;
+}
+
+/** A comment: its pin, and what was said last. window.css says where that stands. */
+function Remark({ on, isAnswered }: RemarkProps) {
   const { x, y, words, answer } = REMARK;
+  const at = { "--x": x, "--end": on ? on.y + on.h : y } as CSSProperties;
   return (
     <>
       <div className="w-pin" data-who="You" style={{ left: x, top: y }}>
         Y
       </div>
-      {/* The answer stands beside the small words, which the wing is clear of now. */}
-      <div className="w-talk" data-is-answer={isAnswered} style={{ left: isAnswered ? x + 15 : x - 66, top: y + 108 }}>
+      <div className="w-talk" data-is-answer={isAnswered} style={at}>
         <b>{isAnswered ? "Claude" : "You"}</b> {isAnswered ? answer : words}
       </div>
     </>

@@ -47,17 +47,21 @@ export function wordsOf(search: string): readonly string[] {
     .filter(Boolean);
 }
 
-/** The shortcuts that have all of some words in them. Those that aren't in the name or its group are all in one key. */
+/**
+ * The shortcuts that a search finds: those whose name and group have all of its words, or have some of them and the rest in one
+ * key. A single letter is a key, so "cmd a" isn't "Save a copy", unless all of it is a name, as "make a component" is.
+ */
 export function matching(search: string): readonly Group[] {
   const words = wordsOf(search);
   return GROUPS.map((group) => ({
     ...group,
     keys: group.keys.filter(([does, keys]) => {
       const says = `${group.title} ${does}`.toLowerCase();
-      // A single letter means the key or a word such as "a", and not every name that has it somewhere.
-      const rest = words.filter((word) => !(word.length === 1 ? says.split(" ") : says).includes(word));
-      const isIn = (word: string, key: string) => called(key).some((own) => own === word || (word.length > 1 && own.includes(word)));
-      return rest.length === 0 || keys.some((key) => rest.every((word) => isIn(word, key)));
+      const isLetter = (word: string) => word.length === 1;
+      const isNamed = words.every((word) => (isLetter(word) ? says.split(" ") : says).includes(word)) && !words.every(isLetter);
+      const rest = words.filter((word) => isLetter(word) || !says.includes(word));
+      const isIn = (word: string, key: string) => called(key).some((own) => own === word || (!isLetter(word) && own.includes(word)));
+      return isNamed || rest.length === 0 || keys.some((key) => rest.every((word) => isIn(word, key)));
     }),
   })).filter((group) => group.keys.length > 0);
 }
