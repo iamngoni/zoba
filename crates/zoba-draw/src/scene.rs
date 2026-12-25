@@ -673,7 +673,12 @@ impl Artist {
                 canvas.save_layer(&SaveLayerRec::default().paint(&keep));
                 // What was drawn before a halt still has its masks.
                 let halt = self.halt.take();
-                self.draw(canvas, mask, look);
+                // macOS 15 shows nothing at all where a file has a fade in a
+                // mask. A picture in one is fine, and what it masks stays sharp.
+                let (reach, _) = stand(mask).map_rect(self.extent(mask, true));
+                self.as_picture(canvas, reach, &Paint::default(), &mut |artist, canvas| {
+                    artist.draw(canvas, mask, look);
+                });
                 self.halt = halt;
                 canvas.restore();
             }

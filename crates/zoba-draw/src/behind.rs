@@ -14,7 +14,9 @@
 //! put where the change would have been.
 //!
 //! Shaders and blurs are pictures on paper too. Skia would make them itself,
-//! but not sharp enough.
+//! but not sharp enough. So are colours that fade. In a file they are colours
+//! with a mask, which not every reader puts in the right place: Apple's leaves
+//! them out in a layer that is see-through itself, or a mask.
 
 use std::{collections::HashMap, ptr};
 
@@ -190,10 +192,13 @@ impl Artist {
         }
         let mut is_whole = false;
         if let Shape::Text(words) = &node.shape {
-            // Paper can't show a shader in the shape of letters.
+            // Paper can't show a shader or a fade in the shape of letters.
             let mut fills = words.runs.iter().flat_map(|run| run.style.fills.iter());
-            is_whole = fills
-                .any(|fill| matches!(fill.kind, FillKind::Shader { .. }) || is_unknown(fill.blend));
+            is_whole = fills.any(|fill| {
+                matches!(fill.kind, FillKind::Shader { .. })
+                    || is_unknown(fill.blend)
+                    || fades(fill)
+            });
         }
         is_whole |= is_unknown(node.blend);
         let borders = node.borders.iter().flat_map(|border| border.fills.iter());
@@ -277,6 +282,16 @@ impl Artist {
 /// Whether files have no word for a way to mix.
 const fn is_unknown(blend: Blend) -> bool {
     matches!(blend, Blend::LinearBurn | Blend::LinearDodge)
+}
+
+/// Whether the colours of a fill let more through in one place than in another.
+pub(crate) fn fades(fill: &Fill) -> bool {
+    match &fill.kind {
+        FillKind::Linear { stops, .. }
+        | FillKind::Radial { stops, .. }
+        | FillKind::Angular { stops, .. } => stops.iter().any(|stop| stop.color.a < 255),
+        _ => false,
+    }
 }
 
 /// Whether a layer and what is in it are drawn on a sheet of their own first.

@@ -19,6 +19,7 @@ use zoba_doc::{Fill, FillKind, Fx};
 use zoba_file::{Asset, Blend, Inputs};
 
 use crate::{
+    behind::fades,
     look::Look,
     num::sk_color,
     paint::{blend, missing},
@@ -92,7 +93,7 @@ pub struct Stir {
 /// One fill, ready to go on.
 pub(crate) enum Coat {
     Paint(Paint),
-    /// A shader, which paper can only show as a picture.
+    /// A shader or a fade, which paper can only show as a picture.
     Shader(Paint),
     /// It changes what is behind the shape.
     Behind {
@@ -164,7 +165,11 @@ impl Artist {
                 _ => self
                     .mixer
                     .paint(fill, ground.area, ground.scale, look)
-                    .map(Coat::Paint),
+                    .map(if fades(fill) {
+                        Coat::Shader
+                    } else {
+                        Coat::Paint
+                    }),
             };
             let Some(mut coat) = mixed else { continue };
             let (Coat::Paint(paint) | Coat::Shader(paint) | Coat::Behind { paint, .. }) = &mut coat;
