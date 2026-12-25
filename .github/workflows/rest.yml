@@ -1,0 +1,218 @@
+#
+#  Zoba
+#  rest.yml
+#
+#  Created by Ngonidzashe Mangudya on 25/12/2026.
+#  Copyright (c) 2026 Codecraft Solutions.
+#
+# For a release that can't wait for its last download. Run by hand on main, it
+# publishes what the runs it is told of have made so far, and adds what is new
+# when it is run again. It also makes the Mac's once more, when a machine for
+# that is hard to come by.
+name: Rest
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: The version, such as 0.2.0
+        required: true
+      runs:
+        description: The runs whose downloads are published, the best one first
+        default: ""
+      mac:
+        description: The processor to make the Mac's for, arm64 or x64
+        default: ""
+      runner:
+        description: The machine that makes it
+        default: macos-15
+
+run-name: Rest of ${{ inputs.name }}${{ inputs.mac && format(', Mac {0} on {1}', inputs.mac, inputs.runner) || ', publish' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  ZOBA_RELEASED: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    name: Mac, ${{ inputs.mac }}
+    if: inputs.mac != ''
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    environment: release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      # The version in rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
+
+      - name: Certificate
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          for secret in MACOS_CERT_P12_BASE64 MACOS_CERT_PASSWORD APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            [ -n "${!secret}" ] || { echo "::error::The release environment has no secret $secret"; exit 1; }
+          done
+
+          # A keychain of its own, with nothing but the certificate.
+          umask 077
+          keychain="$RUNNER_TEMP/zoba-signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<<"$MACOS_CERT_P12_BASE64" >"$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" \
+            -f pkcs12 -t agg -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+
+          identity=$(security find-identity -v -p codesigning "$keychain" |
+            awk '/"Developer ID Application: / { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::MACOS_CERT_P12_BASE64 has no valid Developer ID Application certificate with its key"
+            exit 1
+          fi
+          base64 --decode <<<"$APPLE_API_KEY_P8_BASE64" >"$RUNNER_TEMP/apple-key.p8"
+          {
+            echo "ZOBA_SIGN_IDENTITY=$identity"
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple-key.p8"
+          } >>"$GITHUB_ENV"
+
+      - name: Package
+        env:
+          NAME: ${{ inputs.name }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: tools/package.sh "$NAME"
+
+      - name: Forget the keys
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/zoba-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/apple-key.p8"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Zoba-${{ inputs.name }}-macos-${{ inputs.mac }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  sign:
+    name: Sign
+    if: inputs.runs != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ inputs.name }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          mkdir parts dist
+          for run in $RUNS; do
+            while read -r id part; do
+              [ ! -e "parts/$part" ] || continue
+              echo "$part from $run"
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >part.zip
+              mkdir "parts/$part"
+              unzip -q part.zip -d "parts/$part"
+              rm part.zip
+            done < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" \
+              --jq ".artifacts[] | select(.name | startswith(\"Zoba-$NAME-\")) | \"\(.id) \(.name)\"")
+          done
+          for part in parts/*/; do
+            (cd "$part" && sha256sum --check --strict SHA256SUMS)
+            mv "$part"Zoba-* dist/
+          done
+          cd dist
+          for file in macos-{arm64,x64}.{dmg,tar.xz} linux-{x64,arm64}.{tar.gz,AppImage} windows-{x64,arm64}{.zip,-setup.exe}; do
+            [ -f "Zoba-$NAME-$file" ] || echo "::warning::Zoba-$NAME-$file isn't there yet"
+          done
+          sha256sum -- Zoba-* >SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Sign
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          [ -n "$UPDATE_KEY" ] || { echo "::error::The release environment has no secret UPDATE_KEY"; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/key.pem"' EXIT
+          printf '%s\n' "$UPDATE_KEY" >"$RUNNER_TEMP/key.pem"
+          openssl pkeyutl -sign -rawin -inkey "$RUNNER_TEMP/key.pem" \
+            -in dist/SHA256SUMS -out "$RUNNER_TEMP/signature"
+          openssl pkeyutl -verify -rawin -pubin -inkey crates/zoba-update/keys/releases.pem \
+            -in dist/SHA256SUMS -sigfile "$RUNNER_TEMP/signature"
+          base64 --wrap=0 "$RUNNER_TEMP/signature" >dist/SHA256SUMS.sig
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: all
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: all
+          path: dist
+
+      # A draft until every file is there, so nobody sees half a release. When it
+      # is out already, what is new goes in first, and then the list.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NAME: ${{ inputs.name }}
+        run: |
+          read -r kind sha < <(gh api "repos/$GH_REPO/git/ref/tags/v$NAME" --jq '.object | "\(.type) \(.sha)"')
+          [ "$kind" = tag ] || { echo "::error::v$NAME says nothing"; exit 1; }
+          gh api "repos/$GH_REPO/git/tags/$sha" --jq .message >notes.md
+          cd dist
+          sha256sum --check --strict SHA256SUMS
+          if there=$(gh api "repos/$GH_REPO/releases/tags/v$NAME" --jq '.assets[].name' 2>/dev/null); then
+            for file in Zoba-*; do
+              grep -qxF -- "$file" <<<"$there" || gh release upload "v$NAME" "$file"
+            done
+            gh release upload "v$NAME" SHA256SUMS SHA256SUMS.sig --clobber
+          else
+            gh release create "v$NAME" ./* --draft --verify-tag --title "Zoba $NAME" --notes-file ../notes.md
+            gh release edit "v$NAME" --draft=false --latest
+          fi

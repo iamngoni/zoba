@@ -60,13 +60,19 @@ again() {
     return 1
 }
 
-# Has Apple check a file, and fails with Apple's reasons when it says no.
+# Has Apple check a file, and fails with Apple's reasons when it says no. When
+# nothing comes back, which happens, it asks again.
 submit() {
-    local answer id status
-    answer=$(xcrun notarytool submit "$1" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" \
-        --issuer "$APPLE_API_ISSUER" --wait --timeout 30m --output-format json) || true
-    status=$(plutil -extract status raw -o - - <<<"$answer" 2>/dev/null) || status=
-    [ "$status" != Accepted ] || return 0
+    local try answer id status
+    for try in 1 2 3 4 5; do
+        answer=$(xcrun notarytool submit "$1" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER" --wait --timeout 30m --output-format json) || true
+        status=$(plutil -extract status raw -o - - <<<"$answer" 2>/dev/null) || status=
+        [ "$status" != Accepted ] || return 0
+        [ -z "$status" ] && [ "$try" != 5 ] || break
+        echo "package: Apple didn't answer about $1, so it is asked again" >&2
+        sleep $((try * 5))
+    done
     echo "package: Apple didn't accept $1: ${answer:-no answer}" >&2
     if id=$(plutil -extract id raw -o - - <<<"$answer" 2>/dev/null); then
         xcrun notarytool log "$id" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" \
