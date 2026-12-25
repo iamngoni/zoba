@@ -8,7 +8,8 @@
 # A `v*` tag builds Zoba, has Apple check it and publishes a GitHub release
 # with the download. Run by hand on main, it only makes the download, which
 # stays with the run for a week. tools/package.sh does the work for the Mac and
-# tools/bundle-linux.sh for Linux, here and on any computer of that kind.
+# tools/bundle-linux.sh and tools/bundle-windows.ps1 for the others, here and on
+# any computer of that kind.
 #
 # The certificate and Apple's key are secrets of the `release` environment,
 # which only main and `v*` tags may use. The job that has them can't write to
@@ -183,6 +184,38 @@ jobs:
         with:
           name: Zoba-linux-x64
           path: dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # It stays with the run and isn't published yet: nobody has tried it on a real
+  # Windows computer.
+  windows:
+    name: Windows
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - name: Line ends
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      # The version in rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
+
+      - name: Package
+        shell: powershell
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -ne 'tag') { $version += "-dev.$($env:GITHUB_SHA.Substring(0, 7))" }
+          tools/bundle-windows.ps1 -Name $version
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Zoba-windows-x64
+          path: dist/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7

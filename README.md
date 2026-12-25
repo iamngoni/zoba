@@ -19,15 +19,19 @@
 - **Find and make pictures.** Agents find photos and art that anybody may use, cut things out of their background, and turn pictures into shapes. New pictures are made by your own Codex or Antigravity.
 - **Bring your work along.** `.pen` files come in with their components and variables, and SVGs as layers you can edit.
 - **Take it anywhere.** Layers go out as PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind or CSS.
-- **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. Zoba also copies designs to your own iCloud Drive while you work.
+- **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. On a Mac, Zoba also copies designs to your own iCloud Drive while you work.
 
 It is a native app, written in Rust with [GPUI](https://www.gpui.rs) for the window and [Skia](https://skia.org) for the canvas.
 
 ## Install
 
-Zoba needs a Mac with Apple silicon and macOS 13 or later.
+Zoba runs on macOS, Linux and Windows. If there is no download for your system on the Releases page yet, [build it yourself](#contributing).
 
-Download the DMG from the [Releases page](https://github.com/iamngoni/zoba/releases), open it and drag Zoba to Applications. If there is no release there yet, [build it yourself](#contributing).
+### Mac
+
+You need Apple silicon and macOS 13 or later.
+
+Download the DMG from the [Releases page](https://github.com/iamngoni/zoba/releases), open it and drag Zoba to Applications.
 
 The `zoba` command is inside the app. To use it in a terminal:
 
@@ -45,7 +49,7 @@ tar -xzf Zoba-*-linux-x64.tar.gz
 Zoba-*-linux-x64/install.sh
 ```
 
-That puts the app and the `zoba` command in `~/.local`, for you alone. `install.sh --uninstall` takes them away again and leaves your designs. The canvas is drawn with Vulkan where there is a graphics card for it, and by the processor where there isn't.
+That puts the app and the `zoba` command in `~/.local`, for you alone. `install.sh --uninstall` takes them away again and leaves your designs.
 
 ### Windows
 
