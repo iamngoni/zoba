@@ -76,7 +76,7 @@ export function Left({ n, selected, onSelect }: LeftProps) {
           <div className="w-title">
             Pages <span aria-hidden="true">Add</span>
           </div>
-          <div className="w-row">Bird book</div>
+          <div className="w-row w-only">Bird book</div>
         </div>
         <div className="w-part w-scroll">
           <div className="w-title">
@@ -160,9 +160,9 @@ function AboutLayer({ layer, isDark, onDone }: AboutLayerProps) {
     <div className="w-scroll">
       <div className="w-part">
         <div className="w-title" style={{ paddingBottom: 2 }}>
-          {nameOf(layer)}
-          <button type="button" className="w-done" onClick={onDone}>
-            Done
+          <b>{nameOf(layer)}</b>
+          <button type="button" className="w-done" aria-label="Back to the last changes" onClick={onDone}>
+            Back
           </button>
         </div>
       </div>

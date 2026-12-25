@@ -10,7 +10,7 @@
 // the layers, their values and the light or dark mode work. The tools are only
 // shown, because nothing can be drawn on a web page.
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { find, workers } from "../../lib/replay";
+import { find, focus, places, workers } from "../../lib/replay";
 import { Icon, type IconName } from "../icons";
 import { useDark } from "../useDark";
 import { Canvas } from "./Canvas";
@@ -34,14 +34,21 @@ export function ZobaWindow() {
   const own = useRef<HTMLDivElement>(null);
   const history = useHistory(own);
   const [selected, setSelected] = useState<string | null>(null);
+  const [gone, setGone] = useState<{ readonly to: string; readonly n: number } | null>(null);
   const { mode, isDark, turn } = useDark();
   const scale = useScale(own);
   const { n } = history;
   const at = selected ? find(n, selected) : null;
+  // Where a phone looks: where the change was, until somebody goes elsewhere.
+  const here = places(n).find((piece) => gone?.n === n && piece.id === gone.to) ?? focus(n);
   const busy = workers(n).filter((agent) => agent.isBusy);
   const select = (id: string | null) => {
     history.stay();
     setSelected(id);
+  };
+  const goTo = (id: string) => {
+    history.stay();
+    setGone({ to: id, n });
   };
   return (
     <div
@@ -92,9 +99,16 @@ export function ZobaWindow() {
           Export
         </span>
       </div>
+      <div className="w-places" role="group" aria-label="Go to">
+        {places(n).map(({ id, name }) => (
+          <button key={id} type="button" aria-current={id === here?.id} onClick={() => goTo(id)}>
+            {name}
+          </button>
+        ))}
+      </div>
       <div className="w-body">
         <Left n={n} selected={at ? selected : null} onSelect={select} />
-        <Canvas n={n} mode={mode} selected={at ? selected : null} onSelect={select} />
+        <Canvas n={n} mode={mode} at={here} selected={at ? selected : null} onSelect={select} />
         <Right history={history} at={at} isDark={isDark} onDone={() => setSelected(null)} />
       </div>
       <div className="w-foot" aria-hidden="true">

@@ -145,6 +145,11 @@ export function focus(n: number): Piece | null {
   return null;
 }
 
+/** What a phone can go to: the screens, and the row that has the other components around it. */
+export function places(n: number): readonly Piece[] {
+  return shown(n).filter((piece) => piece.h > 400 || piece.name === "Bird row");
+}
+
 /** An agent that is at work in the file. */
 export interface Worker {
   readonly name: Exclude<Author, "You">;

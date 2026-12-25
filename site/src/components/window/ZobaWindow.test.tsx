@@ -7,7 +7,7 @@
 //
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { ANSWERED, ASKED, LAST, REMARK, STEPS, find, sentence } from "../../lib/replay";
+import { ANSWERED, ASKED, LAST, REMARK, STEPS, focus, sentence } from "../../lib/replay";
 import { prefers, putAt, watchSize, watchView } from "../../test/browser";
 import { ZobaWindow } from "./ZobaWindow";
 import { GROWING, wayOf } from "./useHistory";
@@ -21,7 +21,11 @@ const picked = () => Number(changes().find((own) => own.checked)?.value);
 const goTo = (n: number) => fireEvent.click(change(n));
 const canvas = () => document.querySelector(".w-canvas") as HTMLElement;
 const names = () => [...document.querySelectorAll(".w-name")].map((own) => own.textContent);
+const isOn = () => Number(list().querySelector<HTMLElement>('[data-is-shown="true"] input')?.getAttribute("value"));
 const count = () => list().parentElement?.querySelector(".w-title span")?.textContent;
+/** A layer in the list, and the way back from what is said about it. */
+const layer = (name: string) => within(document.querySelector(".w-side") as HTMLElement).getByRole("button", { name });
+const back = () => screen.getByRole("button", { name: "Back to the last changes" });
 const pass = (time: number) => act(() => vi.advanceTimersByTime(time));
 
 /** Lays the page out so that a unit of the design is a pixel, with its corner at 100, 50. */
@@ -66,13 +70,15 @@ describe("the last changes", () => {
     goTo(20);
     fireEvent.pointerEnter(row(6), { pointerType: "mouse" });
     expect([count(), picked()]).toEqual(["6 of 28", 20]);
+    // The list marks what is on the canvas, and not what was picked before.
+    expect(isOn()).toBe(6);
     expect(names()).not.toContain("Roller");
     // What came after it is still to come.
     expect([row(6), row(7), row(28)].map((own) => own.dataset.isLater)).toEqual(["false", "true", "true"]);
     fireEvent.pointerEnter(row(5), { pointerType: "mouse" });
     expect(count()).toBe("5 of 28");
     fireEvent.pointerLeave(list());
-    expect(count()).toBe("20 of 28");
+    expect([count(), isOn()]).toEqual(["20 of 28", 20]);
   });
 
   it("wait for a finger to pick one", () => {
@@ -111,7 +117,7 @@ describe("the design drawing itself", () => {
     return { seen, time };
   };
 
-  it("begins once enough of the window is in view, and shows every change", () => {
+  it("begins once enough of the canvas is in view, and shows every change", () => {
     const view = watchView();
     render(<ZobaWindow />);
     act(() => view.see(0.1));
@@ -128,15 +134,49 @@ describe("the design drawing itself", () => {
     expect(time).toBeGreaterThan(GROWING - 100);
   });
 
-  it("stays at one screen on a phone, which has no room for more", () => {
+  it("goes through the three screens on a phone, which has no room for all of them", () => {
     prefers({ narrow: true });
     const view = watchView();
     render(<ZobaWindow />);
     act(() => view.see(1));
+    expect(changes()).toHaveLength(1);
     const { seen, time } = watch();
-    expect(seen).toEqual([16, 21, 23, 24, 25, 26, 27, 28]);
+    expect(seen).toEqual([13, 20, 21, 23, 24, 25, 26, 27, 28]);
+    expect([...new Set(seen.map((n) => focus(n)?.name))]).toEqual(["Today", "Roller", "Poster"]);
     expect(time).toBeLessThan(5_000);
-    for (const n of wayOf(true)) expect(find(n, REMARK.on)).not.toBeNull();
+    expect(changes()).toHaveLength(LAST);
+  });
+
+  it("has one more row for each change that comes in, also on a phone", () => {
+    prefers({ narrow: true });
+    const view = watchView();
+    render(<ZobaWindow />);
+    act(() => view.see(1));
+    for (let length = 1; isGrowing(); pass(20)) {
+      expect(changes().length - length).toBeLessThanOrEqual(1);
+      length = changes().length;
+    }
+  });
+
+  it.each([true, false])("takes its time in all, whatever the screen is like (a phone: %s)", (isNarrow) => {
+    const way = wayOf(isNarrow);
+    expect(way.at(-1)?.n).toBe(LAST);
+    expect(way.map((own) => own.n)).toEqual(way.map((own) => own.n).toSorted((a, b) => a - b));
+    const time = way.slice(0, -1).reduce((sum, own) => sum + own.time, 0);
+    expect(time).toBeCloseTo(GROWING, 6);
+  });
+
+  it("begins on a low screen too, where half of the canvas is never in view", () => {
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockReturnValue(1_000);
+    vi.stubGlobal("innerHeight", 375);
+    const view = watchView();
+    render(<ZobaWindow />);
+    act(() => view.see(0.2));
+    expect(isGrowing()).toBe(false);
+    act(() => view.see(0.3));
+    expect(isGrowing()).toBe(true);
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("leaves it to whoever has picked a change or a layer already", () => {
@@ -168,9 +208,9 @@ describe("the design drawing itself", () => {
     render(<ZobaWindow />);
     act(() => view.see(1));
     pass(GROWING / (LAST - 1) + 1);
-    fireEvent.click(screen.getByRole("button", { name: "Bird row" }));
+    fireEvent.click(layer("Bird row"));
     pass(10_000);
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(back());
     expect(picked()).toBe(2);
   });
 
@@ -185,8 +225,8 @@ describe("the design drawing itself", () => {
 describe("looking at layers", () => {
   it("selects one from the list, says what it is made of, and lets go of it again", () => {
     render(<ZobaWindow />);
-    fireEvent.click(screen.getByRole("button", { name: "Today" }));
-    const own = screen.getByRole("button", { name: "Today" });
+    fireEvent.click(layer("Today"));
+    const own = layer("Today");
     expect(own).toHaveAttribute("aria-pressed", "true");
     // It opens, so the way goes on down.
     expect(screen.queryByText("Size and place")).toBeInTheDocument();
@@ -199,10 +239,10 @@ describe("looking at layers", () => {
   it("goes back to the changes with a button or with Escape", () => {
     render(<ZobaWindow />);
     for (const leave of [
-      () => fireEvent.click(screen.getByRole("button", { name: "Done" })),
-      () => fireEvent.keyDown(screen.getByRole("button", { name: "Poster" }), { key: "Escape" }),
+      () => fireEvent.click(back()),
+      () => fireEvent.keyDown(layer("Poster"), { key: "Escape" }),
     ]) {
-      fireEvent.click(screen.getByRole("button", { name: "Poster" }));
+      fireEvent.click(layer("Poster"));
       expect(screen.queryByRole("radiogroup")).toBeNull();
       leave();
       expect(list()).toBeInTheDocument();
@@ -216,13 +256,13 @@ describe("looking at layers", () => {
     const title = mouse(100, 140);
     fireEvent.pointerMove(canvas(), title);
     expect(document.querySelector(".w-over")).toHaveStyle({ left: "20px", top: "97px" });
-    fireEvent.pointerUp(canvas(), title);
+    fireEvent.click(canvas(), title);
     expect(document.querySelector(".w-over")).toBeNull();
     const right = document.querySelectorAll<HTMLElement>(".w-side")[1] as HTMLElement;
     expect(within(right).getByText("Title")).toBeInTheDocument();
     expect(within(right).getByText("Wix Madefor Display")).toBeInTheDocument();
     // The free page around the screens lets go of it.
-    fireEvent.pointerUp(canvas(), mouse(440, 300));
+    fireEvent.click(canvas(), mouse(440, 300));
     expect(within(right).queryByText("Title")).toBeNull();
   });
 
@@ -234,18 +274,63 @@ describe("looking at layers", () => {
     fireEvent.pointerMove(canvas(), mouse(100, 140));
     fireEvent.pointerLeave(canvas());
     expect(document.querySelector(".w-over")).toBeNull();
-    fireEvent.pointerUp(canvas(), { ...mouse(100, 140), button: 2 });
+    // Something that was dragged to it from elsewhere, or the other button of the mouse.
+    fireEvent.pointerUp(canvas(), mouse(100, 140));
+    fireEvent.contextMenu(canvas(), { ...mouse(100, 140), button: 2 });
     expect(screen.queryByText("Size and place")).toBeNull();
   });
 
   it("turns the frame around a layer that is turned", () => {
     render(<ZobaWindow />);
-    fireEvent.click(screen.getByRole("button", { name: "Poster" }));
+    fireEvent.click(layer("Poster"));
     layOut();
-    fireEvent.pointerUp(canvas(), mouse(964 + 300, 480));
+    fireEvent.click(canvas(), mouse(964 + 300, 480));
     expect(document.querySelector<HTMLElement>(".w-pick")?.style.rotate).toBe("-7deg");
   });
+});
 
+describe("the way around on a phone", () => {
+  const places = () => within(screen.getByRole("group", { name: "Go to" })).queryAllByRole("button");
+  const here = () => places().find((own) => own.getAttribute("aria-current") === "true")?.textContent;
+  /** What is in the middle of a phone's canvas, across the page. */
+  const middle = () => Number(canvas().style.getPropertyValue("--fx")) + 330;
+
+  it("leads to each screen, and to the row with the other components", () => {
+    render(<ZobaWindow />);
+    expect(places().map((own) => own.textContent)).toEqual(["Bird row", "Today", "Roller", "Poster"]);
+    expect([here(), middle()]).toEqual(["Poster", 964 + 310]);
+    fireEvent.click(screen.getByText("Roller", { selector: ".w-places button" }));
+    expect([here(), middle(), picked()]).toEqual(["Roller", 482 + 201, LAST]);
+    fireEvent.click(screen.getByText("Bird row", { selector: ".w-places button" }));
+    expect([here(), middle()]).toEqual(["Bird row", 181]);
+  });
+
+  it("goes back to where the work is as soon as another change is picked", () => {
+    render(<ZobaWindow />);
+    goTo(20);
+    expect(here()).toBe("Roller");
+    fireEvent.click(screen.getByText("Today", { selector: ".w-places button" }));
+    expect(here()).toBe("Today");
+    goTo(26);
+    expect(here()).toBe("Poster");
+    // What isn't there yet can't be gone to.
+    goTo(12);
+    expect(places().map((own) => own.textContent)).toEqual(["Bird row", "Today"]);
+    goTo(1);
+    expect(places()).toHaveLength(0);
+  });
+
+  it("ends the drawing, because somebody wants to look at something", () => {
+    vi.useFakeTimers();
+    prefers({ narrow: true });
+    const view = watchView();
+    render(<ZobaWindow />);
+    act(() => view.see(1));
+    expect(here()).toBe("Today");
+    fireEvent.click(screen.getByText("Bird row", { selector: ".w-places button" }));
+    pass(10_000);
+    expect([here(), picked()]).toEqual(["Bird row", 13]);
+  });
 });
 
 describe("the window itself", () => {

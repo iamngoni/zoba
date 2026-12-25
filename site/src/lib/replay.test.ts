@@ -19,6 +19,7 @@ import {
   focus,
   nameOf,
   place,
+  places,
   sentence,
   shown,
   step,
@@ -133,6 +134,17 @@ describe("who is where", () => {
         expect(shown(n)).toContain(own);
         const here = place(n);
         if (here) expect(own?.id).toBe(here.id);
+      }),
+    );
+  });
+
+  it("lets a phone go to the screens that are there, and to one row for all components", () => {
+    expect(places(LAST).map((own) => own.name)).toEqual(["Bird row", "Today", "Roller", "Poster"]);
+    fc.assert(
+      fc.property(fc.integer({ min: 2, max: LAST }), (n) => {
+        for (const own of places(n)) expect(shown(n)).toContain(own);
+        const at = focus(n);
+        if (at && at.h > 400) expect(places(n)).toContain(at);
       }),
     );
   });

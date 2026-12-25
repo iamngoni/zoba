@@ -9,7 +9,7 @@
 import { setNewest } from "../../test/router";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { AGENTS } from "../../lib/connect";
+import { AGENTS, ASKS, BY_HAND, CONNECT } from "../../lib/connect";
 import { type Newest, type Release, SOURCE, parseSums } from "../../lib/release";
 import { prefers } from "../../test/browser";
 import { Agents } from "../Agents";
@@ -18,6 +18,7 @@ import { Connect } from "../Connect";
 import { Hero } from "../Hero";
 import { Questions } from "../Questions";
 import { Safe } from "../Safe";
+import { SiteFooter, SiteHeader } from "../SiteChrome";
 import { Download } from "./Download";
 import { Help } from "./Help";
 import { Privacy } from "./Privacy";
@@ -50,7 +51,27 @@ describe("the first page", () => {
   it("says its headline once, to everybody", () => {
     render(<Hero newest={NONE} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Draw with your agents");
-    expect(screen.getByRole("link", { name: "Zoba" })).toHaveAttribute("href", "/");
+  });
+
+  it("has the same links over and under it as every other page, whether they lie on the orange or not", () => {
+    for (const isOnEmber of [true, false]) {
+      const { unmount } = render(
+        <>
+          <SiteHeader isOnEmber={isOnEmber} />
+          <SiteFooter isOnEmber={isOnEmber} />
+        </>,
+      );
+      expect(screen.getByRole("link", { name: "Zoba" })).toHaveAttribute("href", "/");
+      const [over, under] = [screen.getByRole("banner"), screen.getByRole("contentinfo")];
+      const linksOf = (own: HTMLElement) =>
+        within(own)
+          .getAllByRole("link")
+          .map((link) => link.textContent || link.getAttribute("aria-label"));
+      expect(linksOf(over)).toEqual(["Zoba", "Download", "Help", "GitHub"]);
+      expect(linksOf(under)).toEqual(["Download", "Help", "Privacy", "GitHub"]);
+      for (const own of [over, under]) expect(own.classList.contains("on-ember")).toBe(isOnEmber);
+      unmount();
+    }
   });
 
   it("names whoever took the photos, each with the licence", () => {
@@ -65,7 +86,12 @@ describe("the first page", () => {
     expect(screen.getAllByRole("img").map((own) => own.getAttribute("aria-label"))).toEqual(
       [24, 25, 26].map((n) => `The poster as it was in version ${n}`),
     );
-    expect(document.querySelectorAll(".w-talk")).toHaveLength(2);
+    // What was said is placed by the styles, which know how large the poster is.
+    const said = [...document.querySelectorAll<HTMLElement>(".w-talk")];
+    expect(said.map((own) => [own.dataset.isAsked, own.getAttribute("style")])).toEqual([
+      ["true", null],
+      ["false", null],
+    ]);
     expect(screen.getAllByText("Zoba answers, with a picture of the poster")).toHaveLength(2);
     expect(document.querySelectorAll(".tools dt")).toHaveLength(14);
   });
@@ -75,12 +101,27 @@ describe("the first page", () => {
     expect(screen.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", release.url);
   });
 
-  it("has a command for each agent", () => {
+  it("has a command for each agent, and one for all", () => {
     render(<Connect />);
-    for (const [name, command] of AGENTS) {
-      expect(screen.getByLabelText(`The command for ${name}`)).toHaveTextContent(command);
-      expect(screen.getByRole("button", { name: `Copy the command for ${name}` })).toBeInTheDocument();
+    for (const [name, command] of [...AGENTS, ["all agents", CONNECT]]) {
+      const copy = screen.getByRole("button", { name: `Copy the command for ${name}` });
+      expect(copy.closest("li")?.querySelector("pre")?.textContent).toBe(command);
     }
+    const byHand = screen.getByRole("button", { name: "Copy the settings for any other agent" });
+    expect(byHand.closest("li")?.querySelector("pre")?.textContent).toBe(BY_HAND);
+    expect(screen.getByText(/An agent that is already running/)).toBeInTheDocument();
+  });
+
+  it("has a name of its own for every button that copies something", () => {
+    render(<Connect />);
+    const names = screen.getAllByRole("button").map((own) => own.getAttribute("aria-label"));
+    expect(new Set(names).size).toBe(names.length);
+    for (const ask of ASKS) expect(names).toContain(`Copy “${ask}”`);
+  });
+
+  it("asks a question in each of its questions", () => {
+    render(<Questions />);
+    for (const own of document.querySelectorAll("dt")) expect(own.textContent).toMatch(/\?$/);
   });
 
   it.each(parts)("names every part, link and button of “%s”", (_, part) => {
@@ -101,7 +142,7 @@ describe("the download page", () => {
     const about = screen.getByRole("region", { name: "Version 0.1.0" });
     expect(about).toHaveTextContent("It came out on 27 December 2026.");
     expect(about).toHaveTextContent("Zoba-0.1.0-macos-arm64.dmg, 48 MB");
-    expect(screen.getByLabelText("the checksum")).toHaveTextContent(release.sha256);
+    expect(within(about).getByText(release.sha256)).toBeInTheDocument();
     expect(within(about).getByRole("link", { name: "What is new in it" })).toHaveAttribute("href", release.page);
   });
 
@@ -118,7 +159,7 @@ describe("the download page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Almost there");
     expect(screen.queryByRole("link", { name: /^Download (for|from)/ })).toBeNull();
     expect(screen.queryByRole("region", { name: /Version/ })).toBeNull();
-    expect(screen.getByLabelText("the lines that build Zoba")).toHaveTextContent("tools/bundle.sh --install");
+    expect(screen.getByRole("region", { name: "Build it yourself" })).toHaveTextContent("tools/bundle.sh --install");
   });
 
   it("leads to GitHub when it can't be reached from here", () => {

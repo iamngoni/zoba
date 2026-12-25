@@ -7,21 +7,20 @@
 //
 
 // The start of the first page: the headline on its Z, what Zoba is, the
-// download, and the window, whose upper part still lies on the orange.
+// download, and the window, whose upper part still lies on the orange. The
+// header lies on it too, over the room this leaves at the top.
 import type { Newest } from "../lib/release";
 import { CREDITS } from "../lib/replay";
 import { TALL, WIDE } from "../lib/zed";
 import { DownloadButton, DownloadFacts } from "./DownloadButton";
-import { SiteHeader } from "./SiteChrome";
 import { Zed } from "./Zed";
 import { ZobaWindow } from "./window/ZobaWindow";
 
 export function Hero({ newest }: { readonly newest: Newest }) {
   return (
     <>
-      <div className="ember pb-[clamp(9rem,17vw,16rem)]">
-        <SiteHeader width="hero-in" />
-        <main id="main" className="hero-in">
+      <div className="ember under-header pb-[clamp(9rem,17vw,16rem)]">
+        <div className="hero-in">
           <h1 className="sr-only">Draw with your agents</h1>
           <Zed shape={WIDE} className="mt-2 max-sm:hidden" />
           <Zed shape={TALL} className="mt-4 sm:hidden" />
@@ -37,7 +36,7 @@ export function Hero({ newest }: { readonly newest: Newest }) {
               </p>
             </div>
           </div>
-        </main>
+        </div>
       </div>
       <section aria-labelledby="window-title" className="-mt-[clamp(6.5rem,13vw,12.5rem)] pb-[clamp(4.5rem,8vw,7rem)]">
         <div className="hero-window">

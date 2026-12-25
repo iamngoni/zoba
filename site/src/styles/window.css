@@ -120,18 +120,18 @@
   margin-left: auto;
   padding: 5px 9px;
   border-radius: 7px;
+  background: var(--c-raise);
   color: var(--c-ink);
   cursor: pointer;
 }
 .w-mode:hover {
-  background: var(--c-raise);
+  background: var(--c-over);
 }
+/* In the app this is the one that looks like a button. Here it isn't one. */
 .w-export {
   margin-left: 6px;
   padding: 5px 12px;
-  border-radius: 7px;
-  background: var(--c-raise);
-  color: var(--c-ink);
+  color: var(--c-faint);
 }
 .w-body {
   display: grid;
@@ -182,6 +182,12 @@
 .w-title span {
   font-weight: 400;
   color: var(--c-faint);
+}
+.w-title b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .w-row {
   display: flex;
@@ -237,7 +243,8 @@ button.w-row:focus-visible {
 .w-change:hover {
   background: var(--c-raise);
 }
-.w-change:has(:checked) {
+/* The one that is on the canvas, which the mouse may only be passing. */
+.w-change[data-is-shown="true"] {
   background: var(--c-row);
 }
 .w-change:has(:focus-visible) {
@@ -255,6 +262,7 @@ button.w-row:focus-visible {
   box-shadow: inset 0 0 0 1.5px var(--hue);
 }
 .w-done {
+  flex: none;
   margin: -3px -8px;
   padding: 3px 8px;
   border-radius: 6px;
@@ -285,7 +293,7 @@ button.w-row:focus-visible {
 .w-quiet {
   color: var(--c-faint);
 }
-:is(.w-row[aria-pressed="true"], .w-change:has(:checked)) .w-quiet {
+:is(.w-row[aria-pressed="true"], .w-change[data-is-shown="true"]) .w-quiet {
   color: var(--c-soft);
 }
 .w-swatch {
@@ -350,6 +358,11 @@ button.w-row:focus-visible {
 }
 .w-foot > :last-child {
   margin-left: auto;
+}
+
+/* What a phone can go to, which has no room for the list of layers. */
+.w-places {
+  display: none;
 }
 
 /* The canvas. */
@@ -490,18 +503,17 @@ button.w-row:focus-visible {
   .w-touch {
     animation: touch 900ms ease-out both;
   }
-  .w-talk,
-  .w-pin {
+  .w-page :is(.w-talk, .w-pin) {
     animation: pop 200ms ease-out both;
   }
 }
 /* While the design draws itself, whatever comes in shows for a moment. */
 @media (prefers-reduced-motion: no-preference) {
   .w-changes[data-is-growing="true"] .w-change:first-child {
-    animation: arrive 500ms ease-out both;
+    animation: flash 500ms ease-out both;
   }
 }
-@keyframes arrive {
+@keyframes flash {
   from {
     background: color-mix(in oklab, var(--hue), var(--c-panel) 62%);
   }
@@ -531,6 +543,13 @@ button.w-row:focus-visible {
   .w-roomy {
     display: none;
   }
+  /* All that is on the page has to fit into the list of layers. */
+  .w-part {
+    padding: 8px 0 6px;
+  }
+  .w-agent {
+    padding-block: 4px;
+  }
   .w-changes {
     border-top: 0;
   }
@@ -538,9 +557,48 @@ button.w-row:focus-visible {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
 }
+/* A finger needs more room than a mouse. */
+@media (pointer: coarse) {
+  .w-row {
+    height: 36px;
+  }
+  .w-change {
+    padding-block: 9px;
+  }
+  .w-mode {
+    padding: 8px 12px;
+  }
+}
+@media (pointer: coarse) and (max-width: 1099px) {
+  .w-part:has(> .w-only) {
+    display: none;
+  }
+}
 @media (max-width: 767px) {
   .window {
     border-radius: 10px;
+  }
+  .w-places {
+    display: flex;
+    gap: 2px;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--c-line);
+    font-size: 14px;
+  }
+  .w-places button {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 8px;
+    color: var(--c-soft);
+    cursor: pointer;
+  }
+  .w-places button[aria-current="true"] {
+    font-weight: 500;
+    color: var(--c-ink);
+    background: var(--c-row);
+  }
+  .w-places button:focus-visible {
+    outline-offset: -2px;
   }
   .w-body {
     grid-template-columns: minmax(0, 1fr);
@@ -572,7 +630,10 @@ button.w-row:focus-visible {
     --vx: var(--fx);
     --vy: var(--fy);
     --vw: 660;
-    --vh: 1010;
+    --vh: 1030;
+  }
+  .w-talk[data-is-answer="true"] {
+    width: 285px;
   }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {

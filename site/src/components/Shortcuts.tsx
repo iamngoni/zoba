@@ -20,14 +20,44 @@ interface Group {
 
 const GROUPS = groups as unknown as readonly Group[];
 
-/** The shortcuts whose name, key or group has all of some words in it. */
-export function matching(words: string): readonly Group[] {
-  const wanted = words.toLowerCase().split(/\s+/).filter(Boolean);
+/** What people call the keys that have a sign of their own. */
+const CALLED: Readonly<Record<string, string>> = {
+  "⌘": "cmd command",
+  "⇧": "shift",
+  "⌥": "opt option alt",
+  "⌃": "ctrl control",
+  "⏎": "return enter",
+  "⇥": "tab",
+  "⌫": "backspace delete",
+  "⌦": "delete",
+  "=": "= + plus",
+  "-": "- minus",
+};
+
+/** Everything a key can be found by: "⇧⌘K" is also "shift", "cmd", "command" and "k". */
+export function called(key: string): readonly string[] {
+  return `${key} ${[...key].map((own) => CALLED[own] ?? own).join(" ")}`.toLowerCase().split(" ");
+}
+
+/** The words of a search, where "cmd+k" says the same as "cmd k". */
+export function wordsOf(search: string): readonly string[] {
+  return search
+    .toLowerCase()
+    .split(/\s+|(?<=\S)\+(?=\S)/)
+    .filter(Boolean);
+}
+
+/** The shortcuts that have all of some words in them. Those that aren't in the name or its group are all in one key. */
+export function matching(search: string): readonly Group[] {
+  const words = wordsOf(search);
   return GROUPS.map((group) => ({
     ...group,
     keys: group.keys.filter(([does, keys]) => {
-      const all = `${group.title} ${does} ${keys.join(" ")}`.toLowerCase();
-      return wanted.every((word) => all.includes(word));
+      const says = `${group.title} ${does}`.toLowerCase();
+      // A single letter means the key or a word such as "a", and not every name that has it somewhere.
+      const rest = words.filter((word) => !(word.length === 1 ? says.split(" ") : says).includes(word));
+      const isIn = (word: string, key: string) => called(key).some((own) => own === word || (word.length > 1 && own.includes(word)));
+      return rest.length === 0 || keys.some((key) => rest.every((word) => isIn(word, key)));
     }),
   })).filter((group) => group.keys.length > 0);
 }
@@ -39,7 +69,7 @@ export function Shortcuts() {
     <>
       <label className="find">
         <span>Find a shortcut</span>
-        <input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder="align, zoom, ⌘K" />
+        <input type="search" value={words} onChange={(event) => setWords(event.target.value)} placeholder="align, zoom, cmd k" />
       </label>
       {found.length === 0 ? (
         <p role="status">No shortcut is called that. Every command is in the list that opens with ⌘K, also those without a shortcut.</p>

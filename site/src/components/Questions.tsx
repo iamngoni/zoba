@@ -57,7 +57,7 @@ const QUESTIONS: readonly (readonly [question: string, answer: ReactNode])[] = [
     </>,
   ],
   [
-    "Something is broken or missing",
+    "What if something is broken or missing?",
     <>
       Please{" "}
       <a href={`${SOURCE}/issues`} className="link">

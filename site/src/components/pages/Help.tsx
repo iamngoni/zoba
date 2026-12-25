@@ -8,7 +8,7 @@
 
 // How to use Zoba, from the download to a design that several work on.
 import { Link } from "@tanstack/react-router";
-import { Article, Key, Lines, type Part } from "../Article";
+import { Article, Key, type Part, Terminal } from "../Article";
 import { Commands } from "../Connect";
 import { Shortcuts } from "../Shortcuts";
 import { SOURCE } from "../../lib/release";
@@ -37,7 +37,7 @@ const PARTS: readonly Part[] = [
           There is a command called <code>zoba</code> inside the app, which does everything the agents’ tools do. To use it in a terminal,
           link it once:
         </p>
-        <Lines code={LINK} what="the lines that link the command" />
+        <Terminal code={LINK} what="the lines that link the command" />
         <p>
           <code>zoba help</code> lists what it can do.
         </p>
@@ -93,8 +93,8 @@ const PARTS: readonly Part[] = [
           <b>See who is at work.</b> The panel on the left lists the agents in the file, what each did last, and an Undo for it.
         </p>
         <p>
-          <b>Don’t wait for each other.</b> Several can change one file at the same time. A change that would undo somebody else’s work is
-          refused, and the agent is told why.
+          <b>Don’t wait for each other.</b> You and several agents can change one file at the same time. A change that would undo somebody
+          else’s work is refused, and the agent is told why.
         </p>
       </>
     ),
@@ -109,15 +109,18 @@ const PARTS: readonly Part[] = [
           Documents/Zoba.
         </p>
         <p>
-          Zoba saves by itself, a few seconds after a change. File, History shows every version with who made it. You can go back to one, open
-          it as a copy, or take back only that change.
+          Zoba saves by itself, a few seconds after a change. History in the File menu shows every version and who made it. You can go back
+          to one, open it as a copy, or take back only that change.
         </p>
         <p>
           When iCloud Drive is on, designs are also copied to the folder Zoba Backups in it, every ten minutes at most. The last 30 copies
           stay, and one a day for 90 days.
         </p>
-        <p>Git compares designs line by line as they are. To have it merge them layer by layer, link the command as shown above and run these lines once, the last one in your project:</p>
-        <Lines code={MERGE} what="the lines that teach git about designs" />
+        <p>
+          Git compares designs line by line as they are. To have it merge them layer by layer, link the command as shown above and run these
+          lines once, the last one in your project:
+        </p>
+        <Terminal code={MERGE} what="the lines that teach git about designs" />
       </>
     ),
   },
@@ -155,7 +158,7 @@ const PARTS: readonly Part[] = [
           the internet once. Typefaces that are installed on your Mac work without it.
         </p>
         <p>
-          <b>A design isn’t what it was.</b> Open its history. If the file itself is gone, look into Zoba Backups in iCloud Drive.
+          <b>A design isn’t what it was.</b> Open its history. If the file itself is gone, look in Zoba Backups in iCloud Drive.
         </p>
         <p>
           <b>Anything else.</b>{" "}
