@@ -167,12 +167,12 @@ const PARTS: readonly Part[] = [
           the window. Press it to see what is new and to restart, or go on working: it goes in when you quit.
         </p>
         <p>
-          “Check for updates…” in Zoba’s menu looks right away, and so does <code>zoba update</code> in a terminal. In the settings you can
-          have Zoba look only when you ask.
+          “Check for updates…” in the menu looks right away, and so does <code>zoba update</code> in a terminal. On Windows and Linux, the
+          menu is the button with three lines at the top left. In the settings you can have Zoba look only when you ask.
         </p>
         <p>
-          Zoba takes nothing that isn’t signed by us, and tries a new version before that takes the place of the old one. If something goes
-          wrong on the way, you keep the version you have. Your designs aren’t touched.
+          Zoba checks with a key of ours that a new version really comes from us, and tries it before it takes the place of the old one. If
+          something goes wrong on the way, you keep the version you have. Your designs aren’t touched.
         </p>
       </>
     ),

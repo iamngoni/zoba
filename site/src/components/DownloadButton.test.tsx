@@ -15,12 +15,12 @@ import { DownloadButton, DownloadFacts } from "./DownloadButton";
 const known = parseSums(FILES.map(([, , end]) => `${"0f".repeat(32)}  Zoba-0.2.0-${end}`).join("\n")) as Release;
 const release: Release = { ...known, downloads: known.downloads.map((own, at) => ({ ...own, size: 48_213_004 + at * 1_000_000 })) };
 
-const all = (newest: Newest, system: System | null = "mac") =>
+const all = (newest: Newest, system: System | null = "mac", isAmongAll = false) =>
   render(
     <>
       <DownloadButton newest={newest} system={system} on="ember" />
       <p data-testid="facts">
-        <DownloadFacts newest={newest} system={system} />
+        <DownloadFacts newest={newest} system={system} isAmongAll={isAmongAll} />
       </p>
     </>,
   );
@@ -38,13 +38,13 @@ describe("the way to the newest build", () => {
       "windows",
       "Windows",
       "windows-x64-setup.exe",
-      "Version 0.2.0, 50 MB. Free and open source, with no account. For Windows 10 and 11. Also for Windows on ARM, Mac and Linux.",
+      "Version 0.2.0, 50 MB. Free and open source, with no account. An installer for Windows 10 and 11 on x64. It isn’t signed yet: if Windows says that it protected your PC, press More info, and then Run anyway. Also for Windows on ARM, Mac and Linux.",
     ],
     [
       "linux",
       "Linux",
       "linux-x64.AppImage",
-      "Version 0.2.0, 54 MB. Free and open source, with no account. For Ubuntu 22.04 and anything as new as that. Also as a tarball, and for ARM, Mac and Windows.",
+      "Version 0.2.0, 54 MB. Free and open source, with no account. An AppImage for x64, and for Ubuntu 22.04 or anything as new as that. Also as a tarball, and for ARM, Mac and Windows.",
     ],
   ] as const)("is a link to the usual file on %s, with its version, its size and what it needs", (system, name, end, said) => {
     all({ is: "out", release }, system);
@@ -55,6 +55,12 @@ describe("the way to the newest build", () => {
     expect(facts()).toBe(said);
     // The others are one click away.
     expect(screen.getAllByRole("link").at(-1)).toHaveAttribute("href", "/download");
+  });
+
+  it("points at the others where they are on the same page, and leaves out what the steps there say", () => {
+    all({ is: "out", release }, "windows", true);
+    expect(facts()).not.toContain("signed");
+    expect(screen.getByRole("link", { name: "Windows on ARM, Mac and Linux" })).toHaveAttribute("href", "#all");
   });
 
   it("does without the size when it isn't known", () => {

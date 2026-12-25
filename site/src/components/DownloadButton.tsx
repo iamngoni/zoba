@@ -61,8 +61,10 @@ export function DownloadButton({ newest, system, on }: DownloadButtonProps) {
 
 interface Said {
   readonly name: string;
-  /** What that download needs. */
+  /** What that download is, and what it needs. */
   readonly needs: string;
+  /** What may be in the way of it. */
+  readonly beware?: string;
   /** What else there is. */
   readonly others: string;
 }
@@ -70,12 +72,26 @@ interface Said {
 /** What to say about the usual download of each system. */
 const SAID: Readonly<Record<System, Said>> = {
   mac: { name: "Mac", needs: "For Macs with Apple silicon and macOS 13 or later.", others: "Intel Macs, Windows and Linux" },
-  windows: { name: "Windows", needs: "For Windows 10 and 11.", others: "Windows on ARM, Mac and Linux" },
-  linux: { name: "Linux", needs: "For Ubuntu 22.04 and anything as new as that.", others: "tarball, and for ARM, Mac and Windows" },
+  windows: {
+    name: "Windows",
+    needs: "An installer for Windows 10 and 11 on x64.",
+    beware: "It isn’t signed yet: if Windows says that it protected your PC, press More info, and then Run anyway.",
+    others: "Windows on ARM, Mac and Linux",
+  },
+  linux: {
+    name: "Linux",
+    needs: "An AppImage for x64, and for Ubuntu 22.04 or anything as new as that.",
+    others: "tarball, and for ARM, Mac and Windows",
+  },
 };
 
+interface DownloadFactsProps extends Visit {
+  /** Whether all of the files, and how to install them, are on the same page. */
+  readonly isAmongAll?: boolean;
+}
+
 /** What there is to know before pressing it. */
-export function DownloadFacts({ newest, system }: Visit) {
+export function DownloadFacts({ newest, system, isAmongAll = false }: DownloadFactsProps) {
   const file = newest.is === "out" ? usualOf(newest.release, system) : undefined;
   return (
     <>
@@ -84,19 +100,26 @@ export function DownloadFacts({ newest, system }: Visit) {
       <a href={SOURCE} className="underline underline-offset-[0.18em]">
         open source
       </a>
-      , with no account. {file && system ? <Needs system={system} /> : "For Mac, Windows and Linux."}
+      , with no account. {file && system ? <Needs system={system} isAmongAll={isAmongAll} /> : "For Mac, Windows and Linux."}
     </>
   );
 }
 
-function Needs({ system }: { readonly system: System }): ReactNode {
-  const { needs, others } = SAID[system];
+function Needs({ system, isAmongAll }: { readonly system: System; readonly isAmongAll: boolean }): ReactNode {
+  const { needs, beware, others } = SAID[system];
+  const look = "underline underline-offset-[0.18em]";
   return (
     <>
-      {needs} Also {system === "linux" ? "as a" : "for"}{" "}
-      <Link to="/download" className="underline underline-offset-[0.18em]">
-        {others}
-      </Link>
+      {needs} {beware && !isAmongAll ? `${beware} ` : null}Also {system === "linux" ? "as a" : "for"}{" "}
+      {isAmongAll ? (
+        <a href="#all" className={look}>
+          {others}
+        </a>
+      ) : (
+        <Link to="/download" className={look}>
+          {others}
+        </Link>
+      )}
       .
     </>
   );

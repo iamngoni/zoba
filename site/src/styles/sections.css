@@ -821,13 +821,16 @@
 
 /* How to install it, in the order it is done, or one way or the other. */
 .steps-to {
+  margin-top: 1.75rem;
+}
+.steps-to,
+.steps-to > :first-child {
   display: grid;
   align-content: start;
   gap: 1.6rem;
-  margin-top: 1.75rem;
   counter-reset: own;
 }
-ol.steps-to li {
+.steps-to > ol > li {
   position: relative;
   padding-left: 3.25rem;
   counter-increment: own;
@@ -837,7 +840,7 @@ ol.steps-to li {
   color: var(--c-ink);
   white-space: nowrap;
 }
-ol.steps-to li::before {
+.steps-to > ol > li::before {
   content: counter(own);
   position: absolute;
   top: -0.15rem;

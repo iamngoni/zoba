@@ -28,6 +28,8 @@ interface Home {
   readonly steps: readonly (readonly [title: string, words: ReactNode])[];
   /** Whether the steps are done one after the other. Otherwise one of them is enough. */
   readonly isInOrder: boolean;
+  /** What there is to say about the files that the steps leave out. */
+  readonly rest?: ReactNode;
 }
 
 /** How to install Zoba on each system. */
@@ -55,6 +57,11 @@ const HOMES: Readonly<Record<System, Home>> = {
       ],
     ],
     isInOrder: true,
+    rest: (
+      <>
+        The zip is the same without an installer. Unpack it where it can stay, and open <code>zoba-app.exe</code>.
+      </>
+    ),
   },
   linux: {
     name: "Linux",
@@ -130,7 +137,7 @@ function Way({ newest, system }: Visit) {
     <>
       <DownloadButton newest={newest} system={system} on="page" />
       <p className="mt-4 max-w-[30rem] text-soft">
-        <DownloadFacts newest={newest} system={system} />
+        <DownloadFacts newest={newest} system={system} isAmongAll />
       </p>
       {newest.is === "unknown" ? (
         <p className="mt-4 max-w-[27rem] text-soft">This site can’t reach GitHub at the moment, but you may be able to. All builds are there.</p>
@@ -144,10 +151,10 @@ function Builds({ release }: { readonly release: Release }) {
   const { version, page, published, downloads } = release;
   return (
     <>
-      <div className="homes">
+      <div id="all" className="homes">
         {SYSTEMS.map((system) => {
           const files = downloads.filter((own) => own.system === system);
-          const { name, needs, steps, isInOrder } = HOMES[system];
+          const { name, needs, steps, isInOrder, rest } = HOMES[system];
           const Steps = isInOrder ? "ol" : "ul";
           if (files.length === 0) return null;
           return (
@@ -166,14 +173,17 @@ function Builds({ release }: { readonly release: Release }) {
                 ))}
               </ul>
               <p className="needs">{needs}</p>
-              <Steps className="steps-to">
-                {steps.map(([title, words]) => (
-                  <li key={title}>
-                    <h3 className="font-semibold">{title}</h3>
-                    <p className="mt-1 text-soft">{words}</p>
-                  </li>
-                ))}
-              </Steps>
+              <div className="steps-to">
+                <Steps>
+                  {steps.map(([title, words]) => (
+                    <li key={title}>
+                      <h3 className="font-semibold">{title}</h3>
+                      <p className="mt-1 text-soft">{words}</p>
+                    </li>
+                  ))}
+                </Steps>
+                {rest ? <p className="text-soft">{rest}</p> : null}
+              </div>
             </section>
           );
         })}
