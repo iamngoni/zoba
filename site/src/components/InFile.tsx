@@ -35,16 +35,19 @@ export function InFile() {
           </h2>
           <p className="lead mt-6 text-soft">
             It has one line for each layer. Git can compare two versions and merge them, you can read it, and it still opens in any editor
-            should you ever stop using Zoba. These seven lines are this row:
+            should you ever stop using Zoba. These seven lines are this row. Point at a line to see its layer, or at a layer to see its line:
           </p>
-          <div className="lines-row" onPointerMove={point} onPointerDown={point}>
-            <Shown piece={ROW} label="A row of the bird book: African hoopoe, two, digging in the lawn, 06:31">
-              {layer ? (
-                <div className="w-pick" style={{ left: layer.x, top: layer.y, width: layer.w, height: layer.h }}>
-                  <span>{nameOf(layer)}</span>
-                </div>
-              ) : null}
-            </Shown>
+          <div className="lines-row">
+            {/* As large as the row itself, because that is what the pointer's place is measured in. */}
+            <div className="lines-point" onPointerMove={point} onPointerDown={point}>
+              <Shown piece={ROW} label="A row of the bird book: African hoopoe, two, digging in the lawn, 06:31">
+                {layer ? (
+                  <div className="w-pick" style={{ left: layer.x, top: layer.y, width: layer.w, height: layer.h }}>
+                    <span>{nameOf(layer)}</span>
+                  </div>
+                ) : null}
+              </Shown>
+            </div>
           </div>
         </div>
         <div className="min-w-0">
@@ -60,7 +63,7 @@ export function InFile() {
                     onFocus={() => setAt(id)}
                     onClick={() => setAt(id)}
                   >
-                    <Code code={line} breaks />
+                    <Code code={line} breaks="comma" />
                   </button>
                 </li>
               );

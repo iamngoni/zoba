@@ -123,15 +123,20 @@
 
 /* The names, each in its own letters. */
 .looks-names {
+  position: relative;
   display: grid;
+  /* A fieldset is never narrower than what is in it, unless it is told so. */
+  min-width: 0;
   grid-auto-columns: max-content;
   grid-auto-flow: column;
   grid-template-rows: repeat(3, 3rem);
   gap: 0 0.25rem;
   margin-inline: calc(var(--side) * -1);
-  padding: 4px var(--side);
+  padding: 4px 2.5rem 4px var(--side);
   overflow-x: auto;
   scrollbar-width: none;
+  /* The names go on at both sides. */
+  mask-image: linear-gradient(to right, transparent, #000 var(--side), #000 calc(100% - 2.5rem), transparent);
 }
 .looks-names label {
   position: relative;
@@ -159,8 +164,10 @@
   cursor: pointer;
 }
 .looks-names span {
+  /* Every name is as high as the others, whatever its letters are like. */
   font-size: 1.375rem;
   font-size-adjust: 0.5;
+  font-size-adjust: cap-height 0.72;
   font-weight: 400;
   line-height: 1.2;
   white-space: nowrap;
@@ -246,6 +253,16 @@
 .looks-bar :focus-visible {
   outline-offset: -3px;
 }
+@media (max-width: 479px) {
+  /* What is copied needs the room, and the sign says it too. */
+  :is(.looks-bar, .terminal) .copy:not([data-copied="failed"]) span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 .looks-code pre {
   height: 27rem;
   padding: 1rem 1.2rem 1.5rem;
@@ -283,7 +300,9 @@
     grid-template-rows: none;
     grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
     grid-auto-rows: 3rem;
+    padding-right: var(--side);
     overflow: visible;
+    mask-image: none;
   }
 }
 @media (min-width: 1100px) {
@@ -297,6 +316,7 @@
     grid-auto-rows: auto;
     grid-template-columns: 1fr 1fr;
     grid-template-rows: repeat(15, 1fr);
+    row-gap: 2px;
     margin-inline: -0.85rem 0;
     padding: 0;
   }
@@ -317,6 +337,29 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 4rem;
   margin-top: clamp(2.5rem, 5vw, 4.5rem);
+}
+.stops li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
+  align-content: start;
+}
+/* What was said lies on the paper on every screen, so on a small poster it is a little smaller. */
+.stops .w-talk {
+  padding: 0.7em 0.85em 0.75em;
+  font-size: calc(clamp(10.5px, 22px * var(--s), 12px) / var(--s));
+}
+/* The question stands above its pin, in one line, so that it keeps clear of the large words. */
+.stops .w-talk[data-is-asked="true"] {
+  bottom: calc((var(--h) - var(--y)) * 1px + 30px / var(--s));
+  left: min(var(--x) * 1px - 14px / var(--s), var(--w) * 1px - 17em - 10px);
+  width: 17em;
+}
+/* The answer stands under the bird's tail, beside the small words: those are what the wing is clear of now. */
+.stops .w-talk[data-is-asked="false"] {
+  right: 10px;
+  bottom: 78px;
+  width: 265px;
 }
 .call {
   margin-top: 1rem;
@@ -387,11 +430,14 @@
 
 /* The lines of a design file, with the row they make. */
 .lines-row {
+  max-width: 34rem;
   margin-top: 2rem;
   padding: clamp(2.5rem, 6vw, 4.25rem) clamp(1rem, 3vw, 1.75rem);
   border-radius: 12px;
   background: var(--c-canvas);
-  cursor: default;
+}
+.lines-point {
+  cursor: pointer;
 }
 .lines-row .shown {
   background: var(--c-page);
@@ -418,7 +464,7 @@
   font: 0.8125rem/1.55 var(--font-code);
   text-align: left;
   overflow-wrap: anywhere;
-  cursor: default;
+  cursor: pointer;
 }
 .lines button[aria-pressed="true"] {
   background: var(--c-row);
@@ -465,6 +511,18 @@
   background: color-mix(in oklab, #30a46c 42%, var(--c-page));
 }
 
+/* A line that is too long goes on below, further in. */
+.wrapped {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wrapped > span {
+  display: block;
+  /* --in is how many spaces it begins with. */
+  padding-left: calc(var(--in) * 1ch + 1.5em);
+  text-indent: calc(var(--in) * -1ch - 1.5em);
+}
+
 /* Commands to copy, a row each. */
 .command {
   display: grid;
@@ -484,9 +542,7 @@
   grid-column: 1 / -1;
   grid-row: 2;
   padding: 0.15rem 0 0.75rem;
-  overflow-x: auto;
   font: 0.78125rem/1.6 var(--font-code);
-  scrollbar-width: none;
 }
 .command .copy {
   margin-right: -0.9rem;
@@ -517,6 +573,13 @@
 @media (min-width: 640px) {
   .tools {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 640px) and (max-width: 899px) {
+  .stops li {
+    /* The bird's tail leaves the paper here. */
+    grid-template-columns: minmax(0, 17.5rem) minmax(0, 1fr);
+    gap: 2rem 3.25rem;
   }
 }
 @media (min-width: 768px) {
@@ -573,6 +636,7 @@
   color: var(--c-ink);
 }
 .reading > .commands {
+  max-width: 46rem;
   margin-top: 1.5rem;
 }
 .reading code {
@@ -603,10 +667,7 @@
 }
 .terminal pre {
   padding: 0.8rem 0 0.85rem 1.1rem;
-  overflow-x: auto;
   font: 0.78125rem/1.7 var(--font-code);
-  scrollbar-width: thin;
-  scrollbar-color: var(--c-line) transparent;
 }
 .terminal .copy {
   border-radius: 12px;

@@ -21,6 +21,8 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // Otherwise src/styles/styles.test.ts would read empty files.
+    css: true,
     coverage: {
       provider: "v8",
       include: ["src/lib/**", "src/components/**", "src/server/**"],

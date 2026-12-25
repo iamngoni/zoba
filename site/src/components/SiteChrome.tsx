@@ -6,7 +6,8 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-// What stands over and under every page.
+// What stands over and under every page. On the first page both lie on the
+// orange of what is next to them (app.css).
 import { Link } from "@tanstack/react-router";
 import { SOURCE } from "../lib/release";
 import { DrawnWords } from "./Pen";
@@ -26,17 +27,24 @@ export function Name({ className }: { readonly className?: string }) {
   );
 }
 
-export function SiteHeader({ width = "column" }: { readonly width?: string }) {
+interface ChromeProps {
+  readonly isOnEmber?: boolean;
+}
+
+/** Links with room for a finger around them. */
+const LINK = "inline-flex min-h-11 items-center underline-offset-[0.28em] hover:underline";
+
+export function SiteHeader({ isOnEmber = false }: ChromeProps) {
   return (
-    <header className={`${width} flex items-center justify-between py-6`}>
-      <Name />
-      <nav aria-label="Pages" className="flex gap-6 text-[1.0625rem] font-medium">
+    <header className={`site-header flex items-center justify-between ${isOnEmber ? "hero-in on-ember" : "column"}`}>
+      <Name className="py-2" />
+      <nav aria-label="Pages" className="-mx-2 flex text-base font-medium min-[360px]:gap-2 min-[360px]:text-[1.0625rem] sm:gap-3">
         {PAGES.slice(0, 2).map((page) => (
-          <Link key={page.to} to={page.to} className="py-2 underline-offset-[0.28em] hover:underline aria-[current=page]:underline">
+          <Link key={page.to} to={page.to} className={`${LINK} px-2 aria-[current=page]:underline`}>
             {page.title}
           </Link>
         ))}
-        <a href={SOURCE} className="py-2 underline-offset-[0.28em] hover:underline">
+        <a href={SOURCE} className={`${LINK} px-2`}>
           GitHub
         </a>
       </nav>
@@ -44,17 +52,21 @@ export function SiteHeader({ width = "column" }: { readonly width?: string }) {
   );
 }
 
-export function SiteFooter() {
+export function SiteFooter({ isOnEmber = false }: ChromeProps) {
   return (
-    <footer className="column flex flex-wrap items-baseline justify-between gap-x-10 gap-y-3 py-10 text-[0.9375rem]">
+    <footer
+      className={`site-footer column flex flex-wrap items-center justify-between gap-x-10 text-[0.9375rem] ${
+        isOnEmber ? "on-ember" : ""
+      }`}
+    >
       <p>© 2026 Codecraft Solutions</p>
-      <nav aria-label="All pages" className="flex flex-wrap gap-x-6 gap-y-2">
+      <nav aria-label="All pages" className="-mx-2 flex flex-wrap gap-x-2">
         {PAGES.map((page) => (
-          <Link key={page.to} to={page.to} className="underline-offset-[0.28em] hover:underline">
+          <Link key={page.to} to={page.to} className={`${LINK} px-2`}>
             {page.title}
           </Link>
         ))}
-        <a href={SOURCE} className="underline-offset-[0.28em] hover:underline">
+        <a href={SOURCE} className={`${LINK} px-2`}>
           GitHub
         </a>
       </nav>

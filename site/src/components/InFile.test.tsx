@@ -16,7 +16,7 @@ const picked = () => document.querySelector(".w-pick");
 
 /** The row on the screen, half as large as it is in the design. */
 function row(): Element {
-  const own = document.querySelector(".lines-row") as Element;
+  const own = document.querySelector(".lines-point") as Element;
   putAt(own, { x: 10, y: 20, w: 181, h: 34 });
   return own;
 }
@@ -52,9 +52,18 @@ describe("a design as a file", () => {
     expect(picked()).toHaveTextContent("Time");
   });
 
+  it("measures the row and not the space around it", () => {
+    render(<InFile />);
+    // The row fills what the pointer is watched in, so a place there is a place in the design.
+    expect(row().children).toHaveLength(1);
+    expect(row().firstElementChild).toHaveClass("shown");
+    fireEvent.pointerMove(row().parentElement as Element, { clientX: 10 + 14, clientY: 20 + 17 });
+    expect(picked()).toHaveTextContent("Name");
+  });
+
   it("doesn't guess before the row has a size", () => {
     render(<InFile />);
-    fireEvent.pointerMove(document.querySelector(".lines-row") as Element, { clientX: 1, clientY: 1 });
+    fireEvent.pointerMove(document.querySelector(".lines-point") as Element, { clientX: 1, clientY: 1 });
     expect(picked()).toHaveTextContent("Name");
   });
 

@@ -62,9 +62,17 @@ describe("the thirty looks", () => {
     expect(section).toHaveAttribute("data-mode", "light");
   });
 
+  it("says which one is on to those who can't see it, and nothing more", () => {
+    show();
+    expect(screen.getByRole("status").textContent).toBe("The look Velvet is on.");
+    // Its description and the button in it aren't read out again and again.
+    expect(document.querySelector(".looks-about")?.closest("[aria-live]")).toBeNull();
+    expect(document.querySelectorAll(".looks-about [aria-live]")).toHaveLength(0);
+  });
+
   it("says when one didn't load, with a way to it that always works", () => {
     show({ wanted: "poster", hasFailed: true });
-    expect(screen.getByText(/Poster didn’t load/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Poster didn’t load");
     expect(screen.getByRole("link", { name: "open the page with it" })).toHaveAttribute("href", "/?look=poster#looks");
     // The one that is on stays on.
     expect(screen.getByRole("heading", { name: "Velvet" })).toBeInTheDocument();
@@ -103,6 +111,8 @@ describe("the code of a look", () => {
     }
   });
 
+  const values = () => document.querySelector("[data-from]")?.nextElementSibling?.textContent ?? "";
+
   it("opens where the values begin, also in the languages that start with something else", () => {
     show();
     for (const [name, starts] of [
@@ -111,9 +121,37 @@ describe("the code of a look", () => {
       ["Rust", "    pub const LIGHT"],
     ] as const) {
       fireEvent.click(tab(name));
-      const mark = document.querySelector("[data-from]") as Element;
-      expect(mark.nextElementSibling?.textContent?.startsWith(starts)).toBe(true);
+      expect(values().startsWith(starts)).toBe(true);
     }
+  });
+
+  it("opens at the values for the dark while the look is shown in the dark", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.from === undefined ? 40 : 640;
+    });
+    show();
+    const code = () => screen.getByRole("tabpanel");
+    const ground = (look.dark.ground as string).slice(1);
+    const [red, green, blue] = [0, 2, 4].map((at) => Number.parseInt(ground.slice(at, at + 2), 16));
+    expect(code().scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Show it in the dark" }));
+    for (const [name, starts, id] of [
+      ["CSS", '[data-mode="dark"]', "css"],
+      ["Tailwind", '[data-mode="dark"]', "tailwind"],
+      ["Swift", "    static let dark", "swift"],
+      ["Dart", "  static const dark", "dart"],
+      ["Rust", "    pub const DARK", "rust"],
+    ] as const) {
+      fireEvent.click(tab(name));
+      expect(values().startsWith(starts)).toBe(true);
+      expect(values()).toContain(id === "swift" ? `red: ${red} / 255, green: ${green} / 255, blue: ${blue} / 255` : ground);
+      expect(code().textContent).toBe(look.code[id]);
+      expect(code().scrollTop).toBe(592);
+    }
+    fireEvent.click(tab("CSS"));
+    fireEvent.click(screen.getByRole("button", { name: "Show it in the light" }));
+    expect([values() === look.code.css, code().scrollTop]).toEqual([true, 0]);
+    vi.restoreAllMocks();
   });
 
   it("changes its language with the arrow keys, around both ends", () => {

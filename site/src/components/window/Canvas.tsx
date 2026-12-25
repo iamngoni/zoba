@@ -9,7 +9,7 @@
 // The canvas: the screens as Zoba exported them, with what the app draws over
 // a design. Everything is placed in the design's own units (window.css makes
 // them smaller), so a place in the file is a place here.
-import { type CSSProperties, type PointerEvent, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type MouseEvent, useMemo, useRef, useState } from "react";
 import {
   ANSWERED,
   ASKED,
@@ -18,7 +18,6 @@ import {
   type Piece,
   REMARK,
   find,
-  focus,
   shown,
   step,
   under,
@@ -32,25 +31,25 @@ const PHONE = { w: 660, over: 92 };
 interface CanvasProps {
   readonly n: number;
   readonly mode: Mode;
+  /** What a phone shows, which has no room for the whole page. */
+  readonly at: Piece | null;
   readonly selected: string | null;
   readonly onSelect: (id: string | null) => void;
 }
 
-export function Canvas({ n, mode, selected, onSelect }: CanvasProps) {
+export function Canvas({ n, mode, at, selected, onSelect }: CanvasProps) {
   const page = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<string | null>(null);
   const pieces = shown(n);
   const now = step(n);
-  const own = focus(n);
-  const to = own
-    ? { x: own.x + own.w / 2 - PHONE.w / 2, y: own.h > 400 ? own.y - PHONE.over : own.y + own.h / 2 - 505 }
+  const to = at
+    ? { x: at.x + at.w / 2 - PHONE.w / 2, y: at.h > 400 ? at.y - PHONE.over : at.y + at.h / 2 - 505 }
     : { x: 0, y: 0 };
   const picked = selected ? find(n, selected) : null;
   const passed = over && over !== selected ? find(n, over) : null;
   const touched = now.touched.map((id) => find(n, id)).filter((found): found is Found => found !== null);
 
-  /** The layer under the pointer. */
-  const at = (event: PointerEvent): string | null => {
+  const layerAt = (event: MouseEvent): string | null => {
     const box = page.current?.getBoundingClientRect();
     if (!box?.width) return null;
     // The page is one unit wide, so its width on the screen is how large a unit is.
@@ -61,9 +60,9 @@ export function Canvas({ n, mode, selected, onSelect }: CanvasProps) {
     <div
       className="w-canvas"
       style={{ "--fx": to.x, "--fy": to.y } as CSSProperties}
-      onPointerMove={(event) => event.pointerType === "mouse" && setOver(at(event))}
+      onPointerMove={(event) => event.pointerType === "mouse" && setOver(layerAt(event))}
       onPointerLeave={() => setOver(null)}
-      onPointerUp={(event) => event.button === 0 && onSelect(at(event))}
+      onClick={(event) => onSelect(layerAt(event))}
     >
       <div ref={page} className="w-page">
         <div className="shiri" data-mode={mode} inert>
@@ -79,7 +78,7 @@ export function Canvas({ n, mode, selected, onSelect }: CanvasProps) {
               {isSet ? <div className="w-variants" style={{ ...place(piece), borderRadius: 22 }} /> : null}
               <div
                 className="w-name"
-                data-reuse={keys?.component === true}
+                data-reuse={keys?.component === true || isSet}
                 data-on={piece.id === selected}
                 style={{ left: piece.x, top: piece.y }}
               >
@@ -104,10 +103,13 @@ export function Canvas({ n, mode, selected, onSelect }: CanvasProps) {
             .map((found) => (
               <div key={`${n} ${found.layer.id}`} className="w-touch" data-who={now.who} style={{ ...place(found.box), ...turned(found) }} />
             ))}
-          {now.who === "You" && !picked ? touched.map((found) => <Picked key={found.layer.id} found={found} isYours />) : null}
+          {/* What was only written about has its pin instead. */}
+          {now.who === "You" && n !== ASKED && !picked
+            ? touched.map((found) => <Picked key={found.layer.id} found={found} isYours />)
+            : null}
           {passed ? <div className="w-over" style={{ ...place(passed.box), ...turned(passed) }} /> : null}
           {picked ? <Picked found={picked} /> : null}
-          {n >= ASKED && n <= ANSWERED ? <Remark isAnswered={n === ANSWERED} /> : null}
+          {n >= ASKED && n <= ANSWERED ? <Remark on={pieces.find((piece) => piece.id === REMARK.on)} isAnswered={n === ANSWERED} /> : null}
         </div>
       </div>
     </div>
@@ -135,14 +137,21 @@ function Picked({ found, isYours = false }: { readonly found: Found; readonly is
   );
 }
 
-function Remark({ isAnswered }: { readonly isAnswered: boolean }) {
+interface RemarkProps {
+  readonly on: Piece | undefined;
+  readonly isAnswered: boolean;
+}
+
+/** A comment: its pin, and what was said last. window.css says where that stands. */
+function Remark({ on, isAnswered }: RemarkProps) {
   const { x, y, words, answer } = REMARK;
+  const at = { "--x": x, "--end": on ? on.y + on.h : y } as CSSProperties;
   return (
     <>
       <div className="w-pin" data-who="You" style={{ left: x, top: y }}>
         Y
       </div>
-      <div className="w-talk" style={{ left: x - 66, top: y + 108 }}>
+      <div className="w-talk" data-is-answer={isAnswered} style={at}>
         <b>{isAnswered ? "Claude" : "You"}</b> {isAnswered ? answer : words}
       </div>
     </>

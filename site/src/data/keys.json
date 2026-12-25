@@ -83,24 +83,6 @@
   ]
  },
  {
-  "title": "Find",
-  "keys": [
-   [
-    "Find anything",
-    [
-     "⌘K",
-     "⌘/"
-    ]
-   ],
-   [
-    "Find a layer",
-    [
-     "⌘F"
-    ]
-   ]
-  ]
- },
- {
   "title": "Designs",
   "keys": [
    [
@@ -294,144 +276,6 @@
   ]
  },
  {
-  "title": "Arrange",
-  "keys": [
-   [
-    "Group",
-    [
-     "⌘G"
-    ]
-   ],
-   [
-    "Ungroup",
-    [
-     "⇧⌘G",
-     "⌘⌫"
-    ]
-   ],
-   [
-    "Put in a frame",
-    [
-     "⌥⌘G"
-    ]
-   ],
-   [
-    "Add a layout",
-    [
-     "⇧A"
-    ]
-   ],
-   [
-    "Remove the layout",
-    [
-     "⌥⇧A"
-    ]
-   ],
-   [
-    "Bring forward",
-    [
-     "⌘]"
-    ]
-   ],
-   [
-    "Send backward",
-    [
-     "⌘["
-    ]
-   ],
-   [
-    "Bring to the front",
-    [
-     "]"
-    ]
-   ],
-   [
-    "Send to the back",
-    [
-     "["
-    ]
-   ],
-   [
-    "Align left",
-    [
-     "⌥A"
-    ]
-   ],
-   [
-    "Align centres across",
-    [
-     "⌥H"
-    ]
-   ],
-   [
-    "Align right",
-    [
-     "⌥D"
-    ]
-   ],
-   [
-    "Align top",
-    [
-     "⌥W"
-    ]
-   ],
-   [
-    "Align middles down",
-    [
-     "⌥V"
-    ]
-   ],
-   [
-    "Align bottom",
-    [
-     "⌥S"
-    ]
-   ],
-   [
-    "Space out across",
-    [
-     "⌃⌥H"
-    ]
-   ],
-   [
-    "Space out down",
-    [
-     "⌃⌥V"
-    ]
-   ],
-   [
-    "Tidy up",
-    [
-     "⌃⌥T"
-    ]
-   ],
-   [
-    "Flip left to right",
-    [
-     "⇧H"
-    ]
-   ],
-   [
-    "Flip top to bottom",
-    [
-     "⇧V"
-    ]
-   ],
-   [
-    "Hide",
-    [
-     "⇧⌘H"
-    ]
-   ],
-   [
-    "Lock",
-    [
-     "⇧⌘L"
-    ]
-   ]
-  ]
- },
- {
   "title": "Shape",
   "keys": [
    [
@@ -492,6 +336,149 @@
     "Remove the border",
     [
      "⇧/"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Arrange",
+  "keys": [
+   [
+    "Group",
+    [
+     "⌘G"
+    ]
+   ],
+   [
+    "Ungroup",
+    [
+     "⇧⌘G",
+     "⌘⌫"
+    ]
+   ],
+   [
+    "Put in a frame",
+    [
+     "⌥⌘G"
+    ]
+   ],
+   [
+    "Add a layout",
+    [
+     "⇧A"
+    ]
+   ],
+   [
+    "Remove the layout",
+    [
+     "⌥⇧A"
+    ]
+   ],
+   [
+    "Bring forward",
+    [
+     "⌘]"
+    ]
+   ],
+   [
+    "Send backward",
+    [
+     "⌘["
+    ]
+   ],
+   [
+    "Bring to the front",
+    [
+     "]"
+    ]
+   ],
+   [
+    "Send to the back",
+    [
+     "["
+    ]
+   ],
+   [
+    "Flip left to right",
+    [
+     "⇧H"
+    ]
+   ],
+   [
+    "Flip top to bottom",
+    [
+     "⇧V"
+    ]
+   ],
+   [
+    "Hide",
+    [
+     "⇧⌘H"
+    ]
+   ],
+   [
+    "Lock",
+    [
+     "⇧⌘L"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Align",
+  "keys": [
+   [
+    "Align left",
+    [
+     "⌥A"
+    ]
+   ],
+   [
+    "Align centres across",
+    [
+     "⌥H"
+    ]
+   ],
+   [
+    "Align right",
+    [
+     "⌥D"
+    ]
+   ],
+   [
+    "Align top",
+    [
+     "⌥W"
+    ]
+   ],
+   [
+    "Align middles down",
+    [
+     "⌥V"
+    ]
+   ],
+   [
+    "Align bottom",
+    [
+     "⌥S"
+    ]
+   ],
+   [
+    "Space out across",
+    [
+     "⌃⌥H"
+    ]
+   ],
+   [
+    "Space out down",
+    [
+     "⌃⌥V"
+    ]
+   ],
+   [
+    "Tidy up",
+    [
+     "⌃⌥T"
     ]
    ]
   ]
@@ -580,6 +567,24 @@
     "Go to the component",
     [
      "⌃⌥⌘K"
+    ]
+   ]
+  ]
+ },
+ {
+  "title": "Find",
+  "keys": [
+   [
+    "Find anything",
+    [
+     "⌘K",
+     "⌘/"
+    ]
+   ],
+   [
+    "Find a layer",
+    [
+     "⌘F"
     ]
    ]
   ]

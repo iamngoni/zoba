@@ -8,7 +8,7 @@
 
 // A page to read: a title, a list of its parts, and the parts.
 import type { ReactNode } from "react";
-import { CopyButton } from "./Code";
+import { CopyButton, Lines } from "./Code";
 import { SiteFooter, SiteHeader } from "./SiteChrome";
 
 export interface Part {
@@ -36,7 +36,10 @@ export function Article({ title, lead, parts }: ArticleProps) {
             <ul className="flex flex-wrap gap-x-5 lg:grid lg:gap-x-0">
               {parts.map((part) => (
                 <li key={part.id}>
-                  <a href={`#${part.id}`} className="inline-block py-1.5 text-soft underline-offset-[0.25em] hover:text-ink hover:underline">
+                  <a
+                    href={`#${part.id}`}
+                    className="inline-flex min-h-11 items-center text-soft underline-offset-[0.25em] hover:text-ink hover:underline"
+                  >
                     {part.title}
                   </a>
                 </li>
@@ -59,12 +62,10 @@ export function Article({ title, lead, parts }: ArticleProps) {
 }
 
 /** Lines for a terminal, with a button that copies them. */
-export function Lines({ code, what }: { readonly code: string; readonly what: string }) {
+export function Terminal({ code, what }: { readonly code: string; readonly what: string }) {
   return (
     <div className="terminal">
-      <pre tabIndex={0} aria-label={what}>
-        {code}
-      </pre>
+      <Lines code={code} />
       <CopyButton text={code} what={what} />
     </div>
   );

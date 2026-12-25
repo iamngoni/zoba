@@ -6,16 +6,16 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-// The end of the first page: the orange again, and words drawn with the same pen.
+// The end of the first page: the orange again, and words drawn with the same
+// pen. The footer lies on it too, over the room this leaves at the bottom.
 import type { Newest } from "../lib/release";
 import { DownloadButton, DownloadFacts } from "./DownloadButton";
 import { DrawnWords } from "./Pen";
-import { SiteFooter } from "./SiteChrome";
 
 export function Closing({ newest }: { readonly newest: Newest }) {
   return (
-    <div className="ember">
-      <section aria-labelledby="closing-title" className="column pt-[clamp(4.5rem,9vw,8rem)] pb-[clamp(3rem,6vw,5rem)]">
+    <section aria-labelledby="closing-title" className="ember over-footer pt-[clamp(4.5rem,9vw,8rem)]">
+      <div className="column">
         <h2 id="closing-title" className="sr-only">
           Your turn
         </h2>
@@ -26,8 +26,7 @@ export function Closing({ newest }: { readonly newest: Newest }) {
             <DownloadFacts newest={newest} />
           </p>
         </div>
-      </section>
-      <SiteFooter />
-    </div>
+      </div>
+    </section>
   );
 }

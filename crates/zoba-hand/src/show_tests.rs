@@ -147,6 +147,30 @@ fn a_line_goes_around_what_the_pointer_is_over() {
 }
 
 #[test]
+fn a_set_of_variants_is_marked_like_a_component() {
+    let one = |id: &str, tone: &str, x: i32| {
+        json!({"id": id, "type": "frame", "component": true, "variant": {"tone": tone},
+            "x": x, "y": 10, "w": 60, "h": 40, "fill": "#FFFFFF"})
+    };
+    let set = json!({"id": "buttons0", "type": "frame", "name": "Button", "x": 60, "y": 60,
+        "w": 160, "h": 60, "variants": {"tone": ["plain", "loud"]},
+        "children": [one("plain000", "plain", 10), one("loud0000", "loud", 80)]});
+    let mut table = table(&[set]);
+    let (name, edge) = (
+        Rect::new(60.0, 38.0, 60.0, 18.0),
+        Rect::new(58.0, 80.0, 4.0, 20.0),
+    );
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, name, INKS.reuse) > 10);
+    assert_eq!(count(&image, name, INKS.title), 0);
+    table.click((66.0, 50.0));
+    assert_eq!(table.picked(), ["buttons0"]);
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, edge, INKS.reuse) > 10);
+    assert_eq!(count(&image, edge, INKS.pick), 0);
+}
+
+#[test]
 fn screens_have_their_names_above_them() {
     let screen = json!({"id": "screen00", "type": "frame", "name": "Welcome", "x": 60, "y": 60,
         "w": 200, "h": 200, "fill": "#FFFFFF", "children": [rect("card0000", 10, 10, 50, 50)]});
