@@ -53,7 +53,7 @@ fn every_text_gets_the_family_it_has_on_the_page() {
     let face = |family: &str, is_own| Face {
         family: family.to_owned(),
         is_own,
-        axes: Vec::new(),
+        ..Face::default()
     };
     let name = |face: Option<Face>, list| {
         let own = family(face.as_ref(), list);
@@ -107,21 +107,35 @@ fn every_text_gets_the_family_it_has_on_the_page() {
 
 #[test]
 fn a_file_for_each_weight_says_which_it_is() {
-    let own = |own: &str| {
-        let face = Face {
-            family: own.to_owned(),
-            is_own: true,
-            axes: Vec::new(),
-        };
-        let own = family(Some(&face), "plex");
+    let own = |own: &str, script: &str| {
+        let face = Face::of(&json!([
+            {"familyName": own, "postScriptName": script, "isCustomFont": true, "glyphCount": 3}
+        ]));
+        let own = family(face.as_ref(), "plex");
         (own.name, own.weight)
     };
     let is = |name: &str, weight| (name.to_owned(), weight);
-    assert_eq!(own("IBM Plex Mono Medm"), is("IBM Plex Mono", Some(500.0)));
-    assert_eq!(own("Inter ExtraBold"), is("Inter", Some(800.0)));
+    let plex = own("IBM Plex Mono Medm", "IBMPlexMono-Medm");
+    assert_eq!(plex, is("IBM Plex Mono", Some(500.0)));
+    assert_eq!(own("Inter ExtraBold", "x1"), is("Inter", Some(800.0)));
+    let leans = own("Inter ExtraBold", "Inter-ExtraBoldItalic");
+    assert_eq!(leans, is("Inter", Some(800.0)));
     assert_eq!(
-        own("Archivo Black"),
+        own("Archivo Black", "Archivo-Black"),
         is("Archivo Black", None),
         "a family of its own"
     );
+    // One that varies is called after its lightest letters, and is as heavy as
+    // styles want it to be.
+    for script in [
+        "SNPro-Medium",
+        "SNPro-Regular",
+        "SNPro-ExtraLight_wght2760000",
+    ] {
+        assert_eq!(
+            own("SN Pro ExtraLight", script),
+            is("SN Pro", None),
+            "{script}"
+        );
+    }
 }

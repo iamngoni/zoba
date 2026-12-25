@@ -23,6 +23,9 @@ pub(crate) struct Face {
     pub family: String,
     /// Whether the page brought it along.
     pub is_own: bool,
+    /// How heavy it is, if its name says so. One that varies is called after
+    /// the weight it is used in, whatever its family is called.
+    pub weight: Option<f64>,
     /// Where it stands on its axes, if it varies.
     pub axes: Vec<(String, f64)>,
 }
@@ -47,6 +50,7 @@ impl Face {
         Some(Self {
             family: own["familyName"].as_str()?.to_owned(),
             is_own: own["isCustomFont"] == true,
+            weight: weight(script.split('_').next().unwrap_or_default()),
             axes: axes(script),
         })
     }
@@ -152,6 +156,20 @@ const WEIGHTS: [(&str, f64); 21] = [
     ("Black", 900.0),
 ];
 
+/// How heavy the letters of a font called `Inter-SemiBoldItalic` are.
+fn weight(name: &str) -> Option<f64> {
+    let own = name
+        .trim_end_matches("Italic")
+        .trim_end_matches("Oblique")
+        .trim_end_matches(['-', ' ']);
+    if own.ends_with("Regular") {
+        return Some(400.0);
+    }
+    let mut all = WEIGHTS.iter();
+    all.find(|(word, _)| own.ends_with(word))
+        .map(|(_, weight)| *weight)
+}
+
 /// The family and the weight behind a name such as `IBM Plex Mono Medm`.
 fn weighed(name: &str) -> Option<(String, f64)> {
     WEIGHTS.iter().find_map(|(word, weight)| {
@@ -226,8 +244,13 @@ pub(crate) fn family(face: Option<&Face>, list: &str) -> Family {
         return there(&own);
     }
     if let Some((name, weight)) = weighed(own) {
+        // Files that hold all weights are often called after their lightest.
+        let varies = face.is_some_and(|face| {
+            let is_other = face.weight.is_some_and(|own| (own - weight).abs() > 1.0);
+            is_other || face.axes.iter().any(|(axis, _)| axis == "wght")
+        });
         return Family {
-            weight: Some(weight),
+            weight: (!varies).then_some(weight),
             ..there(&name)
         };
     }

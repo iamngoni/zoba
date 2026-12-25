@@ -58,9 +58,22 @@ fn pictures_go_where_styles_say() {
 
 #[test]
 fn addresses_stand_in_brackets() {
-    assert_eq!(address("url(\"/a b.png\")"), Some("/a b.png"));
-    assert_eq!(address(" url('x.svg') "), Some("x.svg"));
-    assert_eq!(address("linear-gradient(red, blue)"), None);
+    for (text, wanted) in [
+        ("url(\"/a b.png\")", Some("/a b.png")),
+        (" url('x.svg') ", Some("x.svg")),
+        ("url(x.svg)", Some("x.svg")),
+        ("linear-gradient(red, blue)", None),
+        ("url(\"x.svg\"), linear-gradient(red, blue)", None),
+        // Quotes in it, as in an SVG that is its own address.
+        (
+            r#"url("data:image/svg+xml,<svg width=\"20\"/>\"")"#,
+            Some("data:image/svg+xml,<svg width=\"20\"/>\""),
+        ),
+        (r#"url("a\2014 b\\c\41 d")"#, Some("a—b\\cAd")),
+        (r#"url("\110000 x")"#, Some("\u{FFFD}x")),
+    ] {
+        assert_eq!(address(text).as_deref(), wanted, "{text}");
+    }
 }
 
 #[test]

@@ -484,3 +484,66 @@ proptest! {
         prop_assert_eq!(lines(&own).0, wanted);
     }
 }
+
+#[test]
+fn a_layout_that_puts_things_elsewhere_gives_way_to_places() {
+    for align in [Align::Start, Align::Center, Align::End] {
+        let title = Words {
+            align,
+            width: 120.0,
+            ..words(&["A title in a card"], &[])
+        };
+        let fills = Hint {
+            w: Side::Fill,
+            ..Hint::default()
+        };
+        let text = Piece {
+            what: What::Text(title),
+            rect: Rect::new(40.0, 60.0, 300.0, 18.0),
+            name: Name::new("1", u8::MAX),
+            hint: fills.clone(),
+            ..Piece::default()
+        };
+        let mut line = Piece {
+            rect: Rect::new(40.0, 90.0, 300.0, 4.0),
+            name: Name::new("2", u8::MAX),
+            hint: fills,
+            ..Piece::default()
+        };
+        line.set("fill", "#C8562F");
+        let page = Piece {
+            what: What::Holds(vec![text, line]),
+            rect: Rect::new(0.0, 0.0, 400.0, 300.0),
+            ..Piece::default()
+        };
+        let mut layer = arrange(page);
+        size::size(&mut layer);
+        // As if it had been found wrongly, and more than once.
+        let plan = layer.plan.as_mut().unwrap();
+        (plan.gap, plan.align) = ((90.0, 90.0), Align::Stretch);
+        layer.is_again = true;
+        assert!(settle(&mut layer, studio()), "{layer:#?}");
+        assert_eq!(layer.plan.as_ref().unwrap().way, Way::Free);
+        for (nth, rect) in placed(&layer) {
+            let wanted = [
+                Rect::default(),
+                Rect::new(40.0, 60.0, 300.0, 18.0),
+                Rect::new(40.0, 90.0, 300.0, 4.0),
+            ][nth];
+            let is_text = nth == 1 && align == Align::Start;
+            let off = if is_text {
+                (rect.x - wanted.x).abs().max((rect.y - wanted.y).abs())
+            } else {
+                away(&rect, &wanted)
+            };
+            assert!(off <= 1.0, "{align:?}: {nth} at {rect:?}");
+        }
+    }
+}
+
+#[test]
+fn what_cant_be_laid_out_is_told() {
+    let mut own = alone("Words", None);
+    own.keys.insert("rotate".to_owned(), json!("not a number"));
+    assert!(!settle(&mut own, studio()));
+}

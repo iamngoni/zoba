@@ -10,6 +10,7 @@
 //! pictures of what no layer can be.
 
 use std::{
+    borrow::Cow,
     collections::{BTreeSet, HashMap},
     sync::{
         Arc, Mutex, PoisonError,
@@ -191,12 +192,13 @@ fn credit(address: &str) -> Option<Arc<JsonMap>> {
 }
 
 /// The addresses of the pictures that can be seen in an element.
-fn addresses<'a>(own: &'a Element, to: &mut BTreeSet<&'a str>) {
+fn addresses<'a>(own: &'a Element, to: &mut BTreeSet<Cow<'a, str>>) {
     if is_gone(own) {
         return;
     }
     if own.style.is_seen() {
-        to.extend(own.extra.picture.as_ref().map(|own| own.address.as_str()));
+        let picture = own.extra.picture.as_ref();
+        to.extend(picture.map(|own| Cow::Borrowed(own.address.as_str())));
         for name in ["background-image", "mask-image", "list-style-image"] {
             let all = css::split(own.style.get(name), ',');
             to.extend(all.into_iter().filter_map(paint::address));
@@ -211,7 +213,7 @@ fn addresses<'a>(own: &'a Element, to: &mut BTreeSet<&'a str>) {
 pub(super) fn gathered(reading: &Reading<'_>) -> HashMap<String, Option<Asset>> {
     let mut wanted = BTreeSet::new();
     addresses(&reading.root, &mut wanted);
-    let wanted: Vec<&str> = wanted.into_iter().collect();
+    let wanted: Vec<Cow<'_, str>> = wanted.into_iter().collect();
     let until = Instant::now() + COMING;
     let next = AtomicUsize::new(0);
     let found = Mutex::new(HashMap::new());
@@ -220,7 +222,7 @@ pub(super) fn gathered(reading: &Reading<'_>) -> HashMap<String, Option<Asset>> 
             let left = until.saturating_duration_since(Instant::now());
             let own = ready(reading, address, left);
             let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
-            found.insert((*address).to_owned(), own);
+            found.insert(address.clone().into_owned(), own);
         }
     };
     thread::scope(|scope| {
@@ -499,7 +501,7 @@ impl Maker<'_> {
         let color = style
             .color("background-color")
             .filter(|own| own.a > 0 && is_empty)?;
-        let address = paint::address(style.get("mask-image"))?.to_owned();
+        let address = paint::address(style.get("mask-image"))?;
         let Kept { id, natural } = self.asset(&address)?;
         let svg = self.text_of(&id)?;
         let box_ = own.rect;

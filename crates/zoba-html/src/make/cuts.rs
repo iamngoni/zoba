@@ -18,7 +18,7 @@ use zoba_doc::{
 use super::{
     Lens, Maker,
     corners::ROUND,
-    paint::{Ground, wide},
+    paint::{self, Ground, wide},
 };
 use crate::{
     piece::{Flow, Hint, NEAR, Name, Piece, Side, What, number, paints},
@@ -385,7 +385,7 @@ impl Maker<'_> {
             }
             Cut::Odd => self.note("a clip that no layer has"),
         }
-        masks.extend(self.masks(own, lens));
+        masks.extend(self.masks(own, lens)?);
         if masks.is_empty() {
             return Some(piece);
         }
@@ -408,11 +408,12 @@ impl Maker<'_> {
         Some(piece)
     }
 
-    /// The masks of an element. Only what all of them show is left.
-    fn masks(&mut self, own: &Element, lens: Lens) -> Vec<Piece> {
+    /// The masks of an element. Only what all of them show is left. None when
+    /// that is nothing.
+    fn masks(&mut self, own: &Element, lens: Lens) -> Option<Vec<Piece>> {
         let mut style = |name: &str| own.style.get(name).to_owned();
         if matches!(own.style.get("mask-image"), "" | "none") || edge(own).is_some() {
-            return Vec::new();
+            return Some(Vec::new());
         }
         let sheets = [
             "mask-image",
@@ -423,7 +424,8 @@ impl Maker<'_> {
         ];
         let sheets = sheets.map(&mut style);
         let is_all = own.style.get("mask-composite").starts_with("intersect");
-        let count = css::split(&sheets[0], ',').len();
+        let images = css::split(&sheets[0], ',');
+        let count = images.len();
         // Those that add up are one, and of the others each hides for itself.
         let groups: Vec<Vec<usize>> = if is_all {
             (0..count).map(|at| vec![at]).collect()
@@ -431,17 +433,30 @@ impl Maker<'_> {
             vec![(0..count).rev().collect()]
         };
         let mut masks = Vec::new();
+        // A picture that didn't come counts for nothing beside other masks, and
+        // hides everything where it is the only one.
+        let mut is_hidden = false;
+        let mut is_unknown = false;
         for group in groups {
             let mut ground = Ground::default();
-            for at in group {
-                self.layer_of(own, &sheets, at, lens, &mut ground);
+            for at in &group {
+                self.layer_of(own, &sheets, *at, lens, &mut ground);
             }
             let mut mask = Piece {
                 rect: lens.rect(&own.rect),
                 ..Piece::default()
             };
             match (ground.fills.len(), ground.parts.len()) {
-                (0, 0) => continue,
+                (0, 0) => {
+                    let mut images = group.iter().map(|at| images[*at]);
+                    // This is there, but nothing of it lets one look through.
+                    if images.clone().any(|own| own.contains("gradient(")) {
+                        return None;
+                    }
+                    is_hidden |= images.clone().any(|own| paint::address(own).is_some());
+                    is_unknown |= images.any(|own| own != "none" && paint::address(own).is_none());
+                    continue;
+                }
                 (0, 1) => mask = ground.parts.remove(0),
                 (_, 0) => mask.set("fill", paints(ground.fills)),
                 _ => {
@@ -452,7 +467,8 @@ impl Maker<'_> {
             mask.set("type", "rect");
             masks.push(mask);
         }
-        masks
+        let is_all_gone = masks.is_empty() && is_hidden && !is_unknown;
+        (!is_all_gone).then_some(masks)
     }
 }
 

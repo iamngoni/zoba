@@ -8,7 +8,7 @@
 
 //! What lies under the content of an element: colours, gradients and pictures.
 
-use std::fmt::Write as _;
+use std::{borrow::Cow, fmt::Write as _};
 
 use serde_json::{Value as Json, json};
 use zoba_doc::{
@@ -126,10 +126,47 @@ fn nth<'a>(all: &[&'a str], at: usize) -> &'a str {
     all.get(at % count).copied().unwrap_or("")
 }
 
-/// The address in `url("…")`.
-pub(crate) fn address(text: &str) -> Option<&str> {
+/// The address in `url("…")`, if there is nothing beside it.
+pub(crate) fn address(text: &str) -> Option<Cow<'_, str>> {
     let own = text.trim().strip_prefix("url(")?.strip_suffix(')')?;
-    Some(own.trim_matches(['"', '\'']))
+    let own = match own.chars().next() {
+        Some(mark @ ('"' | '\'')) => own.strip_prefix(mark)?.strip_suffix(mark)?,
+        _ => own,
+    };
+    Some(if own.contains('\\') {
+        Cow::Owned(unescaped(own))
+    } else {
+        Cow::Borrowed(own)
+    })
+}
+
+/// The words of a string in CSS, where a quote is `\"` and any other letter
+/// may be its number, such as `\2014`.
+fn unescaped(text: &str) -> String {
+    let mut own = String::with_capacity(text.len());
+    let mut rest = text.chars().peekable();
+    while let Some(letter) = rest.next() {
+        if letter != '\\' {
+            own.push(letter);
+            continue;
+        }
+        let mut number = String::new();
+        while number.len() < 6
+            && let Some(digit) = rest.next_if(char::is_ascii_hexdigit)
+        {
+            number.push(digit);
+        }
+        if number.is_empty() {
+            // A line may go on in the next one.
+            own.extend(rest.next().filter(|own| *own != '\n'));
+            continue;
+        }
+        rest.next_if(char::is_ascii_whitespace);
+        let found = u32::from_str_radix(&number, 16);
+        let found = found.ok().and_then(char::from_u32);
+        own.push(found.unwrap_or(char::REPLACEMENT_CHARACTER));
+    }
+    own
 }
 
 /// The same paint for a box that holds the one it was made for: `inner` is
@@ -431,7 +468,7 @@ impl Maker<'_> {
         if room.0 < 0.5 || room.1 < 0.5 {
             return;
         }
-        let picture = address(sheet.image).map(|own| self.asset(own));
+        let picture = address(sheet.image).map(|own| self.asset(&own));
         if let Some(None) = picture {
             return;
         }

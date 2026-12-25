@@ -68,7 +68,7 @@ impl Maker<'_> {
         let mut piece = layer(own, "rect", "Bullet", lens.rect(&own.rect));
         piece.is_free = false;
         if let Some(address) = paint::address(own.style.get("list-style-image")) {
-            let Kept { id, natural } = self.asset(address)?;
+            let Kept { id, natural } = self.asset(&address)?;
             let metrics = self.metrics(&own.style);
             // One that doesn't say how large it is gets half as high as letters.
             let side = metrics.ascent.round() / 2.0;

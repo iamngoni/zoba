@@ -174,6 +174,24 @@ fn length(most: i32) -> impl Strategy<Value = String> {
     ]
 }
 
+#[test]
+fn a_mask_that_never_came_hides_everything_unless_there_are_others() {
+    let own = turned(
+        "<style>i{display:block;width:40px;height:30px;margin:10px;background:#C8562F} .b{background:#2D6BFF}</style>
+         <i style='mask-image:url(/gone.svg)'></i>
+         <i style='mask-image:url(/gone.svg),none'></i>
+         <i style='mask-image:linear-gradient(transparent,transparent);background:#7A2'></i>
+         <i class=b style='mask-image:url(/gone.svg),linear-gradient(#000,#000);mask-composite:intersect'></i>
+         <i class=b style='mask-image:url(/gone.svg),linear-gradient(#000,#000)'></i>
+         <i class=b style='mask-image:none,none'></i>
+         <i id=quoted style='mask:url(\"data:image/svg+xml;utf8,<svg xmlns=\\\"http://www.w3.org/2000/svg\\\" width=\\\"40\\\" height=\\\"30\\\"><circle cx=\\\"20\\\" cy=\\\"15\\\" r=\\\"10\\\"/></svg>\");background:#111'></i>",
+    );
+    let names = own.names();
+    let many = |color: &str| own.all(&|own| own["fill"] == color).len();
+    assert_eq!((many("#C8562F"), many("#2D6BFF")), (0, 3), "{names:?}");
+    own.is_like("nomask", 0.001);
+}
+
 proptest! {
     #![proptest_config(config(256))]
 
