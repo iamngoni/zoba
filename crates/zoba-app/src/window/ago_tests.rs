@@ -85,7 +85,7 @@ fn what_stayed_is_told_and_what_changed_is_shown() {
     let own = shot.keys("far00000");
     assert_eq!((&own["h"], &own["w"]), (&json!(50), &json!(90)));
     assert!(shot.says(
-        "Took back “Made it bigger”. 2 things stayed, because they were changed since. ⌘Z undoes that."
+        &format!("Took back “Made it bigger”. 2 things stayed, because they were changed since. {} undoes that.", crate::keys::shown("cmd-z"))
     ));
     assert!(is_seen(&mut shot));
     // What was changed only once goes, and only that stays which didn't.

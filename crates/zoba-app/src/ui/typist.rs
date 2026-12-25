@@ -61,6 +61,11 @@ actions!(
 pub fn init(cx: &mut App) {
     const LINE: Option<&str> = Some("Field > Input");
     const LINES: Option<&str> = Some("Lines > Input");
+    const TAKE: &str = if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    };
     cx.bind_keys([
         KeyBinding::new("tab", Next, LINE),
         KeyBinding::new("shift-tab", Before, LINE),
@@ -72,7 +77,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("escape", Leave, LINE),
         KeyBinding::new("tab", Next, LINES),
         KeyBinding::new("shift-tab", Before, LINES),
-        KeyBinding::new("cmd-enter", Take, LINES),
+        KeyBinding::new(TAKE, Take, LINES),
         KeyBinding::new("escape", Leave, LINES),
     ]);
 }

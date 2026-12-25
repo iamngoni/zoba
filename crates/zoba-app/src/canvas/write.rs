@@ -6,8 +6,8 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! Typing on the canvas: what keys do in a text, and how the Mac's input
-//! methods put letters in it.
+//! Typing on the canvas: what keys do in a text, and how the system's
+//! input methods put letters in it.
 
 use std::ops::Range;
 
@@ -42,6 +42,7 @@ impl Typed {
 }
 
 /// What a key does in a text, unless it is a letter or a shortcut.
+#[cfg(target_os = "macos")]
 pub(super) fn typed(key: &Keystroke) -> Option<Typed> {
     let keys = key.modifiers;
     let name = key.key.as_str();
@@ -77,7 +78,35 @@ pub(super) fn typed(key: &Keystroke) -> Option<Typed> {
     }
 }
 
-/// Lets the Mac type on the canvas while somebody writes in a text.
+/// What a key does in a text, unless it is a letter or a shortcut.
+#[cfg(not(target_os = "macos"))]
+pub(super) fn typed(key: &Keystroke) -> Option<Typed> {
+    let keys = key.modifiers;
+    if keys.platform || keys.alt {
+        return None;
+    }
+    let step = match (key.key.as_str(), keys.control) {
+        ("home", true) => Step::Start,
+        ("end", true) => Step::End,
+        ("home", false) => Step::LineStart,
+        ("end", false) => Step::LineEnd,
+        ("left" | "backspace", true) => Step::WordLeft,
+        ("left" | "backspace", false) => Step::Left,
+        ("right" | "delete", true) => Step::WordRight,
+        ("right" | "delete", false) => Step::Right,
+        ("up", _) => Step::Up,
+        ("down", _) => Step::Down,
+        ("enter", false) => return Some(Typed::Break),
+        _ => return None,
+    };
+    if matches!(key.key.as_str(), "backspace" | "delete") {
+        Some(Typed::RubOut(step))
+    } else {
+        Some(Typed::Step(step, keys.shift))
+    }
+}
+
+/// Lets the system type on the canvas while somebody writes in a text.
 pub(super) fn ear(view: Entity<CanvasView>) -> impl IntoElement {
     canvas(
         |_, _, _| {},

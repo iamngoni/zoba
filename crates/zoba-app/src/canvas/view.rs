@@ -412,7 +412,8 @@ impl CanvasView {
             alt,
             ..
         } = self.keys(event.keystroke.modifiers);
-        if control || alt {
+        // Elsewhere ⌃ is what ⌘ is on a Mac.
+        if (cfg!(target_os = "macos") && control) || alt {
             return false;
         }
         if !command

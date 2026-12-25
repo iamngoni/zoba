@@ -9,6 +9,7 @@
 use super::*;
 
 #[test]
+#[cfg(target_os = "macos")]
 fn keys_do_in_a_text_what_they_do_in_the_macs_own_fields() {
     for (key, wanted) in [
         ("left", Some(Typed::Step(Step::Left, false))),
@@ -39,6 +40,38 @@ fn keys_do_in_a_text_what_they_do_in_the_macs_own_fields() {
         ("ctrl-d", Some(Typed::RubOut(Step::Right))),
         ("a", None),
         ("cmd-b", None),
+        ("escape", None),
+        ("tab", None),
+    ] {
+        assert_eq!(typed(&Keystroke::parse(key).unwrap()), wanted, "{key}");
+    }
+}
+
+#[test]
+#[cfg(not(target_os = "macos"))]
+fn keys_do_in_a_text_what_they_do_in_other_programs() {
+    for (key, wanted) in [
+        ("left", Some(Typed::Step(Step::Left, false))),
+        ("shift-right", Some(Typed::Step(Step::Right, true))),
+        ("ctrl-left", Some(Typed::Step(Step::WordLeft, false))),
+        ("ctrl-shift-right", Some(Typed::Step(Step::WordRight, true))),
+        ("home", Some(Typed::Step(Step::LineStart, false))),
+        ("shift-end", Some(Typed::Step(Step::LineEnd, true))),
+        ("ctrl-home", Some(Typed::Step(Step::Start, false))),
+        ("ctrl-end", Some(Typed::Step(Step::End, false))),
+        ("up", Some(Typed::Step(Step::Up, false))),
+        ("down", Some(Typed::Step(Step::Down, false))),
+        ("backspace", Some(Typed::RubOut(Step::Left))),
+        ("ctrl-backspace", Some(Typed::RubOut(Step::WordLeft))),
+        ("delete", Some(Typed::RubOut(Step::Right))),
+        ("ctrl-delete", Some(Typed::RubOut(Step::WordRight))),
+        ("enter", Some(Typed::Break)),
+        ("shift-enter", Some(Typed::Break)),
+        ("ctrl-enter", None),
+        ("ctrl-a", None),
+        ("alt-left", None),
+        ("super-left", None),
+        ("a", None),
         ("escape", None),
         ("tab", None),
     ] {

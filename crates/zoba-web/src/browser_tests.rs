@@ -73,7 +73,7 @@ fn it_says_why_it_cant_start() {
     assert_eq!(own.name(), None);
     assert_eq!(own.open(Screen::default()), Err(CantBrowse::Nobody));
     // One that isn't a browser at all.
-    let program = programs.join(find::CHROMIUM);
+    let program = programs.join(find::place_of("Chromium").unwrap());
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     put_no_browser(&program);
     let why = own.open(Screen::default()).unwrap_err().to_string();

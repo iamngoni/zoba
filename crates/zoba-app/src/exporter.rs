@@ -27,6 +27,7 @@ pub use self::source::Source;
 use self::source::{Peek, Seen};
 use crate::{
     board::Board,
+    keys::shown,
     look::{FIELD, Look, SMALL, paint},
     settings,
     ui::{
@@ -75,6 +76,11 @@ actions!(
 
 /// The keys that work in it.
 pub fn init(cx: &mut App) {
+    const COPY: &str = if cfg!(target_os = "macos") {
+        "cmd-c"
+    } else {
+        "ctrl-c"
+    };
     let here = Some("Exporter");
     cx.bind_keys([
         KeyBinding::new("left", GoLeft, here),
@@ -82,7 +88,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("up", GoUp, here),
         KeyBinding::new("down", GoDown, here),
         KeyBinding::new("enter", Save, here),
-        KeyBinding::new("cmd-c", Copy, here),
+        KeyBinding::new(COPY, Copy, here),
     ]);
 }
 
@@ -366,7 +372,14 @@ impl Exporter {
             let words: &'static str = ["1x", "2x", "3x", "4x"][usize::from(scale - 1)];
             let id = SharedString::from(format!("export/{words}"));
             press::choice(id, words, self.choice.has_scale(scale), look)
-                .tooltip(tip("Press ⇧ too to have several", None))
+                .tooltip(tip(
+                    if cfg!(target_os = "macos") {
+                        "Press ⇧ too to have several"
+                    } else {
+                        "Press Shift too to have several"
+                    },
+                    None,
+                ))
                 .on_click(
                     cx.listener(move |own, event: &gpui_kit::ClickEvent, _, cx| {
                         let is_too = event.modifiers().shift;
@@ -462,7 +475,7 @@ impl Exporter {
                     })),
             )
             .child(if can_copy {
-                copy.tooltip(tip("Copy it instead", Some("⌘C".to_owned())))
+                copy.tooltip(tip("Copy it instead", Some(shown("cmd-c"))))
                     .on_click(cx.listener(|own, _, _, cx| own.wish(Wish::Copy, cx)))
             } else {
                 copy.opacity(0.4).tooltip(tip(

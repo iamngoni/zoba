@@ -15,7 +15,7 @@ use gpui_kit::{
 };
 use zoba_hand::{Button, Cursor, Keys, Press};
 
-use crate::canvas::CanvasView;
+use crate::{canvas::CanvasView, keys::is_command};
 
 /// How far a line of a mouse wheel goes, in points.
 const LINE: f32 = 20.0;
@@ -27,7 +27,7 @@ pub(super) fn keys(modifiers: Modifiers, has_space: bool) -> Keys {
     Keys {
         shift: modifiers.shift,
         alt: modifiers.alt,
-        command: modifiers.platform || cfg!(not(target_os = "macos")) && modifiers.control,
+        command: is_command(modifiers),
         control: modifiers.control,
         space: has_space,
     }

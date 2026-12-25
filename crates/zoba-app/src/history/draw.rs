@@ -28,6 +28,7 @@ use super::{
     size,
 };
 use crate::{
+    keys::shown,
     look::{Look, SIDE, SMALL, paint},
     ui::{Spot, face::face, floats::Place, icon, known, press, rule, tip::tip},
 };
@@ -315,7 +316,7 @@ impl History {
             press::main("history/go", "Go back to this", cx)
                 .tooltip(tip(
                     "Makes the design as it was right after this",
-                    Some("⌘⏎".to_owned()),
+                    Some(shown("cmd-enter")),
                 ))
                 .on_click(cx.listener(|own, _, _, cx| own.wish(Wish::GoBack, cx))),
         )

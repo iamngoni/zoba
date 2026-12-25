@@ -220,7 +220,7 @@ impl Shot {
     /// Presses keys, one after the other.
     pub fn press(&mut self, keys: &str) {
         for key in keys.split(' ') {
-            self.window(|window, cx| window.press(key, cx));
+            self.window(|window, cx| window.press(&crate::keys::typed(key), cx));
         }
     }
 

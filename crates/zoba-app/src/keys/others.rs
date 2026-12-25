@@ -11,7 +11,7 @@
 
 /// Shortcuts that would be the same as another one, or that belong to the
 /// system, and what they are instead.
-const INSTEAD: [(&str, &str); 7] = [
+const INSTEAD: [(&str, &str); 6] = [
     // Ctrl is ⌘ already.
     ("ctrl-cmd-m", "ctrl-alt-m"),
     ("ctrl-cmd-alt-k", "ctrl-alt-shift-k"),
@@ -19,9 +19,8 @@ const INSTEAD: [(&str, &str); 7] = [
     ("ctrl-alt-h", "alt-shift-h"),
     ("ctrl-alt-v", "alt-shift-v"),
     ("ctrl-alt-t", "alt-shift-t"),
-    // Desktops open a terminal with Ctrl+Alt+T, and lock with Ctrl+Alt+L.
-    ("cmd-alt-t", "ctrl-alt-c"),
-    ("cmd-alt-l", "ctrl-alt-l"),
+    // Ubuntu opens a terminal with Ctrl+Alt+T.
+    ("cmd-alt-t", "ctrl-alt-e"),
 ];
 
 /// The keys that give another sign with Shift, on the usual keyboard.
