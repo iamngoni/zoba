@@ -6,7 +6,8 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! Has Windows read the pictures that Skia can't.
+//! Has Windows read the pictures that Skia can't. It leaves photos of phones to
+//! extensions from its store. Without those, Rust of others reads them.
 
 use zoba_draw::Format;
 use zoba_windows::pictures::{self, CantRead};
@@ -17,10 +18,8 @@ use crate::Pixels;
 #[path = "others.rs"]
 mod others;
 
-/// What to do with a picture that can't be read. Windows leaves some kinds to
-/// extensions, which cost nothing or next to it.
-pub(super) const INSTEAD: &str = "Install the HEIF, HEVC or AV1 extension from the Microsoft \
-    Store, or save it as a PNG or a JPEG";
+/// What to do with a picture that can't be read.
+pub(super) const INSTEAD: &str = "Save it as a PNG or a JPEG";
 
 /// Writes a picture again: as the kind with this ending, or else as a PNG, and
 /// no larger than anybody will see.
@@ -42,9 +41,15 @@ pub(super) fn again(
             };
             picture.file(Format::Png)
         }
-        // Skia may know it, and else this says what kind it is.
-        Err(CantRead::Unknown) => others::again(bytes, ending, is_large),
-        Err(CantRead::Broken(_)) => Err(CantTake::Unknown),
+        Err(why) => match (others::kind_of(bytes), why) {
+            (Some("HEIC" | "AVIF"), _) => {
+                let picture = others::photo(bytes).ok_or(CantTake::Unknown)?;
+                others::written(picture, ending, is_large)
+            }
+            // Skia may know it.
+            (None, CantRead::Unknown) => others::again(bytes, ending, is_large),
+            _ => Err(CantTake::Unknown),
+        },
     }
 }
 

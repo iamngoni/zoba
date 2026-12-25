@@ -188,15 +188,15 @@ use zoba_windows::testing::kill;
 
 /// Asks the Zoba without a window to end. Windows has no signal for one that
 /// has no command line, so it is asked the way the app does it.
-fn end(mac: &Mac, _server: &str) {
-    #[cfg(windows)]
+#[cfg(windows)]
+fn end(mac: &Mac, _: &str) {
     assert!(Door::ask_to_stop(&mac.places()).unwrap());
-    #[cfg(unix)]
-    {
-        let _ = mac;
-        let asked = Command::new("/bin/kill").args(["-TERM", _server]).status();
-        assert!(asked.unwrap().success());
-    }
+}
+
+#[cfg(unix)]
+fn end(_: &Mac, server: &str) {
+    let asked = Command::new("/bin/kill").args(["-TERM", server]).status();
+    assert!(asked.unwrap().success());
 }
 
 fn is_there(path: &Path) -> bool {

@@ -452,7 +452,14 @@ fn a_line_is_as_tall_as_its_letters() {
         .split_once("px")
         .unwrap()
         .0;
-    assert!(height.parse::<f64>().unwrap() > 19.0, "{rule}");
+    let height: f64 = height.parse().unwrap();
+    // How much taller depends on the fonts that are there.
+    let least = if cfg!(target_os = "macos") {
+        20.0
+    } else {
+        19.0
+    };
+    assert!(height >= least, "{rule}");
 }
 
 #[test]

@@ -47,6 +47,16 @@ fn as_a(kind: &str, w: u32, h: u32) -> Vec<u8> {
     let format = match kind {
         "jpeg" => Format::Jpeg(90),
         "png" => Format::Png,
+        "tiff" => {
+            let own = Pixels::read(&bitmap(w, h)).unwrap();
+            let own = image::RgbaImage::from_raw(w, h, own.data).unwrap();
+            let mut file = std::io::Cursor::new(Vec::new());
+            own.write_to(&mut file, image::ImageFormat::Tiff).unwrap();
+            return file.into_inner();
+        }
+        // Grey pictures of 64 by 32.
+        "heic" => return include_bytes!("../tests/grey.heic").to_vec(),
+        "avif" => return include_bytes!("../tests/grey.avif").to_vec(),
         _ => unreachable!("Skia can't write {kind}"),
     };
     Pixels::read(&bitmap(w, h)).unwrap().file(format).unwrap()
@@ -70,12 +80,18 @@ fn what_can_be_drawn_stays_as_it_is() {
 }
 
 #[test]
-#[cfg(target_os = "macos")]
 fn other_kinds_become_png() {
-    for kind in ["tiff", "heic"] {
+    let kinds: &[&str] = if cfg!(target_os = "macos") {
+        &["tiff", "heic"]
+    } else {
+        &["tiff", "heic", "avif"]
+    };
+    for kind in kinds {
         let own = take_in(as_a(kind, 64, 32)).unwrap();
         assert_eq!(imagesize::image_type(&own).unwrap(), ImageType::Png);
         assert_eq!(sides(&own), (64, 32), "{kind}");
+        let own = Pixels::read(&own).unwrap();
+        assert!(own.at(30, 15)[0].abs_diff(0x80) < 6, "{kind}");
     }
 }
 
@@ -131,4 +147,17 @@ fn what_is_light_already_stays_as_it_is() {
     // It starts like a JPEG, and that is all there is to it.
     let broken = [&[0xFF, 0xD8, 0xFF, 0xE0][..], &vec![0; 600_000]].concat();
     assert_eq!(lighten(broken.clone(), 4_000), broken);
+}
+
+#[test]
+fn what_only_starts_like_a_photo_is_refused() {
+    for start in [
+        &b"\0\0\0\x18ftypheic"[..],
+        b"\0\0\0\x18ftypavif",
+        b"II*\0",
+        b"MM\0*",
+    ] {
+        let refused = take_in([start, &[7; 90]].concat());
+        assert!(matches!(refused, Err(CantTake::Unknown)), "{refused:?}");
+    }
 }

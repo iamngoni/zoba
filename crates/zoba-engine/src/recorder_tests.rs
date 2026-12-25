@@ -195,8 +195,8 @@ fn a_whole_version_is_there_before_the_log_that_needs_it() {
     let part = &past(&folder).parts[0];
     // Zoba may be stopped between the two.
     let [base, log] = [made(&part.base), made(&part.log)];
-    // Windows' clock for files is slower than that.
-    assert!(base < log || cfg!(windows) && base == log);
+    // The clocks files have go in steps elsewhere, so both may be in the same one.
+    assert!(base < log || cfg!(not(target_os = "macos")) && base == log);
 }
 
 #[test]

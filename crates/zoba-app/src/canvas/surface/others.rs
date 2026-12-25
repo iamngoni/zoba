@@ -101,7 +101,7 @@ impl Surface {
         let slot = Arc::<Slot>::default();
         // One is enough to know that there is something new.
         let (tell, news) = channel(1);
-        let (place, placed) = mpsc::channel();
+        let (place, placed) = mpsc::channel::<Option<Direct>>();
         let thread = std::thread::Builder::new()
             .name("zoba-canvas".into())
             .spawn({

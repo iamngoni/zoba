@@ -26,8 +26,15 @@ pub enum CantCut {
     #[error("cutting a photo out of its background takes macOS 14 or newer")]
     TooOld,
     /// The Mac couldn't do it.
-    #[error("the Mac couldn't cut it out: {0}")]
+    #[cfg_attr(target_os = "macos", error("the Mac couldn't cut it out: {0}"))]
+    #[cfg_attr(not(target_os = "macos"), error("it couldn't be cut out: {0}"))]
     Failed(String),
+    /// What it takes isn't here yet.
+    #[error(
+        "cutting out photos takes a file of 26 MB, which is fetched the first time. That didn't \
+         work: {0}"
+    )]
+    Fetch(String),
     /// This system can't do it yet.
     #[error(
         "cutting a photo out of its background can't be done on this system yet. Drawings on a \
