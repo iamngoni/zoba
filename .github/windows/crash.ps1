@@ -30,10 +30,11 @@ while ((Get-Date) -lt $until -and $bad -lt 4) {
     foreach ($one in $both) { $null = $one.Handle; $one.WaitForExit() }
     foreach ($at in 1, 2) {
         $runs++
-        if (Select-String -Path "$Out\out-$at.txt" -Pattern 'Access violation' -Quiet) {
+        if (Select-String -Path "$Out\out-$at.txt" -Pattern 'Access violation', '\.\.\. FAILED', 'test result: FAILED' -Quiet) {
             $bad++
             Copy-Item "$Out\out-$at.txt" "$Out\bad-$bad.txt"
         }
     }
 }
-Write-Host "$runs runs, $bad bad"
+$well = (Select-String -Path "$Out\out-*.txt" -Pattern 'test result: ok').Count
+Write-Host "$runs runs, $bad bad, $well of the last two ended well"

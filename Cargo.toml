@@ -133,3 +133,9 @@ incremental = false
 # Layout, drawing and text run hot even while developing.
 opt-level = 2
 debug = false
+
+[profile.dev.package.gpui_renderer_d3d11]
+# While it is checked, every window that closes on Windows has all of Direct3D's
+# objects listed. That crashes when another thread has a window of its own, as
+# tests do.
+debug-assertions = false
