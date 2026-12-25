@@ -8,7 +8,15 @@
 
 //! Tests for agents that come in, ask for things and leave.
 
-use std::{io::BufReader, net::Shutdown, sync::mpsc::channel};
+use std::{
+    io::BufReader,
+    net::Shutdown,
+    os::unix::{
+        fs::PermissionsExt as _,
+        net::{UnixListener, UnixStream},
+    },
+    sync::mpsc::channel,
+};
 
 use serde_json::{Value as Json, json};
 use zoba_doc::testing::map;

@@ -6,7 +6,7 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! From the click in the Dock to the window.
+//! From the click on its icon to the window.
 
 use std::{
     env,
@@ -19,15 +19,15 @@ use std::{
 
 use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::App;
-use objc2::MainThreadMarker;
-use objc2_app_kit::NSAlert;
-use objc2_foundation::{NSString, ns_string};
 use zoba_draw::learn_numbers;
 use zoba_engine::{Clock, Engine, EngineError, Places};
-use zoba_mcp::{Desk, Door, connect::path_of_shell};
+use zoba_mcp::{
+    Desk, Door,
+    connect::{path_of_shell, usual_shell},
+};
 use zoba_view::Studio;
 
-use super::{News, news, open, start, watch_fonts};
+use super::{News, news, open, start, system, watch_fonts};
 use crate::{
     assets::Shelf,
     connect::Ways,
@@ -158,7 +158,7 @@ fn find_ways(tell: UnboundedSender<News>) {
         let (Some(command), Some(home)) = (command(), env::home_dir()) else {
             return;
         };
-        let shell = env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
+        let shell = env::var_os("SHELL").unwrap_or_else(usual_shell);
         let path = path_of_shell(&shell, TO_SAY).unwrap_or_else(|| usual_path(&home));
         drop(tell.unbounded_send(News::Ways(Ways {
             command,
@@ -170,13 +170,7 @@ fn find_ways(tell: UnboundedSender<News>) {
 
 /// Where programs usually are.
 fn usual_path(home: &FilePath) -> OsString {
-    let usual = [
-        home.join(".local/bin"),
-        "/opt/homebrew/bin".into(),
-        "/usr/local/bin".into(),
-        "/usr/bin".into(),
-        "/bin".into(),
-    ];
+    let usual = system::usual_folders(home);
     let now = env::var_os("PATH").unwrap_or_default();
     let all = usual.into_iter().chain(env::split_paths(&now));
     env::join_paths(all).unwrap_or(now)
@@ -189,11 +183,7 @@ fn command() -> Option<PathBuf> {
 }
 
 fn command_beside(own: &FilePath) -> Option<PathBuf> {
-    let folder = own.parent()?;
-    let places = [
-        folder.parent()?.join("Resources/bin/zoba"),
-        folder.join("zoba"),
-    ];
+    let places = system::commands_beside(own.parent()?);
     // On a Mac `Zoba` and `zoba` are the same file.
     let is_other =
         |path: &PathBuf| path.is_file() && path.canonicalize().ok().as_deref() != Some(own);
@@ -204,13 +194,9 @@ fn command_beside(own: &FilePath) -> Option<PathBuf> {
 /// it, and nobody is disturbed.
 fn sorry(why: &str, is_behind: bool) {
     eprintln!("Zoba can't start. {why}");
-    let Some(main) = MainThreadMarker::new().filter(|_| !is_behind) else {
-        return;
-    };
-    let alert = NSAlert::new(main);
-    alert.setMessageText(ns_string!("Zoba can't start"));
-    alert.setInformativeText(&NSString::from_str(why));
-    alert.runModal();
+    if !is_behind {
+        system::alert("Zoba can't start", why);
+    }
 }
 
 #[cfg(test)]

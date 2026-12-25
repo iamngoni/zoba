@@ -9,7 +9,12 @@
 //! Between the precise numbers designs are laid out in and the ones Skia
 //! draws with.
 
-use std::{ffi::c_void, ptr, sync::Once};
+#[cfg_attr(target_os = "macos", path = "num/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "num/linux.rs")]
+#[cfg_attr(windows, path = "num/windows.rs")]
+mod system;
+
+use std::sync::Once;
 
 use skia_safe::{Color as SkColor, Color4f, Path, Rect as SkRect};
 use zoba_doc::Rect;
@@ -24,26 +29,12 @@ pub(crate) const fn px(value: f64) -> f32 {
     value as f32
 }
 
-unsafe extern "C" {
-    /// How numbers are written in a locale. Without one, the plain one of C.
-    fn localeconv_l(locale: *const c_void) -> *const c_void;
-}
-
-/// Has the Mac look up how decimal numbers are written, once and by itself.
-///
-/// It keeps a table for that, which is filled in when something first needs
-/// it. Skia copies that table whenever it reads numbers, such as those in path
-/// data, and the Mac doesn't lock it for that. So a copy made while another
-/// thread has the table filled in can lack the decimal point, and then the Mac
-/// ends the whole program (`loc->decimal_point is NULL`, seen on 27.3).
-/// Everything that draws comes by here first, and programs do before they
-/// start any threads.
+/// Has the system look up how decimal numbers are written, once and by itself,
+/// where that isn't safe while something is being drawn. Everything that draws
+/// comes by here first, and programs do before they start any threads.
 pub fn learn_numbers() {
     static FIRST: Once = Once::new();
-    FIRST.call_once(|| {
-        // SAFETY: no locale is the one of C, which is always there.
-        unsafe { localeconv_l(ptr::null()) };
-    });
+    FIRST.call_once(system::learn_numbers);
 }
 
 /// Reads path data. `None` when it isn't any.

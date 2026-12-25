@@ -9,6 +9,7 @@
 use std::{os::unix::fs::PermissionsExt as _, sync::atomic::AtomicBool};
 
 use proptest::prelude::*;
+use rustix::process::Pid;
 use skia_safe::Color as Ink;
 use tempfile::TempDir;
 use zoba_draw::Format;

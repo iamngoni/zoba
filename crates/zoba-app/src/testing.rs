@@ -8,6 +8,11 @@
 
 //! What tests here share.
 
+#[cfg_attr(target_os = "macos", path = "testing/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "testing/linux.rs")]
+#[cfg_attr(windows, path = "testing/windows.rs")]
+mod system;
+
 use std::{fs, path::PathBuf, sync::LazyLock};
 
 use gpui_kit::{
@@ -26,6 +31,8 @@ use zoba_mcp::Desk;
 use zoba_view::Studio;
 
 use crate::board::Board;
+
+pub(crate) use self::system::text_system;
 
 /// One studio for all tests, because each has a thread for every core.
 static STUDIO: LazyLock<Studio> = LazyLock::new(|| Studio::with(Stock::default()).unwrap());

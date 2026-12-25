@@ -17,6 +17,7 @@ use zoba_hand::Busy;
 
 use super::Shell;
 use crate::{
+    app::system::BEFORE_TABS,
     keys::NewDesign,
     look::{Look, paint},
     ui::{known, press},
@@ -24,8 +25,6 @@ use crate::{
 
 /// How tall the tabs are.
 pub const TALL: f32 = 40.0;
-/// Where the first tab starts, after the three buttons of the Mac.
-const START: f32 = 90.0;
 
 impl Shell {
     pub(super) fn draw_tabs(
@@ -46,7 +45,11 @@ impl Shell {
             let title = board.title();
             tabs.push(self.draw_tab(at, title, dot, look, cx));
         }
-        let start = if window.is_fullscreen() { 12.0 } else { START };
+        let start = if window.is_fullscreen() {
+            12.0
+        } else {
+            BEFORE_TABS
+        };
         div()
             .id("tabs")
             .flex()

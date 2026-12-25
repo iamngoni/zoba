@@ -1,0 +1,63 @@
+//
+//  Zoba
+//  unix.rs
+//
+//  Created by Ngonidzashe Mangudya on 24/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Starts and ends browsers on a Mac and on Linux.
+
+use std::{
+    ffi::OsString,
+    io,
+    os::unix::process::CommandExt as _,
+    path::Path,
+    process::{Child, ChildStdin, ChildStdout, Command as Program, Stdio},
+};
+
+use rustix::process::{Pid, Signal, kill_process_group};
+
+use super::{CACHE, HOW};
+
+/// A browser and its helpers.
+pub(super) type Id = Pid;
+
+/// Starts it. It reads commands from its file 3 and writes to its file 4,
+/// which a shell gives it: ours are 0 and 1, and that is all that can be handed
+/// on in safe code.
+pub(super) fn spawn(
+    program: &Path,
+    profile: &Path,
+) -> io::Result<(Child, ChildStdin, ChildStdout)> {
+    const HAND_ON: &str = "exec \"$@\" 3<&0 4>&1 </dev/null >/dev/null 2>&1";
+    let mut own = OsString::from("--user-data-dir=");
+    own.push(profile);
+    let mut child = Program::new("/bin/sh")
+        .args(["-c", HAND_ON, "sh"])
+        .arg(program)
+        .args(HOW)
+        .arg(format!("--disk-cache-size={CACHE}"))
+        .arg(own)
+        .arg("about:blank")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        // Its helpers belong to it, and what stops Zoba by its group doesn't
+        // reach them.
+        .process_group(0)
+        .spawn()?;
+    let (to, from) = (child.stdin.take(), child.stdout.take());
+    let missing = || io::Error::other("it has no pipe");
+    Ok((child, to.ok_or_else(missing)?, from.ok_or_else(missing)?))
+}
+
+/// The group that a browser and its helpers are in.
+pub(super) fn group_of(child: &Child) -> Option<Id> {
+    i32::try_from(child.id()).ok().and_then(Pid::from_raw)
+}
+
+/// Ends all of them at once.
+pub(super) fn end(id: Id) {
+    let _ = kill_process_group(id, Signal::KILL);
+}

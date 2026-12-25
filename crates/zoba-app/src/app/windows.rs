@@ -1,0 +1,34 @@
+//
+//  Zoba
+//  windows.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! What an app does on Windows that GPUI knows nothing of.
+
+use std::path::{Path, PathBuf};
+
+/// How far from the side the tabs start.
+pub(crate) const BEFORE_TABS: f32 = 12.0;
+
+/// Whether the user is in Zoba, and not in another app. Nobody but the user
+/// asks for the window here.
+pub(super) const fn is_active() -> bool {
+    true
+}
+
+/// Tells the user something before there is a window. There is no box for it
+/// yet.
+pub(super) const fn alert(_: &str, _: &str) {}
+
+/// Where programs usually are.
+pub(super) fn usual_folders(home: &Path) -> Vec<PathBuf> {
+    vec![home.join(".local/bin")]
+}
+
+/// Where the `zoba` command can be that came with an app in this folder.
+pub(super) fn commands_beside(folder: &Path) -> Vec<PathBuf> {
+    vec![folder.join("zoba.exe")]
+}

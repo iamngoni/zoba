@@ -435,7 +435,7 @@ impl Typesetter {
         let provider = TypefaceFontProvider::new();
         let mut collection = FontCollection::new();
         collection.set_asset_font_manager(Some(provider.clone().into()));
-        // The Mac's fonts fill in for characters a font lacks, such as emoji.
+        // The system's fonts fill in for characters a font lacks, such as emoji.
         collection.set_default_font_manager(Some(system(Clone::clone)), None);
         collection.paragraph_cache_mut().turn_on(false);
         Self {

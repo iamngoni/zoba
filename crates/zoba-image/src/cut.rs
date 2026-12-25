@@ -9,16 +9,12 @@
 //! Cuts what a picture shows out of what is behind it.
 //!
 //! Drawings on a plain ground are cut along their exact edges. For all other
-//! pictures the Mac says what stands out.
+//! pictures the system says what stands out.
 
 use rayon::prelude::*;
 use thiserror::Error;
 
-use crate::{
-    mask::{CantMask, mask},
-    pixels::Pixels,
-    trace::Plain,
-};
+use crate::{mask::mask, pixels::Pixels, trace::Plain};
 
 /// Why nothing could be cut out.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -32,6 +28,12 @@ pub enum CantCut {
     /// The Mac couldn't do it.
     #[error("the Mac couldn't cut it out: {0}")]
     Failed(String),
+    /// This system can't do it yet.
+    #[error(
+        "cutting a photo out of its background can't be done on this system yet. Drawings on a \
+         plain ground can be cut out"
+    )]
+    NotHere,
 }
 
 /// Makes everything behind what a picture shows see-through. The picture
@@ -49,14 +51,12 @@ pub fn cut_out(picture: &Pixels, holes: Option<bool>) -> Result<Pixels, CantCut>
     if let Some(plain) = plain.as_ref().filter(|plain| plain.is_drawing()) {
         return plain.cut(picture, holes).ok_or(CantCut::Nothing);
     }
-    let by_the_mac = match mask(picture) {
+    let by_the_system = match mask(picture) {
         Ok(mask) => return Ok(masked(picture, &mask)),
-        Err(CantMask::Nothing) => CantCut::Nothing,
-        Err(CantMask::TooOld) => CantCut::TooOld,
-        Err(CantMask::Failed(why)) => CantCut::Failed(why),
+        Err(why) => why,
     };
     let plain = plain.and_then(|plain| plain.cut(picture, holes));
-    plain.ok_or(by_the_mac)
+    plain.ok_or(by_the_system)
 }
 
 /// A picture that is only as solid as a mask says, from 0 to 1 for each pixel.

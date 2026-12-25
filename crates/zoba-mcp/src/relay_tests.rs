@@ -18,6 +18,7 @@ use serde_json::json;
 use zoba_doc::testing::map;
 
 use super::*;
+use crate::socket::Stream as UnixStream;
 use crate::{
     Desk, Door,
     testing::{HOME, Office, screen},

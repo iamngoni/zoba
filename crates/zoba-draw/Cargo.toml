@@ -28,6 +28,12 @@ tempfile.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+skia-safe = { workspace = true, features = ["metal"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+skia-safe = { workspace = true, features = ["vulkan"] }
+
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true

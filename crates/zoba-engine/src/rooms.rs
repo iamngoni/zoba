@@ -15,7 +15,6 @@
 
 use std::{
     fs, io,
-    os::unix::ffi::OsStrExt,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -40,7 +39,7 @@ pub struct Known {
 
 /// What a design's folder is called.
 fn called(id: Id, path: &Path) -> String {
-    format!("{id}-{}", &digest(path.as_os_str().as_bytes())[..8])
+    format!("{id}-{}", &digest(path.as_os_str().as_encoded_bytes())[..8])
 }
 
 fn known(room: &Path) -> Option<Known> {
@@ -68,7 +67,7 @@ pub(crate) fn room(history: &Path, id: Id, path: &Path) -> PathBuf {
         .into_iter()
         .filter(|room| {
             let name = room.file_name().unwrap_or_default();
-            name.as_bytes().starts_with(start.as_bytes())
+            name.as_encoded_bytes().starts_with(start.as_bytes())
         })
         .filter_map(|room| Some((known(&room)?, room)))
         .filter(|(known, _)| is_gone(&known.path))

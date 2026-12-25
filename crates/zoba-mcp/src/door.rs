@@ -16,10 +16,6 @@ use std::{
     any::Any,
     collections::HashMap,
     fs, io,
-    os::unix::{
-        fs::PermissionsExt as _,
-        net::{UnixListener, UnixStream},
-    },
     panic::{AssertUnwindSafe, catch_unwind},
     path::{Path, PathBuf},
     sync::{
@@ -36,7 +32,8 @@ use zoba_file::JsonMap;
 use crate::{
     Agent, Desk, Reply,
     desk::lock,
-    wire::{Call, Hello, RELEASE, VERSION, Welcome, Word, hear, is_away, say, way_in},
+    socket::{self, Listener, Stream, way_in},
+    wire::{Call, Hello, RELEASE, VERSION, Welcome, Word, hear, is_away, say},
 };
 
 /// How long somebody who comes in may take to say who they are.
@@ -74,7 +71,7 @@ struct Inside {
 #[derive(Debug)]
 struct People {
     /// The connections there are.
-    lines: HashMap<u64, UnixStream>,
+    lines: HashMap<u64, Stream>,
     /// How many there have been.
     came: u64,
     /// How many calls are being answered.
@@ -99,9 +96,7 @@ impl Door {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
         }
-        let listener = UnixListener::bind(&path)?;
-        // Nobody else who uses this Mac has any business here.
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        let listener = socket::open(&path)?;
         let inside = Arc::new(Inside {
             desk: desk.clone(),
             is_closing: AtomicBool::new(false),
@@ -173,7 +168,7 @@ impl Door {
     ///
     /// Says why it can't be asked.
     pub fn ask_to_stop(places: &Places) -> io::Result<bool> {
-        let mut line = match UnixStream::connect(way_in(&places.data)?) {
+        let mut line = match Stream::connect(way_in(&places.data)?) {
             Err(error) if is_away(&error) => return Ok(false),
             line => line?,
         };
@@ -195,7 +190,7 @@ impl Drop for Door {
     fn drop(&mut self) {
         self.inside.is_closing.store(true, Ordering::SeqCst);
         // Whoever listens only looks up when somebody comes in.
-        if UnixStream::connect(&self.path).is_ok()
+        if Stream::connect(&self.path).is_ok()
             && let Some(listening) = self.listening.take()
         {
             let _ = listening.join();
@@ -222,7 +217,7 @@ impl Inside {
         self.changed.notify_all();
     }
 
-    fn listen(self: &Arc<Self>, listener: &UnixListener) {
+    fn listen(self: &Arc<Self>, listener: &Listener) {
         loop {
             let line = listener.accept();
             if self.is_closing.load(Ordering::SeqCst) {
@@ -243,7 +238,7 @@ impl Inside {
     }
 
     /// Does what somebody asks until they leave.
-    fn let_in(self: &Arc<Self>, line: UnixStream) -> io::Result<()> {
+    fn let_in(self: &Arc<Self>, line: Stream) -> io::Result<()> {
         line.set_read_timeout(Some(TO_SAY_HELLO))?;
         let mut from = io::BufReader::new(line.try_clone()?);
         let Some(hello) = hear::<Hello>(&mut from)? else {
@@ -316,7 +311,7 @@ struct Seat {
 }
 
 impl Seat {
-    fn take(inside: &Arc<Inside>, line: UnixStream) -> Self {
+    fn take(inside: &Arc<Inside>, line: Stream) -> Self {
         let mut people = lock(&inside.people);
         people.came += 1;
         let number = people.came;

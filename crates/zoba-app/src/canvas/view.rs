@@ -73,7 +73,7 @@ pub struct CanvasView {
     turn: u64,
     /// The digit that was typed last, and when.
     digit: Option<(u8, Instant)>,
-    /// The Mac's own pointer, while it is hidden.
+    /// The system's own pointer, while it is hidden.
     hidden: Option<Hidden>,
     /// Whether the caret can be seen now, and what makes it blink.
     caret: (bool, Option<Task<()>>),
@@ -230,7 +230,8 @@ impl CanvasView {
             Cursor::Turn(degrees) => Some(degrees),
             _ => None,
         };
-        let is_drawn = shown.turn.is_some() && matches!(self.easel, Easel::Live { .. });
+        let is_drawn =
+            Hidden::WORKS && shown.turn.is_some() && matches!(self.easel, Easel::Live { .. });
         if is_drawn != self.hidden.is_some() {
             self.hidden = is_drawn.then(Hidden::hide);
         }

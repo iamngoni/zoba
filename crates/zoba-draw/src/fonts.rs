@@ -9,8 +9,13 @@
 //! The typefaces text is set in.
 //!
 //! A family comes from the first place that has it: Zoba itself (Inter), a
-//! [`FontSource`] such as the Google Fonts cache, or the Mac. Text in a family
+//! [`FontSource`] such as the Google Fonts cache, or the system. Text in a family
 //! nobody has is set in Inter, and [`Fonts::missing`] names it.
+
+#[cfg_attr(target_os = "macos", path = "fonts/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "fonts/linux.rs")]
+#[cfg_attr(windows, path = "fonts/windows.rs")]
+mod system;
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -28,6 +33,8 @@ use skia_safe::{
 };
 use zoba_doc::{FONT, TextStyle};
 use zoba_file::Real;
+
+pub(crate) use self::system::{in_its_file, own_name};
 
 /// Zoba's own font, upright and slanted.
 pub(crate) const INTER: [&[u8]; 2] = [
@@ -60,7 +67,7 @@ pub trait FontSource: Send + Sync {
     fn family(&self, name: &str) -> Supply;
 }
 
-/// No source at all: only Inter and what the Mac has.
+/// No source at all: only Inter and what the system has.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoSource;
 
@@ -115,7 +122,7 @@ pub struct FontAxis {
     pub usual: Option<f32>,
 }
 
-/// One font file, or one style of a font on the Mac.
+/// One font file, or one style of a font of the system.
 struct Face {
     typeface: Typeface,
     /// The lightest and heaviest it can be.
@@ -166,9 +173,9 @@ impl Face {
         Some(Self::new(typeface, Usual::Is(OPTICAL_SIZE)))
     }
 
-    /// One of the Mac's own, which look different at every size, there and in
+    /// One of the system's own. A Mac's look different at every size, there and in
     /// browsers.
-    fn of_mac(typeface: Typeface) -> Self {
+    fn of_system(typeface: Typeface) -> Self {
         Self::new(typeface, Usual::Size)
     }
 
@@ -258,9 +265,9 @@ impl Family {
         })
     }
 
-    /// What the Mac has of a family.
-    fn on_mac(name: &str) -> Arc<Self> {
-        let faces = from_mac(name);
+    /// What the system has of a family.
+    fn on_system(name: &str) -> Arc<Self> {
+        let faces = from_system(name);
         let state = if faces.is_empty() {
             State::Missing
         } else {
@@ -339,7 +346,7 @@ impl Default for Fonts {
 }
 
 impl Fonts {
-    /// Fonts from a source, the Mac, and Zoba itself.
+    /// Fonts from a source, the system, and Zoba itself.
     #[must_use]
     pub fn new(source: impl FontSource + 'static) -> Self {
         let fonts = Self(Arc::new(Store {
@@ -384,7 +391,7 @@ impl Fonts {
             .known(name)
             .filter(|family| matches!(family.state, State::Asked | State::Coming));
         if let Some(family) = coming {
-            self.arrive(Family::on_mac(&family.name));
+            self.arrive(Family::on_system(&family.name));
         }
     }
 
@@ -554,7 +561,7 @@ impl Fonts {
         format!("{name}#{number}").into()
     }
 
-    /// A family, looked for in the source and on the Mac the first time.
+    /// A family, looked for in the source and on the system the first time.
     fn family(&self, name: &str) -> Arc<Family> {
         let settled = || {
             self.known(name)
@@ -572,13 +579,13 @@ impl Fonts {
         // the source has even said that it will.
         self.keep(Family::new(name, Vec::new(), State::Asked));
         let family = match self.0.source.family(name) {
-            // What the Mac has does until the real family arrives.
-            Supply::Coming => Family::new(name, from_mac(name), State::Coming),
-            Supply::Unknown => Family::on_mac(name),
+            // What the system has does until the real family arrives.
+            Supply::Coming => Family::new(name, from_system(name), State::Coming),
+            Supply::Unknown => Family::on_system(name),
             Supply::Files(files) => {
                 let faces = read_faces(&files);
                 if faces.is_empty() {
-                    Family::on_mac(name)
+                    Family::on_system(name)
                 } else {
                     Family::new(name, faces, State::Here)
                 }
@@ -652,30 +659,13 @@ fn read_faces(files: &[Arc<[u8]>]) -> Vec<Face> {
         .collect()
 }
 
-/// The Mac's own name for a family. CoreText hides the ones it draws its
-/// windows with, but designs name them all the time.
-pub(crate) fn mac_name(name: &str) -> &str {
-    let lower = name.to_lowercase();
-    match lower.as_str() {
-        "sf pro" | "sf pro text" | "sf pro display" | "san francisco" | "system-ui"
-        | "-apple-system" | "blinkmacsystemfont" | "ui-sans-serif" => ".AppleSystemUIFont",
-        "sf pro rounded" | "sf compact rounded" | "ui-rounded" => ".AppleSystemUIFontRounded",
-        "sf mono" | "ui-monospace" => ".AppleSystemUIFontMonospaced",
-        "new york" | "ui-serif" => ".AppleSystemUIFontSerif",
-        "sans-serif" => "Helvetica",
-        "serif" => "Times",
-        "monospace" => "Menlo",
-        _ => name,
-    }
-}
-
-/// A family installed on the Mac, or nothing.
-fn from_mac(name: &str) -> Vec<Face> {
+/// A family installed on the system, or nothing.
+fn from_system(name: &str) -> Vec<Face> {
     let faces: Vec<_> = system(|fonts| {
-        let mut family = fonts.match_family(mac_name(name));
+        let mut family = fonts.match_family(own_name(name));
         (0..family.count())
             .filter_map(|at| family.new_typeface(at))
-            .map(Face::of_mac)
+            .map(Face::of_system)
             .collect()
     });
     // Condensed and expanded cuts are families of their own to a designer.
@@ -687,7 +677,7 @@ fn from_mac(name: &str) -> Vec<Face> {
     }
 }
 
-/// Runs something with the Mac's fonts. Skia's handle to them can't move
+/// Runs something with the system's fonts. Skia's handle to them can't move
 /// between threads, so each thread has its own.
 pub(crate) fn system<T>(run: impl FnOnce(&FontMgr) -> T) -> T {
     thread_local!(static FONTS: FontMgr = FontMgr::new());

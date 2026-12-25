@@ -6,7 +6,7 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! The drawing area: a Metal view under the panels, drawn on its own thread,
+//! The drawing area: a surface under the panels, drawn on its own thread,
 //! and what the mouse and the keyboard do on it.
 
 mod easel;

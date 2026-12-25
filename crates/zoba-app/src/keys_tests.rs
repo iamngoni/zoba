@@ -12,56 +12,19 @@ use gpui_kit::{KeyBindingContextPredicate, Keystroke, OperatingSystem, TestAppCo
 
 use super::*;
 
-#[test]
-fn what_is_typed_with_shift_is_told_the_way_the_mac_does() {
-    for (key, wanted) in [
-        ("cmd-shift-.", "cmd->"),
-        ("shift-1", "!"),
-        ("cmd-shift-]", "cmd-}"),
-        ("cmd-shift-=", "cmd-+"),
-        ("shift-/", "?"),
-        // Letters keep it.
-        ("cmd-shift-z", "cmd-shift-z"),
-        ("shift-p", "shift-p"),
-        ("shift-tab", "shift-tab"),
-        // And so does everything with ⌃, or without ⇧.
-        ("ctrl-shift-tab", "ctrl-shift-tab"),
-        ("cmd--", "cmd--"),
-        ("cmd-/", "cmd-/"),
-        ("-", "-"),
-        ("v", "v"),
-    ] {
-        assert_eq!(typed(key), wanted, "{key}");
-    }
-}
-
-#[test]
-fn shortcuts_are_shown_the_way_menus_do() {
-    for (key, wanted) in [
-        ("cmd-shift-z", "⇧⌘Z"),
-        ("cmd-alt-k", "⌥⌘K"),
-        ("ctrl-cmd-alt-k", "⌃⌥⌘K"),
-        ("cmd--", "⌘-"),
-        ("-", "-"),
-        ("shift-1", "⇧1"),
-        ("backspace", "⌫"),
-        ("shift-enter", "⇧⏎"),
-        ("shift-tab", "⇧⇥"),
-        ("escape", "Esc"),
-        ("v", "V"),
-    ] {
-        assert_eq!(shown(key), wanted, "{key}");
-    }
-    assert_eq!(key_of(&Palette).as_deref(), Some("⌘K"));
-    assert_eq!(key_of(&PreviousTab).as_deref(), Some("⇧⌘["));
-    assert_eq!(key_of(&History), None);
-}
+const HERE: OperatingSystem = if cfg!(target_os = "macos") {
+    OperatingSystem::Mac
+} else if cfg!(windows) {
+    OperatingSystem::Windows
+} else {
+    OperatingSystem::Linux
+};
 
 #[test]
 fn every_shortcut_can_be_read() {
     let all = shortcuts();
     for own in &all {
-        let read = Keystroke::parse_with_os(&own.key, OperatingSystem::Mac);
+        let read = Keystroke::parse_with_os(&own.key, HERE);
         assert!(read.is_ok(), "{}", own.key);
         if let Some(place) = own.place {
             assert!(KeyBindingContextPredicate::parse(place).is_ok(), "{place}");
@@ -97,7 +60,7 @@ fn all_items(menu: &Bar) -> Vec<(String, Box<dyn Action>)> {
 }
 
 #[gpui_kit::test]
-fn the_mac_is_told_no_shortcut_that_is_a_letter(cx: &mut TestAppContext) {
+fn a_menu_tells_no_shortcut_that_is_a_letter(cx: &mut TestAppContext) {
     cx.update(|cx| {
         let bindings = bindings(cx);
         assert_eq!(bindings.len(), shortcuts().len());

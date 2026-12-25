@@ -25,11 +25,12 @@ fn bitmap(w: u32, h: u32) -> Vec<u8> {
 }
 
 /// The same as another kind of picture.
+#[cfg(target_os = "macos")]
 fn as_a(kind: &str, w: u32, h: u32) -> Vec<u8> {
     let kept = tempfile::tempdir().unwrap();
     let (from, to) = (kept.path().join("in.bmp"), kept.path().join("out"));
-    fs::write(&from, bitmap(w, h)).unwrap();
-    let done = Command::new(SIPS)
+    std::fs::write(&from, bitmap(w, h)).unwrap();
+    let done = std::process::Command::new(system::SIPS)
         .args(["-s", "format", kind])
         .arg(&from)
         .arg("--out")
@@ -37,7 +38,18 @@ fn as_a(kind: &str, w: u32, h: u32) -> Vec<u8> {
         .output()
         .unwrap();
     assert!(done.status.success());
-    fs::read(to).unwrap()
+    std::fs::read(to).unwrap()
+}
+
+/// The same as another kind of picture.
+#[cfg(not(target_os = "macos"))]
+fn as_a(kind: &str, w: u32, h: u32) -> Vec<u8> {
+    let format = match kind {
+        "jpeg" => Format::Jpeg(90),
+        "png" => Format::Png,
+        _ => unreachable!("Skia can't write {kind}"),
+    };
+    Pixels::read(&bitmap(w, h)).unwrap().file(format).unwrap()
 }
 
 fn sides(bytes: &[u8]) -> (usize, usize) {
@@ -58,6 +70,7 @@ fn what_can_be_drawn_stays_as_it_is() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn other_kinds_become_png() {
     for kind in ["tiff", "heic"] {
         let own = take_in(as_a(kind, 64, 32)).unwrap();

@@ -277,22 +277,30 @@ fn a_deleted_file_stays_deleted_until_it_is_saved_on_purpose() {
 fn a_save_that_goes_wrong_is_tried_again() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");
-    let lock = |flag: &str| {
-        let done = std::process::Command::new("chflags")
+    // Only a Mac lets anybody lock a file. Elsewhere it can be made read-only.
+    let (lock, unlock, why) = if cfg!(target_os = "macos") {
+        ("uchg", "nouchg", "it is locked in Finder")
+    } else {
+        ("444", "644", "it may only be read")
+    };
+    let set = |flag: &str| {
+        let program = if cfg!(target_os = "macos") {
+            "chflags"
+        } else {
+            "chmod"
+        };
+        let done = std::process::Command::new(program)
             .arg(flag)
             .arg(design.path())
             .status();
         assert!(done.unwrap().success());
     };
-    lock("uchg");
+    set(lock);
     update(&design, &USER, "card0001", json!({"x": 10}));
     mac.wait(2);
     let troubles = design.troubles();
-    assert_eq!(
-        troubles,
-        [Trouble::Unsaved("it is locked in Finder".into())]
-    );
-    lock("nouchg");
+    assert_eq!(troubles, [Trouble::Unsaved(why.into())]);
+    set(unlock);
     mac.wait(4);
     assert_eq!(design.troubles(), troubles, "only every ten seconds");
     mac.wait(6);

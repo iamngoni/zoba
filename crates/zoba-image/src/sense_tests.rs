@@ -6,13 +6,17 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
+#[cfg(target_os = "macos")]
 use std::collections::HashSet;
 
 use proptest::prelude::*;
 use zoba_file::testing::config;
 
+#[cfg(target_os = "macos")]
+use super::system::NEAR;
 use super::*;
 
+#[cfg(target_os = "macos")]
 fn signs(word: &str) -> Vec<&'static str> {
     let sense = Sense::new();
     let plain = sense.plain(word).unwrap_or_default();
@@ -20,11 +24,13 @@ fn signs(word: &str) -> Vec<&'static str> {
     signs.into_iter().map(|(own, _)| own).collect()
 }
 
+#[cfg(target_os = "macos")]
 fn classes(text: &str) -> Vec<Class> {
     let words: Vec<_> = text.split(' ').collect();
     Sense::new().classes(text, &words)
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn everything_in_the_table_can_be_seen() {
     let mut words = HashSet::new();
@@ -41,6 +47,7 @@ fn everything_in_the_table_can_be_seen() {
     }
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn a_word_says_what_would_be_seen() {
     // Its own name, also for several of them.
@@ -62,6 +69,7 @@ fn a_word_says_what_would_be_seen() {
     }
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn british_words_are_known_too() {
     let sense = Sense::new();
@@ -89,6 +97,7 @@ fn british_words_are_known_too() {
     }
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn some_words_belong_together() {
     assert_eq!(pair("living", "room"), Some("living_room"));
@@ -97,6 +106,7 @@ fn some_words_belong_together() {
     assert_eq!(pair("fresh", "bread"), None);
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn names_say_most() {
     use Class::{Name, Noun, Other, Verb};

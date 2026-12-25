@@ -298,7 +298,11 @@ impl Page {
         let platform = if screen.is_touched {
             "Android"
         } else {
-            "macOS"
+            match std::env::consts::OS {
+                "macos" => "macOS",
+                "windows" => "Windows",
+                _ => "Linux",
+            }
         };
         self.call(
             "Emulation.setUserAgentOverride",

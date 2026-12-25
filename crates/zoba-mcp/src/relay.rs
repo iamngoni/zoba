@@ -18,7 +18,6 @@ use std::{
     fmt, fs,
     io::{self, BufReader, ErrorKind},
     net::Shutdown,
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -34,9 +33,8 @@ use zoba_file::JsonMap;
 
 use crate::{
     desk::lock,
-    wire::{
-        Answer, Call, Hello, RELEASE, Said, VERSION, Welcome, Word, hear, is_away, say, way_in,
-    },
+    socket::{Stream, way_in},
+    wire::{Answer, Call, Hello, RELEASE, Said, VERSION, Welcome, Word, hear, is_away, say},
 };
 
 /// How long Zoba may take to open.
@@ -214,7 +212,7 @@ enum Cut {
 
 /// A connection to one Zoba.
 struct Line {
-    to: Mutex<UnixStream>,
+    to: Mutex<Stream>,
     /// The calls that haven't been answered. `None` once it was cut.
     waiting: Mutex<Option<Waiting>>,
 }
@@ -230,7 +228,7 @@ struct Waiting {
 
 impl Line {
     fn open(path: &Path, hello: &Hello) -> Result<Arc<Self>, Unheard> {
-        let mut to = UnixStream::connect(path)?;
+        let mut to = Stream::connect(path)?;
         to.set_read_timeout(Some(TO_WELCOME))?;
         let mut from = BufReader::new(to.try_clone()?);
         say(&mut to, hello)?;
@@ -264,7 +262,7 @@ impl Line {
     }
 
     /// Hands out what Zoba says until the connection is cut.
-    fn listen(&self, mut from: BufReader<UnixStream>) {
+    fn listen(&self, mut from: BufReader<Stream>) {
         while let Ok(Some(mut word)) = hear::<Word>(&mut from) {
             let mut waiting = lock(&self.waiting);
             let Some(waiting) = waiting.as_mut() else {

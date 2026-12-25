@@ -10,6 +10,10 @@
 //! window.
 
 mod begin;
+#[cfg_attr(target_os = "macos", path = "app/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "app/linux.rs")]
+#[cfg_attr(windows, path = "app/windows.rs")]
+pub(crate) mod system;
 
 use std::{path::PathBuf, time::Duration};
 
@@ -21,8 +25,6 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Bounds, Context, Entity, Global, Pixels, Point,
     TitlebarOptions, Window, WindowBounds, WindowOptions, component::Root, point, px, size,
 };
-use objc2::MainThreadMarker;
-use objc2_app_kit::NSApplication;
 use zoba_engine::{Event, Listening};
 use zoba_mcp::{Desk, Door};
 
@@ -182,7 +184,7 @@ fn hear(news: News, cx: &mut App) {
 fn show(cx: &mut App) {
     cx.spawn(async move |cx| {
         for _ in 0..ACTIVE_TRIES {
-            if is_active() {
+            if system::is_active() {
                 return cx.update(|cx| {
                     with_window(cx, |_, window, _| window.activate_window());
                 });
@@ -191,12 +193,6 @@ fn show(cx: &mut App) {
         }
     })
     .detach();
-}
-
-/// Whether the user is in Zoba, and not in another app.
-fn is_active() -> bool {
-    // Only tests are on another thread.
-    MainThreadMarker::new().is_none_or(|main| NSApplication::sharedApplication(main).isActive())
 }
 
 /// What can be done when no window is there to do it.

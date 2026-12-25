@@ -1,0 +1,287 @@
+//
+//  Zoba
+//  others.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! The surface where GPUI has no place for a view of the system's own.
+//!
+//! The drawing thread draws pictures that nobody sees, and the window shows the
+//! latest one that is done. Only that one is ever in GPUI's memory.
+
+use std::{
+    fmt,
+    sync::{Arc, Condvar, Mutex, PoisonError},
+    thread::JoinHandle,
+    time::Instant,
+};
+
+use futures::{
+    StreamExt as _,
+    channel::mpsc::{Receiver, Sender, channel},
+};
+use gpui_kit::{
+    AnyElement, App, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render,
+    RenderImage, Styled as _, Window, div, img,
+};
+use skia_safe::{AlphaType, ColorSpace, ColorType, ImageInfo, surfaces};
+use zoba_file::Color;
+use zoba_view::Next;
+
+use super::super::{FrameStats, Painter, Shared, SurfaceError, Viewport, wait};
+use crate::{look::paint, picture::from_pixels};
+
+/// Stands for a hidden pointer. GPUI can't hide it here.
+#[derive(Debug)]
+pub struct Hidden(());
+
+impl Hidden {
+    /// Whether the pointer can be hidden at all.
+    pub const WORKS: bool = false;
+
+    /// Leaves it where it is.
+    #[must_use]
+    pub const fn hide() -> Self {
+        Self(())
+    }
+}
+
+/// A frame that is done: its pixels, with blue first.
+struct Frame {
+    pixels: Vec<u8>,
+    size: (u32, u32),
+}
+
+/// Where the drawing thread leaves the latest frame for the window.
+#[derive(Default)]
+struct Slot(Mutex<Option<Frame>>);
+
+impl Slot {
+    fn put(&self, frame: Frame) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(frame);
+    }
+
+    fn take(&self) -> Option<Frame> {
+        let mut own = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        own.take()
+    }
+}
+
+/// A canvas and the thread that draws it.
+pub struct Surface {
+    shared: Arc<Shared>,
+    slot: Arc<Slot>,
+    /// Hears of every frame. The window takes this.
+    news: Mutex<Option<Receiver<()>>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl fmt::Debug for Surface {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Surface").finish_non_exhaustive()
+    }
+}
+
+impl Surface {
+    /// Starts drawing with the painter that `make` makes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when there can't be another thread.
+    pub fn new<P: Painter>(
+        make: impl FnOnce() -> P + Send + 'static,
+    ) -> Result<Self, SurfaceError> {
+        let shared = Arc::new(Shared {
+            mail: Mutex::default(),
+            wake: Condvar::new(),
+        });
+        let slot = Arc::<Slot>::default();
+        // One is enough to know that there is something new.
+        let (tell, news) = channel(1);
+        let thread = std::thread::Builder::new()
+            .name("zoba-canvas".into())
+            .spawn({
+                let (shared, slot) = (Arc::clone(&shared), Arc::clone(&slot));
+                move || draw_until_stopped(&shared, &slot, tell, &mut make())
+            })?;
+        Ok(Self {
+            shared,
+            slot,
+            news: Mutex::new(Some(news)),
+            thread: Some(thread),
+        })
+    }
+
+    /// Tells the drawing thread how big the canvas is.
+    pub fn resize(&self, viewport: Viewport) {
+        let mut mail = self.shared.lock();
+        if mail.viewport != Some(viewport) {
+            mail.viewport = Some(viewport);
+            mail.dirty = true;
+            self.shared.wake.notify_one();
+        }
+    }
+
+    /// Asks for a new frame.
+    pub fn redraw(&self) {
+        self.shared.lock().dirty = true;
+        self.shared.wake.notify_one();
+    }
+
+    /// How the last frames went.
+    #[must_use]
+    pub fn stats(&self) -> FrameStats {
+        self.shared.lock().stats
+    }
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        self.shared.lock().stop = true;
+        self.shared.wake.notify_one();
+        if let Some(thread) = self.thread.take() {
+            // A panicked drawing thread has already reported itself.
+            thread.join().ok();
+        }
+    }
+}
+
+fn draw_until_stopped(
+    shared: &Shared,
+    slot: &Slot,
+    mut tell: Sender<()>,
+    painter: &mut impl Painter,
+) {
+    let mut due = None;
+    while let Some(viewport) = wait(shared, due) {
+        let started = Instant::now();
+        let Some((frame, next)) = draw_frame(painter, viewport) else {
+            eprintln!("the canvas dropped a frame");
+            due = None;
+            continue;
+        };
+        slot.put(frame);
+        // When it is full, the window knows already.
+        tell.try_send(()).ok();
+        let mut mail = shared.lock();
+        mail.stats.frames += 1;
+        mail.stats.last_paint = started.elapsed();
+        due = match next {
+            Next::Rest => None,
+            Next::Again => Some(Instant::now()),
+            Next::In(wait) => Some(Instant::now() + wait),
+        };
+    }
+}
+
+/// Draws one frame, on the processor.
+fn draw_frame(painter: &mut impl Painter, viewport: Viewport) -> Option<(Frame, Next)> {
+    let size = (viewport.width.cast_signed(), viewport.height.cast_signed());
+    let color = ColorSpace::new_srgb();
+    let info = ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, color);
+    let row = info.min_row_bytes();
+    let mut pixels = vec![0; info.compute_byte_size(row)];
+    let mut surface = surfaces::wrap_pixels(&info, &mut pixels, row, None)?;
+    let next = painter.paint(surface.canvas(), None, viewport);
+    drop(surface);
+    let frame = Frame {
+        pixels,
+        size: (viewport.width, viewport.height),
+    };
+    Some((frame, next))
+}
+
+/// Where a surface is seen in a window.
+#[derive(Debug)]
+pub struct Pane(Entity<Glass>);
+
+impl Pane {
+    /// Puts a surface in a window.
+    ///
+    /// # Errors
+    ///
+    /// Says why the window can't show it.
+    pub fn new(surface: &Surface, window: &mut Window, cx: &mut App) -> Result<Self, SurfaceError> {
+        let mut news = surface.news.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut news = news
+            .take()
+            .ok_or_else(|| SurfaceError::NoView("another window has it".to_owned()))?;
+        let slot = Arc::clone(&surface.slot);
+        let glass = cx.new(|cx| {
+            cx.on_release_in(window, |glass: &mut Glass, window, cx| {
+                if let Some(image) = glass.image.take() {
+                    cx.drop_image(image, Some(window));
+                }
+            })
+            .detach();
+            cx.spawn_in(window, async move |own, cx| {
+                while news.next().await.is_some() {
+                    let show = own.update_in(cx, |glass: &mut Glass, window, cx| {
+                        glass.show(&slot, window, cx);
+                    });
+                    if show.is_err() {
+                        return;
+                    }
+                }
+            })
+            .detach();
+            Glass {
+                image: None,
+                ground: None,
+            }
+        });
+        Ok(Self(glass))
+    }
+
+    /// The colour that shows before the first frame, and for a moment where
+    /// the canvas has just become larger.
+    pub fn set_ground(&self, _: &Surface, ground: Color, cx: &mut App) {
+        self.0.update(cx, |glass, cx| {
+            glass.ground = Some(ground);
+            cx.notify();
+        });
+    }
+
+    /// What is put in the window.
+    #[must_use]
+    pub fn element(&self) -> AnyElement {
+        self.0.clone().into_any_element()
+    }
+}
+
+/// Shows the latest frame.
+#[derive(Debug)]
+struct Glass {
+    image: Option<Arc<RenderImage>>,
+    ground: Option<Color>,
+}
+
+impl Glass {
+    fn show(&mut self, slot: &Slot, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Frame { pixels, size }) = slot.take() else {
+            return;
+        };
+        let new = from_pixels(pixels, size.0, size.1);
+        // GPUI keeps every picture until it is told that nobody needs it.
+        if let Some(old) = std::mem::replace(&mut self.image, new) {
+            cx.drop_image(old, Some(window));
+        }
+        cx.notify();
+    }
+}
+
+impl Render for Glass {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let own = div().size_full().children(
+            self.image
+                .clone()
+                .map(|image| img(image).size_full().into_any_element()),
+        );
+        match self.ground {
+            Some(ground) => own.bg(paint(ground)),
+            None => own,
+        }
+    }
+}

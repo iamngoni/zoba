@@ -9,7 +9,13 @@
 //! Everything one can do from the menus and the keyboard, apart from drawing.
 //! What concerns layers is in the hand's own list, [`Act`]; the rest is here.
 //!
-//! The shortcuts are Figma's.
+//! The shortcuts are Figma's. They are written the way a Mac has them, and each
+//! system has its own way to hear and to show them.
+
+#[cfg_attr(target_os = "macos", path = "keys/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "keys/linux.rs")]
+#[cfg_attr(windows, path = "keys/windows.rs")]
+mod system;
 
 use std::rc::Rc;
 
@@ -18,6 +24,8 @@ use gpui_kit::{
     SystemMenuType, actions,
 };
 use zoba_hand::{Act, Menu, Shape, Tool};
+
+pub use self::system::{shown, typed};
 
 actions!(
     zoba,
@@ -72,7 +80,7 @@ actions!(
         MoveDesign,
         /// Makes another file with the same in it.
         CopyDesign,
-        /// Shows the file in the Finder.
+        /// Shows the file in the folder it is in.
         ShowFile,
         /// Closes the design.
         CloseDesign,
@@ -249,83 +257,6 @@ const PAGE: &str = "Zoba && !Input";
 /// Where the others do.
 const ANYWHERE: &str = "Zoba";
 
-/// How a Mac tells what is typed with ⇧ on a key that has no letter: as what
-/// that gives, without the ⇧.
-const SHIFTED: [(&str, &str); 21] = [
-    ("1", "!"),
-    ("2", "@"),
-    ("3", "#"),
-    ("4", "$"),
-    ("5", "%"),
-    ("6", "^"),
-    ("7", "&"),
-    ("8", "*"),
-    ("9", "("),
-    ("0", ")"),
-    ("-", "_"),
-    ("=", "+"),
-    ("[", "{"),
-    ("]", "}"),
-    ("\\", "|"),
-    (";", ":"),
-    ("'", "\""),
-    (",", "<"),
-    (".", ">"),
-    ("/", "?"),
-    ("`", "~"),
-];
-
-/// A shortcut the way the Mac tells it.
-#[must_use]
-pub fn typed(key: &str) -> String {
-    let split = |keys: &str| {
-        // The key itself can be a hyphen.
-        let at = keys.len().checked_sub(1)?;
-        let at = keys.get(..at)?.rfind('-')?;
-        Some((keys.get(..=at)?.to_owned(), keys.get(at + 1..)?.to_owned()))
-    };
-    let Some((held, last)) = split(key) else {
-        return key.to_owned();
-    };
-    let shifted = SHIFTED.iter().find(|(plain, _)| *plain == last);
-    match shifted.filter(|_| held.contains("shift-") && !held.contains("ctrl-")) {
-        Some((_, shifted)) => format!("{}{shifted}", held.replace("shift-", "")),
-        None => key.to_owned(),
-    }
-}
-
-/// A shortcut the way people read it.
-#[must_use]
-pub fn shown(key: &str) -> String {
-    const HELD: [(&str, &str); 4] = [
-        ("ctrl-", "⌃"),
-        ("alt-", "⌥"),
-        ("shift-", "⇧"),
-        ("cmd-", "⌘"),
-    ];
-    let mut left = key;
-    let mut held = Vec::new();
-    while let Some((at, (word, _))) = HELD
-        .iter()
-        .enumerate()
-        .find(|(_, (word, _))| left.starts_with(word) && left.len() > word.len())
-    {
-        held.push(at);
-        left = &left[word.len()..];
-    }
-    held.sort_unstable();
-    let held: String = held.into_iter().map(|at| HELD[at].1).collect();
-    let own = match left {
-        "backspace" => "⌫".to_owned(),
-        "delete" => "⌦".to_owned(),
-        "enter" => "⏎".to_owned(),
-        "tab" => "⇥".to_owned(),
-        "escape" => "Esc".to_owned(),
-        other => other.to_uppercase(),
-    };
-    held + &own
-}
-
 /// Where a shortcut works.
 fn place(act: Act, key: &str) -> &'static str {
     match act.menu() {
@@ -427,7 +358,7 @@ pub fn key_of(action: &dyn Action) -> Option<String> {
     found.map(|(key, _)| shown(key))
 }
 
-/// The shortcuts, for this Mac's keyboard.
+/// The shortcuts, for this keyboard.
 fn bindings(cx: &App) -> Vec<KeyBinding> {
     let bound = shortcuts().into_iter().filter_map(|own| {
         let place = own.place.map(KeyBindingContextPredicate::parse);
@@ -483,7 +414,7 @@ pub fn menus() -> Vec<Bar> {
                 MenuItem::action("Save", Save),
                 MenuItem::action("Save a copy…", CopyDesign),
                 MenuItem::action("Rename or move…", MoveDesign),
-                MenuItem::action("Show in Finder", ShowFile),
+                MenuItem::action(system::SHOW_FILE, ShowFile),
                 MenuItem::action("History", History),
                 MenuItem::separator(),
                 MenuItem::action("Close", CloseDesign),

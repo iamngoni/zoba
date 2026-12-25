@@ -12,13 +12,16 @@
 //! which work with the user's own. What is asked for reaches them as plain
 //! text and never through a shell, and they work in an empty folder.
 
+#[cfg_attr(unix, path = "painter/unix.rs")]
+#[cfg_attr(windows, path = "painter/windows.rs")]
+mod system;
+
 use std::{
     env,
     ffi::{OsStr, OsString},
     fmt::Write as _,
     fs::{self, File},
     io,
-    os::unix::process::CommandExt as _,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::atomic::{AtomicBool, Ordering},
@@ -26,7 +29,6 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-use rustix::process::{Pid, Signal, kill_process_group};
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use thiserror::Error;
@@ -321,10 +323,10 @@ fn run(
     let failed = |error: io::Error| CantPaint::Start(name, error.to_string());
     let [words, troubles] = ["words", "troubles"].map(|own| notes.join(own));
     // Whatever it starts itself belongs to the same group, and ends with it.
+    system::apart(&mut command);
     let child = command
         .stdout(File::create(&words).map_err(failed)?)
         .stderr(File::create(&troubles).map_err(failed)?)
-        .process_group(0)
         .spawn();
     let mut child = Running(child.map_err(failed)?);
     let start = Instant::now();
@@ -354,9 +356,7 @@ impl Drop for Running {
     fn drop(&mut self) {
         // It may have left on its own.
         if let Ok(None) = self.0.try_wait() {
-            if let Some(group) = i32::try_from(self.0.id()).ok().and_then(Pid::from_raw) {
-                let _ = kill_process_group(group, Signal::KILL);
-            }
+            system::end(&mut self.0);
             drop(self.0.wait());
         }
     }

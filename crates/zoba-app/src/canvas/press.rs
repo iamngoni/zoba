@@ -27,7 +27,7 @@ pub(super) fn keys(modifiers: Modifiers, has_space: bool) -> Keys {
     Keys {
         shift: modifiers.shift,
         alt: modifiers.alt,
-        command: modifiers.platform,
+        command: modifiers.platform || cfg!(not(target_os = "macos")) && modifiers.control,
         control: modifiers.control,
         space: has_space,
     }

@@ -9,7 +9,7 @@
 //! Tests for telling agents about Zoba, with programs that only look like
 //! agents.
 
-use std::os::unix::fs::PermissionsExt as _;
+use std::{ffi::OsString, os::unix::fs::PermissionsExt as _, time::Duration};
 
 use tempfile::tempdir;
 

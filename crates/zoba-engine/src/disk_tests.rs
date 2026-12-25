@@ -8,9 +8,10 @@
 
 //! Tests for reading, replacing and following a design's file.
 
+#[cfg(target_os = "macos")]
+use std::process::Command;
 use std::{
     os::unix::fs::PermissionsExt,
-    process::Command,
     time::{Duration, SystemTime},
 };
 
@@ -53,31 +54,23 @@ fn rights_tags_and_birthday_stay() {
     let path = disk.path().to_owned();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     let made = SystemTime::now() - Duration::from_hours(24);
-    let made = FileTimes::new().set_created(made);
-    File::options()
-        .write(true)
-        .open(&path)
-        .unwrap()
-        .set_times(made)
-        .unwrap();
-    let tag = |write: bool| {
-        let mut xattr = Command::new("xattr");
-        if write {
-            xattr.args(["-w", "com.codecraft.tag", "red"]);
-        } else {
-            xattr.args(["-p", "com.codecraft.tag"]);
-        }
-        let out = xattr.arg(&path).output().unwrap();
-        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    system::set_created(&File::options().write(true).open(&path).unwrap(), made);
+    let name = "user.com.codecraft.tag";
+    rustix::fs::setxattr(&path, name, b"red", rustix::fs::XattrFlags::empty()).unwrap();
+    let tag = || {
+        let mut tag = [0; 8];
+        let long = rustix::fs::getxattr(&path, name, &mut tag[..]).unwrap();
+        tag[..long].to_vec()
     };
-    tag(true);
     let before = fs::metadata(&path).unwrap();
     disk.replace(b"second").unwrap();
     let after = fs::metadata(&path).unwrap();
     assert_eq!(after.permissions().mode() & 0o777, 0o600);
+    // Nobody can say when a file was made on Linux.
+    #[cfg(not(target_os = "linux"))]
     assert_eq!(after.created().unwrap(), before.created().unwrap());
     assert!(after.modified().unwrap() >= before.modified().unwrap());
-    assert_eq!(tag(false), "red");
+    assert_eq!(tag(), b"red");
 }
 
 #[test]
@@ -146,6 +139,7 @@ fn never_writes_over_a_file_when_making_one() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn a_locked_file_is_left_alone() {
     let (folder, mut disk) = there();
     let lock = |flag: &str| {

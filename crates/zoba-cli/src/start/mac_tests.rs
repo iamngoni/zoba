@@ -1,6 +1,6 @@
 //
 //  Zoba
-//  start_tests.rs
+//  mac_tests.rs
 //
 //  Created by Ngonidzashe Mangudya on 24/12/2026.
 //  Copyright (c) 2026 Codecraft Solutions.
@@ -10,6 +10,7 @@
 
 use std::{
     os::unix::fs::PermissionsExt as _,
+    thread,
     time::{Duration, Instant},
 };
 

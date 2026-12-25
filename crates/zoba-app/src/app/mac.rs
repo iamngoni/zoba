@@ -1,0 +1,53 @@
+//
+//  Zoba
+//  mac.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! What an app does on a Mac that GPUI knows nothing of.
+
+use std::path::{Path, PathBuf};
+
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSAlert, NSApplication};
+use objc2_foundation::NSString;
+
+/// How far from the side the tabs start, after the three buttons of the Mac.
+pub(crate) const BEFORE_TABS: f32 = 90.0;
+
+/// Whether the user is in Zoba, and not in another app.
+pub(super) fn is_active() -> bool {
+    // Only tests are on another thread.
+    MainThreadMarker::new().is_none_or(|main| NSApplication::sharedApplication(main).isActive())
+}
+
+/// Tells the user something before there is a window, and waits until they have
+/// read it.
+pub(super) fn alert(title: &str, why: &str) {
+    let Some(main) = MainThreadMarker::new() else {
+        return;
+    };
+    let alert = NSAlert::new(main);
+    alert.setMessageText(&NSString::from_str(title));
+    alert.setInformativeText(&NSString::from_str(why));
+    alert.runModal();
+}
+
+/// Where programs usually are.
+pub(super) fn usual_folders(home: &Path) -> Vec<PathBuf> {
+    vec![
+        home.join(".local/bin"),
+        "/opt/homebrew/bin".into(),
+        "/usr/local/bin".into(),
+        "/usr/bin".into(),
+        "/bin".into(),
+    ]
+}
+
+/// Where the `zoba` command can be that came with an app in this folder.
+pub(super) fn commands_beside(folder: &Path) -> Vec<PathBuf> {
+    let inside = folder.parent().map(|own| own.join("Resources/bin/zoba"));
+    inside.into_iter().chain([folder.join("zoba")]).collect()
+}

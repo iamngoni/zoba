@@ -91,7 +91,7 @@ impl Shot {
     fn drawn(drawn: Drawn, wanted: Wanted, (w, h): (f32, f32)) -> Self {
         let room = Room::new();
         let mut cx = HeadlessAppContext::with_platform(
-            Arc::new(gpui_platform_apple::AppleTextSystem::new()),
+            crate::testing::text_system(),
             Arc::new(Shelf::new(Fonts::default())),
             gpui_kit::platform::current_headless_renderer,
         );

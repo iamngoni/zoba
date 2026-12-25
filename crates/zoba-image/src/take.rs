@@ -6,18 +6,19 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! Takes in pictures of every kind the Mac can read.
+//! Takes in pictures of every kind the system can read.
 //!
 //! A design keeps its pictures in its file, so they are kept as they are
 //! unless nothing here can draw them, or they are far larger than anybody
-//! will see. The Mac's own `sips` does that work. Those that Zoba chooses or
-//! has made are as light as their place allows.
+//! will see. Each system has its own way to do that work. Those that Zoba
+//! chooses or has made are as light as their place allows.
 
-use std::{
-    fs, io,
-    path::{Path, PathBuf},
-    process::{Command, Stdio},
-};
+#[cfg_attr(target_os = "macos", path = "take/mac.rs")]
+#[cfg_attr(target_os = "linux", path = "take/linux.rs")]
+#[cfg_attr(windows, path = "take/windows.rs")]
+mod system;
+
+use std::io;
 
 use imagesize::ImageType;
 use thiserror::Error;
@@ -29,15 +30,15 @@ use crate::Pixels;
 /// about as many.
 const MOST: usize = 4_096;
 
-/// The Mac's own program for pictures.
-const SIPS: &str = "/usr/bin/sips";
-
 /// Why a picture can't be taken in.
 #[derive(Debug, Error)]
 pub enum CantTake {
     /// It is damaged, or something else.
     #[error("it isn't a picture Zoba can read")]
     Unknown,
+    /// It is one, but nothing here can read that kind.
+    #[error("{0} pictures can't be read on this system yet. Save it as a PNG or a JPEG")]
+    Kind(&'static str),
     /// It is an SVG with a mistake in it.
     #[error("the SVG can't be read: {0}")]
     Svg(String),
@@ -72,11 +73,7 @@ pub fn take_in(bytes: Vec<u8>) -> Result<Vec<u8>, CantTake> {
     if ending.is_some() && !is_large {
         return Ok(bytes);
     }
-    let kept = tempfile::tempdir()?;
-    let from = kept.path().join("in");
-    fs::write(&from, &bytes)?;
-    let to = kept.path().join(format!("out.{}", ending.unwrap_or("png")));
-    work(&from, &to, ending.is_none(), is_large)
+    system::again(&bytes, ending, is_large)
 }
 
 /// How many bytes a picture can have before it is worth writing it again.
@@ -117,43 +114,6 @@ pub fn lighten(file: Vec<u8>, side: usize) -> Vec<u8> {
         Ok(light) if light.len() < file.len() / 4 * 3 => light,
         _ => file,
     }
-}
-
-fn work(from: &Path, to: &PathBuf, is_other: bool, is_large: bool) -> Result<Vec<u8>, CantTake> {
-    let mut sips = Command::new(SIPS);
-    if is_other {
-        sips.args(["-s", "format", "png"]);
-    } else {
-        sips.args(["-s", "formatOptions", "90"]);
-    }
-    if is_large && longest(from)? > MOST {
-        sips.arg("-Z").arg(MOST.to_string());
-    }
-    let done = sips
-        .arg(from)
-        .arg("--out")
-        .arg(to)
-        .stdin(Stdio::null())
-        .output()?;
-    if !done.status.success() || !to.is_file() {
-        return Err(CantTake::Unknown);
-    }
-    Ok(fs::read(to)?)
-}
-
-/// How long the longest side of a picture is, which `sips` knows of every
-/// kind it can read.
-fn longest(path: &Path) -> Result<usize, CantTake> {
-    let done = Command::new(SIPS)
-        .args(["-g", "pixelWidth", "-g", "pixelHeight"])
-        .arg(path)
-        .stdin(Stdio::null())
-        .output()?;
-    let said = String::from_utf8_lossy(&done.stdout);
-    let sides = said
-        .lines()
-        .filter_map(|line| line.rsplit_once(": ")?.1.trim().parse::<usize>().ok());
-    sides.max().ok_or(CantTake::Unknown)
 }
 
 #[cfg(test)]

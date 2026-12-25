@@ -11,17 +11,18 @@
 //! Agents have commands of their own to add a server. Those are used where
 //! there are any, so nobody's settings are changed behind an agent's back.
 
+#[cfg_attr(unix, path = "connect/unix.rs")]
+#[cfg_attr(windows, path = "connect/windows.rs")]
+mod system;
+
 use std::{
-    ffi::{OsStr, OsString},
-    fs,
-    io::{self, Read as _},
-    os::unix::ffi::OsStringExt as _,
+    ffi::OsStr,
+    fs, io,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::mpsc,
-    thread,
-    time::Duration,
 };
+
+pub use self::system::{path_of_shell, usual_shell};
 
 /// An agent that can be told about Zoba.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,39 +136,6 @@ pub fn by_hand(own: &Path) -> String {
         "mcpServers": {"zoba": {"command": own.display().to_string(), "args": ["mcp"]}},
     });
     format!("{settings:#}")
-}
-
-/// Where a shell of the user's finds programs. An app that is opened with a
-/// click only knows the folders that every Mac has. A shell that takes longer
-/// than `most` isn't waited for.
-#[must_use]
-pub fn path_of_shell(shell: &OsStr, most: Duration) -> Option<OsString> {
-    // Shells greet people, so what is wanted needs a mark on both sides.
-    const MARK: &[u8] = b"<zoba>";
-    let mut child = Command::new(shell)
-        .args(["-lic", "printf '<zoba>%s<zoba>' \"$PATH\""])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut said = child.stdout.take()?;
-    let (tell, told) = mpsc::channel();
-    let reading = thread::Builder::new().spawn(move || {
-        let mut words = Vec::new();
-        // What was said until then may be enough.
-        drop(said.read_to_end(&mut words));
-        drop(tell.send(words));
-    });
-    let words = reading.ok().and_then(|_| told.recv_timeout(most).ok());
-    // It may still be there when something it started keeps it.
-    drop(child.kill());
-    drop(child.wait());
-    let words = words?;
-    let find = |from: &[u8]| from.windows(MARK.len()).position(|own| own == MARK);
-    let rest = &words[find(&words)? + MARK.len()..];
-    let path = &rest[..find(rest)?];
-    (!path.is_empty()).then(|| OsString::from_vec(path.to_vec()))
 }
 
 /// Finds a program by its name.
