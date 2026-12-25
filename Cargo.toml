@@ -50,6 +50,11 @@ serde = { version = "1", features = ["derive", "rc"] }
 # Keeps the keys Zoba doesn't know in the order they were written.
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
+# What Linux has for work that a Mac does by itself: photos of phones, scans, and
+# finding what a photo shows. All of it is Rust, under MIT and Apache-2.0.
+heifer = { version = "1.10", default-features = false, features = ["heic", "avif"] }
+rten = "0.28"
+rten-tensor = "0.28"
 signal-hook = "0.4"
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-case", "unicode-perl"] }
 smallvec = "1"

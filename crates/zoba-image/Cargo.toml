@@ -44,3 +44,10 @@ objc2-core-video.workspace = true
 objc2-foundation.workspace = true
 objc2-natural-language.workspace = true
 objc2-vision.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+heifer.workspace = true
+image = { workspace = true, features = ["tiff"] }
+rten.workspace = true
+rten-tensor.workspace = true
+sha2.workspace = true
