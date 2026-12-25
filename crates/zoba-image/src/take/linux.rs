@@ -11,4 +11,7 @@
 #[path = "others.rs"]
 mod others;
 
-pub(super) use self::others::{INSTEAD, again};
+pub(super) use self::others::again;
+
+/// What to do with a picture that can't be read.
+pub(super) const INSTEAD: &str = "Save it as a PNG or a JPEG";

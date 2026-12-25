@@ -295,15 +295,14 @@ fn libraries_are_found_from_wherever_a_design_is() {
         draft.update(&path("row00002"), &map(&json!({"fill": "$kit:brand"})))
     });
     table.pick(&["row00002"]);
-    let copied = table
-        .hand
-        .copy(Some(FilePath::new("/work/designs")))
-        .unwrap();
+    let work = if cfg!(windows) { "C:/work" } else { "/work" };
+    let work = FilePath::new(work);
+    let copied = table.hand.copy(Some(&work.join("designs"))).unwrap();
     let mut other = elsewhere(&[]);
     let design = copied.design.unwrap();
-    assert!(design.contains("/work/kit/ui.zob"));
-    let folder = FilePath::new("/work/other/deep");
-    assert!(other.hand.paste(&design, Spot::Usual, Some(folder)));
+    assert!(design.replace(r"\\", "/").contains("/work/kit/ui.zob"));
+    let folder = work.join("other/deep");
+    assert!(other.hand.paste(&design, Spot::Usual, Some(&folder)));
     other.take_in();
     assert_eq!(&*other.doc.libraries()[0].file, "../../kit/ui.zob");
 }

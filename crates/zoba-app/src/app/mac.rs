@@ -10,6 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
+use gpui_kit::WindowBackgroundAppearance;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlert, NSApplication};
 use objc2_foundation::NSString;
@@ -40,6 +41,11 @@ pub(super) fn alert(title: &str, why: &str) {
     alert.setMessageText(&NSString::from_str(title));
     alert.setInformativeText(&NSString::from_str(why));
     alert.runModal();
+}
+
+/// What is behind the panels.
+pub(super) const fn background() -> WindowBackgroundAppearance {
+    WindowBackgroundAppearance::Opaque
 }
 
 /// Where programs usually are.

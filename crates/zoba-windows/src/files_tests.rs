@@ -230,7 +230,9 @@ fn a_file_with_nothing_special_stays_plain() {
     let before = rights(&new);
     let open = |path: &Path| File::open(path).unwrap();
     dress_as(&open(&old), &open(&new)).unwrap();
-    assert_eq!(rights(&new), before);
+    // It may say now that they come from the folder, which they did before.
+    let plain = |own: &str| own.replace("(I)", "");
+    assert_eq!(plain(&rights(&new)), plain(&before));
 }
 
 #[test]

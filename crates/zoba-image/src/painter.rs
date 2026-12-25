@@ -243,8 +243,7 @@ impl Ways {
         });
         let given = given.transpose().map_err(failed)?;
         let words = task.words(painter, shape, given.as_deref());
-        let words = system::fitting(&program, words);
-        let mut command = Command::new(program);
+        let mut command = Command::new(&program);
         match painter {
             Painter::Codex => {
                 let ask = notes.join("ask");
@@ -270,7 +269,7 @@ impl Ways {
                     .args(["--sandbox", "--mode", "accept-edits"])
                     .args(["--disable-slash-commands", "--output-format", "json"])
                     .args(["--print-timeout", "280s", "-p"])
-                    .arg(words)
+                    .arg(system::fitting(&program, words))
                     .stdin(Stdio::null());
             }
         }
@@ -357,6 +356,8 @@ impl Drop for Running {
         if let Ok(None) = self.0.try_wait() {
             system::end(&self.1);
             drop(self.0.wait());
+        } else {
+            system::let_go(&self.1);
         }
     }
 }

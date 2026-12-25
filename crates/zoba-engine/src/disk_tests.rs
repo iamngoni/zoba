@@ -115,7 +115,12 @@ fn follows_a_file_that_moves() {
 fn knows_when_a_file_is_gone() {
     let (folder, mut disk) = there();
     let path = disk.path().to_owned();
-    let trash = path.with_file_name(".Trash");
+    let trash = if cfg!(windows) {
+        "$Recycle.Bin"
+    } else {
+        ".Trash"
+    };
+    let trash = path.with_file_name(trash);
     fs::create_dir(&trash).unwrap();
     fs::rename(&path, trash.join("one.zob")).unwrap();
     assert_eq!(disk.look(), Look::Gone, "in the Trash");

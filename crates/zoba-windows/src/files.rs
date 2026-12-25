@@ -377,9 +377,8 @@ pub fn typed(path: &str) -> PathBuf {
         is_disk.then(|| format!("{letter}:/{rest}"))
     });
     // This writes them with a backslash between all parts.
-    Path::new(own.as_deref().unwrap_or(path))
-        .components()
-        .collect()
+    let own = own.as_deref().unwrap_or(path).replace('/', r"\");
+    Path::new(&own).components().collect()
 }
 
 #[cfg(test)]

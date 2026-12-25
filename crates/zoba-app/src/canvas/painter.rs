@@ -136,6 +136,10 @@ impl Painter for Brush {
     ) -> Next {
         self.draw(canvas, f64::from(viewport.scale))
     }
+
+    fn forget(&mut self) {
+        self.stage.forget();
+    }
 }
 
 /// A quarter of a circle with an arrow at both ends, bent around what is

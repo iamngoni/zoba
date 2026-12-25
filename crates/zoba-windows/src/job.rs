@@ -27,9 +27,9 @@ use windows::{
                 Thread32Next,
             },
             JobObjects::{
-                AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-                SetInformationJobObject, TerminateJobObject,
+                AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+                JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
             },
             Threading::{
                 CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
@@ -96,20 +96,33 @@ impl Job {
         let made = made.map_err(|error| wrong(&error))?;
         // SAFETY: it was just made, and nobody else has it.
         let job = Self(unsafe { own(made) });
+        job.limit(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)?;
+        Ok(job)
+    }
+
+    /// Lets everything that still runs go on without us.
+    ///
+    /// # Errors
+    ///
+    /// Says why it can't, and then all of it ends with this.
+    pub fn let_go(&self) -> io::Result<()> {
+        self.limit(JOB_OBJECT_LIMIT::default())
+    }
+
+    fn limit(&self, how: JOB_OBJECT_LIMIT) -> io::Result<()> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        limits.BasicLimitInformation.LimitFlags = how;
         let long = u32::try_from(size_of_val(&limits)).map_err(io::Error::other)?;
         // SAFETY: that kind of limits is what is there, as long as it says.
         let set = unsafe {
             SetInformationJobObject(
-                raw(&job.0),
+                raw(&self.0),
                 JobObjectExtendedLimitInformation,
                 (&raw const limits).cast(),
                 long,
             )
         };
-        set.map_err(|error| wrong(&error))?;
-        Ok(job)
+        set.map_err(|error| wrong(&error))
     }
 
     /// Ends all of it at once.

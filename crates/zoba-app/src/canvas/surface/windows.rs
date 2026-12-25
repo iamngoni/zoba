@@ -68,7 +68,7 @@ impl Drop for Hidden {
 
 /// Whether GPUI's window lets what is under it show through.
 #[must_use]
-pub fn is_clear() -> bool {
+pub(crate) fn is_clear() -> bool {
     // GPUI looks at the same.
     env::var("GPUI_DISABLE_DIRECT_COMPOSITION").map_or(true, |own| own != "true" && own != "1")
 }
@@ -179,7 +179,9 @@ impl Direct {
             if mail.stop {
                 return;
             }
-            let waited = shared.wake.wait_timeout_while(mail, PAUSE, |mail| !mail.stop);
+            let waited = shared
+                .wake
+                .wait_timeout_while(mail, PAUSE, |mail| !mail.stop);
             let mut mail = waited.unwrap_or_else(PoisonError::into_inner).0;
             // Whatever was there is gone.
             mail.dirty = true;
@@ -234,7 +236,10 @@ impl Lens {
 
     fn element(&self) -> AnyElement {
         let spots = self.0.clone();
-        let look = move |bounds: gpui_kit::Bounds<gpui_kit::Pixels>, (), window: &mut Window, _: &mut gpui_kit::App| {
+        let look = move |bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+                         (),
+                         window: &mut Window,
+                         _: &mut gpui_kit::App| {
             let scale = window.scale_factor();
             #[expect(
                 clippy::cast_possible_truncation,

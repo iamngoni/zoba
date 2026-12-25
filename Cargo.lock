@@ -9763,9 +9763,12 @@ name = "zoba-app"
 version = "0.1.0"
 dependencies = [
  "block2 0.6.2",
+ "embed-resource",
  "futures",
  "gpui-kit",
  "gpui_platform_apple",
+ "gpui_platform_windows",
+ "gpui_renderer_d3d11",
  "gpui_renderer_wgpu",
  "image",
  "jiff 1.1.1",
@@ -9777,11 +9780,13 @@ dependencies = [
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
  "proptest",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "skia-safe",
  "tempfile",
  "thiserror 2.0.24",
+ "windows 0.101.0",
  "zoba-doc",
  "zoba-draw",
  "zoba-engine",
@@ -9792,6 +9797,7 @@ dependencies = [
  "zoba-mcp",
  "zoba-panel",
  "zoba-view",
+ "zoba-windows",
 ]
 
 [[package]]

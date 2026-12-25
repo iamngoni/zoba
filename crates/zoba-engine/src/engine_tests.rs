@@ -82,7 +82,12 @@ fn says_why_a_file_cannot_be_opened() {
         why("both.zob", "<<<<<<< HEAD\n=======\n>>>>>>> main\n"),
         "both.zob has a git conflict in it. Resolve that first"
     );
-    assert!(why("", "").contains("directory"));
+    let folder = if cfg!(windows) {
+        "Access is denied"
+    } else {
+        "directory"
+    };
+    assert!(why("", "").contains(folder));
     assert_eq!(mac.engine.designs(), []);
 }
 

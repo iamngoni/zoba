@@ -20,7 +20,7 @@ use std::{
 use futures::channel::mpsc::UnboundedSender;
 use gpui_kit::App;
 use zoba_draw::learn_numbers;
-use zoba_engine::{Clock, Engine, EngineError, Places};
+use zoba_engine::{Clock, Engine, EngineError, Places, real};
 use zoba_mcp::{
     Desk, Door,
     connect::{path_of_shell, usual_shell},
@@ -198,15 +198,14 @@ fn usual_path(home: &FilePath) -> OsString {
 
 /// The `zoba` command that came with this app.
 fn command() -> Option<PathBuf> {
-    let own = env::current_exe().ok()?.canonicalize().ok()?;
+    let own = real(&env::current_exe().ok()?).ok()?;
     command_beside(&own)
 }
 
 fn command_beside(own: &FilePath) -> Option<PathBuf> {
     let places = system::commands_beside(own.parent()?);
     // On a Mac `Zoba` and `zoba` are the same file.
-    let is_other =
-        |path: &PathBuf| path.is_file() && path.canonicalize().ok().as_deref() != Some(own);
+    let is_other = |path: &PathBuf| path.is_file() && real(path).ok().as_deref() != Some(own);
     places.into_iter().find(is_other)
 }
 

@@ -15,11 +15,10 @@
 )]
 
 use serde_json::json;
-use skia_safe::{Data, images};
 
 use super::*;
 use crate::{
-    Stock,
+    Stock, opened,
     testing::{Photo, develop, stage},
 };
 
@@ -46,7 +45,7 @@ fn half() -> Image {
 
 fn written(format: Format) -> Photo {
     let bytes = encode(&half(), format).unwrap();
-    let image = images::deferred_from_encoded_data(Data::new_copy(&bytes), None).unwrap();
+    let image = opened(&bytes).unwrap();
     assert_eq!((image.width(), image.height()), (20, 10));
     develop(&image)
 }

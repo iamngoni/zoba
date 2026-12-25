@@ -31,6 +31,12 @@ pub(super) fn end(family: &Family) {
     family.end();
 }
 
+/// Lets what a program has started go on when it has left itself.
+pub(super) fn let_go(family: &Family) {
+    // Otherwise they end now, and there is no picture.
+    drop(family.let_go());
+}
+
 /// The path a folder really has.
 pub(super) fn real(folder: &Path) -> io::Result<PathBuf> {
     fs::canonicalize(folder).map(|path| plain(&path))

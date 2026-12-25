@@ -32,15 +32,12 @@ use windows::{
                 ID3D12CommandQueue, ID3D12Device, ID3D12Resource,
             },
             Dxgi::{
-                Common::{
-                    DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
-                },
+                Common::{DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC},
                 CreateDXGIFactory2, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_CREATE_FACTORY_FLAGS,
-                DXGI_GPU_PREFERENCE_UNSPECIFIED, DXGI_MWA_NO_ALT_ENTER,
-                DXGI_MWA_NO_WINDOW_CHANGES, DXGI_PRESENT, DXGI_SCALING_NONE,
-                DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT,
-                DXGI_SWAP_EFFECT_FLIP_DISCARD, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1,
-                IDXGIFactory6, IDXGISwapChain3,
+                DXGI_GPU_PREFERENCE_UNSPECIFIED, DXGI_MWA_NO_ALT_ENTER, DXGI_MWA_NO_WINDOW_CHANGES,
+                DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SWAP_CHAIN_DESC1,
+                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT, DXGI_SWAP_EFFECT_FLIP_DISCARD,
+                DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1, IDXGIFactory6, IDXGISwapChain3,
             },
         },
         System::Threading::WaitForSingleObject,
@@ -153,7 +150,9 @@ pub(super) fn roomy((width, height): (i32, i32)) -> (i32, i32) {
 impl Card {
     /// Gets a graphics card ready to draw what is under a window.
     pub(super) fn new(window: isize) -> Result<Self> {
-        let window = HWND(std::ptr::with_exposed_provenance_mut(window.cast_unsigned()));
+        let window = HWND(std::ptr::with_exposed_provenance_mut(
+            window.cast_unsigned(),
+        ));
         // SAFETY: nothing is handed over but a number.
         let factory: IDXGIFactory6 = unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)) }?;
         let (adapter, device) = adapter(&factory)?;
@@ -172,22 +171,21 @@ impl Card {
             Scaling: DXGI_SCALING_NONE,
             SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
             AlphaMode: DXGI_ALPHA_MODE_IGNORE,
-            Flags: DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0.cast_unsigned(),
+            Flags: DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT
+                .0
+                .cast_unsigned(),
             ..Default::default()
         };
         // SAFETY: `kind` is there for as long as this takes. When the window is
         // gone, Windows says so.
-        let chain = unsafe {
-            factory.CreateSwapChainForHwnd(&queue, window, &raw const kind, None, None)
-        }?;
+        let chain =
+            unsafe { factory.CreateSwapChainForHwnd(&queue, window, &raw const kind, None, None) }?;
         let chain: IDXGISwapChain3 = chain.cast()?;
         // The window is GPUI's, so full screen is as well.
         // SAFETY: as above.
         unsafe {
-            factory.MakeWindowAssociation(
-                window,
-                DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES,
-            )
+            factory
+                .MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES)
         }?;
         // SAFETY: the chain was made for this. The handle is ours to close.
         let ready = unsafe {
@@ -254,10 +252,7 @@ impl Card {
         let mut paint = Paint::default();
         // A page without a colour is clear, and shows the ground.
         paint.set_blend_mode(BlendMode::SrcOver);
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "no screen has that many pixels"
-        )]
+        #[expect(clippy::cast_precision_loss, reason = "no screen has that many pixels")]
         let at = (spot.at.0 as f32, spot.at.1 as f32);
         board.draw(canvas, at, SamplingOptions::default(), Some(&paint));
         self.skia.flush_surface_with_access(

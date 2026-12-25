@@ -13,7 +13,8 @@ use std::{
     io,
     os::windows::fs::{FileTimesExt as _, MetadataExt as _, OpenOptionsExt as _},
     path::{Path, PathBuf},
-    time::SystemTime,
+    thread,
+    time::{Duration, SystemTime},
 };
 
 use zoba_windows::{Identity, dress_as, is_binned, plain, whereabouts};
@@ -34,8 +35,23 @@ const ASK: u32 = 0x80;
 /// Opens folders too.
 const FOLDERS_TOO: u32 = 0x0200_0000;
 
+/// How often Windows' clock for files goes on, at the least. What is written
+/// twice in between has the same time.
+const TICK: Duration = Duration::from_millis(16);
+
+/// What tells whether a file has changed. One that was only just written gets
+/// its own moment first, so that whoever writes it next does so at another.
 pub(super) fn stamp_of(file: &File) -> io::Result<Stamp> {
-    let meta = file.metadata()?;
+    let mut meta = file.metadata()?;
+    let age = meta.modified()?.elapsed().unwrap_or_default();
+    if age < TICK {
+        thread::sleep(TICK - age);
+        meta = file.metadata()?;
+    }
+    stamp(file, &meta)
+}
+
+fn stamp(file: &File, meta: &Metadata) -> io::Result<Stamp> {
     // Windows counts tenths of microseconds.
     let written = i64::try_from(meta.last_write_time()).unwrap_or(i64::MAX);
     Ok(Stamp {
@@ -51,7 +67,7 @@ pub(super) fn stamp_at(path: &Path) -> io::Result<Stamp> {
         .access_mode(ASK)
         .custom_flags(FOLDERS_TOO)
         .open(path)?;
-    stamp_of(&file)
+    stamp(&file, &file.metadata()?)
 }
 
 /// The path a file really has, whatever leads to it, written as people do.

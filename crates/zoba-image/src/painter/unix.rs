@@ -34,6 +34,10 @@ pub(super) fn end(family: &Family) {
     }
 }
 
+/// Lets what a program has started go on when it has left itself, which it does
+/// anyway.
+pub(super) const fn let_go(_: &Family) {}
+
 /// Finds a program by its name.
 pub(super) fn find(program: &str, folders: &[PathBuf]) -> Option<PathBuf> {
     let mut paths = folders.iter().map(|folder| folder.join(program));

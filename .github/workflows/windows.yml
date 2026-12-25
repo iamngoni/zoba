@@ -55,6 +55,8 @@ jobs:
             crates: -p zoba-draw -p zoba-fonts -p zoba-script -p zoba-view -p zoba-export -p zoba-hand -p zoba-image
           - name: agents
             crates: -p zoba-mcp -p zoba-cli -p zoba-panel
+          - name: app
+            crates: -p zoba-app
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -66,3 +68,11 @@ jobs:
           shared-key: test-${{ matrix.name }}
           cache-on-failure: true
       - run: cargo test --no-fail-fast ${{ matrix.crates }}
+        env:
+          ZOBA_SHOTS: ${{ runner.temp }}\shots
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: shots-${{ matrix.name }}
+          path: ${{ runner.temp }}\shots
+          if-no-files-found: ignore

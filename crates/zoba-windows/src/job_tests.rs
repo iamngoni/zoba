@@ -70,6 +70,22 @@ fn all_of_a_family_end_together() {
 }
 
 #[test]
+fn what_is_let_go_goes_on() {
+    let own = tempfile::tempdir().unwrap();
+    let (mut child, job) = Job::start(&mut family(own.path())).unwrap();
+    until(|| own.path().join("there").exists());
+    job.let_go().unwrap();
+    drop(job);
+    thread::sleep(Duration::from_millis(200));
+    assert!(child.try_wait().unwrap().is_none());
+    assert!(!is_free(own.path()));
+    // Nobody else would end it.
+    let there = fs::read_to_string(own.path().join("there")).unwrap();
+    crate::testing::kill(there.trim());
+    child.wait().unwrap();
+}
+
+#[test]
 fn one_that_ends_by_itself_says_how() {
     let mut command = Command::new("cmd");
     command

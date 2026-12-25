@@ -209,7 +209,7 @@ impl Door {
 
     /// Tells the Zoba that is running one thing, if there is any.
     fn tell(places: &Places, hello: Hello) -> io::Result<Option<Welcome>> {
-        let mut line = match Stream::connect(way_in(&places.data)?) {
+        let mut line = match Stream::connect(&way_in(&places.data)?) {
             Err(error) if is_away(&error) => return Ok(None),
             line => line?,
         };
