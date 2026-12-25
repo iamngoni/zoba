@@ -409,10 +409,9 @@ globalThis.zobaRead = (() => {
     marked.forEach((own, at) => {
       if (columned.has(own)) extras[at].lines = linesOf(own);
     });
-    const page = document.scrollingElement ?? document.documentElement;
     return {
       extras,
-      size: [page.scrollWidth, page.scrollHeight],
+      size: zoba.size(),
       screen: [document.documentElement.clientWidth, innerHeight],
       behind: behind(root),
       title: document.title,

@@ -240,7 +240,10 @@ impl Page {
         while y < area.y + area.h - 0.01 {
             let (mut x, mut high) = (area.x.max(0.0), 0.0);
             while x < area.x + area.w - 0.01 {
-                let seen = seen(&self.tool(&format!("go({x}, {y})"))?);
+                // Browsers only go to whole pixels, and from there on this part
+                // has to be seen.
+                let to = format!("go({}, {})", x.floor(), y.floor());
+                let seen = seen(&self.tool(&to)?);
                 if take.is_posed {
                     self.tool(&format!("hold({})", parts.is_empty()))?;
                 }

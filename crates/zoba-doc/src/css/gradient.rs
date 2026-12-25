@@ -219,7 +219,7 @@ impl Stops {
             .zip(spread)
             .map(|((color, _), at)| (color, at))
             .collect();
-        if stops.is_empty() {
+        if stops.is_empty() || !stops.iter().all(|(color, _)| is_color(color)) {
             return None;
         }
         let mix = self.mix.unwrap_or_else(|| {
@@ -357,11 +357,78 @@ fn toward(side: &[&str], (w, h): (f64, f64)) -> f64 {
     }
 }
 
+/// A gradient as it was written before there was a standard, in today's words.
+/// Lines were told by where they start, and their angles went the other way
+/// round from the right side on. Round ones had their place before their size.
+fn modern(text: &str, (w, h): (f64, f64)) -> String {
+    let Some((kind, parts)) = text.split_once('(') else {
+        return text.to_owned();
+    };
+    let parts = split(parts.strip_suffix(')').unwrap_or(parts), ',');
+    let first = parts
+        .first()
+        .map(|own| own.to_lowercase())
+        .unwrap_or_default();
+    let words = split(&first, ' ');
+    let is_side = |own: &&str| matches!(*own, "left" | "right" | "top" | "bottom" | "center");
+    let (said, rest) = if kind.ends_with("linear-gradient") {
+        let toward = |start: &str, end: &str| {
+            let has = |own: &str| f64::from(u8::from(words.contains(&own)));
+            has(start) - has(end)
+        };
+        if words.iter().all(is_side) {
+            // Those that start in a corner end in the other, along the line
+            // between the two.
+            let (across, down) = (toward("left", "right") * w, toward("top", "bottom") * h);
+            let own = across.atan2(-down).to_degrees();
+            (format!("{own}deg"), &parts[1..])
+        } else if let Some(own) = angle(&first).filter(|_| words.len() == 1) {
+            (format!("{}deg", 90.0 - own), &parts[1..])
+        } else {
+            return text.to_owned();
+        }
+    } else if kind.ends_with("radial-gradient") {
+        let is_place = |own: &&str| is_side(own) || Along::read(own).is_some();
+        let at = usize::from(!words.is_empty() && words.iter().all(is_place));
+        let size = parts.get(at).map(|own| own.to_lowercase());
+        let size = size.unwrap_or_default();
+        let size: Vec<&str> = split(&size, ' ')
+            .into_iter()
+            .map(|own| match own {
+                "contain" => "closest-side",
+                "cover" => "farthest-corner",
+                own => own,
+            })
+            .collect();
+        let is_size = !size.is_empty() && size.iter().all(|own| shapes(own));
+        let place = if at == 1 { &*first } else { "center" };
+        let size = if is_size {
+            size.join(" ")
+        } else {
+            String::new()
+        };
+        (
+            format!("{size} at {place}"),
+            &parts[at + usize::from(is_size)..],
+        )
+    } else {
+        return text.to_owned();
+    };
+    format!("{kind}({said}, {})", rest.join(", "))
+}
+
+/// Whether something is a colour, or stands for one.
+fn is_color(text: &str) -> bool {
+    text.starts_with('$') || text.starts_with("var(") || text.parse::<Color>().is_ok()
+}
+
 /// Reads a CSS gradient as a paint for a box of this size.
 #[must_use]
 pub fn gradient(text: &str, size: (f64, f64)) -> Option<Json> {
     let text = text.trim();
-    let text = text.strip_prefix("-webkit-").unwrap_or(text);
+    let known = text.strip_prefix("-webkit-");
+    let known = known.map(|own| modern(own, size));
+    let text = known.as_deref().unwrap_or(text);
     let plain = text.strip_prefix("repeating-");
     let (kind, rest) = plain.unwrap_or(text).split_once("-gradient(")?;
     let parts = split(rest.strip_suffix(')')?, ',');

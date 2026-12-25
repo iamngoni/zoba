@@ -485,6 +485,9 @@ impl Maker<'_> {
                 for key in ["name", "w", "h"] {
                     inner.keys.shift_remove(key);
                 }
+                if !own.style.clips() {
+                    inner.keys.shift_remove("clip");
+                }
                 for asset in drawing.assets {
                     self.keep(asset);
                 }

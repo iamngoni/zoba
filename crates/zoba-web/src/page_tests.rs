@@ -340,6 +340,24 @@ fn pictures_show_the_screen_the_page_or_a_part() {
 }
 
 #[test]
+fn long_pages_have_no_seams() {
+    let own = open(
+        "<style>html{background:#fff} body{margin:0;height:9000px;background:#C8562F}</style>",
+    );
+    // Parts of it end between two pixels when it is made smaller to fit.
+    own.show_on(Screen {
+        density: 2.0,
+        ..SMALL
+    })
+    .unwrap();
+    let all = own.picture(Part::All).unwrap();
+    let all = image::load_from_memory(&all.file).unwrap().into_rgba8();
+    assert!(all.height() >= 15_990, "{}", all.height());
+    let others = all.pixels().filter(|own| own.0 != [0xC8, 0x56, 0x2F, 0xFF]);
+    assert_eq!(others.count(), 0);
+}
+
+#[test]
 fn phones_get_the_page_for_phones() {
     let own = open("<meta name=viewport content='width=device-width'><p>Hi</p>");
     let about = "[innerWidth, matchMedia('(prefers-color-scheme: dark)').matches,

@@ -14,6 +14,7 @@ use zoba_file::{Key, testing};
 use super::*;
 
 const SQUARE: (f64, f64) = (100.0, 100.0);
+const WIDE: (f64, f64) = (200.0, 80.0);
 
 /// Numbers that are as good as equal, inside any JSON.
 fn close(a: &Json, b: &Json) -> bool {
@@ -145,6 +146,78 @@ fn reads_radial_and_conic_gradients() {
         SQUARE,
         &json!({"paint": "angular", "at": [0.5, 0.5], "angle": 0, "stops": [["red", 0], ["blue", 1]]}),
     );
+}
+
+#[test]
+fn reads_what_was_written_before_there_was_a_standard() {
+    for (old, new) in [
+        (
+            "linear-gradient(top, red, blue)",
+            "linear-gradient(to bottom, red, blue)",
+        ),
+        (
+            "linear-gradient(right, red, blue)",
+            "linear-gradient(to left, red, blue)",
+        ),
+        (
+            "linear-gradient(90deg, red, blue)",
+            "linear-gradient(0deg, red, blue)",
+        ),
+        (
+            "linear-gradient(0, red, blue)",
+            "linear-gradient(90deg, red, blue)",
+        ),
+        ("linear-gradient(red, blue)", "linear-gradient(red, blue)"),
+        (
+            "repeating-linear-gradient(-45deg, red, blue 20%)",
+            "repeating-linear-gradient(135deg, red, blue 20%)",
+        ),
+        (
+            "radial-gradient(center, red, blue)",
+            "radial-gradient(red, blue)",
+        ),
+        (
+            "radial-gradient(left top, circle contain, red, blue)",
+            "radial-gradient(circle closest-side at left top, red, blue)",
+        ),
+        (
+            "radial-gradient(30% 40%, 50px 20px, red, blue)",
+            "radial-gradient(50px 20px at 30% 40%, red, blue)",
+        ),
+        (
+            "radial-gradient(ellipse cover, red, blue)",
+            "radial-gradient(farthest-corner, red, blue)",
+        ),
+        (
+            "radial-gradient(red 10%, blue)",
+            "radial-gradient(red 10%, blue)",
+        ),
+    ] {
+        let (got, wanted) = (
+            gradient(&format!("-webkit-{old}"), WIDE),
+            gradient(new, WIDE),
+        );
+        let (got, wanted) = (got.unwrap(), wanted.unwrap());
+        assert!(close(&got, &wanted), "{old}: {got}, not {wanted}");
+    }
+    // One from a corner goes right to the other.
+    gives(
+        "-webkit-linear-gradient(left top, red, blue)",
+        WIDE,
+        &json!({"paint": "linear", "from": [0, 0], "to": [1, 1], "stops": [["red", 0], ["blue", 1]]}),
+    );
+}
+
+#[test]
+fn a_gradient_with_something_that_is_no_colour_is_none() {
+    for text in [
+        "linear-gradient(red, nonsense)",
+        "radial-gradient(center, red, blue)",
+        "-webkit-gradient(linear, 0% 0%, 0% 100%, from(red), to(blue))",
+    ] {
+        assert_eq!(gradient(text, SQUARE), None, "{text}");
+    }
+    assert!(gradient("linear-gradient($ink, var(--paper) 50%)", SQUARE).is_some());
 }
 
 #[test]

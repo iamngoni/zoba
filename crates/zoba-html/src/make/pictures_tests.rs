@@ -137,3 +137,21 @@ fn a_picture_with_space_around_it_is_as_large_as_it_was() {
     assert_eq!(all[1]["radius"], 6, "{:?}", all[1]);
     own.is_like("padded", 0.004);
 }
+
+#[test]
+fn drawings_only_hide_what_sticks_out_when_the_page_does() {
+    let drawing = |style: &str| {
+        format!(
+            "<svg width=60 height=60 style='display:block;margin:30px;{style}'>
+               <circle cx=30 cy=60 r=20 fill='#C8562F'/><path d='M0 0H30V9z' fill='#2D6BFF'/></svg>"
+        )
+    };
+    let own = turned(&(drawing("overflow:visible") + &drawing("")));
+    let clips: Vec<_> = own
+        .all(&|own| own["about"] == "svg")
+        .iter()
+        .map(|own| own["clip"].as_bool().unwrap_or(false))
+        .collect();
+    assert_eq!(clips, [false, true]);
+    own.is_like("visible", 0.001);
+}

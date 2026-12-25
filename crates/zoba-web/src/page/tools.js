@@ -325,11 +325,19 @@ globalThis.zoba = (() => {
     return { name: called(own), box: box(own), styles: all };
   };
 
+  // Whether nobody can move the page to the side, whatever sticks out there.
+  // What a page says about that for its window can be said for its body.
+  const isHeld = () => {
+    const both = [document.documentElement, document.body].filter(Boolean);
+    const told = both.map((own) => getComputedStyle(own).overflowX);
+    return /hidden|clip/.test(told.find((own) => own !== "visible") ?? "");
+  };
+
   const size = () => {
     const own = document.documentElement;
     const body = document.body;
     return [
-      Math.max(own.scrollWidth, own.clientWidth),
+      isHeld() ? own.clientWidth : Math.max(own.scrollWidth, own.clientWidth),
       Math.max(own.scrollHeight, body?.scrollHeight ?? 0, own.clientHeight),
     ];
   };

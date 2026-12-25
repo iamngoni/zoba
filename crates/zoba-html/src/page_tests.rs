@@ -182,4 +182,13 @@ fn a_page_is_as_wide_as_what_is_on_it() {
     assert_eq!((&layer["name"], &layer["w"]), (&json!("Page"), &json!(900)));
     assert_eq!(wide.layers.title, "");
     assert!(wide.apart() < 0.001);
+    // Nobody gets to see what sticks out of a page that can't be moved.
+    for held in ["html{overflow-x:clip}", "body{overflow-x:hidden}"] {
+        let page = opened(&format!(
+            "<style>{held}</style><div style='width:900px;height:20px;background:#C8562F'></div>"
+        ));
+        let own = turned_of(&page.page, None).unwrap();
+        assert_eq!(own.layers.layer["w"], 640, "{held}");
+        assert!(own.apart() < 0.001, "{held}");
+    }
 }
