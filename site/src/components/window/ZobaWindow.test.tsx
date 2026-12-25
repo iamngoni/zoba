@@ -7,7 +7,7 @@
 //
 
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { ANSWERED, ASKED, LAST, REMARK, STEPS, focus, sentence } from "../../lib/replay";
+import { ANSWERED, ASKED, LAST, REMARK, STEPS, focus, sentence, shown } from "../../lib/replay";
 import { prefers, putAt, watchSize, watchView } from "../../test/browser";
 import { ZobaWindow } from "./ZobaWindow";
 import { GROWING, wayOf } from "./useHistory";
@@ -90,12 +90,25 @@ describe("the last changes", () => {
   it("have the comment until it is answered, and then the answer", () => {
     render(<ZobaWindow />);
     const talk = () => document.querySelector(".w-talk")?.textContent;
+    const boxes = () => document.querySelectorAll(".w-pick").length;
     goTo(ASKED);
     expect(talk()).toBe(`You ${REMARK.words}`);
+    // It was written about the poster, which didn't change.
+    expect(boxes()).toBe(0);
     goTo(ANSWERED);
     expect(talk()).toBe(`Claude ${REMARK.answer}`);
     goTo(LAST);
     expect(talk()).toBeUndefined();
+    expect(boxes()).toBe(1);
+  });
+
+  it("have what is said about the poster under it", () => {
+    render(<ZobaWindow />);
+    goTo(ANSWERED);
+    const talk = document.querySelector<HTMLElement>(".w-talk");
+    const poster = shown(ANSWERED).find((piece) => piece.id === REMARK.on);
+    expect(poster).toBeDefined();
+    expect(Number(talk?.style.getPropertyValue("--end"))).toBe((poster?.y ?? 0) + (poster?.h ?? 0));
   });
 });
 

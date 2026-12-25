@@ -55,7 +55,7 @@ export function SiteHeader({ isOnEmber = false }: ChromeProps) {
 export function SiteFooter({ isOnEmber = false }: ChromeProps) {
   return (
     <footer
-      className={`site-footer column flex flex-wrap content-end items-center justify-between gap-x-10 text-[0.9375rem] ${
+      className={`site-footer column flex flex-wrap items-center justify-between gap-x-10 text-[0.9375rem] ${
         isOnEmber ? "on-ember" : ""
       }`}
     >

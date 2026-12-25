@@ -499,6 +499,11 @@ button.w-row:focus-visible {
 .w-talk b {
   font-weight: 600;
 }
+/* Under the poster, where the canvas is empty: one can see what it says while reading it. */
+.w-page .w-talk {
+  top: calc(var(--end) * 1px + 14px / var(--s));
+  left: min(var(--x) * 1px - 66px, (var(--vx) + var(--vw)) * 1px - 198px / var(--s));
+}
 @media (prefers-reduced-motion: no-preference) {
   .w-touch {
     animation: touch 900ms ease-out both;
@@ -568,6 +573,10 @@ button.w-row:focus-visible {
   .w-mode {
     padding: 8px 12px;
   }
+  .w-done {
+    margin: -12px -10px;
+    padding: 14px 10px;
+  }
 }
 @media (pointer: coarse) and (max-width: 1099px) {
   .w-part:has(> .w-only) {
@@ -619,10 +628,6 @@ button.w-row:focus-visible {
   .w-change .w-dot {
     margin-top: 6px;
   }
-  .w-done {
-    margin-block: -12px;
-    padding-block: 12px;
-  }
   .w-lights {
     width: 76px;
   }
@@ -632,8 +637,18 @@ button.w-row:focus-visible {
     --vw: 660;
     --vh: 1030;
   }
-  .w-talk[data-is-answer="true"] {
-    width: 285px;
+  /* A phone has no room under the poster. The question ends above the small words, and the answer stands beside them, which the
+     wing is clear of now. */
+  .w-page .w-talk {
+    top: calc(var(--end) * 1px - 158px);
+    translate: 0 -100%;
+  }
+  .w-page .w-talk[data-is-answer="true"] {
+    top: calc(var(--end) * 1px - 78px);
+    left: calc(var(--x) * 1px + 15px);
+    width: 265px;
+    padding: 0.7em 0.85em 0.75em;
+    font-size: calc(clamp(10.5px, 22px * var(--s), 12px) / var(--s));
   }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
