@@ -1,0 +1,17 @@
+<style>body{font:16px/24px Arial;color:#17231f}
+.path{display:flex;list-style:none;margin:20px;padding:0}.path li{display:flex;align-items:center}
+.path li:not(:last-child)::after{content:"";width:1px;height:14px;margin:0 12px;border-right:1.5px solid #888;transform:rotate(15deg)}
+.menu{margin:20px;width:200px;padding:8px 12px;border:1px solid #ccd;border-radius:8px;position:relative}
+.menu::after{content:"";position:absolute;right:14px;top:12px;width:8px;height:8px;border:solid #2d6bff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.tip{position:relative;margin:30px 20px;width:max-content;padding:8px 14px;background:#17231f;color:#fff;border-radius:8px}
+.tip::before{content:"";position:absolute;left:50%;bottom:-5px;width:12px;height:12px;background:#17231f;rotate:45deg;translate:-50% 0}
+.big::before{content:"“";display:inline-block;font-size:40px;color:#e08a66;transform:scale(1.5) rotate(-10deg);margin:0 14px}
+.line::after{content:"stays";color:#58bd92;transform:rotate(40deg)}
+.line span{transform:rotate(40deg)}
+.tilted::before{content:"";display:block;width:60px;height:20px;background:#58bd92;transform:perspective(100px) rotateY(50deg)}</style>
+<ul class=path><li>Home</li><li>Birds</li><li>Hoopoe</li></ul><div class=menu>Choose one</div><div class=tip>Only a hint</div>
+<p class=big style="margin:20px">Said by somebody</p><p class=line style="margin:20px">What goes along in a line <span>as it is</span> </p>
+<div class=tilted style="margin:20px"></div><my-tag></my-tag>
+<script>customElements.define("my-tag",class extends HTMLElement{constructor(){super();this.attachShadow({mode:"open"}).innerHTML=
+`<style>div{position:relative;margin:20px;width:120px;padding:6px 10px;background:#e8eeff}div::after{content:"";position:absolute;right:10px;top:12px;width:8px;height:8px;border-top:2px solid #e08a66;border-right:2px solid #e08a66;transform:rotate(45deg)!important}canvas{display:block;margin:20px}</style><div>Within</div><canvas width=60 height=30></canvas>`;
+const pen=this.shadowRoot.querySelector("canvas").getContext("2d");pen.fillStyle="#2d6bff";pen.fillRect(10,5,40,20)}})</script>

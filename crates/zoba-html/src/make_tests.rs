@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use serde_json::json;
 
 use super::*;
-use crate::testing::{element, kids, turned};
+use crate::testing::{element, gallery, kids, near, turned};
 
 fn spec(own: &mut Element, said: &[(&str, &str)]) {
     let said = said.iter();
@@ -217,4 +217,37 @@ fn what_lies_under_the_box_it_is_in_comes_before_it() {
     );
     hidden.is_like("hidden-under", 0.001);
     assert!(kids(&hidden.layers.layer).is_empty() || hidden.apart() < 0.001);
+}
+
+#[test]
+fn what_styles_add_is_turned_too() {
+    gallery("arrows", |own| {
+        let turns = |degrees: f64| {
+            own.all(&|own| own["rotate"].as_f64().is_some_and(|own| near(own, degrees)))
+        };
+        // Two slanted lines between the places, one tip, and two arrows that
+        // are two sides of a box: one in a custom element, whose own styles
+        // say that they matter most.
+        assert_eq!(turns(15.0).len(), 2);
+        let turned = turns(45.0);
+        assert_eq!(turned.len(), 3, "{:?}", own.names());
+        let sided: Vec<&Json> = turned
+            .iter()
+            .filter(|own| !own["stroke"].is_null())
+            .map(|own| &own["stroke"]["paint"])
+            .collect();
+        assert_eq!(sided, [&json!("#2D6BFF"), &json!("#E08A66")]);
+        // Letters that are larger as well are as large as they look.
+        let mark = turns(-10.0);
+        assert_eq!(mark.len(), 1);
+        assert_eq!(own.at("“")["size"], 60);
+        // What only goes along in a line can't be turned, whatever styles say.
+        assert_eq!(own.all(&|own| !own["rotate"].is_null()).len(), 6);
+        let line = own.at("What goes along in a line as it is stays");
+        assert_eq!(line["type"], "text");
+        // Turned in space it is a picture, as is what a script draws in the
+        // custom element.
+        let pictures = own.all(&|own| own["fill"]["paint"] == "image");
+        assert_eq!(pictures.len(), 2);
+    });
 }

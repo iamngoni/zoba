@@ -1,0 +1,16 @@
+<style>@font-face{font-family:Signs;src:url(/signs.ttf)}
+body{font:16px/24px Arial;color:#17231f}.s{font:normal 24px/1 Signs;color:#2d6bff}
+.row{display:flex;gap:20px;align-items:center;padding:20px}
+.chevron::before{content:"\e001"}.house::before{content:"\f0001" / ""}
+.two{position:relative;width:24px;height:24px}.two::before{content:"\e003";opacity:.3;position:absolute}.two::after{content:"\e002";position:absolute}
+.button{width:44px;height:44px;border-radius:50%;background:#e08a66;color:#fff;display:grid;place-items:center}
+li{position:relative;list-style:none;width:220px;padding:8px 0;border-bottom:1px solid #ccd}
+li::after{content:"\e001";position:absolute;right:0;top:8px;width:14px;font:14px/24px Signs;color:#58bd92}
+.more::after{content:"\e001";font:16px/24px Signs;margin-left:4px}
+.gradient{background:linear-gradient(90deg,#2d6bff,#e08a66);-webkit-background-clip:text;color:transparent}</style>
+<div class=row><i id=typed class=s>&#xE002;</i><i id=added class="s chevron"></i><i id=high class="s house"></i><i id=two class="s two"></i>
+<i id=button class="s button chevron"></i><i id=turned class="s house" style="display:block;transform:rotate(30deg)"></i>
+<i id=known class="s ph-bold ph-house house"></i><i id=gradient class="s gradient house" style="font-size:40px"></i>
+<i id=faint class="s chevron" style="opacity:.5;color:#c33"></i></div>
+<ul style="margin:0;padding:0 20px"><li>About this place</li><li>Opening hours</li></ul>
+<p style="margin:20px">Read <a id=more class=more>more</a> about it, or <a class=more>go on</a> to the next page.</p>

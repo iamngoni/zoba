@@ -108,6 +108,42 @@ fn an_icon_can_be_a_word_in_a_font_of_icons() {
 }
 
 #[test]
+fn signs_are_known_by_the_classes_of_their_fonts() {
+    let own = |classes: &str, is_glyph: bool| {
+        let mut own = element(
+            "i",
+            [0.0, 0.0, 24.0, 24.0],
+            &[("color", "rgb(224, 138, 102)")],
+        );
+        own.attributes = vec![("class".to_owned(), classes.to_owned())];
+        if is_glyph {
+            own.extra.shown = Shown::Glyph;
+        }
+        lettered(&own).map(|own| json!([own["pack"], own["icon"], own.get("weight")]))
+    };
+    for (classes, is) in [
+        ("ph ph-house", json!(["phosphor", "house", null])),
+        ("big ph-house ph-bold", json!(["phosphor", "house", 700])),
+        (
+            "ph-thin ph-arrow-right",
+            json!(["phosphor", "arrow-right", 100]),
+        ),
+        ("ph-fill ph-house", json!(["phosphor", "house-fill", null])),
+        (
+            "ph-duotone ph-house",
+            json!(["phosphor", "house-duotone", null]),
+        ),
+        ("lucide lucide-check", json!(["lucide", "check", null])),
+    ] {
+        assert_eq!(own(classes, true), Some(is), "{classes}");
+        assert_eq!(own(classes, false), None, "{classes} has other letters");
+    }
+    for classes in ["", "ph", "ph-bold", "ph-no-such-icon", "fa fa-house"] {
+        assert_eq!(own(classes, true), None, "{classes}");
+    }
+}
+
+#[test]
 fn icons_of_a_page_stay_icons() {
     gallery("icons", |own| {
         for name in ["Drawn", "Thin", "Told", "Masked"] {

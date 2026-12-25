@@ -11,7 +11,8 @@
 //! Regions that only met along an edge would let what is behind them shine
 //! through. So the larger ones are drawn first and go on under the smaller
 //! ones, and nobody can tell. A hole is only cut where what is behind has the
-//! colour that shows in it: between the spokes of a wheel, for one.
+//! colour that shows in it, between the spokes of a wheel, for one, and where
+//! something isn't solid, as what is behind that would show through.
 
 use std::collections::BTreeSet;
 
@@ -24,11 +25,20 @@ use super::{
 /// How far a region goes on under its neighbour.
 const UNDER: f64 = 1.5;
 
+/// A way around a region.
+#[derive(Clone, Copy)]
+pub(super) struct Way {
+    ring: usize,
+    /// Whether it goes the other way round, because that region is a hole in
+    /// another.
+    is_back: bool,
+}
+
 /// Regions of one colour that are drawn at once.
 pub(super) struct Drawn {
     pub(super) color: u16,
     /// The ways around them and their holes.
-    pub(super) rings: Vec<usize>,
+    pub(super) ways: Vec<Way>,
 }
 
 /// What is drawn, from the bottom to the top.
@@ -37,6 +47,8 @@ pub(super) struct Stack {
     /// Which of them each region is part of. Regions that show what is behind
     /// them are part of none.
     pub(super) part_of: Vec<Option<usize>>,
+    /// Which regions one can see through.
+    is_faint: Vec<bool>,
 }
 
 impl Stack {
@@ -56,13 +68,12 @@ impl Stack {
         }
         let mut order: Vec<usize> = (0..count).collect();
         order.sort_by(|a, b| around[*b].total_cmp(&around[*a]).then(a.cmp(b)));
+        let tone = |region: usize| regions.palette[usize::from(regions.all[region].color)];
+        let is_clear = |region: usize| tone(region).is_clear();
         let mut stack = Self {
             drawn: Vec::new(),
             part_of: vec![None; count],
-        };
-        let is_clear = |region: usize| {
-            let color = regions.all[region].color;
-            regions.palette[usize::from(color)].is_clear()
+            is_faint: (0..count).map(|region| !tone(region).is_solid()).collect(),
         };
         // What is seen where each region is, of what is drawn so far.
         let mut seen: Vec<Option<usize>> = vec![None; count];
@@ -82,14 +93,20 @@ impl Stack {
                 let is_hole = ring.area < 0.0;
                 let through = || ring.marks.iter().any(|mark| shows(mark.beyond as usize));
                 if !is_hole || through() {
-                    kept.push(place);
+                    kept.push(Way {
+                        ring: place,
+                        is_back: false,
+                    });
                     continue;
                 }
                 let within = inside(region, ring, &beside);
                 // What can be seen through stays so.
-                let holes = within.iter().filter(|other| is_clear(**other));
-                kept.extend(holes.flat_map(|other| {
-                    own[*other].iter().filter(|place| rings[**place].area > 0.0)
+                let holes = within.iter().filter(|other| stack.is_faint[**other]);
+                let outer = holes.flat_map(|other| &own[*other]);
+                let outer = outer.filter(|place| rings[**place].area > 0.0);
+                kept.extend(outer.map(|place| Way {
+                    ring: *place,
+                    is_back: true,
                 }));
                 covered.extend(within);
             }
@@ -102,11 +119,11 @@ impl Stack {
             let place = same.unwrap_or_else(|| {
                 stack.drawn.push(Drawn {
                     color,
-                    rings: Vec::new(),
+                    ways: Vec::new(),
                 });
                 stack.drawn.len() - 1
             });
-            stack.drawn[place].rings.extend(kept);
+            stack.drawn[place].ways.extend(kept);
             stack.part_of[region] = Some(place);
             for other in covered {
                 seen[other] = Some(place);
@@ -115,17 +132,24 @@ impl Stack {
         stack
     }
 
-    /// The outline along a way around a region that is part of something
-    /// drawn.
+    /// The outline along a way that is part of something drawn.
     pub(super) fn outline(
         &self,
         place: usize,
-        ring: &Ring,
+        way: Way,
+        rings: &[Ring],
         regions: &Regions,
         within: f64,
     ) -> Option<Outline> {
+        let own = self.around(place, &rings[way.ring], regions, within)?;
+        Some(if way.is_back { own.back() } else { own })
+    }
+
+    fn around(&self, place: usize, ring: &Ring, regions: &Regions, within: f64) -> Option<Outline> {
         let covers = |region: u32| {
-            region != OUTSIDE && self.part_of[region as usize].is_some_and(|other| other > place)
+            region != OUTSIDE
+                && !self.is_faint[region as usize]
+                && self.part_of[region as usize].is_some_and(|other| other > place)
         };
         let marks = sure(&ring.marks);
         let points: Vec<Point> = marks.iter().map(|mark| mark.at).collect();

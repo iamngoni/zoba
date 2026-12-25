@@ -28,8 +28,8 @@ use zoba_image::{Drawing, Pixels, data_in, layers_of, lighten, take_in};
 use super::{Lens, Maker, corners::Corners, icons, is_gone, look::layer, paint, tone::recolor};
 use crate::{
     piece::{Piece, What, same},
-    read::Reading,
-    tree::{Element, Source},
+    read::{Part, Reading},
+    tree::{Element, Shown, Source},
 };
 
 /// The most pixels a side of a picture needs. It may be shown larger than it
@@ -304,16 +304,24 @@ impl Maker<'_> {
         })
     }
 
-    /// A paint with a picture of an element as the browser draws it, and the
-    /// part of its box that this is for. A bare one is without what is in it.
-    pub(super) fn shot(&mut self, own: &Element, is_bare: bool) -> Option<(Json, Rect)> {
-        let number = own.number?;
-        if self.shots >= SHOTS {
+    /// Whether there may be one more picture from the browser, which counts.
+    pub(super) fn may_shoot(&mut self) -> bool {
+        let is_one = self.shots < SHOTS;
+        if is_one {
+            self.shots += 1;
+        } else {
             self.note("more pictures of moving or drawn parts than were taken");
+        }
+        is_one
+    }
+
+    /// A paint with a picture of an element as the browser draws it, and the
+    /// part of its box that this is for.
+    pub(super) fn shot(&mut self, own: &Element, part: Part) -> Option<(Json, Rect)> {
+        if !self.may_shoot() {
             return None;
         }
-        self.shots += 1;
-        let (file, part) = self.reading.picture(number, is_bare)?;
+        let (file, part) = self.reading.picture(own, part)?;
         // Nothing to be seen needs no picture.
         let pixels = Pixels::read(&file).ok()?;
         if pixels.is_clear() {
@@ -334,7 +342,7 @@ impl Maker<'_> {
 
     /// Something that only a picture shows as it is.
     pub(super) fn pictured(&mut self, own: &Element, lens: Lens, piece: &mut Piece) -> bool {
-        let Some((fill, part)) = self.shot(own, false) else {
+        let Some((fill, part)) = self.shot(own, Part::All) else {
             return false;
         };
         piece.rect = lens.rect(&part);
@@ -528,7 +536,7 @@ impl Maker<'_> {
         let is_empty = own.kids.is_empty()
             && own.extra.svg.is_none()
             && own.extra.picture.is_none()
-            && !own.extra.shot
+            && own.extra.shown == Shown::Layers
             && matches!(style.get("background-image"), "" | "none")
             && style.borders().iter().all(|own| *own <= 0.0);
         let color = style

@@ -7,6 +7,8 @@ globalThis.zobaRead = (() => {
   let marked = [];
   let undo = [];
   let sheets = [];
+  // How many of the sheets stay until the end.
+  let lasting = 0;
   let scrolled = [];
 
   // What is in an element as it is shown: what custom elements keep to
@@ -15,6 +17,8 @@ globalThis.zobaRead = (() => {
     const given = own.localName === "slot" ? own.assignedNodes() : [];
     return [...(given.length ? given : (own.shadowRoot ?? own).childNodes)];
   };
+  // What an element is in, as it is shown.
+  const around = (own) => own.assignedSlot ?? own.parentElement ?? own.getRootNode().host;
   const elementsOf = (own) => inside(own).filter((one) => one.nodeType === 1);
   const textsOf = (own) => inside(own).filter((one) => one.nodeType === 3);
 
@@ -103,12 +107,25 @@ globalThis.zobaRead = (() => {
   const number = (text) => Number.parseFloat(text) || 0;
   const share = (text, whole) => (text.endsWith("%") ? (number(text) / 100) * whole : number(text));
 
+  // How much its border and the space in it take of a box, from side to side.
+  const frameOf = (style, ...sides) => {
+    const all = sides.flatMap((side) => [`padding-${side}`, `border-${side}-width`]);
+    return all.map((name) => number(style.getPropertyValue(name))).reduce((a, b) => a + b, 0);
+  };
+
+  // Elements that have a box of their own even in a line.
+  const BOXED = /^(img|svg|video|canvas|iframe|embed|object|audio|fencedframe)$/;
+
   // How an element is turned or made larger, as a matrix and the point that
   // stays where it is. Null when it isn't, and "odd" when no layer can be so.
-  const turned = (own, style) => {
+  const turned = (tag, style) => {
     const { transform, rotate, scale, translate } = style;
     if (transform === "none" && rotate === "none" && scale === "none") return null;
-    const { offsetWidth: w = 0, offsetHeight: h = 0 } = own;
+    // Browsers don't turn what only goes along in a line.
+    if (style.display === "inline" && !BOXED.test(tag)) return null;
+    const isWhole = style.boxSizing === "border-box";
+    const w = number(style.width) + (isWhole ? 0 : frameOf(style, "left", "right"));
+    const h = number(style.height) + (isWhole ? 0 : frameOf(style, "top", "bottom"));
     const all = new DOMMatrix();
     if (translate !== "none") {
       const [x, y = "0"] = translate.split(" ");
@@ -219,11 +236,8 @@ globalThis.zobaRead = (() => {
       copy.prepend(defs);
     }
     const style = getComputedStyle(own);
-    const room = (side, ...others) => {
-      const frame = others.flatMap((one) => [style.getPropertyValue(`padding-${one}`), style.getPropertyValue(`border-${one}-width`)]);
-      const around = style.boxSizing === "border-box" ? frame.map(number).reduce((a, b) => a + b, 0) : 0;
-      return Math.max(0, number(style[side]) - around);
-    };
+    const room = (side, ...others) =>
+      Math.max(0, number(style[side]) - (style.boxSizing === "border-box" ? frameOf(style, ...others) : 0));
     copy.setAttribute("width", room("width", "left", "right"));
     copy.setAttribute("height", room("height", "top", "bottom"));
     copy.setAttribute("xmlns", SVG);
@@ -249,13 +263,36 @@ globalThis.zobaRead = (() => {
     return { text: own.placeholder, isLong, color: hint.color, opacity: number(hint.opacity) };
   };
 
+  // Letters that only one font knows, as fonts of icons have them.
+  const SIGNS = /^[\s\uE000-\uF8FF\u{F0000}-\u{10FFFD}]+$/u;
+  const isSigns = (words) => SIGNS.test(words) && words.trim() !== "";
+
+  // The letters that styles add, when they add nothing else. What stands after
+  // a slash is read out, and not shown.
+  const lettersOf = (content) => {
+    const [, all] = /^((?:"(?:[^"\\]|\\.)*"\s*)+)(?:\/.*)?$/.exec(content) ?? [];
+    return all ? [...all.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(([, one]) => one).join("") : "";
+  };
+
   // Whether all there is to an element is a sign from a font of icons, which
   // no other font has.
-  const isSign = (own) => {
+  const isGlyph = (own) => {
     if (own.children.length || own.shadowRoot) return false;
-    const added = ["::before", "::after"].map((one) => getComputedStyle(own, one).content);
-    const words = own.textContent + added.map((one) => (/^"/.test(one) ? one.slice(1, -1) : "")).join("");
-    return /^[\s\uE000-\uF8FF]*[\uE000-\uF8FF][\s\uE000-\uF8FF]*$/.test(words);
+    const added = ["::before", "::after"].map((name) => getComputedStyle(own, name).content);
+    return added.every((one) => one === "none" || lettersOf(one)) && isSigns(own.textContent + added.map(lettersOf).join(""));
+  };
+
+  // What a snapshot doesn't tell about the boxes that styles add to an element.
+  const addedTo = (own) => {
+    const all = {};
+    for (const name of ["::before", "::after"]) {
+      const style = getComputedStyle(own, name);
+      if (style.content === "none" || style.display === "none") continue;
+      const way = turned("", style);
+      const isSign = isSigns(lettersOf(style.content));
+      if (way || isSign) all[name] = { way, shown: way === "odd" ? "picture" : isSign ? "glyph" : "layers" };
+    }
+    return all;
   };
 
   // Whether words go down a page from here on, and not across it.
@@ -292,25 +329,26 @@ globalThis.zobaRead = (() => {
     if (Object.keys(said).length) about.said = said;
     const tag = own.localName;
     if (style.display.includes("list-item")) about.sign = getComputedStyle(own, "::marker").content === "normal";
-    const way = turned(own, style);
+    const way = turned(tag, style);
     if (way) about.way = way;
     if (tag === "svg") {
       const isPlain = !own.querySelector("foreignObject,video,canvas") && own.outerHTML.length < 400_000;
       if (isPlain) about.svg = await svgOf(own);
-      else about.shot = true;
+      else about.shown = "picture";
     } else if (tag === "img") {
       about.picture = { address: own.currentSrc || own.src, size: [own.naturalWidth, own.naturalHeight] };
     } else if (tag === "input" && own.type === "image") {
       about.picture = { address: own.src, size: [own.width, own.height] };
     } else if (tag === "input" && PICKED.test(own.type)) {
-      if (style.appearance !== "none") about.shot = true;
+      if (style.appearance !== "none") about.shown = "picture";
     } else if (/^(input|textarea|select)$/.test(tag)) {
-      if (tag === "select" && own.multiple) about.shot = true;
+      if (tag === "select" && own.multiple) about.shown = "picture";
       else about.value = valueOf(own);
       if (tag === "select" && style.appearance === "none") about.value.isList = false;
-    } else if (DRAWN.test(tag)) about.shot = true;
+    } else if (DRAWN.test(tag)) about.shown = "picture";
     const isCut = /url\(/.test(style.clipPath) && !own.textContent.trim();
-    if (way === "odd" || isCut || isSign(own) || isUpright(own, style)) about.shot = true;
+    if (way === "odd" || isCut || isUpright(own, style)) about.shown = "picture";
+    else if (isGlyph(own)) about.shown = "glyph";
     return about;
   };
 
@@ -327,7 +365,6 @@ globalThis.zobaRead = (() => {
   // The colour behind an element: that of the closest one around it that lets
   // nothing through.
   const behind = (own) => {
-    const around = (one) => one.parentElement ?? one.getRootNode().host;
     for (let one = around(own); one; one = around(one)) {
       const color = getComputedStyle(one).backgroundColor;
       if (!/^rgba\(|\/ /.test(color)) return color;
@@ -366,6 +403,12 @@ globalThis.zobaRead = (() => {
     return { ascent, line };
   };
 
+  // The styles of what isn't turned. It still holds what it held.
+  const STRAIGHT = { transform: "translate(0px)", rotate: "none", scale: "none", translate: "none" };
+
+  // Picks what has a mark, with more to say than any rule of the page.
+  const mark = (at) => `[${MARK}="${at}"]:not(#${MARK}#${MARK})`;
+
   // Marks everything in an element, and gives what can't be seen from outside.
   const begin = async (what) => {
     const root = what ? zoba.find(what)[0] : document.documentElement;
@@ -384,7 +427,8 @@ globalThis.zobaRead = (() => {
       marked.push(own);
       const about = await extra(own, style);
       extras.push(about);
-      if (about.svg || about.shot || about.value || about.picture) return;
+      if (about.svg || about.shown || about.value || about.picture) return;
+      about.added = addedTo(own);
       about.folded = isFolded(own, style);
       const kids = elementsOf(own);
       if (about.folded) {
@@ -399,11 +443,19 @@ globalThis.zobaRead = (() => {
     };
     await walk(root, false);
     // Only now, so that nothing had to be laid out anew in between.
+    const rules = new Map();
     marked.forEach((own, at) => {
       own.setAttribute(MARK, at);
-      const { way } = extras[at];
-      if (Array.isArray(way)) restyle(own, { transform: "translate(0px)", rotate: "none", scale: "none", translate: "none" });
+      const { way, added = {} } = extras[at];
+      if (Array.isArray(way)) restyle(own, STRAIGHT);
+      for (const [name, one] of Object.entries(added)) {
+        if (!Array.isArray(one.way)) continue;
+        const styles = Object.entries(STRAIGHT).map(([key, value]) => `${key}:${value}!important`);
+        const holder = own.getRootNode();
+        rules.set(holder, `${rules.get(holder) ?? ""}${mark(at)}${name}{${styles.join(";")}}`);
+      }
     });
+    for (const [holder, css] of rules) addStyle(holder, css);
     // Of words that go on in the next column, a browser only tells where they
     // would be in the first one.
     marked.forEach((own, at) => {
@@ -419,31 +471,54 @@ globalThis.zobaRead = (() => {
     };
   };
 
-  // Hides everything but one element, or even what is in it. Gives its box on
-  // the page.
-  const only = (at, isBare) => {
+  // What a picture shows of an element, besides all of it.
+  const PARTS = {
+    all: "",
+    box: "color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important",
+    letters: ["background", "box-shadow", "outline", "text-shadow", "filter", "mask", "clip-path"]
+      .map((name) => `${name}:none!important;`)
+      .concat("border-color:transparent!important;opacity:1!important")
+      .join(""),
+  };
+
+  // Hides everything but one element, or but what styles add to it: all of it,
+  // its box or its letters. Gives where that is on the page. What styles add
+  // was at `place` before anything was scrolled.
+  const only = (at, part, added, place) => {
     const own = marked[at];
     if (!own) return null;
+    const where = () => {
+      const { x, y, width, height } = own.getBoundingClientRect();
+      return [x + scrollX, y + scrollY, width, height];
+    };
+    const before = where();
     // What is around it may let less of it through, which its layers do too.
-    for (let one = own.parentElement ?? own.getRootNode().host; one; one = one.parentElement ?? one.getRootNode().host) {
-      one.setAttribute(AROUND, "");
-      if (getComputedStyle(one).filter !== "none") one.setAttribute(AROUND, "filter");
+    const roots = new Set([own.getRootNode()]);
+    for (let one = added ? own : around(own); one; one = around(one)) {
+      roots.add(one.getRootNode());
+      one.setAttribute(AROUND, getComputedStyle(one).filter === "none" ? "" : "filter");
       scrolled.push([one, one.scrollLeft, one.scrollTop]);
     }
-    addStyle(document, `[${AROUND}]{opacity:1!important;mask:none!important;clip-path:none!important;mix-blend-mode:normal!important}[${AROUND}=filter]{filter:opacity(1)!important}`);
-    const me = `[${MARK}="${at}"]`;
-    const bare = isBare
-      ? `${me} *{visibility:hidden!important}${me}{color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important}`
-      : "";
-    addStyle(document, `*:not(${me}):not(${me} *),*:not(${me}):not(${me} *)::before,*:not(${me}):not(${me} *)::after{visibility:hidden!important}html,body{background:none!important}${me}{visibility:visible!important}${bare}`);
+    const me = mark(at);
+    const hide = (...all) => `${all}{visibility:hidden!important}`;
+    const withAdded = (one) => [one, `${one}::before`, `${one}::after`];
+    const css = [
+      `[${AROUND}]{opacity:1!important;mask:none!important;clip-path:none!important;mix-blend-mode:normal!important}`,
+      `[${AROUND}=filter]{filter:opacity(1)!important}html,body{background:none!important}`,
+      hide(...withAdded(added ? `:not(#${MARK}#${MARK})` : `:not(${me},${me} *)`)),
+      part === "box" && !added ? hide(...withAdded(`${me} *`), `${me}::before`, `${me}::after`) : "",
+      `${me}${added}{visibility:visible!important;${PARTS[part]}}`,
+    ];
+    lasting = sheets.length;
+    for (const root of roots) addStyle(root, css.join(""));
     own.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-    const { x, y, width, height } = own.getBoundingClientRect();
-    return [x + scrollX, y + scrollY, width, height];
+    const now = where();
+    return added ? [place[0] + now[0] - before[0], place[1] + now[1] - before[1], place[2], place[3]] : now;
   };
 
   // Shows everything again.
   const all = () => {
-    dropStyles(sheets.splice(-2));
+    dropStyles(sheets.splice(lasting));
     // Those that hide what sticks out of them can be scrolled as well.
     for (const [own, left, top] of scrolled) {
       own.removeAttribute(AROUND);

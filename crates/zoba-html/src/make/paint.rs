@@ -26,6 +26,7 @@ use super::{
 use crate::{
     order::ROOM,
     piece::{Piece, number, paints},
+    read::Part,
     style::SIDES,
     tree::Element,
 };
@@ -552,7 +553,7 @@ impl Maker<'_> {
         );
         let Some(paint) = self.repeated(picture.as_ref(), &paint, whole, offset) else {
             // What nothing else can be becomes a picture of the whole box.
-            match self.shot(own, true) {
+            match self.shot(own, Part::Box) {
                 Some((paint, part)) if part == own.rect => ground.fills.push(paint),
                 Some((paint, part)) => ground.put(own, paint, lens.rect(&part)),
                 None => {}

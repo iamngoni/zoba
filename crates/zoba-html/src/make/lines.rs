@@ -15,7 +15,7 @@ use zoba_doc::Rect;
 use super::words::keeps_spaces;
 use crate::{
     style::Style,
-    tree::{Element, Kid, Slice, Text},
+    tree::{Element, Kid, Shown, Slice, Text},
 };
 
 /// Something that stands in a line.
@@ -98,7 +98,7 @@ fn is_plain(own: &Element) -> bool {
         && own.extra.svg.is_none()
         && own.extra.picture.is_none()
         && own.extra.value.is_none()
-        && !own.extra.shot
+        && own.extra.shown == Shown::Layers
         && own.extra.way.is_none()
         && room < 1.0
         && !is_seen(style)

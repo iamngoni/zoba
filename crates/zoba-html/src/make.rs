@@ -12,6 +12,7 @@ mod bullets;
 mod corners;
 mod cuts;
 mod edges;
+mod glyphs;
 mod heavy;
 mod icons;
 mod lettering;
@@ -38,7 +39,7 @@ use crate::{
     piece::{Align, Flow, Hint, Justify, Name, Piece, Side, Track, What},
     read::{Metrics, Reading},
     style::Style,
-    tree::{Element, Kid, Way},
+    tree::{Element, Kid, Shown, Text, Way},
 };
 
 /// The most looks of letters whose fonts are asked for.
@@ -99,6 +100,8 @@ pub(crate) struct Maker<'a> {
     toned: HashMap<String, Option<String>>,
     pub notes: BTreeSet<String>,
     shots: usize,
+    /// Signs from fonts of icons as SVGs, by what tells them apart.
+    glyphs: HashMap<String, Option<String>>,
     /// The paints that letters let through, with the box those are for.
     under: Vec<(Vec<Json>, Rect)>,
     /// What lines go around, of everything that they stand in.
@@ -108,6 +111,20 @@ pub(crate) struct Maker<'a> {
     turns: usize,
 }
 
+/// The texts in an element that stay texts. Letters that are icons need no font
+/// that Zoba has.
+fn written<'t>(own: &'t Element, to: &mut Vec<&'t Text>) {
+    if own.extra.shown != Shown::Layers || icons::lettered(own).is_some() {
+        return;
+    }
+    for kid in &own.kids {
+        match kid {
+            Kid::Text(own) => to.push(own),
+            Kid::Element(own) => written(own, to),
+        }
+    }
+}
+
 fn look_of(style: &Style) -> Look {
     ["font-family", "font-weight", "font-style", "font-size"].map(|name| style.get(name).to_owned())
 }
@@ -115,13 +132,7 @@ fn look_of(style: &Style) -> Look {
 impl<'a> Maker<'a> {
     pub fn new(reading: &'a Reading<'a>, studio: &'a Studio) -> Self {
         let mut texts = Vec::new();
-        reading.root.walk(&mut |own| {
-            let own = own.kids.iter().filter_map(|kid| match kid {
-                Kid::Text(own) => Some(own),
-                Kid::Element(_) => None,
-            });
-            texts.extend(own);
-        });
+        written(&reading.root, &mut texts);
         // The text of each look with the most letters tells its font. A sign
         // alone often comes from another one.
         let mut looks: HashMap<Look, (usize, i64)> = HashMap::new();
@@ -161,6 +172,7 @@ impl<'a> Maker<'a> {
             toned: HashMap::new(),
             notes: BTreeSet::new(),
             shots: 0,
+            glyphs: HashMap::new(),
             under: Vec::new(),
             rooms: Vec::new(),
             turns: 0,
@@ -236,14 +248,15 @@ impl<'a> Maker<'a> {
         let lettered = icons::lettered(own).filter(|_| is_seen);
         let is_stencil = is_seen && self.stencil(own, lens, &mut piece);
         // A picture of it is without what its clip and masks hide already.
-        let is_cut = own.extra.shot || is_stencil;
+        let is_shot = own.extra.shown == Shown::Picture;
+        let is_cut = is_shot || is_stencil;
         if is_cut || lettered.is_some() {
             oval = None;
         }
         let mut under = Vec::new();
         let made = if is_stencil {
             true
-        } else if own.extra.shot {
+        } else if is_shot {
             is_seen && self.pictured(own, lens, &mut piece)
         } else if let Some(mut keys) = lettered {
             // A letter of a font of icons stands in the middle of its line.
@@ -263,6 +276,8 @@ impl<'a> Maker<'a> {
             piece.clips = false;
             (piece.hint.w, piece.hint.h) = (Side::Is, Side::Is);
             true
+        } else if own.extra.shown == Shown::Glyph {
+            is_seen && self.glyph(own, lens, &mut piece)
         } else if let Some(svg) = &own.extra.svg {
             is_seen && self.svg(own, svg, lens, &mut piece)
         } else if let Some(source) = &own.extra.picture {
@@ -302,7 +317,7 @@ impl<'a> Maker<'a> {
             };
             piece = own;
         }
-        if !own.extra.shot {
+        if !is_shot {
             self.tone(&mut piece, own.style.get("filter"));
         }
         if let Some((angle, flip)) = turn {

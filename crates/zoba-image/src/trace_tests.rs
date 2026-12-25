@@ -158,6 +158,53 @@ fn what_one_can_see_through_stays_so() {
 }
 
 #[test]
+fn a_hole_goes_through_everything_around_it() {
+    let picture = drawn((120, 120), Color::TRANSPARENT, |canvas| {
+        canvas.draw_circle((60.0, 60.0), 50.0, &paint(LEAF));
+        canvas.draw_circle((60.0, 60.0), 35.0, &paint(SKY));
+        let mut eraser = paint(Color::BLACK);
+        eraser.set_blend_mode(skia_safe::BlendMode::Clear);
+        canvas.draw_circle((60.0, 60.0), 15.0, &eraser);
+    });
+    let again = redrawn(&whole(&picture), Color::TRANSPARENT);
+    assert_eq!(again.at(60, 60), [0; 4]);
+    assert_eq!((again.at(60, 35)[3], again.at(60, 15)[3]), (255, 255));
+}
+
+#[test]
+fn what_is_faint_lets_nothing_shine_through() {
+    let faint = |alpha: u8| paint(Color::from_argb(alpha, 120, 180, 240));
+    let picture = drawn((160, 120), Color::TRANSPARENT, |canvas| {
+        canvas.draw_rect(Rect::from_xywh(20.0, 20.0, 100.0, 80.0), &paint(INK));
+        for (x, alpha) in [(35.0, 90), (100.0, 150)] {
+            let mut faint = faint(alpha);
+            faint.set_blend_mode(skia_safe::BlendMode::Src);
+            canvas.draw_rect(Rect::from_xywh(x, 40.0, 40.0, 40.0), &faint);
+        }
+        canvas.draw_circle((55.0, 60.0), 8.0, &paint(LEAF));
+    });
+    let traced = whole(&picture);
+    assert_eq!(traced.shapes.len(), 4);
+    let again = redrawn(&traced, Color::TRANSPARENT);
+    for (x, y) in [
+        (25, 25),
+        (40, 45),
+        (55, 60),
+        (110, 60),
+        (135, 60),
+        (150, 60),
+    ] {
+        assert!(apart(again.at(x, y), picture.at(x, y)) < 3, "at {x}, {y}");
+    }
+    // Along an edge neither goes on under the other.
+    for y in 45..75 {
+        for x in [101, 102, 118, 119, 121, 122] {
+            assert!(apart(again.at(x, y), picture.at(x, y)) < 3, "at {x}, {y}");
+        }
+    }
+}
+
+#[test]
 fn thin_lines_stay_whole() {
     for (width, reach) in [(1.6, 3.0), (2.0, 40.0), (3.0, 71.0)] {
         let picture = drawn((100, 100), PAPER, |canvas| {
@@ -257,6 +304,15 @@ fn paths_can_be_moved_and_scaled() {
     let traced = whole(&picture);
     let bounds = *path(&traced.shapes[1].path(2.0, (20.0, 10.0))).bounds();
     assert_eq!(bounds, Rect::from_wh(60.0, 80.0));
+}
+
+/// What one sees of a colour on black, white or something between.
+fn over([r, g, b, a]: [u8; 4], ground: u8) -> [u8; 4] {
+    let part = |own: u8| {
+        let sum = u32::from(own) * u32::from(a) + u32::from(ground) * u32::from(255 - a);
+        u8::try_from(sum / 255).unwrap()
+    };
+    [part(r), part(g), part(b), 255]
 }
 
 /// A colour that isn't like the paper.
@@ -408,6 +464,38 @@ proptest! {
             let far = far.count();
             prop_assert!(far < 160 * 160 / 200, "{far} pixels look different");
         }
+    }
+
+    #[test]
+    fn what_one_can_see_through_looks_the_same_again(
+        things in prop::collection::vec(
+            (any::<bool>(), 0.0f32..110.0, 0.0f32..110.0, 16.0f32..60.0, color(), 0usize..4),
+            1..6,
+        ),
+    ) {
+        let picture = drawn((160, 160), Color::TRANSPARENT, |canvas| {
+            for (is_round, x, y, side, color, faint) in things {
+                let alpha = [255, 255, 150, 70][faint];
+                let mut paint = paint(color.with_a(alpha));
+                // As if somebody had cut it out and put it there.
+                paint.set_blend_mode(skia_safe::BlendMode::Src).set_anti_alias(false);
+                let rect = Rect::from_xywh(x.round(), y.round(), side.round(), side.round());
+                if is_round {
+                    canvas.draw_oval(rect, &paint);
+                } else {
+                    canvas.draw_rect(rect, &paint);
+                }
+            }
+        });
+        let again = redrawn(&whole(&picture), Color::TRANSPARENT);
+        let far = (0..160 * 160).filter(|place| {
+            let (x, y) = (place % 160, place / 160);
+            [0, 255].iter().any(|ground| {
+                apart(over(again.at(x, y), *ground), over(picture.at(x, y), *ground)) > 60
+            })
+        });
+        let far = far.count();
+        prop_assert!(far < 160 * 160 / 60, "{far} pixels look different");
     }
 
     #[test]

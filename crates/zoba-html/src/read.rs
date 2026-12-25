@@ -36,6 +36,32 @@ const DENSITY: f64 = 2.0;
 /// The most pixels a side of such a picture has.
 const MOST: f64 = 4_096.0;
 
+/// How many pixels the box of a letter is high or wide in a picture that shows
+/// how it is drawn.
+const LETTER: f64 = 400.0;
+
+/// What a picture shows of an element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// It and everything in it.
+    All,
+    /// Only its box.
+    Box,
+    /// Only its letters.
+    Letters,
+}
+
+impl Part {
+    /// As the script on the page calls it.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::Box => "box",
+            Self::Letters => "letters",
+        }
+    }
+}
+
 /// Letters of a page in one of its fonts, as styles ask for it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct Sample {
@@ -121,18 +147,51 @@ impl<'a> Reading<'a> {
 
     /// A picture of an element alone, with nothing behind it or in front of
     /// it, and which part of its box that shows: what is beside the page can't
-    /// be seen. A bare one is without what is in it.
-    pub fn picture(&self, number: usize, is_bare: bool) -> Option<(Vec<u8>, Rect)> {
-        let own = format!("zobaRead.only({number}, {is_bare})");
-        let area = self.page.within(&own, PATIENCE).ok()?;
-        let taken = self.shoot(&area);
+    /// be seen.
+    pub fn picture(&self, own: &Element, part: Part) -> Option<(Vec<u8>, Rect)> {
+        self.pictured(own, part, |area| (area, DENSITY))
+    }
+
+    /// The letters of an element that hasn't many, large enough to see how
+    /// they are drawn, and which part of its box that shows, or how much
+    /// around it: letters may stick out of their box.
+    pub fn letters(&self, own: &Element) -> Option<(Vec<u8>, Rect)> {
+        self.pictured(own, Part::Letters, |area| {
+            let longest = area.w.max(area.h);
+            let room = longest / 4.0;
+            let area = Rect::new(
+                area.x - room,
+                area.y - room,
+                room.mul_add(2.0, area.w),
+                room.mul_add(2.0, area.h),
+            );
+            (area, (LETTER / longest).max(DENSITY))
+        })
+    }
+
+    fn pictured(
+        &self,
+        own: &Element,
+        part: Part,
+        wanted: impl FnOnce(Rect) -> (Rect, f64),
+    ) -> Option<(Vec<u8>, Rect)> {
+        let number = own.number?;
+        let Rect { x, y, w, h } = own.rect;
+        let place = json!([x, y, w, h]);
+        let (part, added) = (json!(part.word()), json!(own.added()));
+        let ask = format!("zobaRead.only({number}, {part}, {added}, {place})");
+        let area = self.page.within(&ask, PATIENCE).ok()?;
+        let taken = area_of(&area).and_then(|own| {
+            let (area, density) = wanted(own);
+            let (file, seen) = self.shoot(area, density)?;
+            Some((file, seen.moved(area.x - own.x, area.y - own.y)))
+        });
         drop(self.page.within("zobaRead.all()", PATIENCE));
         taken
     }
 
-    fn shoot(&self, area: &Json) -> Option<(Vec<u8>, Rect)> {
-        let side = |at: usize| area[at].as_f64().filter(|own| own.is_finite());
-        let own = Rect::new(side(0)?, side(1)?, side(2)?, side(3)?);
+    /// A picture of a part of the page, and what of that part is on the page.
+    fn shoot(&self, own: Rect, density: f64) -> Option<(Vec<u8>, Rect)> {
         let (wide, high) = self.about.size;
         let (x, y) = (own.x.max(0.0), own.y.max(0.0));
         let part = Area {
@@ -144,7 +203,7 @@ impl<'a> Reading<'a> {
         if part.w < 1.0 || part.h < 1.0 {
             return None;
         }
-        let density = DENSITY.min(MOST / part.w.max(part.h));
+        let density = density.min(MOST / part.w.max(part.h));
         let file = self.page.cut(part, density).ok()?;
         Some((file, Rect::new(x - own.x, y - own.y, part.w, part.h)))
     }
@@ -180,7 +239,7 @@ impl<'a> Reading<'a> {
             high / DENSITY
         );
         let area = self.page.within(&own, PATIENCE).ok()?;
-        let taken = self.shoot(&area);
+        let taken = area_of(&area).and_then(|own| self.shoot(own, DENSITY));
         drop(self.page.within("zobaRead.unshow()", PATIENCE));
         taken.map(|(file, _)| file)
     }
@@ -214,6 +273,12 @@ impl<'a> Reading<'a> {
         ask("DOM.disable", json!({}));
         faces
     }
+}
+
+/// Where something is, as the script on the page says it.
+fn area_of(own: &Json) -> Option<Rect> {
+    let side = |at: usize| own[at].as_f64().filter(|own| own.is_finite());
+    Some(Rect::new(side(0)?, side(1)?, side(2)?, side(3)?))
 }
 
 impl Drop for Reading<'_> {

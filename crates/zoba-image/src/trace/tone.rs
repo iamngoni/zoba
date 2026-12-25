@@ -52,6 +52,11 @@ impl Tone {
         self.0[3] < 0.08
     }
 
+    /// Whether nothing can be seen through it.
+    pub(super) fn is_solid(self) -> bool {
+        self.0[3] > 0.97
+    }
+
     fn dot(self, other: Self) -> f32 {
         let [a, b, c, d] = self.0;
         let [e, f, g, h] = other.0;

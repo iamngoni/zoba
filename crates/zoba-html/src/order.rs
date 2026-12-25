@@ -16,7 +16,7 @@
 
 use std::collections::HashMap;
 
-use crate::tree::{Element, Kid};
+use crate::tree::{Element, Kid, Shown};
 
 /// How far apart the numbers of two parts are. What is made of one of them has
 /// room between them.
@@ -190,7 +190,8 @@ impl Sorter {
                 continue;
             }
             let extra = &kid.extra;
-            let is_picture = extra.picture.is_some() || extra.svg.is_some() || extra.shot;
+            let is_picture =
+                extra.picture.is_some() || extra.svg.is_some() || extra.shown != Shown::Layers;
             let is_float = !kid.style.is("float", "none");
             let is_inline = kid.style.is_inline();
             let is_line = is_inline && kid.style.is("display", "inline");

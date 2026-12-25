@@ -120,9 +120,9 @@ pub fn trace(picture: &Pixels, care: Care) -> Traced {
         .map(|(place, drawn)| Shape {
             color: color(drawn.color),
             outlines: drawn
-                .rings
+                .ways
                 .iter()
-                .filter_map(|ring| stack.outline(place, &rings[*ring], &regions, within))
+                .filter_map(|way| stack.outline(place, *way, &rings, &regions, within))
                 .collect(),
         })
         .filter(|shape| !shape.outlines.is_empty());

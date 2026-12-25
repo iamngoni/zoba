@@ -166,6 +166,21 @@ impl Outline {
         (least, most)
     }
 
+    /// The same outline the other way round.
+    pub(super) fn back(&self) -> Self {
+        let ends = self.pieces.iter().map(Piece::end);
+        let from: Vec<Point> = [self.start].into_iter().chain(ends).collect();
+        let pieces = self.pieces.iter().zip(&from).rev();
+        let pieces = pieces.map(|(piece, from)| match piece {
+            Piece::Line(_) => Piece::Line(*from),
+            Piece::Curve(a, b, _) => Piece::Curve(*b, *a, *from),
+        });
+        Self {
+            start: from.last().copied().unwrap_or_default(),
+            pieces: pieces.collect(),
+        }
+    }
+
     /// The same outline somewhere else.
     pub(super) fn moved(&self, by: Point) -> Self {
         let pieces = self.pieces.iter().map(|piece| match piece {

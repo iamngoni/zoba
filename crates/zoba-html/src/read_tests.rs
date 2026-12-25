@@ -21,8 +21,9 @@ fn a_page_is_afterwards_as_it_was() {
         document.getAnimations().map((own) => own.playState).join(), scrollY].join('\\n')";
     let own = opened(
         "<style>.t{transform:rotate(20deg);width:80px;height:40px;background:#C8562F;margin:40px}
+           .t::after{content:'';display:block;width:9px;height:9px;background:#fff;rotate:45deg}
            .f{animation:fade 3s infinite alternate}@keyframes fade{to{opacity:.4}}</style>
-         <div class=t style='color:#fff'>Turned</div><p class=f>Moving</p>
+         <div class=t style='color:#fff'>Turned</div><p class=f>Moving</p><i>\u{E001}</i>
          <details><summary>More</summary>Folded</details>
          <my-card></my-card><input value='Typed'>
          <script>customElements.define('my-card', class extends HTMLElement {

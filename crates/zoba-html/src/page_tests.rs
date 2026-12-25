@@ -32,6 +32,7 @@ macro_rules! gallery {
 
 gallery! {
     added: 0.007;
+    arrows: 0.014;
     back: 0.021;
     back2: 0.012;
     below: 0.004;
@@ -52,6 +53,7 @@ gallery! {
     folds: 0.016;
     free: 0.004;
     gradients: 0.002;
+    glyphs: 0.011;
     grid: 0.012;
     hero: 0.025;
     hidden: 0.004;

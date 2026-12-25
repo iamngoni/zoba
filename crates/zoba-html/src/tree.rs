@@ -32,8 +32,8 @@ pub(crate) enum Kid {
 pub(crate) struct Element {
     /// `div`, `button` or `::before`.
     pub tag: String,
-    /// Which one it is for the script on the page. Those that only styles
-    /// make have none.
+    /// Which one it is for the script on the page. What styles add to an
+    /// element has the number of that.
     pub number: Option<usize>,
     pub attributes: Vec<(String, String)>,
     /// Where it is on the page, with its border.
@@ -86,11 +86,13 @@ pub(crate) struct Extra {
     /// An SVG that stands in the page, as a file.
     pub svg: Option<String>,
     pub picture: Option<Source>,
-    /// Only a picture can show what it looks like.
-    pub shot: bool,
+    pub shown: Shown,
     pub value: Option<Value>,
     /// Whether it is an item of a list whose sign the browser chooses.
     pub sign: bool,
+    /// What there is to say about the boxes that styles add to it, by their
+    /// names.
+    added: HashMap<String, Self>,
     /// Whether what is in it is folded away.
     folded: bool,
     /// Where each line of its texts is, for those in columns.
@@ -98,6 +100,19 @@ pub(crate) struct Extra {
     /// What the code of the page calls it.
     #[serde(skip)]
     pub component: Option<String>,
+}
+
+/// What can show what an element looks like.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Shown {
+    #[default]
+    Layers,
+    /// Only a picture of it.
+    Picture,
+    /// The outlines of its letters: it is only a sign from a font of icons,
+    /// which no other font has.
+    Glyph,
 }
 
 /// How an element is turned, moved and made larger.
@@ -342,6 +357,20 @@ impl Reader {
         })
     }
 
+    /// Which one a node is for the script on the page, and what that says
+    /// about it.
+    fn known(&self, node: usize, tag: &str) -> (Option<usize>, Option<&Extra>) {
+        let extra = |own: usize| self.extras.get(own);
+        if !is_added(tag) {
+            let number = self.numbers[node];
+            return (number, number.and_then(extra));
+        }
+        let parent = usize::try_from(self.own.nodes.parent_index[node]).ok();
+        let number = parent.and_then(|own| self.numbers[own]);
+        let holder = number.and_then(extra);
+        (number, holder.and_then(|own| own.added.get(tag)))
+    }
+
     fn paint(&self, layout: usize) -> i64 {
         let own = self.own.layout.paint_orders.get(layout);
         own.copied().unwrap_or(0)
@@ -369,10 +398,10 @@ impl Reader {
             to.extend(self.text(node, first).map(Kid::Text));
             return;
         }
-        let number = self.numbers[node];
-        let extra = number.and_then(|own| self.extras.get(own));
+        let tag = self.string(nodes.node_name[node]).to_lowercase();
+        let (number, extra) = self.known(node, &tag);
         let mut own = Element {
-            tag: self.string(nodes.node_name[node]).to_lowercase(),
+            tag,
             number,
             attributes: self
                 .attributes(node)
@@ -400,7 +429,21 @@ impl Reader {
     }
 }
 
+/// Whether styles add something with this name before or after what is in an
+/// element.
+fn is_added(tag: &str) -> bool {
+    matches!(tag, "::before" | "::after")
+}
+
 impl Element {
+    /// What it is called for the script on the page when it is something that
+    /// styles add, and nothing otherwise.
+    pub fn added(&self) -> &str {
+        Some(self.tag.as_str())
+            .filter(|tag| is_added(tag))
+            .unwrap_or_default()
+    }
+
     pub fn attribute(&self, name: &str) -> Option<&str> {
         let own = self.attributes.iter().find(|(own, _)| own == name);
         own.map(|(_, value)| value.as_str())

@@ -17,7 +17,7 @@ use zoba_file::{Color, JsonMap, Pack};
 
 use crate::{
     piece::number,
-    tree::{Element, Kid},
+    tree::{Element, Kid, Shown},
 };
 
 /// A small SVG, as far as it can be an icon.
@@ -129,6 +129,32 @@ fn told(own: &Element) -> Option<(Pack, String)> {
     })
 }
 
+/// The icon that a sign of a font of icons is, when the classes of its element
+/// say it as the makers of the font want it: `ph-bold ph-house`.
+fn classed(own: &Element) -> Option<(Pack, String, f32)> {
+    const WAYS: [(&str, &str, f32); 5] = [
+        ("thin", "", 100.0),
+        ("light", "", 300.0),
+        ("bold", "", 700.0),
+        ("fill", "-fill", 400.0),
+        ("duotone", "-duotone", 400.0),
+    ];
+    let (mut ending, mut weight, mut found) = ("", 400.0, None);
+    let classes = own.attribute("class").unwrap_or_default();
+    for word in classes.split_whitespace() {
+        let Some(word) = word.strip_prefix("ph-") else {
+            continue;
+        };
+        if let Some(way) = WAYS.iter().find(|(name, ..)| *name == word) {
+            (_, ending, weight) = *way;
+        } else {
+            found = found.or_else(|| icon(Pack::Phosphor, word));
+        }
+    }
+    let phosphor = found.map(|own| (own.pack, format!("{}{ending}", own.name), weight));
+    phosphor.or_else(|| told(own).map(|(pack, name)| (pack, name, 400.0)))
+}
+
 /// The keys of the icon that a drawing in a page is, if it is one.
 pub(super) fn known(own: &Element, svg: &str) -> Option<JsonMap> {
     let drawn = Drawn::read(svg).filter(|own| own.is_even)?;
@@ -166,6 +192,12 @@ fn keys(pack: Pack, name: &str, weight: Option<f32>, color: Color) -> JsonMap {
 
 /// The icon that letters in a font of icons are: `home` in Material Symbols.
 pub(super) fn lettered(own: &Element) -> Option<JsonMap> {
+    if own.extra.shown == Shown::Glyph
+        && let Some((pack, name, weight)) = classed(own)
+    {
+        let color = own.style.color("color").unwrap_or_default();
+        return Some(keys(pack, &name, Some(weight), color));
+    }
     let family = own.style.get("font-family").to_lowercase();
     let first = family.split(',').next()?.trim_matches(['"', '\'', ' ']);
     let pack = match first {

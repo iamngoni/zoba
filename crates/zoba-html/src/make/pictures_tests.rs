@@ -114,7 +114,7 @@ fn what_only_a_browser_draws_is_a_picture_of_it() {
     gallery("standin", |own| {
         // A sign that only the page's font has is seen all the same.
         let row = own.at("Row");
-        assert_eq!(kids(row)[1]["fill"]["paint"], "image");
+        assert_eq!(kids(&kids(row)[1])[0]["type"], "path");
     });
 }
 

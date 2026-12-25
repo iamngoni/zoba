@@ -365,10 +365,7 @@ fn modern(text: &str, (w, h): (f64, f64)) -> String {
         return text.to_owned();
     };
     let parts = split(parts.strip_suffix(')').unwrap_or(parts), ',');
-    let first = parts
-        .first()
-        .map(|own| own.to_lowercase())
-        .unwrap_or_default();
+    let first = parts.first().map_or_default(|own| own.to_lowercase());
     let words = split(&first, ' ');
     let is_side = |own: &&str| matches!(*own, "left" | "right" | "top" | "bottom" | "center");
     let (said, rest) = if kind.ends_with("linear-gradient") {
