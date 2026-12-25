@@ -315,7 +315,7 @@ fn a_stand_in_keeps_the_wish() {
     assert_eq!(start.map(str::len), Some(8), "{}", one.id);
     assert_eq!(one.size, Some((320, 90)));
     assert_eq!(
-        wished(&one),
+        one.wish(),
         Some(&json!({"photo": "Bread & butter", "pick": 2}))
     );
     assert_eq!(&*one.mime, "image/svg+xml");
@@ -345,8 +345,8 @@ fn what_is_changed_stands_in_for_itself() {
     );
     assert_ne!(cut.id, mug.id);
     let kept = json!({"of": mug.id.as_str(), "cut": true});
-    assert_eq!(wished(&cut), Some(&kept));
-    assert_eq!(wished(&mug), None);
+    assert_eq!(cut.wish(), Some(&kept));
+    assert_eq!(mug.wish(), None);
 }
 
 #[test]

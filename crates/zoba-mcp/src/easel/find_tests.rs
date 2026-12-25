@@ -48,6 +48,7 @@ fn order(office: &Office, shape: Option<(f64, f64)>) -> Order {
         part_of: None,
         stand_ins: vec![(wish.stand_in(0, shape).id, shape)],
         wish,
+        on: Vec::new(),
         is_loose: false,
     }
 }

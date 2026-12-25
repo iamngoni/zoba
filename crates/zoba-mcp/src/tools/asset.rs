@@ -17,7 +17,7 @@ use super::{Run, Tool, comments::change, count};
 use crate::{
     Agent, Reply,
     args::{Answer, Args},
-    easel::{credit, wished},
+    easel::credit,
     snippet::{edited, mime_of, read_picture, ready, text_of},
 };
 
@@ -126,7 +126,7 @@ fn list(design: &Design) -> Reply {
             AssetData::Text(text) => weight(text.len()),
             AssetData::File(file) | AssetData::Stored(file) => format!("kept in {file}"),
         });
-        if let Some(wish) = wished(asset) {
+        if let Some(wish) = asset.wish() {
             about.push(format!("stands in for {wish}"));
         }
         if let Some((credit, is_needed)) = credit(asset) {

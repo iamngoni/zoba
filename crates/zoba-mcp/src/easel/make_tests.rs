@@ -51,6 +51,7 @@ fn made(office: &Office, wish: Wish, shape: Option<(f64, f64)>) -> Answer<Made> 
         part_of: None,
         stand_ins: vec![(wish.stand_in(0, shape).id, shape)],
         wish,
+        on: Vec::new(),
         is_loose: false,
     };
     office.desk.easel().make(&office.desk, 0, &order)

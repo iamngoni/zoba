@@ -120,6 +120,8 @@ pub enum Task {
         shows: String,
         /// The colours it has, such as `#C8562F`. Any, when there are none.
         colors: Vec<String>,
+        /// The colours it will be seen on, as far as anybody knows.
+        on: Vec<String>,
     },
     /// Up to [`ON_A_SHEET`] icons that go together, on one sheet.
     Icons {
@@ -129,6 +131,8 @@ pub enum Task {
         style: String,
         /// The colours they have. Any, when there are none.
         colors: Vec<String>,
+        /// The colours they will be seen on, as far as anybody knows.
+        on: Vec<String>,
         /// A sheet to go on from, in whose style they are.
         after: Option<Vec<u8>>,
     },
@@ -553,21 +557,22 @@ impl Task {
                      {NO_WORDS}\n{END}\n"
                 )
             }
-            Self::Drawing { shows, colors } => {
+            Self::Drawing { shows, colors, on } => {
                 let (shows, ground) = (fenced(shows), ground(painter, colors));
-                let colors = only(colors);
+                let (colors, on) = (only(colors), seen_on(on));
                 format!(
                     "{ONCE} to make exactly one picture. {REST}\n\n{shows}\n\nDraw it as a flat \
                      vector illustration: simple, confident shapes in solid colours with crisp, \
                      clean edges. {colors} No gradients, no shadows, no texture, and no outlines \
                      unless the description asks for them. All of it is in the picture with a \
-                     little room around it, on {ground}. {place} {NO_WORDS}\n{END}\n"
+                     little room around it, on {ground}. {on}{place} {NO_WORDS}\n{END}\n"
                 )
             }
             Self::Icons {
                 show,
                 style,
                 colors,
+                on,
                 after,
             } => {
                 let (across, down) = grid(show.len());
@@ -582,7 +587,7 @@ impl Task {
                 }
                 let _ = write!(list, "\nStyle of all of them: {}", style.trim());
                 let (list, ground) = (fenced(&list), ground(painter, colors));
-                let colors = only(colors);
+                let (colors, on) = (only(colors), seen_on(on));
                 let after = if after.is_some() {
                     format!(
                         " They belong with those in {given}: draw them in exactly the same style, \
@@ -597,8 +602,8 @@ impl Task {
                      about equally large and drawn by the same hand, with the same weight and the \
                      same amount of detail.{after} Solid colours and crisp, clean edges. {colors} \
                      No gradients, no shadows, no words, no numbers, and no lines or boxes \
-                     between them or around them. They stand on {ground}. The sheet is {across} \
-                     wide to {down} high.\n{END}\n"
+                     between them or around them. They stand on {ground}. {on}The sheet is \
+                     {across} wide to {down} high.\n{END}\n"
                 )
             }
             Self::Change { how, .. } => {
@@ -637,6 +642,20 @@ fn only(colors: &[String]) -> String {
         return "At most six colours that go well together.".to_owned();
     }
     format!("Only these colours: {}.", colors.join(", "))
+}
+
+/// What a painter is told about where a drawing goes. White lines are lost on
+/// a page that is nearly white, and whoever draws them can't know.
+fn seen_on(colors: &[String]) -> String {
+    if colors.is_empty() {
+        return String::new();
+    }
+    format!(
+        "Later it is cut out and put on {}, so everything that has to be made out stands out \
+         clearly from that. Where a part has a colour close to it, that part lies on others that \
+         stand out, or has them around it. ",
+        colors.join(" and on ")
+    )
 }
 
 /// Colours for what is behind a drawing. White comes out cleanest.

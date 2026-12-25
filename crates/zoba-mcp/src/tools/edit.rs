@@ -17,7 +17,7 @@ use zoba_file::{AssetId, Id, Layer, Path};
 use zoba_script::{ScriptErrorKind, ScriptNoteKind};
 use zoba_view::{Finding, View, Views, Weight};
 
-use super::{Run, Tool, count};
+use super::{Run, Tool, count, fresh};
 use crate::{
     Agent, Order, Reply,
     args::{Answer, Args},
@@ -250,6 +250,7 @@ fn send(
             part_of: Some(revision),
             wish: errand.wish,
             stand_ins: errand.stand_ins,
+            on: errand.on,
             is_loose: errand.is_loose,
         });
     }
@@ -538,27 +539,8 @@ fn checked(
         "Scripts printed:",
         lines.map(|(path, line)| format!("{}: {line}", after.called(path))),
     );
-    let fresh: Vec<Finding> = found
-        .into_iter()
-        .filter_map(|mut finding| {
-            let same = known
-                .iter()
-                .filter(|known| known.problem == finding.problem);
-            let old: Vec<&Path> = same
-                .flat_map(|known| &known.places)
-                .map(|spot| &spot.path)
-                .collect();
-            let had_places = !finding.places.is_empty();
-            finding.places.retain(|spot| !old.contains(&&spot.path));
-            let is_new = if had_places {
-                !finding.places.is_empty()
-            } else {
-                !known.contains(&finding)
-            };
-            is_new.then_some(finding)
-        })
-        .collect();
-    let (sure, maybe): (Vec<&Finding>, Vec<&Finding>) = fresh
+    let new = fresh(&known, found);
+    let (sure, maybe): (Vec<&Finding>, Vec<&Finding>) = new
         .iter()
         .partition(|finding| finding.weight() != Weight::Maybe);
     reply.list("This looks wrong now:", sure.iter().take(TOLD));

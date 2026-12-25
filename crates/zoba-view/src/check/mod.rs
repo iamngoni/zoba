@@ -34,6 +34,7 @@ use zoba_file::{Color, Id};
 
 use crate::{Laid, View, shot::CANVAS};
 
+pub(crate) use contrast::faded;
 pub use problem::{Edge, Line, Problem, Spot, Weight};
 
 /// Something that looks wrong, and where.

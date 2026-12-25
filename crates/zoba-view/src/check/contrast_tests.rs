@@ -10,9 +10,14 @@
 
 use proptest::prelude::*;
 use serde_json::{Value as Json, json};
+use zoba_doc::testing::design_with;
+use zoba_file::{Asset, JsonMap};
 
 use super::*;
-use crate::testing::wrong;
+use crate::{
+    Views,
+    testing::{studio, wrong},
+};
 
 fn on(fill: &Json, words: &Json) -> Vec<String> {
     let mut text = json!({"id": "aaaaaaa2", "type": "text", "name": "Label", "x": 10, "y": 10,
@@ -107,6 +112,62 @@ fn a_gradient_is_only_too_light_in_places() {
     );
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(found[0].contains("in places"), "{found:?}");
+}
+
+/// White words on a card, with a picture beside them and maybe under them.
+fn over(picture: &Asset, keys: &Json) -> Vec<String> {
+    let paint = json!({"paint": "image", "asset": picture.id.as_str(), "fit": "stretch"});
+    let mut shot = json!({"id": "aaaaaaa2", "type": "rect", "y": 60, "w": 300, "h": 60});
+    let own = shot.as_object_mut().unwrap();
+    own.extend(keys.as_object().unwrap().clone());
+    if let Some(stroke) = own.get_mut("stroke") {
+        stroke["paint"] = paint;
+    } else {
+        own.insert("fill".to_owned(), paint);
+    }
+    let words = |id: &str, y: f64, ink: &str| json!({"id": id, "type": "text", "name": id, "x": 10, "y": y, "text": "Due", "fill": ink});
+    let doc = design_with(
+        std::slice::from_ref(picture),
+        &[json!({
+            "id": "aaaaaaa1", "type": "frame", "w": 300, "h": 120, "fill": "#F2F2F2",
+            "children": [shot, words("above001", 10.0, "#EEEEEE"), words("over0001", 80.0, "#FFFFFF")],
+        })],
+    );
+    let view = Views::new(&studio()).of(&doc);
+    let tops = view
+        .doc()
+        .children(&zoba_doc::testing::path(zoba_doc::testing::PAGE));
+    let found = view.check(tops, &Look::default());
+    found.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn words_over_a_picture_that_is_still_to_come_arent_judged() {
+    let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='30' height='20'>\
+               <path fill='#EFEFEF' d='M0 0h30v20H0z'/></svg>";
+    let there = Asset::from_picture("bread.svg", svg.as_bytes().to_vec()).unwrap();
+    let wish = JsonMap::from_iter([(Asset::WISH.to_owned(), json!({"photo": "bread"}))]);
+    let to_come = Asset {
+        extra: Some(wish.into()),
+        ..there.clone()
+    };
+    let is_about = |found: &[String], name: &str| found.iter().any(|own| own.contains(name));
+    let known = over(&there, &json!({}));
+    assert!(
+        is_about(&known, "over0001") && is_about(&known, "above001"),
+        "{known:?}"
+    );
+    // What isn't over it is judged as ever.
+    let unknown = over(&to_come, &json!({}));
+    assert!(!is_about(&unknown, "over0001"), "{unknown:?}");
+    assert!(is_about(&unknown, "above001"), "{unknown:?}");
+    // It may be under something that hides it, or nearly.
+    let faint = over(&to_come, &json!({"opacity": 0.01}));
+    assert!(is_about(&faint, "over0001"), "{faint:?}");
+    let thick = json!({"stroke": {"width": 60, "align": "inside"}});
+    let border = over(&to_come, &thick);
+    assert!(!is_about(&border, "over0001"), "{border:?}");
+    assert!(is_about(&over(&there, &thick), "over0001"));
 }
 
 #[test]

@@ -31,7 +31,7 @@ use std::{
 };
 
 use zoba_engine::{Author, Design};
-use zoba_file::AssetId;
+use zoba_file::{AssetId, Color};
 use zoba_image::{Net, Reach, Ways, Web};
 
 use self::{
@@ -39,7 +39,7 @@ use self::{
     make::Made,
 };
 pub(crate) use land::{capital, lost};
-pub use wish::{Kind, Source, Tint, Wish, credit, wished};
+pub use wish::{Kind, Source, Tint, Wish, credit};
 pub(crate) use wish::{Place, is_address, is_wish, lift, stand_ins};
 
 use crate::{Desk, connect, desk::lock};
@@ -100,6 +100,8 @@ pub struct Order {
     /// The pictures that stand in for it, and how large each is shown. Icons
     /// have one each, and everything else has one.
     pub stand_ins: Vec<(AssetId, Option<(f64, f64)>)>,
+    /// The colours it will be seen on, as far as anybody can tell.
+    pub on: Vec<Color>,
     /// Whether it is wanted although no layer shows it yet.
     pub is_loose: bool,
 }

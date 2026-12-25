@@ -105,6 +105,38 @@ fn a_picture_that_a_layer_got_by_a_text_is_an_svg_there() {
 }
 
 #[test]
+fn whoever_wrote_over_a_picture_hears_when_that_cant_be_read() {
+    let photo = |color: &str| {
+        let photo = zoba_image::Photo {
+            title: "Bread",
+            size: (3_000, 2_000),
+            licence: "CC0",
+            file: drawn((300, 200), color, &[]),
+        };
+        let web = zoba_image::Shelf::default().photos(&[photo]);
+        let (office, design, agent) = crate::testing::workshop(&[screen()], web, &[]);
+        let said = agent.run(
+            "insert('Home', {type: 'frame', name: 'Opening', place: 'free', x: 0, y: 300, w: 300,
+                 h: 200, fill: {photo: 'bread'}, children: [
+                 {type: 'text', name: 'Words', text: 'Fresh every morning', size: 20, fill: '#FFFFFF'}]})",
+        );
+        // A stand-in is grey, and that says nothing about the picture.
+        assert!(!said.contains("a contrast of"), "{said}");
+        office.land(&design);
+        said + &agent.told("read", json!({"file": HOME}))
+    };
+    let light = photo("#F4E9D8");
+    assert!(
+        light.contains("- Hard to read now that it is there: \"Words\" (`"),
+        "{light}"
+    );
+    assert!(light.contains("on #F4E9D8, a contrast of 1."), "{light}");
+    let dark = photo("#241A12");
+    assert!(dark.contains("The photo for “bread” is `"), "{dark}");
+    assert!(!dark.contains("Hard to read"), "{dark}");
+}
+
+#[test]
 fn what_nobody_wants_isnt_put_in() {
     let (_office, design, _) = office(&[screen()]);
     let wish = wish(&[]);
@@ -115,6 +147,7 @@ fn what_nobody_wants_isnt_put_in() {
         part_of: None,
         wish,
         stand_ins: vec![(id, None)],
+        on: Vec::new(),
         is_loose: false,
     };
     assert!(!is_wanted(&order));

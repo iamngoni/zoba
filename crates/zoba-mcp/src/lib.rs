@@ -43,7 +43,7 @@ pub use agent::Agent;
 pub use bring::{Brought, CantBring};
 pub use desk::{Desk, Surroundings};
 pub use door::Door;
-pub use easel::{Easel, Kind, Order, Source, Supplies, Tint, Wish, credit, wished};
+pub use easel::{Easel, Kind, Order, Source, Supplies, Tint, Wish, credit};
 pub use relay::{Relay, Unheard, project};
 pub use reply::{Part, Reply};
 pub use server::serve_agent;

@@ -57,7 +57,7 @@ fn wish_of(design: &Design, name: &str) -> Json {
         .assets()
         .find(|own| doc.filled_with(&own.id).contains(&path));
     shown
-        .and_then(|own| wished(own).cloned())
+        .and_then(|own| own.wish().cloned())
         .unwrap_or_default()
 }
 
@@ -422,6 +422,31 @@ fn it_says_what_it_cant_do() {
         let why = agent.fail(code);
         assert!(why.contains(words), "{code}: {why}");
     }
+}
+
+#[test]
+fn whoever_draws_knows_what_it_will_be_seen_on() {
+    let (office, design, agent) = shop();
+    agent.run(
+        "setVariables({paper: '#F6EFE3'});
+         insert('Home', {type: 'frame', name: 'Shop', w: 300, h: 300, fill: '$paper', children: [
+             {drawing: 'a shop', w: 200, h: 200},
+             {type: 'frame', name: 'Round', y: 220, w: 50, h: 50, radius: 25, fill: '#C8562F', children: [
+                 {type: 'rect', name: 'Sign', w: 24, h: 24, x: 13, y: 13}]},
+             {type: 'rect', name: 'Free', w: 24, h: 24, x: 250, y: 250}]});",
+    );
+    // One after the other, because both are written down in the same place.
+    office.land(&design);
+    agent.run("image(['Sign', 'Free'], {icons: ['a loaf', 'a mill']})");
+    office.land(&design);
+    let asked = office.asked();
+    let on = |what: &str| {
+        let own = asked.iter().find(|own| own.contains(what)).unwrap();
+        let (_, on) = own.split_once("Later it is cut out and put on ").unwrap();
+        on.split_once(", so").unwrap().0.to_owned()
+    };
+    assert_eq!(on("a shop"), "#F6EFE3");
+    assert_eq!(on("a loaf"), "#C8562F and on #F6EFE3");
 }
 
 #[test]

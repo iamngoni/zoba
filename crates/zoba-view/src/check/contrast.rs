@@ -14,7 +14,7 @@
 use std::sync::Arc;
 
 use skia_safe::{AlphaType, ColorSpace, ColorType, Image, ImageInfo, image::CachingHint};
-use zoba_doc::{FillKind, Node, Rect, Shape};
+use zoba_doc::{Fill, FillKind, Node, Rect, Shape};
 use zoba_draw::{Artist, Look, Shot};
 use zoba_file::Color;
 
@@ -44,6 +44,10 @@ const PLACES: u8 = 8;
 
 /// The most pixels the longest side of the picture has.
 const MOST: f64 = 4_096.0;
+
+/// How far a place may change with a picture that isn't there yet, and still
+/// be known.
+const SLIGHT: u8 = 6;
 
 pub(super) fn look(
     laid: &Laid,
@@ -136,8 +140,11 @@ fn judge(sight: &Sight<'_>, ground: &Ground) -> Option<Problem> {
         if sight.over.iter().any(|(over, _)| over.overlaps(&place)) {
             continue;
         }
+        // Over a picture that is still to come, nobody can tell.
+        let Some(behind) = ground.at(&place) else {
+            continue;
+        };
         seen += 1;
-        let behind = ground.at(&place);
         // Of a gradient, the colour that stands out most.
         let best = inks
             .iter()
@@ -174,7 +181,7 @@ fn part(line: &Rect, place: u8) -> Rect {
     clippy::cast_sign_loss,
     reason = "between 0 and 255"
 )]
-pub(super) fn faded(color: Color, solid: f32) -> Color {
+pub(crate) fn faded(color: Color, solid: f32) -> Color {
     color.with_alpha((f32::from(color.a) * solid.clamp(0.0, 1.0)).round() as u8)
 }
 
@@ -196,6 +203,9 @@ fn better(ink: Color, ground: Color, needs: f64) -> Color {
 /// What is behind the words of a screen.
 struct Ground {
     pixels: Vec<u8>,
+    /// The same with other colours in the place of pictures that only stand in
+    /// for others, when there are such.
+    other: Option<Vec<u8>>,
     /// How many pixels a row has, and how many rows there are.
     size: (usize, usize),
     area: Rect,
@@ -219,29 +229,50 @@ impl Ground {
         };
         let mut node = laid.node.clone();
         silence(&mut node);
-        let image = artist
-            .image(&shot, &mut |artist, canvas| {
-                artist.draw(canvas, &node, look);
-            })
-            .ok()?;
-        let (pixels, size) = read(&image)?;
+        let mut draw = |node: &Node| {
+            let image = artist.image(&shot, &mut |artist, canvas| {
+                artist.draw(canvas, node, look);
+            });
+            read(&image.ok()?)
+        };
+        let mut other = None;
+        if stand_ins(&mut node, Color::WHITE) {
+            other = Some(draw(&node)?.0);
+            // They aren't stand-ins any more.
+            node = laid.node.clone();
+            silence(&mut node);
+            stand_ins(&mut node, Color::BLACK);
+        }
+        let (pixels, size) = draw(&node)?;
         Some(Self {
             pixels,
+            other,
             size,
             area,
             scale,
         })
     }
 
-    /// The colour a part of the page has, on average.
-    fn at(&self, part: &Rect) -> Color {
+    /// The colour a part of the page has, on average. `None` when that depends
+    /// on a picture that isn't there yet.
+    fn at(&self, part: &Rect) -> Option<Color> {
+        let color = self.mean(&self.pixels, part);
+        let other = self.other.as_ref().map(|own| self.mean(own, part));
+        let is_known = other.is_none_or(|other| {
+            let parts = [(color.r, other.r), (color.g, other.g), (color.b, other.b)];
+            parts.iter().all(|(one, two)| one.abs_diff(*two) <= SLIGHT)
+        });
+        is_known.then_some(color)
+    }
+
+    fn mean(&self, pixels: &[u8], part: &Rect) -> Color {
         #[expect(
             clippy::cast_possible_truncation,
             clippy::cast_precision_loss,
             clippy::cast_sign_loss,
             reason = "clamped to the picture first, which is never that big"
         )]
-        let pixels = |start: f64, long: f64, size: usize| {
+        let span = |start: f64, long: f64, size: usize| {
             let most = size as f64 - 1.0;
             let first = (start * self.scale).clamp(0.0, most) as usize;
             // The one it ends in, which isn't the one after it when it ends
@@ -249,14 +280,14 @@ impl Ground {
             let last = ((start + long) * self.scale).ceil() - 1.0;
             first..=(last.clamp(0.0, most) as usize).max(first)
         };
-        let across = pixels(part.x - self.area.x, part.w, self.size.0);
-        let down = pixels(part.y - self.area.y, part.h, self.size.1);
+        let across = span(part.x - self.area.x, part.w, self.size.0);
+        let down = span(part.y - self.area.y, part.h, self.size.1);
         let mut sums = [0_u64; 3];
         let mut count = 0;
         for y in down {
             for x in across.clone() {
                 let at = (y * self.size.0 + x) * 4;
-                for (sum, value) in sums.iter_mut().zip(&self.pixels[at..at + 3]) {
+                for (sum, value) in sums.iter_mut().zip(&pixels[at..at + 3]) {
                     *sum += u64::from(*value);
                 }
                 count += 1;
@@ -275,6 +306,34 @@ fn silence(node: &mut Node) {
         }
     }
     node.children.iter_mut().for_each(silence);
+}
+
+/// Paints one colour wherever a picture only stands in for another. Whether
+/// there are any.
+fn stand_ins(node: &mut Node, color: Color) -> bool {
+    let is_to_come =
+        |fill: &Fill| matches!(&fill.kind, FillKind::Image { asset, .. } if asset.wish().is_some());
+    let plain = |fills: &mut [Fill]| {
+        for fill in fills.iter_mut().filter(|fill| is_to_come(fill)) {
+            fill.kind = FillKind::Solid(color);
+        }
+    };
+    let mut are_any = false;
+    if node.fills.iter().any(is_to_come) {
+        are_any = true;
+        plain(Arc::make_mut(&mut node.fills));
+    }
+    let mut painted = node.borders.iter().flat_map(|border| &border.fills);
+    if painted.any(is_to_come) {
+        are_any = true;
+        for border in Arc::make_mut(&mut node.borders) {
+            plain(&mut border.fills);
+        }
+    }
+    for child in &mut node.children {
+        are_any |= stand_ins(child, color);
+    }
+    are_any
 }
 
 fn read(image: &Image) -> Option<(Vec<u8>, (usize, usize))> {

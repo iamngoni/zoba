@@ -12,7 +12,7 @@ use serde_json::{Value as Json, json};
 use zoba_doc::Document;
 use zoba_engine::Design;
 use zoba_file::{Name, Path};
-use zoba_view::{Finding, Weight};
+use zoba_view::{Finding, Problem, Weight};
 
 use super::{Run, Tool, count, layers, tops};
 use crate::{
@@ -27,6 +27,10 @@ const MOST: usize = 40;
 
 /// The most mistakes that are listed for each other theme.
 const MOST_IN_THEME: usize = 15;
+
+/// The most things that nothing uses and that get a line each. A look brings
+/// more variables than a design needs at first.
+const APART: usize = 3;
 
 /// The most other themes that are looked at.
 const THEMES: usize = 4;
@@ -94,8 +98,14 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
     let theme = args.take_whole(&["theme"]);
     let view = camera.settled(&layers, None)?;
     let mut found = look_in(theme.as_ref())?;
+    let mut unused = Vec::new();
     if is_all {
-        found.extend(view.leftovers());
+        let left = view.leftovers();
+        if left.len() > APART {
+            unused = together(&left);
+        } else {
+            found.extend(left);
+        }
     }
     let mut elsewhere = Vec::new();
     if theme.is_none() {
@@ -121,7 +131,7 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
     );
     let coming = easel.under_way(design).into_iter();
     reply.list("Still on their way:", coming.map(|(_, title)| title));
-    let is_fine = found.is_empty() && lost.is_empty();
+    let is_fine = found.is_empty() && lost.is_empty() && unused.is_empty();
     if is_fine && elsewhere.iter().all(|(_, own)| own.is_empty()) {
         let themes: Vec<_> = elsewhere.iter().map(|(name, _)| name.as_str()).collect();
         let themes = if themes.is_empty() {
@@ -140,10 +150,11 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
         (Weight::Likely, "Probably wrong"),
         (Weight::Maybe, "Maybe"),
     ] {
-        let own: Vec<_> = found
-            .iter()
-            .filter(|finding| finding.weight() == weight)
-            .collect();
+        let own = found.iter().filter(|finding| finding.weight() == weight);
+        let mut own: Vec<String> = own.map(ToString::to_string).collect();
+        if weight == Weight::Maybe {
+            own.splice(0..0, std::mem::take(&mut unused));
+        }
         if own.is_empty() {
             continue;
         }
@@ -171,6 +182,33 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
         }
     }
     Ok(reply)
+}
+
+/// What nothing uses, all variables on one line and all pictures on another.
+fn together(left: &[Finding]) -> Vec<String> {
+    let mut lines = Vec::new();
+    let vars = left.iter().filter_map(|own| match &own.problem {
+        Problem::UnusedVariable(name) => Some(format!("`${name}`")),
+        _ => None,
+    });
+    let assets = left.iter().filter_map(|own| match &own.problem {
+        Problem::UnusedAsset(id) => Some(format!("`{id}`")),
+        _ => None,
+    });
+    let vars: Vec<String> = vars.collect();
+    let assets: Vec<String> = assets.collect();
+    for (what, all) in [("follows", vars), ("shows", assets)] {
+        match &all[..] {
+            [] => {}
+            [one] => lines.push(format!("nothing {what} {one}")),
+            all => lines.push(format!(
+                "nothing {what} these {}: {}",
+                all.len(),
+                all.join(", ")
+            )),
+        }
+    }
+    lines
 }
 
 /// The themes a design has besides the usual one, each with its name for

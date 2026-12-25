@@ -13,21 +13,27 @@ use std::{fmt::Write as _, thread, time::Duration};
 use serde_json::{Value as Json, json};
 use zoba_doc::{Document, Draft};
 use zoba_engine::{Design, Done, Moment, NotMade};
-use zoba_file::{Asset, AssetId, Color, JsonMap, Path};
+use zoba_file::{Asset, AssetId, Color, Id, JsonMap, Path};
 use zoba_image::{Drawing, Traced};
-use zoba_view::View;
+use zoba_view::{Finding, Problem, View};
 
 use super::{
     Easel, Order,
     make::{Made, Shapes},
-    wish::{Wish, credit, wished},
+    wish::{Wish, credit},
 };
-use crate::{Desk, args::Answer};
+use crate::{Desk, args::Answer, tools::fresh};
 
 /// How often to try while others keep changing the same layers, and how long
 /// to wait in between.
 const TRIES: usize = 20;
 const PAUSE: Duration = Duration::from_millis(250);
+
+/// How long fonts may take before words over a picture are judged.
+const PATIENCE: Duration = Duration::from_secs(8);
+
+/// How many places are named that can't be read over a picture.
+const TOLD: usize = 3;
 
 /// What a layer keeps when shapes take its place. The rest is about how it was
 /// painted, or about what was in it.
@@ -121,15 +127,59 @@ fn change(
 /// Puts what was made into the design. Gives what there is to say about it,
 /// which is nothing when nobody wants it at the moment.
 pub(super) fn land(easel: &Easel, desk: &Desk, order: &Order, made: &Made) -> Answer<Vec<String>> {
+    let mut before = None;
     let landed = match made {
-        Made::Picture { asset, about } => hang(easel, order, asset, about.as_deref()),
-        Made::Shapes(all) => draw(easel, desk, order, all),
+        Made::Picture { asset, about } => hang(easel, order, asset, about.as_deref(), &mut before),
+        Made::Shapes(all) => draw(easel, desk, order, all, &mut before),
     };
     match landed {
-        Ok(lines) => Ok(lines),
+        Ok(Landed {
+            mut lines,
+            doc,
+            places,
+        }) => {
+            if let Some(before) = before {
+                lines.extend(lost_words(desk, order, (&before, &doc), &places));
+            }
+            Ok(lines)
+        }
         Err(Not::Wanted) => Ok(Vec::new()),
         Err(Not::Possible(why)) => Err(why),
     }
+}
+
+/// What there is to say about something once it is in the design, and where it
+/// is there.
+struct Landed {
+    lines: Vec<String>,
+    doc: Document,
+    places: Vec<Path>,
+}
+
+/// Words that can't be read any more, now that a picture is behind them.
+/// Whoever wrote them couldn't know what it would look like.
+fn lost_words(
+    desk: &Desk,
+    order: &Order,
+    (before, after): (&Document, &Document),
+    places: &[Path],
+) -> Vec<String> {
+    let mut tops: Vec<Id> = Vec::new();
+    for top in places.iter().filter_map(|path| after.top_of(path.first())) {
+        if !tops.contains(&top) {
+            tops.push(top);
+        }
+    }
+    let around = desk.surroundings(&order.design);
+    let look = around.look();
+    let views = desk.views(&order.design);
+    let known = views.branch().of(before).check(&tops, &look);
+    let found = views.settled(after, &tops, PATIENCE).check(&tops, &look);
+    let is_about_words = |own: &Finding| matches!(own.problem, Problem::Contrast { .. });
+    let new = fresh(&known, found).into_iter().filter(is_about_words);
+    new.take(TOLD)
+        .map(|own| format!("Hard to read now that it is there: {own}"))
+        .collect()
 }
 
 /// Puts a picture in.
@@ -138,12 +188,14 @@ fn hang(
     order: &Order,
     asset: &Asset,
     about: Option<&str>,
-) -> Result<Vec<String>, Not> {
+    before: &mut Option<Document>,
+) -> Result<Landed, Not> {
     let Some((stand_in, _)) = order.stand_ins.first() else {
         return Err(Not::Wanted);
     };
     let mut new = None;
     let done = change(order, |now| {
+        *before = Some(now.doc.clone());
         let mut draft = Draft::new(&now.doc);
         let swapped = draft.swap_asset(stand_in, asset.clone());
         let (id, _) = swapped.map_err(|error| error.what)?;
@@ -160,7 +212,11 @@ fn hang(
     if let Some(about) = about {
         let _ = write!(line, ". It is {about}");
     }
-    Ok(vec![line])
+    Ok(Landed {
+        lines: vec![line],
+        doc: done.now.doc,
+        places,
+    })
 }
 
 /// Puts shapes in the place of the layers that show their stand-ins.
@@ -169,12 +225,14 @@ fn draw(
     desk: &Desk,
     order: &Order,
     all: &[Option<Shapes>],
-) -> Result<Vec<String>, Not> {
+    before: &mut Option<Document>,
+) -> Result<Landed, Not> {
     let views = desk.views(&order.design);
     let studio = desk.studio();
     let mut places: Vec<Vec<Path>> = Vec::new();
     let mut landed = Vec::new();
     let done = change(order, |now| {
+        *before = Some(now.doc.clone());
         let mut draft = Draft::new(&now.doc);
         let view = views.of(&now.doc);
         places.clear();
@@ -223,7 +281,11 @@ fn draw(
         let id = id.map_or_default(|(_, id)| format!(" as `{id}`"));
         format!("{} is there{id}{}", capital(&title), within(doc, places))
     });
-    Ok(lines.collect())
+    Ok(Landed {
+        lines: lines.collect(),
+        doc: doc.clone(),
+        places: places.concat(),
+    })
 }
 
 /// Puts back what was there before somebody wanted it changed. Whatever else
@@ -401,7 +463,7 @@ pub(crate) fn lost(design: &Design, easel: &Easel) -> Vec<Lost> {
     let assets = doc.assets().filter(|asset| used.contains(&asset.id));
     let lost = assets.filter_map(|asset| {
         let is_coming = coming.iter().any(|(id, _)| *id == asset.id);
-        let wish = wished(asset).filter(|_| !is_coming)?;
+        let wish = asset.wish().filter(|_| !is_coming)?;
         let places = doc.filled_with(&asset.id);
         let words = format!("{wish}{}", within(&doc, &places));
         Some(Lost { places, words })

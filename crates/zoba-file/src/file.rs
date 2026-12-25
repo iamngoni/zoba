@@ -103,11 +103,15 @@ pub struct Asset {
     pub size: Option<(u32, u32)>,
     /// What it is made of.
     pub data: AssetData,
-    /// Keys this version doesn't know, and credits for stock pictures.
+    /// Keys this version doesn't know, credits for stock pictures, and what a
+    /// picture stands in for.
     pub extra: Option<Arc<JsonMap>>,
 }
 
 impl Asset {
+    /// The key under which a picture keeps what it only stands in for.
+    pub const WISH: &str = "wish";
+
     /// A script, shader or SVG.
     #[must_use]
     pub fn text(name: &str, mime: &str, content: &str) -> Self {
@@ -176,6 +180,13 @@ impl Asset {
             (w, h)
         };
         Ok(Self::picture(name, mime, size, content))
+    }
+
+    /// What is to take its place once that is found or made. `None` for a
+    /// picture that is there for itself.
+    #[must_use]
+    pub fn wish(&self) -> Option<&Json> {
+        self.extra.as_ref()?.get(Self::WISH)
     }
 
     /// The same asset, with an ID that no different one among `known` has.

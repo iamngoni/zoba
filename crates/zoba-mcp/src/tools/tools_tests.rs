@@ -635,6 +635,30 @@ fn a_check_finds_what_is_wrong() {
 }
 
 #[test]
+fn what_nothing_uses_is_told_in_one_line() {
+    let (_office, _, agent) = office(&[screen()]);
+    let check = || agent.told("check", json!({"file": HOME}));
+    agent.run("setVariables({one: 1, two: 2, three: 3})");
+    let said = check();
+    assert!(
+        said.contains("Maybe (3):\n- nothing follows the variable `$one`\n"),
+        "{said}"
+    );
+    agent.run("setVariables({four: 4})");
+    let said = check();
+    assert!(
+        said.contains("Maybe (1):\n- nothing follows these 4: `$one`, `$two`, `$three`, `$four`"),
+        "{said}"
+    );
+    agent.run("writeAsset('dots.js', 'zoba')");
+    let said = check();
+    assert!(
+        said.contains("Maybe (2):") && said.contains("\n- nothing shows `dots-"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_check_looks_at_every_theme() {
     let (_office, _, agent) = office(&[]);
     agent.run(

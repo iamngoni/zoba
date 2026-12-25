@@ -21,9 +21,6 @@ use zoba_image::Painter;
 
 use crate::args::{Answer, Args, short};
 
-/// The key under which a stand-in keeps its wish.
-const KEPT: &str = "wish";
-
 /// How large a stand-in is when nobody says how large the picture will be.
 const USUAL: (f64, f64) = (1_200.0, 800.0);
 
@@ -434,20 +431,13 @@ impl Wish {
         // No two are the same, also when they are for the same thing.
         let id = format!("wait-{}-{mark}", slug.name());
         made.id = id.parse().unwrap_or(made.id);
-        let mut wish = JsonMap::from_iter([(KEPT.to_owned(), self.json())]);
+        let mut wish = JsonMap::from_iter([(Asset::WISH.to_owned(), self.json())]);
         if matches!(self.kind, Kind::Icons { .. }) {
             wish.insert("which".to_owned(), json!(it + 1));
         }
         made.extra = Some(wish.into());
         made
     }
-}
-
-/// The wish that a picture stands in for. `None` when it is a picture of its
-/// own.
-#[must_use]
-pub fn wished(asset: &Asset) -> Option<&Json> {
-    asset.extra.as_ref()?.get(KEPT)
 }
 
 /// Who made a picture that somebody found, as people write that, and whether
@@ -470,7 +460,7 @@ pub(crate) fn stand_ins(node: &Node) -> Vec<AssetId> {
         let borders = own.borders.iter().flat_map(|border| border.fills.iter());
         for fill in own.fills.iter().chain(borders) {
             if let FillKind::Image { asset, .. } = &fill.kind
-                && wished(asset).is_some()
+                && asset.wish().is_some()
                 && !found.contains(&asset.id)
             {
                 found.push(asset.id.clone());

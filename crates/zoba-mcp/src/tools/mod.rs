@@ -28,6 +28,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use zoba_doc::{Document, Draft};
 use zoba_engine::Design;
 use zoba_file::{Id, Path};
+use zoba_view::Finding;
 
 use crate::{
     Agent, Reply,
@@ -109,6 +110,28 @@ fn layers(doc: &Document, args: &mut Args) -> Answer<Vec<Path>> {
     let draft = Draft::new(doc);
     let found = wanted.iter().map(|wanted| draft.find(wanted));
     found.collect::<Result<_, _>>().map_err(|error| error.what)
+}
+
+/// What of all that looks wrong didn't look wrong before.
+pub(crate) fn fresh(known: &[Finding], found: Vec<Finding>) -> Vec<Finding> {
+    let new = found.into_iter().filter_map(|mut finding| {
+        let same = known
+            .iter()
+            .filter(|known| known.problem == finding.problem);
+        let old: Vec<&Path> = same
+            .flat_map(|known| &known.places)
+            .map(|spot| &spot.path)
+            .collect();
+        let had_places = !finding.places.is_empty();
+        finding.places.retain(|spot| !old.contains(&&spot.path));
+        let is_new = if had_places {
+            !finding.places.is_empty()
+        } else {
+            !known.contains(&finding)
+        };
+        is_new.then_some(finding)
+    });
+    new.collect()
 }
 
 /// The page the user sees, or the first.

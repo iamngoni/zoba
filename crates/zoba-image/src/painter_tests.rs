@@ -259,6 +259,7 @@ fn icons_stand_in_rows() {
         show: vec!["a loaf".to_owned(), "a mill ".to_owned()],
         style: "round and friendly".to_owned(),
         colors: vec!["#C8562F".to_owned(), "#FFFFFF".to_owned()],
+        on: vec!["#F6EFE3".to_owned(), "#17231F".to_owned()],
         after: None,
     };
     let own = |painter| task.words(painter, None, None);
@@ -269,6 +270,7 @@ fn icons_stand_in_rows() {
     );
     assert!(words.contains("Only these colours: #C8562F, #FFFFFF."));
     assert!(words.contains("on a fully transparent background"));
+    assert!(words.contains("put on #F6EFE3 and on #17231F, so everything that has to be made out"));
     // White is one of its colours, so it can't be behind them.
     assert!(own(Painter::Antigravity).contains("a plain, even background in #FF3BD4"));
 }
@@ -281,7 +283,7 @@ proptest! {
         for painter in Painter::ALL {
             for task in [
                 Task::Picture { shows: shows.clone(), is_clear: true },
-                Task::Drawing { shows: shows.clone(), colors: Vec::new() },
+                Task::Drawing { shows: shows.clone(), colors: Vec::new(), on: Vec::new() },
                 Task::Change { picture: Vec::new(), how: shows.clone() },
                 Task::Background { picture: Vec::new(), shows: shows.clone() },
             ] {

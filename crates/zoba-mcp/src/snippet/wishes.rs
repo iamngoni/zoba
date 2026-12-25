@@ -14,7 +14,9 @@
 
 use serde_json::{Value as Json, json};
 use zoba_doc::{At, Rect, VarTable};
-use zoba_file::{Asset, AssetId, Bind, JsonMap, Key, Kind as LayerKind, Path, Theme, Value, alias};
+use zoba_file::{
+    Asset, AssetId, Bind, Color, JsonMap, Key, Kind as LayerKind, Path, Theme, Value, alias,
+};
 
 use super::{
     host::{Given, Hands, nothing_left, read_picture, said},
@@ -22,7 +24,7 @@ use super::{
 };
 use crate::{
     args::{Answer, Args},
-    easel::{Kind, Place, Source, Tint, Wish, capital, is_address, is_wish, lift, wished},
+    easel::{Kind, Place, Source, Tint, Wish, capital, is_address, is_wish, lift},
 };
 
 /// The variables a drawing gets its colours from, when the design has them.
@@ -48,6 +50,8 @@ pub(super) struct Wished {
 pub(crate) struct Errand {
     pub wish: Wish,
     pub stand_ins: Vec<(AssetId, Option<(f64, f64)>)>,
+    /// The colours that shapes will be seen on.
+    pub on: Vec<Color>,
     pub is_loose: bool,
 }
 
@@ -87,7 +91,7 @@ impl Place for Here<'_, '_> {
                 );
             }
         };
-        if wished(&asset).is_some() {
+        if asset.wish().is_some() {
             return Err(format!(
                 "`{}` isn't there yet, so nothing can be done with it. Wait until it has landed, or \
                  say both at once, as in {{photo: \"a mug\", cut: true}}",
@@ -490,8 +494,23 @@ impl Hands<'_> {
                 .max_by(|one, other| (one.w * one.h).total_cmp(&(other.w * other.h)));
             largest.map(|own| (own.w, own.h))
         };
+        let grounds = |stand_ins: &[AssetId]| {
+            let mut all: Vec<Color> = Vec::new();
+            for id in stand_ins {
+                for path in doc.filled_with(id) {
+                    let color = view.ground(&path, id);
+                    all.extend(color.filter(|color| !all.contains(color)));
+                }
+            }
+            all
+        };
         let errands = wishes.into_iter().filter_map(|own| {
             let is_used = own.stand_ins.iter().any(|id| used.contains(id));
+            // Only who draws something new can mind what is behind it.
+            let on = match own.wish.kind {
+                Kind::Drawing(_) | Kind::Icons { .. } => grounds(&own.stand_ins),
+                _ => Vec::new(),
+            };
             let stand_ins = own.stand_ins.into_iter().map(|id| {
                 let size = size(&id);
                 (id, size)
@@ -500,6 +519,7 @@ impl Hands<'_> {
             (is_used || own.is_loose).then(|| Errand {
                 wish: own.wish,
                 stand_ins: stand_ins.collect(),
+                on,
                 is_loose: own.is_loose,
             })
         });

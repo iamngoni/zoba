@@ -103,6 +103,7 @@ impl Easel {
                 let task = Task::Drawing {
                     shows: shows.clone(),
                     colors: colors(order),
+                    on: on(order),
                 };
                 let drawn = drawn(&paint(&task)?, order).trimmed();
                 let drawn = drawn.ok_or("the picture that was painted is empty")?;
@@ -196,6 +197,7 @@ impl Easel {
                 show: sheet.to_vec(),
                 style: style.to_owned(),
                 colors: colors(order),
+                on: on(order),
                 after: first.clone(),
             };
             let (across, down) = grid(sheet.len());
@@ -400,6 +402,10 @@ fn tints(order: &Order) -> impl Iterator<Item = [u8; 4]> {
 fn colors(order: &Order) -> Vec<String> {
     let colors = order.wish.colors.iter();
     colors.map(|tint| tint.color.to_string()).collect()
+}
+
+fn on(order: &Order) -> Vec<String> {
+    order.on.iter().map(ToString::to_string).collect()
 }
 
 fn size(traced: &Traced) -> (f64, f64) {
