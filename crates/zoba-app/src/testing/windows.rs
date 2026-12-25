@@ -95,6 +95,7 @@ impl PlatformHeadlessRenderer for Shown {
 /// What draws windows that nobody sees. GPUI has nothing for that here.
 pub(crate) fn renderer() -> Result<Option<Box<dyn PlatformHeadlessRenderer>>> {
     let window = Hidden::new();
+    let own = gpui_windows::Win32::Foundation::HWND(window.0.0);
     // What Windows uses until somebody says otherwise.
     let fonts = FontRenderingParams {
         gamma_ratios: get_gamma_correction_ratios(1.8),
@@ -103,7 +104,7 @@ pub(crate) fn renderer() -> Result<Option<Box<dyn PlatformHeadlessRenderer>>> {
         is_bgr: false,
     };
     Ok(Some(Box::new(Shown {
-        renderer: D3D11Session::new(true)?.create_renderer(window.0, fonts)?,
+        renderer: D3D11Session::new(true)?.create_renderer(own, fonts)?,
         _window: window,
     })))
 }

@@ -255,12 +255,12 @@ impl Card {
         #[expect(clippy::cast_precision_loss, reason = "no screen has that many pixels")]
         let at = (spot.at.0 as f32, spot.at.1 as f32);
         board.draw(canvas, at, SamplingOptions::default(), Some(&paint));
-        self.skia.flush_surface_with_access(
+        let flushed = self.skia.flush_surface_with_access(
             &mut frame,
             BackendSurfaceAccess::Present,
             &FlushInfo::default(),
         );
-        let is_handed_in = self.skia.submit(None);
+        let is_handed_in = flushed.is_ok() && self.skia.submit(None);
         // Nobody may have the frame when its size changes.
         drop((frame, target, info));
         if !is_handed_in {

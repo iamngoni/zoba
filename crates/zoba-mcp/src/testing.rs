@@ -172,7 +172,7 @@ impl Office {
 
     /// What was said, with paths from this folder on and the same on every
     /// system.
-    pub fn plain(&self, folder: &Path, text: &str) -> String {
+    pub fn plain(folder: &Path, text: &str) -> String {
         let own = folder.display().to_string();
         let mut parts = text.split(&own);
         let mut said = parts.next().unwrap_or_default().to_owned();

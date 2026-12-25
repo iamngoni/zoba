@@ -96,7 +96,7 @@ fn export(office: &Office, more: Json) -> String {
     let mut args = json!({"file": HOME});
     args.as_object_mut().unwrap().extend(map(&more));
     let reply = office.agent("Claude").ask("export", args);
-    office.plain(&office.at(""), &reply.words())
+    Office::plain(&office.at(""), &reply.words())
 }
 
 fn pixels(office: &Office, name: &str) -> Pixels {

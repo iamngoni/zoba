@@ -263,7 +263,8 @@ impl Inside {
                 return;
             }
             let own = Arc::clone(self);
-            let begun = line.and_then(|(line, _)| {
+            let begun = line.and_then(|line| {
+                let line = line.0;
                 let thread = thread::Builder::new().name("agent".to_owned());
                 // Whoever goes away, or says something that makes no sense,
                 // is gone.
