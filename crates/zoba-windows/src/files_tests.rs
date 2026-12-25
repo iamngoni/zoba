@@ -1,8 +1,15 @@
+//
+//  Zoba
+//  files_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
 //! Tests for what Windows knows about files.
 
 use std::{
     fs::{self, OpenOptions},
-    os::windows::fs::OpenOptionsExt as _,
     process::Command,
     sync::mpsc,
 };
@@ -76,6 +83,7 @@ fn paths_are_written_as_people_do() {
         r"\\?\C:\LPT³.txt",
         r"\\?\C:\conin$",
         r"\\?\C:\..\one",
+        r"\\?\C:\.",
         r"\\?\C:\one/two",
     ] {
         same(own);
@@ -181,12 +189,13 @@ fn a_new_file_takes_over_what_the_old_one_had() {
     };
     fs::write(note(&old, "tag"), "red").unwrap();
     fs::write(note(&old, "Zone.Identifier"), "[ZoneTransfer]").unwrap();
-    // Nobody else may read it, whatever its folder says.
+    // Everybody may read it, and only one may write, whatever its folder says.
     let user = std::env::var("USERNAME").unwrap();
     let done = Command::new("icacls")
         .arg(&old)
         .args(["/inheritance:r", "/grant:r"])
         .arg(format!("{user}:F"))
+        .arg("*S-1-1-0:R")
         .output()
         .unwrap();
     assert!(done.status.success());
@@ -194,12 +203,8 @@ fn a_new_file_takes_over_what_the_old_one_had() {
     assert!(done.success());
     fs::write(&new, "new").unwrap();
     assert_ne!(rights(&new), rights(&old));
-    let mut how = OpenOptions::new();
-    // This is what it takes to change rights.
-    how.write(true)
-        .access_mode(0x4000_0000 | 0x0004_0000 | 0x0002_0000);
-    let file = how.open(&new).unwrap();
-    dress_as(&File::open(&old).unwrap(), &old, &file, &new).unwrap();
+    let file = OpenOptions::new().write(true).open(&new).unwrap();
+    dress_as(&File::open(&old).unwrap(), &file).unwrap();
     assert_eq!(rights(&new), rights(&old));
     assert_eq!(fs::read(&new).unwrap(), b"new");
     assert_eq!(fs::read(note(&new, "tag")).unwrap(), b"red");
@@ -223,8 +228,24 @@ fn a_file_with_nothing_special_stays_plain() {
     assert!(notes(&old).is_empty());
     assert!(notes(&own.path().join("none")).is_empty());
     let before = rights(&new);
-    // Without the right to change rights, that is said, and nothing breaks.
     let open = |path: &Path| File::open(path).unwrap();
-    assert!(dress_as(&open(&old), &old, &open(&new), &new).is_err());
+    dress_as(&open(&old), &open(&new)).unwrap();
     assert_eq!(rights(&new), before);
+}
+
+#[test]
+fn paths_are_understood_however_they_are_written() {
+    let own = |path: &str| typed(path).display().to_string();
+    for path in [
+        r"C:\Users\rudo\a.zob",
+        "C:/Users/rudo/a.zob",
+        "/C:/Users/rudo/a.zob",
+        "/C/Users/rudo/a.zob",
+    ] {
+        assert_eq!(own(path), r"C:\Users\rudo\a.zob");
+    }
+    assert_eq!(own("app/a.zob"), r"app\a.zob");
+    assert_eq!(own("../a.zob"), r"..\a.zob");
+    assert_eq!(own("/cd/a.zob"), r"\cd\a.zob");
+    assert_eq!(own("//pc/own/a.zob"), r"\\pc\own\a.zob");
 }

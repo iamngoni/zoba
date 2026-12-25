@@ -1,3 +1,11 @@
+//
+//  Zoba
+//  pipe_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
 //! Tests for the pipe agents come in through.
 
 use std::{
@@ -204,6 +212,9 @@ fn only_the_user_has_any_rights() {
         .output()
         .unwrap();
     let said = String::from_utf8_lossy(&said.stdout).trim().to_owned();
-    let rights = said.split("D:").nth(1).unwrap_or_default();
+    // It has short names for some, but the same for the owner and here.
+    let mine = said.strip_prefix("O:").and_then(|own| own.split_once("G:"));
+    let (mine, rest) = mine.unwrap();
+    let rights = rest.split("D:").nth(1).unwrap_or_default();
     assert_eq!(rights, format!("P(A;;FA;;;{mine})"), "{said}");
 }

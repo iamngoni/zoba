@@ -19,11 +19,13 @@ use std::{
 };
 
 use zoba_doc::{Delta, Document};
+use zoba_file::Id;
 
 use crate::{
     Moment, Note,
     log::{Entry, Mark, Marks, Writer, line, part_path},
     past::last_start,
+    rooms,
     shelf::Shelf,
 };
 
@@ -221,9 +223,24 @@ impl Recorder {
         self.writer.as_mut().and_then(Writer::unsettled)
     }
 
+    /// Gives its folder the name that goes with where the design's file is
+    /// now. When that can't be, it goes on in the one it has, and the next
+    /// time the design is opened, that is found by its ID.
+    pub fn follow(&mut self, id: Id, path: &Path) {
+        // Windows doesn't rename a folder while something in it is open.
+        let part = self.writer.take_if(|_| cfg!(windows)).map(Writer::pause);
+        if let Ok(folder) = rooms::rename(&self.folder, id, path) {
+            self.moved(&folder);
+        }
+        if let Some((name, at)) = part {
+            // Without it, the next line starts another.
+            self.writer = Writer::resume(&self.folder.join(name), at).ok();
+        }
+    }
+
     /// Goes on in another folder, after the one it was in was given another
     /// name.
-    pub fn moved(&mut self, folder: &Path) {
+    fn moved(&mut self, folder: &Path) {
         for base in &mut self.bases {
             if let Some(name) = base.path.file_name() {
                 base.path = folder.join(name);

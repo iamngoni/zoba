@@ -1,3 +1,11 @@
+//
+//  Zoba
+//  programs_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
 //! Tests for finding programs.
 
 use std::fs;
@@ -61,7 +69,8 @@ proptest! {
         let quoted = |own: &String| if own.contains(';') { format!("\"{own}\"") } else { own.clone() };
         let given = all.iter().map(quoted).collect::<Vec<_>>().join(";");
         let path = joined([OsString::from(given)].into_iter());
-        let back: Vec<_> = env::split_paths(&path).collect();
+        let back = env::split_paths(&path).filter(|own| !own.as_os_str().is_empty());
+        let back: Vec<_> = back.collect();
         let mut expected: Vec<String> = Vec::new();
         for own in all.iter().filter(|own| !own.is_empty()) {
             if !expected.iter().any(|other| other.eq_ignore_ascii_case(own)) {

@@ -30,6 +30,7 @@ mod trouble;
 mod who;
 
 pub use design::{Design, NotMade};
+pub use disk::{real, typed};
 pub use earlier::{Reverted, Version};
 pub use engine::{Engine, Listening, Session};
 pub use log::{Note, Turn};

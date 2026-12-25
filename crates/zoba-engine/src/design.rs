@@ -26,7 +26,7 @@ use crate::{
     Author, Clock, Done, Edit, Event, Known, Made, Moment, News, Notice, Selection, Stopped,
     Trouble, Undone, Worker,
     backup::Backups,
-    disk::{Disk, Look, settle},
+    disk::{Disk, Look, patiently, real, settle},
     engine::Shared,
     log::Mark,
     recorder::Base,
@@ -356,7 +356,7 @@ impl Design {
         let from = self.path();
         self.save()?;
         let mut disk = lock(&self.0.disk);
-        match std::fs::rename(&from, to) {
+        match patiently(|| std::fs::rename(&from, to)) {
             Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
                 std::fs::copy(&from, to).map_err(failed)?;
                 // It is in both places if the old one can't be removed.
@@ -364,7 +364,7 @@ impl Design {
             }
             done => done.map_err(failed)?,
         }
-        let to = std::fs::canonicalize(to).unwrap_or_else(|_| to.to_owned());
+        let to = real(to).unwrap_or_else(|_| to.to_owned());
         (*disk, _) = Disk::read(&to).map_err(failed)?;
         self.follow(&mut disk, to.clone());
         drop(disk);
@@ -455,11 +455,7 @@ impl Design {
         disk.follow(path.clone());
         let mut state = lock(&self.0.state);
         let recorder = &mut state.recorder;
-        // When its folder can't get another name, it goes on in that one.
-        // Next time the design is opened, it is found by its ID.
-        if let Ok(room) = rooms::rename(recorder.folder(), self.0.id, &path) {
-            recorder.moved(&room);
-        }
+        recorder.follow(self.0.id, &path);
         let room = recorder.folder().to_owned();
         let name = Arc::clone(state.now().doc.name());
         drop(state);
@@ -788,8 +784,8 @@ impl Design {
     }
 
     /// Whether this is the design at a path.
-    pub(crate) fn is_at(&self, path: &Path, meta: &std::fs::Metadata) -> bool {
-        *lock(&self.0.path) == *path || lock(&self.0.disk).is(meta)
+    pub(crate) fn is_at(&self, path: &Path) -> bool {
+        *lock(&self.0.path) == *path || lock(&self.0.disk).is(path)
     }
 }
 

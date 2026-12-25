@@ -22,7 +22,10 @@ use std::{
 use serde::{Deserialize, Serialize};
 use zoba_file::Id;
 
-use crate::shelf::{digest, write_whole};
+use crate::{
+    disk::patiently,
+    shelf::{digest, write_whole},
+};
 
 const KNOWN: &str = "design.json";
 
@@ -74,7 +77,7 @@ pub(crate) fn room(history: &Path, id: Id, path: &Path) -> PathBuf {
         .max_by_key(|(known, _)| known.opened);
     match moved {
         // When it can't get its new name now, it can the next time.
-        Some((_, room)) if fs::rename(&room, &own).is_err() => room,
+        Some((_, room)) if patiently(|| fs::rename(&room, &own)).is_err() => room,
         _ => own,
     }
 }
@@ -88,9 +91,10 @@ pub(crate) fn rename(room: &Path, id: Id, path: &Path) -> io::Result<PathBuf> {
     if own.exists() {
         // The history of a file that was here before, with the same ID.
         let aside = format!("before-{:08x}", fastrand::u32(..));
-        fs::rename(&own, own.with_added_extension(aside))?;
+        let aside = own.with_added_extension(aside);
+        patiently(|| fs::rename(&own, &aside))?;
     }
-    fs::rename(room, &own)?;
+    patiently(|| fs::rename(room, &own))?;
     Ok(own)
 }
 

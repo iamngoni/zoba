@@ -47,6 +47,7 @@ pub use paint::{
 };
 pub use real::Real;
 pub use refs::Refs;
+pub use size::way_up;
 pub use svg::whole_svg;
 pub use text::{Case, Run, TextAlign, TextValue, VAlign};
 pub use value::{

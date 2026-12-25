@@ -11,13 +11,16 @@
 
 use std::{
     io,
-    os::windows::{io::OwnedHandle, process::CommandExt as _},
+    os::windows::{
+        io::{AsRawHandle, OwnedHandle},
+        process::CommandExt as _,
+    },
     process::{Child, Command},
 };
 
 use windows::{
     Win32::{
-        Foundation::{ERROR_NO_MORE_FILES, HANDLE},
+        Foundation::{ERROR_NO_MORE_FILES, HANDLE, HANDLE_FLAG_INHERIT, SetHandleInformation},
         System::{
             Diagnostics::ToolHelp::{
                 CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First,
@@ -41,6 +44,21 @@ use crate::handle::{is, own, raw, wrong};
 /// Keeps a program for the command line from opening a window for it.
 pub fn quiet(command: &mut Command) -> &mut Command {
     command.creation_flags(CREATE_NO_WINDOW.0)
+}
+
+/// Lets the programs that are started from now on use something of ours, such
+/// as one end of a pipe. Gives the number that it has for them too. It is
+/// theirs until ours is closed, so that should be right after they start.
+///
+/// # Errors
+///
+/// Says why it can't be handed on.
+pub fn hand_on(own: &impl AsRawHandle) -> io::Result<usize> {
+    let own = raw(own);
+    // SAFETY: it is open.
+    unsafe { SetHandleInformation(own, HANDLE_FLAG_INHERIT.0, HANDLE_FLAG_INHERIT) }
+        .map_err(|error| wrong(&error))?;
+    Ok(own.0.addr())
 }
 
 /// A program and everything it starts. All of them end with this, also when

@@ -44,7 +44,10 @@ fn a_file_is_one_design_whatever_it_is_called() {
     let mac = Mac::new();
     let design = mac.create("bills.zob");
     let link = mac.at("link.zob");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(design.path(), &link).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(design.path(), &link).unwrap();
     fs::hard_link(design.path(), mac.at("other.zob")).unwrap();
     for name in ["bills.zob", "link.zob", "../designs/bills.zob", "other.zob"] {
         assert_eq!(mac.open(name), design, "{name}");

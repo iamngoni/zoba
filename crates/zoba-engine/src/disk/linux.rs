@@ -11,6 +11,7 @@
 use std::{
     ffi::OsStr,
     fs::{self, File, Metadata},
+    io,
     os::{fd::AsRawFd as _, linux::fs::MetadataExt as _, unix::ffi::OsStrExt as _},
     path::{Path, PathBuf},
     time::SystemTime,
@@ -26,7 +27,18 @@ use rustix::{
 
 use super::Stamp;
 
-pub(super) fn stamp(meta: &Metadata) -> Stamp {
+/// A disk, and a file on it.
+pub(super) type Inode = (u64, u64);
+
+pub(super) fn stamp_of(file: &File) -> io::Result<Stamp> {
+    file.metadata().map(|meta| stamp(&meta))
+}
+
+pub(super) fn stamp_at(path: &Path) -> io::Result<Stamp> {
+    fs::metadata(path).map(|meta| stamp(&meta))
+}
+
+fn stamp(meta: &Metadata) -> Stamp {
     Stamp {
         inode: (meta.st_dev(), meta.st_ino()),
         size: meta.st_size(),
@@ -81,6 +93,26 @@ pub(super) fn copy_tags(from: &File, to: &File) -> rustix::io::Result<()> {
 
 /// Nobody can say when a file was made on Linux.
 pub(super) const fn set_created(_: &File, _: SystemTime) {}
+
+/// The path a file really has, whatever leads to it.
+///
+/// # Errors
+///
+/// Says why it can't be told, such as when nothing is there.
+pub fn real(path: &Path) -> io::Result<PathBuf> {
+    fs::canonicalize(path)
+}
+
+/// The path that somebody wrote down.
+#[must_use]
+pub fn typed(path: &str) -> PathBuf {
+    PathBuf::from(path)
+}
+
+/// Does something with a file. No other program can be in the way here.
+pub(crate) fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    work()
+}
 
 #[cfg(test)]
 #[path = "linux_tests.rs"]

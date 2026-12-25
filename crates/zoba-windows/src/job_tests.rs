@@ -1,3 +1,11 @@
+//
+//  Zoba
+//  job_tests.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
 //! Tests for programs that Zoba starts.
 
 use std::{
@@ -75,6 +83,25 @@ fn one_that_ends_by_itself_says_how() {
     assert_eq!(child.wait().unwrap().code(), Some(3));
     // There is nobody left, and that is fine.
     job.end();
+}
+
+#[test]
+fn an_end_of_a_pipe_can_be_handed_on() {
+    let (mut from, to) = io::pipe().unwrap();
+    let number = hand_on(&to).unwrap();
+    let write = format!(
+        "$h = New-Object Microsoft.Win32.SafeHandles.SafeFileHandle([IntPtr]{number}, $true); \
+         $f = New-Object IO.FileStream($h, 'Write'); $f.WriteByte(42); $f.Dispose()"
+    );
+    let mut command = Command::new("powershell");
+    command.args(["-NoProfile", "-Command", &write]);
+    let (mut child, _job) = Job::start(&mut command).unwrap();
+    drop(to);
+    let mut said = Vec::new();
+    // This ends because nobody else has the other end any more.
+    from.read_to_end(&mut said).unwrap();
+    assert_eq!(said, [42]);
+    child.wait().unwrap();
 }
 
 #[test]

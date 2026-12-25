@@ -11,9 +11,12 @@
 
 use std::{
     ffi::{OsStr, OsString},
-    fs::File,
+    fs::{File, OpenOptions},
     io,
-    os::windows::{ffi::OsStringExt as _, fs::MetadataExt as _},
+    os::windows::{
+        ffi::OsStringExt as _,
+        fs::{MetadataExt as _, OpenOptionsExt as _},
+    },
     path::{Component, Path, PathBuf, Prefix},
     thread,
     time::{Duration, Instant},
@@ -36,7 +39,7 @@ use windows::{
             FILE_ATTRIBUTE_SYSTEM, FILE_FLAGS_AND_ATTRIBUTES, FILE_ID_INFO, FILE_NAME_NORMALIZED,
             FileIdInfo, FindClose, FindFirstStreamW, FindNextStreamW, FindStreamInfoStandard,
             GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
-            SetFileAttributesW, WIN32_FIND_STREAM_DATA,
+            READ_CONTROL, SetFileAttributesW, WIN32_FIND_STREAM_DATA, WRITE_DAC,
         },
     },
     core::HSTRING,
@@ -132,13 +135,20 @@ pub fn plain(path: &Path) -> PathBuf {
         }
         _ => return path.to_owned(),
     };
-    // Some names only mean what they say in that way.
-    let rest: PathBuf = parts.collect();
-    if rest.iter().any(is_odd) {
-        return path.to_owned();
-    }
     let mut plain = start;
-    plain.push(&rest);
+    for part in parts {
+        match part {
+            Component::RootDir => plain.push(r"\"),
+            Component::Normal(name) if !is_odd(name) => {
+                if !plain.as_encoded_bytes().ends_with(br"\") {
+                    plain.push(r"\");
+                }
+                plain.push(name);
+            }
+            // Some names only mean what they say in that way.
+            _ => return path.to_owned(),
+        }
+    }
     plain.into()
 }
 
@@ -148,10 +158,7 @@ fn is_odd(name: &OsStr) -> bool {
     let Some(name) = name.to_str() else {
         return false;
     };
-    if name == r"\" {
-        return false;
-    }
-    if name.ends_with(['.', ' ']) || name.contains('/') || name == ".." {
+    if name.ends_with(['.', ' ']) || name.contains('/') {
         return true;
     }
     let start = name.split(['.', ':']).next().unwrap_or(name);
@@ -224,10 +231,15 @@ fn within<T>(most: Duration, mut work: impl FnMut() -> io::Result<T>) -> io::Res
 /// # Errors
 ///
 /// Says why something couldn't be done. The rest was still tried.
-pub fn dress_as(old: &File, old_path: &Path, new: &File, new_path: &Path) -> io::Result<()> {
+pub fn dress_as(old: &File, new: &File) -> io::Result<()> {
+    let [old_path, new_path] = [whereabouts(old)?, whereabouts(new)?];
+    // Whoever writes a file can't change who may use it, unless they say so.
+    let mut how = OpenOptions::new();
+    let how = how.access_mode((READ_CONTROL | WRITE_DAC).0);
+    let rights = how.open(&new_path).and_then(|new| share_rights(old, &new));
     let all = [
-        share_rights(old, new),
-        copy_notes(old_path, new_path),
+        rights,
+        copy_notes(&old_path, &new_path),
         old.metadata().and_then(|meta| {
             let kept =
                 FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
@@ -237,7 +249,7 @@ pub fn dress_as(old: &File, old_path: &Path, new: &File, new_path: &Path) -> io:
             }
             let kept = FILE_FLAGS_AND_ATTRIBUTES(new.metadata()?.file_attributes()) | kept;
             // SAFETY: the path ends with a zero.
-            unsafe { SetFileAttributesW(&HSTRING::from(new_path), kept) }
+            unsafe { SetFileAttributesW(&HSTRING::from(&*new_path), kept) }
                 .map_err(|error| wrong(&error))
         }),
     ];
@@ -351,6 +363,23 @@ fn notes(path: &Path) -> Vec<OsString> {
             return names;
         }
     }
+}
+
+/// The path that somebody wrote down, in Windows' own way. Agents know several:
+/// `C:/Users`, `/C:/Users` from a link, and `/c/Users` from the shell that
+/// comes with git.
+#[must_use]
+pub fn typed(path: &str) -> PathBuf {
+    let own = path.strip_prefix('/').and_then(|rest| {
+        let (disk, rest) = rest.split_once('/').unwrap_or((rest, ""));
+        let letter = disk.strip_suffix(':').unwrap_or(disk);
+        let is_disk = letter.len() == 1 && letter.as_bytes()[0].is_ascii_alphabetic();
+        is_disk.then(|| format!("{letter}:/{rest}"))
+    });
+    // This writes them with a backslash between all parts.
+    Path::new(own.as_deref().unwrap_or(path))
+        .components()
+        .collect()
 }
 
 #[cfg(test)]

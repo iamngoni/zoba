@@ -24,6 +24,8 @@ use std::{
     time::Duration,
 };
 
+pub(crate) use self::system::patiently;
+pub use self::system::{real, typed};
 use crate::shelf::{part_ending, sweep};
 
 /// The biggest file Zoba opens.
@@ -33,14 +35,18 @@ const MOST: u64 = 2 << 30;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Stamp {
     /// The file itself, whatever it is called.
-    inode: (u64, u64),
+    inode: system::Inode,
     size: u64,
     modified: (i64, i64),
 }
 
 impl Stamp {
-    fn of(meta: &Metadata) -> Self {
-        system::stamp(meta)
+    fn of(file: &File) -> io::Result<Self> {
+        system::stamp_of(file)
+    }
+
+    fn at(path: &Path) -> io::Result<Self> {
+        system::stamp_at(path)
     }
 }
 
@@ -72,14 +78,14 @@ impl Disk {
         // Another program may be writing it right now. What was read counts
         // only when the file was the same before and after.
         for _ in 0..50 {
-            let mut handle = File::open(path)?;
-            let before = Stamp::of(&handle.metadata()?);
+            let mut handle = patiently(|| File::open(path))?;
+            let before = Stamp::of(&handle)?;
             if before.size > MOST {
                 return Err(io::ErrorKind::FileTooLarge.into());
             }
             let mut bytes = Vec::new();
             handle.read_to_end(&mut bytes)?;
-            let stamp = Stamp::of(&handle.metadata()?);
+            let stamp = Stamp::of(&handle)?;
             if stamp == before && stamp.size == bytes.len() as u64 {
                 let disk = Self {
                     path: path.to_owned(),
@@ -104,7 +110,7 @@ impl Disk {
         let handle = File::open(path)?;
         Ok(Self {
             path: path.to_owned(),
-            stamp: Stamp::of(&handle.metadata()?),
+            stamp: Stamp::of(&handle)?,
             handle,
         })
     }
@@ -126,14 +132,14 @@ impl Disk {
     }
 
     /// Whether this is the same file, by whatever name.
-    pub fn is(&self, meta: &Metadata) -> bool {
-        self.stamp.inode == Stamp::of(meta).inode
+    pub fn is(&self, path: &Path) -> bool {
+        Stamp::at(path).is_ok_and(|there| self.stamp.inode == there.inode)
     }
 
     /// Looks at what has become of the file.
     pub fn look(&self) -> Look {
-        match fs::metadata(&self.path) {
-            Ok(meta) if Stamp::of(&meta) == self.stamp => Look::Same,
+        match Stamp::at(&self.path) {
+            Ok(there) if there == self.stamp => Look::Same,
             Ok(_) => Look::Changed,
             Err(_) => self.whereabouts().map_or(Look::Gone, Look::Moved),
         }
@@ -142,8 +148,7 @@ impl Disk {
     /// Where the file has gone, unless it was deleted.
     fn whereabouts(&self) -> Option<PathBuf> {
         let path = system::path_of(&self.handle)?;
-        let there = fs::metadata(&path).is_ok_and(|meta| self.is(&meta));
-        (there && !system::is_trashed(&path)).then_some(path)
+        (self.is(&path) && !system::is_trashed(&path)).then_some(path)
     }
 
     /// Puts a new version in the file's place in one step, so that nobody
@@ -167,7 +172,7 @@ impl Disk {
         let beside = self.path.with_file_name(beside);
         let written = self
             .write_beside(&beside, old.as_ref(), bytes)
-            .and_then(|()| fs::rename(&beside, &self.path));
+            .and_then(|()| patiently(|| fs::rename(&beside, &self.path)));
         if let Err(error) = written {
             let _ = fs::remove_file(&beside);
             return Err(error);
@@ -177,7 +182,7 @@ impl Disk {
             let _ = settle(&folder);
         }
         self.handle = File::open(&self.path)?;
-        self.stamp = Stamp::of(&self.handle.metadata()?);
+        self.stamp = Stamp::of(&self.handle)?;
         Ok(())
     }
 
