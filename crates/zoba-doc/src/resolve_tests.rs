@@ -276,7 +276,8 @@ fn fills_in_shapes() {
             url: "https://example.com".into(),
             device: Device::Phone,
             zoom: 2.0,
-            scroll: [0.0, 90.0]
+            scroll: [0.0, 90.0],
+            is_dark: false,
         }
     );
     assert_eq!(
@@ -285,7 +286,8 @@ fn fills_in_shapes() {
             url: "".into(),
             device: Device::Desktop,
             zoom: 1.0,
-            scroll: [0.0; 2]
+            scroll: [0.0; 2],
+            is_dark: false,
         }
     );
 }
@@ -566,6 +568,27 @@ fn scripts_know_the_theme_around_them() {
         Arc::ptr_eq(&scope(0).doc, &scope(1).doc),
         "they share one copy of the design"
     );
+}
+
+#[test]
+fn web_pages_know_whether_dark_ones_are_preferred() {
+    let mut draft = draft();
+    let web = |more: Json| {
+        let mut own = json!({"type": "web", "url": "https://example.com"});
+        own.as_object_mut().expect("a layer").extend(map(&more));
+        own
+    };
+    let screen = json!({"type": "frame", "theme": "dark", "children": [
+        web(json!({})), web(json!({"theme": "light"}))]});
+    let mut is_dark = |own: &Json, at: Option<usize>| {
+        let top = draft.insert_json(&path(PAGE), At::End, own).expect("one");
+        let node = Resolver::new(draft.doc()).resolve(top).expect("a node");
+        let node = at.map_or(&node, |at| &node.children[at]).clone();
+        matches!(node.shape, Shape::Web { is_dark: true, .. })
+    };
+    assert!(!is_dark(&web(json!({})), None));
+    assert!(is_dark(&web(json!({"theme": "dark"})), None));
+    assert!(is_dark(&screen, Some(0)) && !is_dark(&screen, Some(1)));
 }
 
 #[test]

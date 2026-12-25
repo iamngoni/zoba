@@ -50,6 +50,12 @@ impl Places {
         self.data.join("Fonts")
     }
 
+    /// Where the browser that shows web pages keeps its things.
+    #[must_use]
+    pub fn web(&self) -> PathBuf {
+        self.data.join("Web")
+    }
+
     /// Where the history of every design is.
     #[must_use]
     pub fn history(&self) -> PathBuf {

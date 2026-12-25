@@ -11,7 +11,8 @@
 use serde_json::{Value as Json, json};
 use zoba_web::Site;
 
-use crate::testing::{Opened, SMALL, gallery, kids, open, opened, turned_of, words};
+use super::layers_in;
+use crate::testing::{Opened, SMALL, gallery, kids, open, opened, studio, turned_of, words};
 
 /// Checks that pages look as they did once they are layers, with the most of
 /// each that may be clearly different. That is the edges of letters, which
@@ -155,6 +156,44 @@ fn something_without_a_ground_gets_the_one_behind_it() {
     assert_eq!((picture.own.width, picture.own.height), (120, 80));
     assert_eq!(kids(&picture.layers.layer)[0]["fill"]["paint"], "image");
     assert_eq!(picture.layers.assets.len(), 1);
+}
+
+/// What a piece of HTML becomes, in a body as wide as what is in it.
+fn piece(html: &str) -> Json {
+    let own = opened(&format!("<style>body{{width:max-content}}</style>{html}"));
+    let layers = layers_in(&own.page, studio()).unwrap();
+    assert!(layers.is_same, "{html}");
+    layers.layer
+}
+
+#[test]
+fn a_piece_of_html_has_no_page_around_it() {
+    let card = piece(
+        "<div style='width:200px;padding:16px;border-radius:12px;background:#eee'>\
+         <h3 style='margin:0'>Rent</h3><p style='margin:8px 0 0'>Due on Friday</p></div>",
+    );
+    assert_eq!(
+        (&card["w"], &card["fill"]),
+        (&json!(232), &json!("#EEEEEE"))
+    );
+    assert_eq!(card["layout"], "column");
+    let texts: Vec<_> = kids(&card).iter().map(words).collect();
+    assert_eq!(texts, ["Rent", "Due on Friday"]);
+    // Nothing is behind it that it doesn't bring along itself.
+    let row = piece("<div style='display:flex;gap:10px'><b>One</b><b>Two</b></div>");
+    assert_eq!((&row["layout"], &row["gap"]), (&json!("row"), &json!(10)));
+    assert!(row.get("fill").is_none(), "{row}");
+    let two = piece("<p style='margin:0'>First</p><p style='margin:12px 0 0'>Second</p>");
+    assert_eq!(
+        (&two["layout"], &two["gap"]),
+        (&json!("column"), &json!(12))
+    );
+    let text = piece("Only words");
+    assert_eq!((&text["type"], text.get("fill")), (&json!("frame"), None));
+    assert_eq!(words(&kids(&text)[0]), "Only words");
+    let nothing = opened("<p style='visibility:hidden'>No</p>");
+    let why = layers_in(&nothing.page, studio()).unwrap_err().to_string();
+    assert_eq!(why, "The HTML shows nothing that could become a layer");
 }
 
 #[test]

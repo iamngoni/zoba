@@ -73,6 +73,8 @@ fn files_are_found_where_they_are() {
     // One that isn't there is only a file when it can be nothing else.
     assert_eq!(of("./gone.html"), is("gone.html"));
     assert_eq!(address_of("gone", here), None);
+    assert_eq!(of("gone.HTML?a"), is("gone.HTML?a"));
+    assert_eq!(of("site.dev"), "https://site.dev");
     assert_eq!(of("/gone/page.html"), "file:///gone/page.html");
     let home = of_file(&std::env::home_dir().unwrap());
     assert_eq!(

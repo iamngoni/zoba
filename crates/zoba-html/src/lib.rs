@@ -31,4 +31,4 @@ mod tree;
 mod write;
 
 pub use error::CantRead;
-pub use page::{Layers, layers_of};
+pub use page::{Layers, layers_in, layers_of};

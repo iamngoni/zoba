@@ -24,7 +24,7 @@ use crate::{
     desk::{Surroundings, lock},
     export,
     news::told,
-    snippet::{Bench, Errand, Hands, Work, line_of},
+    snippet::{Bench, Errand, Hands, Stash, Work, line_of},
 };
 
 /// The most new layers whose names and IDs are given.
@@ -32,6 +32,9 @@ const NAMED: usize = 70;
 
 /// The most mistakes and warnings that are told at once.
 const TOLD: usize = 10;
+
+/// The most things that came out different in HTML that are told.
+const NOTED: usize = 20;
 
 /// The most things that are told that may be meant the way they are.
 const DOUBTED: usize = 3;
@@ -118,13 +121,24 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
 
 /// Runs the snippet somebody gives.
 pub(super) fn carry_out(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Edited> {
+    carry_out_with(agent, design, args, Stash::default())
+}
+
+/// The same for one that puts in layers that are ready.
+pub(super) fn carry_out_with(
+    agent: &Agent,
+    design: &Design,
+    args: &mut Args,
+    mut stash: Stash,
+) -> Answer<Edited> {
     let what = args.text(&["what", "intent", "reason", "description", "title"])?;
     let is_checked = args.flag(&["check"])?.unwrap_or(true);
     let bench = agent.bench(design);
     let mut bench = lock(&bench);
     let code = code(&bench, args)?;
     let around = agent.desk().surroundings(design);
-    let done = attempt(agent, design, &mut bench, (&code, what.as_deref()), &around);
+    let snippet = (&*code, what.as_deref(), &mut stash);
+    let done = attempt(agent, design, &mut bench, snippet, &around);
     let (done, mut ended) = match done {
         (Ok(done), Some(ended)) => (done, ended),
         (Err(NotMade::Failed(failed)), _) => {
@@ -148,6 +162,11 @@ pub(super) fn carry_out(agent: &Agent, design: &Design, args: &mut Args) -> Answ
     match export::write(&ended.work.exports) {
         Ok(written) => reply.list("Written:", written),
         Err(error) => reply.say(&format!("Not written: {error}")),
+    }
+    let notes = &ended.work.notes;
+    reply.list("What came out different:", notes.iter().take(NOTED));
+    if notes.len() > NOTED {
+        reply.say(&format!("… and {} more", notes.len() - NOTED));
     }
     let warnings = &ended.work.warnings;
     reply.list("Take note:", warnings.iter().take(TOLD));
@@ -178,7 +197,7 @@ fn attempt(
     agent: &Agent,
     design: &Design,
     bench: &mut Bench,
-    (code, what): (&str, Option<&str>),
+    (code, what, stash): (&str, Option<&str>, &mut Stash),
     around: &Surroundings,
 ) -> (Result<Done, NotMade<Failed>>, Option<Ended>) {
     let views = agent.desk().views(design);
@@ -192,6 +211,7 @@ fn attempt(
             around,
             folder.clone().unwrap_or_default(),
             design.selection(),
+            stash,
         );
         let ran = bench.run(code, &mut hands).map_err(|error| Failed {
             has_lost_all: true,

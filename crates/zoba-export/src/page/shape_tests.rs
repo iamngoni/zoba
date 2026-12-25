@@ -369,7 +369,7 @@ fn a_script_is_a_picture_of_something() {
 }
 
 #[test]
-fn a_web_page_is_as_big_as_its_device() {
+fn a_web_page_is_as_big_as_its_layer_and_its_zoom_say() {
     let web = |keys: Json| {
         let mut own = json!({"type": "web", "url": "https://example.com/?a=1&b=2", "device": "phone",
             "w": 201, "h": 437});
@@ -378,7 +378,7 @@ fn a_web_page_is_as_big_as_its_device() {
         }
         page(&own)
     };
-    let half = web(json!({}));
+    let half = web(json!({"zoom": 0.5}));
     assert_eq!(
         half.line("<iframe"),
         "<iframe class=\"it-frame\" src=\"https://example.com/?a=1&amp;b=2\" title=\"It\" \

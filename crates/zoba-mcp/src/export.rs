@@ -20,7 +20,7 @@ use zoba_file::Path;
 
 use crate::{
     args::{Answer, Args, short},
-    camera::Camera,
+    camera::{Camera, TO_COME},
     easel::stand_ins,
 };
 
@@ -99,8 +99,15 @@ impl Asked {
             return Err(said(&CantMake::Nothing));
         }
         let view = camera.settled(&layers, self.theme.as_ref())?;
+        let mut missing = Vec::new();
+        if self.order.kind.is_drawn() {
+            missing = camera.around.ready(&view, &camera.tops(&layers), TO_COME);
+        }
         let done = self.order.make(&view, &layers, &camera.around.look());
         let mut done = done.map_err(|error| said(&error))?;
+        let missing = missing.into_iter();
+        done.notes
+            .extend(missing.map(|line| format!("A web page isn't there. {line}")));
         if self.is_shown && !done.extras.is_empty() {
             let words = "The pictures in assets/ are only written when `to` says where";
             done.notes.push(words.to_owned());

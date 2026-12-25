@@ -144,6 +144,12 @@ impl Kind {
         )
     }
 
+    /// Whether it shows what layers look like, instead of saying what they are.
+    #[must_use]
+    pub const fn is_drawn(self) -> bool {
+        self.has_pixels() || matches!(self, Self::Svg | Self::Pdf)
+    }
+
     /// Whether it is made of pixels, so that it needs a size.
     #[must_use]
     pub const fn has_pixels(self) -> bool {

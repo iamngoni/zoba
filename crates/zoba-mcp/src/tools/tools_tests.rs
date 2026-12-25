@@ -1140,7 +1140,7 @@ fn svgs_and_pictures_are_brought_in() {
         (json!({"from": "wave-logo.svg"}), "wave-logo.zob"),
         (
             json!({"from": "notes.txt"}),
-            "notes.txt isn't a .pen file, an SVG or a picture",
+            "notes.txt isn't a .pen file, HTML, an SVG or a picture",
         ),
         (
             json!({"from": "bread.png", "file": HOME, "to": "b.zob"}),
@@ -1153,6 +1153,61 @@ fn svgs_and_pictures_are_brought_in() {
         (
             json!({"from": "bread.png", "file": HOME, "into": "Nowhere"}),
             "Nowhere",
+        ),
+    ] {
+        let said = agent.refused("import", args.clone());
+        assert!(said.contains(why), "{args}: {said}");
+    }
+}
+
+#[test]
+fn html_is_brought_in() {
+    let (office, design, agent) = office(&[screen()]);
+    let page = "<!doctype html><title>Bills</title><body style='margin:0;font:16px Arial'>\
+                <h1>Bills</h1><p>Rent</p>";
+    fs::write(office.at("bills.html"), page).unwrap();
+    let args = json!({"from": "bills.html", "file": HOME, "device": "phone", "name": "On a phone"});
+    let said = plain(&office, &agent.told("import", args));
+    assert!(said.starts_with("In /project/home.zob:\nMade "), "{said}");
+    // It isn't made for phones, and somebody should know.
+    assert!(
+        said.contains("What came out different:\n- It isn't made for phones"),
+        "{said}"
+    );
+    let last = design.history(None, 1).remove(0);
+    assert_eq!(&*last.note.unwrap().what, "Imported bills.html");
+    // What an agent writes needs no file.
+    let piece = "<div style='padding:20px;background:#17231F;color:#FFF;font:16px Arial'>Gas</div>";
+    let args = json!({"html": piece, "file": HOME, "into": "Card", "name": "Gas"});
+    let said = agent.told("import", args);
+    assert!(said.contains("frame \"Gas\""), "{said}");
+    let last = design.history(None, 1).remove(0);
+    assert_eq!(&*last.note.unwrap().what, "Imported HTML");
+    let site = zoba_web::Site::new(&[("/shop/bread.html", page), ("/", page)]);
+    site.put("/bread.png", "image/png", &png(60, 30));
+    let made = |from: String| {
+        let said = plain(&office, &agent.told("import", json!({"from": from})));
+        let (_, path) = said.split_once("/project/").unwrap();
+        path.split(":\n").next().unwrap().to_owned()
+    };
+    let port = site.at("").rsplit(':').next().unwrap().to_owned();
+    assert_eq!(
+        made(site.at("/shop/bread.html?a=1.b#c")),
+        format!("127.0.0.1:{port} shop bread.html.zob")
+    );
+    assert_eq!(made(site.at("/")), format!("127.0.0.1:{port}.zob"));
+    for (args, why) in [
+        (
+            json!({"from": "gone.html"}),
+            "gone.html can't be opened: there is no such file",
+        ),
+        (
+            json!({"html": "<p></p>", "file": HOME}),
+            "The HTML shows nothing",
+        ),
+        (
+            json!({"html": "<p>a", "device": "watch", "file": HOME}),
+            "`device` is one of",
         ),
     ] {
         let said = agent.refused("import", args.clone());

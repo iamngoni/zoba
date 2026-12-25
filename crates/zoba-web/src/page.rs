@@ -330,6 +330,27 @@ impl Page {
         Ok(())
     }
 
+    /// Has everything on the page stand still, so that it costs nothing while
+    /// nobody looks, or go on. To the page that is as if it were in a tab
+    /// behind others. Taking a picture sets it going again, and so can the
+    /// opening of another page.
+    pub fn hold(&self, is_held: bool) {
+        // A page that has the user's attention can't be stopped, and one that
+        // was stopped doesn't draw until it has it again.
+        let focus = json!({"enabled": !is_held});
+        let state = if is_held { "frozen" } else { "active" };
+        let focus = ("Emulation.setFocusEmulationEnabled", focus);
+        let state = ("Page.setWebLifecycleState", json!({"state": state}));
+        let both = if is_held {
+            [focus, state]
+        } else {
+            [state, focus]
+        };
+        for (method, params) in both {
+            self.tell(method, params);
+        }
+    }
+
     /// Goes to an address, and waits until the page there is ready to be
     /// looked at.
     ///

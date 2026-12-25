@@ -148,58 +148,66 @@ fn joined(area: &Area, parts: &[(Area, Vec<u8>)], density: f64, is_fast: bool) -
 }
 
 impl Page {
-    /// Takes a picture.
+    /// Takes a picture, as sharp as on its screen.
     ///
     /// # Errors
     ///
     /// Fails when what it is to show isn't there.
     pub fn picture(&self, part: Part<'_>) -> Result<Picture, CantBrowse> {
+        self.picture_at(part, self.screen().density)
+    }
+
+    /// Takes a picture in which every unit gets this many pixels.
+    ///
+    /// # Errors
+    ///
+    /// Fails when what it is to show isn't there.
+    pub fn picture_at(&self, part: Part<'_>, density: f64) -> Result<Picture, CantBrowse> {
         let screen = self.screen();
-        let (wide, high) = (f64::from(screen.w), f64::from(screen.h));
         let area = match part {
-            Part::Seen => None,
+            Part::Seen => {
+                let (x, y) = self.scrolled()?;
+                Area {
+                    x,
+                    y,
+                    w: f64::from(screen.w),
+                    h: f64::from(screen.h),
+                }
+            }
             Part::All => {
                 self.tool("unfold()")?;
                 let size = self.size()?;
-                Some(Area {
+                Area {
                     w: size.0,
                     h: size.1,
                     ..Area::default()
-                })
+                }
             }
             Part::Of(what) => {
                 let found = self.find(what, true)?.area;
                 self.settle(std::time::Duration::from_millis(500))?;
                 let (left, top) = self.scrolled()?;
-                Some(Area {
+                Area {
                     x: found.x + left,
                     y: found.y + top,
                     ..found
-                })
+                }
             }
-            Part::Area(area) => Some(area),
-        };
-        let Some(area) = area else {
-            let file = self.shoot(json!({"format": "png", "optimizeForSpeed": true}))?;
-            let (x, y) = self.scrolled()?;
-            return Ok(Picture {
-                file,
-                area: Area {
-                    x,
-                    y,
-                    w: wide,
-                    h: high,
-                },
-            });
+            Part::Area(area) => area,
         };
         if area.w < 1.0 || area.h < 1.0 {
             return Err(CantBrowse::Nothing(
                 "that: it takes no room, so there is nothing to see".to_owned(),
             ));
         }
-        let longest = area.w.max(area.h) * screen.density;
+        let scale = density.min(MOST / area.w.max(area.h)) / screen.density;
+        if part == Part::Seen && (scale - 1.0).abs() < 1e-6 {
+            // Without having to say where that is, it is there sooner.
+            let file = self.shoot(json!({"format": "png", "optimizeForSpeed": true}))?;
+            return Ok(Picture { file, area });
+        }
         let take = Take {
-            scale: (MOST / longest).min(1.0),
+            scale,
             is_fast: true,
             is_posed: true,
         };

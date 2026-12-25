@@ -611,6 +611,9 @@ pub enum Shape {
         zoom: f32,
         /// How far it is scrolled.
         scroll: [f32; 2],
+        /// Whether it is told that whoever looks prefers dark pages, because
+        /// something in its theme is `dark`.
+        is_dark: bool,
     },
     /// A sticky note.
     Note {

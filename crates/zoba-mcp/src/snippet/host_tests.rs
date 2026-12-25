@@ -852,6 +852,7 @@ fn what_the_prelude_never_asks_for_is_refused() {
     let around = office.desk.surroundings(&design);
     let views = office.desk.views(&design).branch();
     let doc = design.now().doc;
+    let mut stash = Stash::default();
     let mut hands = Hands::new(
         &agent,
         &doc,
@@ -859,6 +860,7 @@ fn what_the_prelude_never_asks_for_is_refused() {
         &around,
         office.at(""),
         Selection::default(),
+        &mut stash,
     );
     assert_eq!(
         hands.call("explode", vec![]),

@@ -593,6 +593,64 @@ fn pictures_only_come_as_fast_as_they_are_used() {
 }
 
 #[test]
+fn a_page_that_crashes_or_closes_is_gone_at_once() {
+    let crashes = open("");
+    let start = Instant::now();
+    let why = crashes.command("Page.crash", json!({}));
+    assert_eq!(why, Err(CantBrowse::Gone));
+    assert!(crashes.is_gone() && start.elapsed() < LONG);
+    let closes = open("");
+    closes.command("Page.close", json!({})).ok();
+    assert_eq!(closes.run("new Promise(() => {})"), Err(CantBrowse::Gone));
+    assert!(closes.is_gone() && start.elapsed() < LONG);
+    assert_eq!(closes.picture(Part::Seen), Err(CantBrowse::Gone));
+}
+
+#[test]
+fn a_page_stands_still_while_nobody_looks() {
+    let own = open(
+        "<script>window.count = 0; const turn = () => { count++; requestAnimationFrame(turn) }; turn()</script>",
+    );
+    let count = || own.run("count").unwrap().as_u64().unwrap();
+    let moves = |wait: u64| {
+        let before = count();
+        std::thread::sleep(Duration::from_millis(wait));
+        count() - before
+    };
+    for _ in 0..2 {
+        assert!(moves(300) > 2);
+        // Other tests open pages all the time.
+        let start = Instant::now();
+        let mut is_still = false;
+        while !is_still && start.elapsed() < LONG {
+            own.hold(true);
+            moves(50);
+            is_still = moves(200) == 0;
+        }
+        assert!(is_still);
+        let picture = own.picture(Part::Seen).unwrap();
+        assert_eq!(imagesize::blob_size(&picture.file).unwrap().width, 400);
+        own.hold(false);
+    }
+    assert!(moves(300) > 2);
+}
+
+#[test]
+fn pictures_are_as_sharp_as_somebody_wants_them() {
+    let own = open("<p style='margin:0;width:200px;height:900px;background:#00f'>");
+    let size = |part: Part<'_>, density: f64| {
+        let picture = own.picture_at(part, density).unwrap();
+        let size = imagesize::blob_size(&picture.file).unwrap();
+        (size.width, size.height)
+    };
+    assert_eq!(size(Part::Seen, 2.0), (800, 600));
+    assert_eq!(size(Part::Seen, 1.0), (400, 300));
+    assert_eq!(size(Part::Seen, 0.5), (200, 150));
+    assert_eq!(size(Part::Of("p"), 3.0), (600, 2_700));
+    assert_eq!(size(Part::All, 1.0), (400, 900));
+}
+
+#[test]
 fn what_the_user_does_reaches_the_page() {
     let own = open(
         "<input id=a autofocus><div style='height:2000px'></div><script>window.seen = [];

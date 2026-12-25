@@ -34,6 +34,9 @@ const MOST: usize = 10;
 /// picture shows other ones.
 const PATIENCE: Duration = Duration::from_secs(8);
 
+/// How long to wait for web pages that aren't open yet.
+pub(crate) const TO_COME: Duration = Duration::from_secs(12);
+
 /// A PNG that takes more than this is sent as a JPEG. Programs refuse
 /// pictures that are too heavy.
 const HEAVY: usize = 1_500_000;
@@ -168,6 +171,8 @@ impl Camera<'_> {
                 subjects.len()
             ));
         }
+        let missing = self.around.ready(&view, &self.tops(targets), TO_COME);
+        reply.list("These web pages aren't there:", missing);
         for (subject, name) in subjects {
             let taken = view.picture(&subject, &wish, &self.around.look());
             let taken = taken.map_err(|error| error.to_string())?;
@@ -188,20 +193,26 @@ impl Camera<'_> {
         Ok(())
     }
 
-    /// The design with these layers laid out in the fonts they ask for. A
-    /// theme is one to see them in, which changes nothing about the design.
-    pub fn settled(&self, targets: &[Path], theme: Option<&Json>) -> Answer<Arc<View>> {
+    /// The layers on pages that somebody asks about. Without any it is all of
+    /// a page.
+    pub fn tops(&self, targets: &[Path]) -> Vec<Id> {
         let all = |page: Id| self.doc.children(&page.into()).to_vec();
-        let mut tops: Vec<Id> = targets
+        if targets.is_empty() {
+            return all(self.page);
+        }
+        let tops = targets
             .iter()
             .flat_map(|path| match self.doc.page(path.first()) {
                 Some(page) => all(page.id),
                 None => self.doc.top_of(path.first()).into_iter().collect(),
-            })
-            .collect();
-        if targets.is_empty() {
-            tops = all(self.page);
-        }
+            });
+        tops.collect()
+    }
+
+    /// The design with these layers laid out in the fonts they ask for. A
+    /// theme is one to see them in, which changes nothing about the design.
+    pub fn settled(&self, targets: &[Path], theme: Option<&Json>) -> Answer<Arc<View>> {
+        let tops = self.tops(targets);
         let Some(theme) = theme else {
             return Ok(self.views.settled(self.doc, &tops, PATIENCE));
         };

@@ -10,6 +10,7 @@
 
 use std::{
     env, fs,
+    ops::Deref as _,
     path::{MAIN_SEPARATOR, Path, PathBuf, is_separator},
     sync::{Arc, LazyLock},
     time::Duration,
@@ -27,6 +28,7 @@ use zoba_engine::{Author, Clock, Design, Engine, Places};
 use zoba_file::{AssetId, Color};
 use zoba_image::{Painter, Shelf, Ways};
 use zoba_view::Studio;
+use zoba_web::Lent;
 
 use crate::{Agent, Desk, Part, Reply, Supplies};
 
@@ -70,6 +72,8 @@ pub(crate) struct Office {
     /// All there is of the web.
     pub web: Arc<Shelf>,
     _kept: TempDir,
+    /// It goes with the last of those who use it.
+    _browser: Arc<Lent>,
 }
 
 impl Office {
@@ -110,7 +114,7 @@ impl Office {
             fs::write(home.join(format!("{name}.png")), makes).unwrap();
         }
         let path = env::join_paths([home.clone()].into_iter().chain(others())).unwrap();
-        let web = Arc::new(web);
+        let (web, browser) = (Arc::new(web), zoba_web::browser());
         let ways = move || Ways {
             path: path.clone(),
             codex: home.join("codex home"),
@@ -120,12 +124,14 @@ impl Office {
             net: web.clone(),
             near: web.clone(),
             ways: Box::new(ways),
+            browser: Some(browser.deref().deref().clone()),
         };
         Self {
             desk: Desk::with(engine, STUDIO.clone(), supplies),
             folder,
             web,
             _kept: kept,
+            _browser: browser,
         }
     }
 

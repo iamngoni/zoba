@@ -6,9 +6,9 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! What snippets do with pictures and SVGs.
+//! What snippets do with pictures, SVGs and HTML.
 
-use std::fs;
+use std::{fs, sync::Arc};
 
 use serde_json::{Value as Json, json};
 use zoba_file::{Asset, AssetData, AssetId, JsonMap, Key, Layer, PaintKind, Value};
@@ -17,6 +17,7 @@ use super::host::{Given, Hands, read_picture, said};
 use crate::{
     args::{Answer, short},
     easel::is_address,
+    html::Window,
 };
 
 /// An SVG, and what to call it when it doesn't say.
@@ -179,6 +180,44 @@ impl Hands<'_> {
             layer.extend(keys);
         }
         Ok(layer)
+    }
+
+    /// HTML as a layer that can be put in: a frame with everything it shows.
+    pub(super) fn html(&mut self, mut given: Given) -> Answer<Json> {
+        let from = given.text("HTML: its text, a file or an address,")?;
+        let mut keys = given.map()?;
+        let window = Window::take(&mut keys)?;
+        let mut known = self.stash.turned.iter();
+        let known = known.find(|(own, there, _)| *own == from && *there == window);
+        let made = if let Some((.., made)) = known {
+            Arc::clone(made)
+        } else {
+            let made = self.agent.desk().html(&from, self.agent.folder(), window)?;
+            let made = Arc::new(made);
+            let entry = (from, window, Arc::clone(&made));
+            self.stash.turned.push(entry);
+            made
+        };
+        self.notes.extend(made.notes.iter().cloned());
+        Ok(self.landed(made.layer.clone(), &made.assets, keys))
+    }
+
+    /// Layers that were ready before the snippet began.
+    pub(super) fn given(&mut self, mut given: Given) -> Answer<Json> {
+        let at = given.any().as_u64().and_then(|at| usize::try_from(at).ok());
+        let own = at.and_then(|at| self.stash.given.get(at)).cloned();
+        let (layer, assets) = own.ok_or("there is nothing like that")?;
+        Ok(self.landed(layer, &assets, given.map()?))
+    }
+
+    /// A layer with its pictures in the design, and with what somebody says
+    /// about it.
+    fn landed(&mut self, mut layer: Json, assets: &[Asset], keys: JsonMap) -> Json {
+        self.draft.stock(&mut layer, assets.iter().cloned());
+        if let Json::Object(layer) = &mut layer {
+            layer.extend(keys);
+        }
+        layer
     }
 
     fn source(&self, from: &str) -> Answer<Source> {

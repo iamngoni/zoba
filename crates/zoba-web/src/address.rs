@@ -13,6 +13,11 @@ use std::path::{Path, PathBuf};
 /// Where the first part of an address ends.
 const AFTER: [char; 3] = ['/', '?', '#'];
 
+/// The endings of files that no site has in its name.
+const FILES: [&str; 12] = [
+    "html", "htm", "xhtml", "svg", "pdf", "txt", "css", "js", "json", "xml", "png", "jpg",
+];
+
 /// The address that some words mean, such as `zoba.dev`, `localhost:3000`,
 /// `~/page.html` or a file in `folder`. `None` when they mean none.
 #[must_use]
@@ -79,10 +84,13 @@ fn file(words: &str, folder: &Path) -> Option<String> {
     let home = words
         .strip_prefix("~/")
         .or_else(|| words.strip_prefix("~\\"));
+    let first = words.split(AFTER).next().unwrap_or_default();
+    let ending = first.rsplit_once('.').map_or("", |(_, ending)| ending);
     let is_path = home.is_some()
         || words.starts_with(['/', '\\'])
         || words.starts_with("./")
         || words.starts_with("../")
+        || FILES.iter().any(|own| ending.eq_ignore_ascii_case(own))
         || Path::new(words).is_absolute();
     let place = |own: &str| match own.strip_prefix(['~']).filter(|_| home.is_some()) {
         Some(rest) => std::env::home_dir().unwrap_or_default().join(&rest[1..]),
@@ -91,7 +99,7 @@ fn file(words: &str, folder: &Path) -> Option<String> {
     // A name may have a `#` in it. Mostly that is a place on the page.
     let whole = place(words);
     let cut = words.find(['?', '#']).unwrap_or(words.len());
-    let (path, rest) = if whole.exists() || !place(&words[..cut]).exists() {
+    let (path, rest) = if whole.exists() {
         (whole, "")
     } else {
         (place(&words[..cut]), &words[cut..])

@@ -12,7 +12,6 @@
 use zoba_doc::{Border, Fill, FillKind, Fx, Node, Rect, Shape};
 use zoba_draw::{Letters, Page, Shot, icon, icon_paths};
 use zoba_file::{Blend, Cap, Color, Fit, Key, Paints, StrokeAlign, Value};
-use zoba_layout::screen;
 
 use super::{
     Parts, Writer, called,
@@ -470,22 +469,19 @@ impl<'a> Writer<'a, '_> {
         node.children.iter().for_each(|child| self.see_fonts(child));
     }
 
-    /// A live web page, which is shown as big as on its device and then
-    /// scaled to its box.
+    /// A live web page, in a window as large as its box, or as much larger as
+    /// it is zoomed out.
     pub fn web(&mut self, element: &mut Element, node: &Node, part: Said<'_, 'a>) {
         let Shape::Web {
-            url,
-            device,
-            zoom,
-            scroll,
+            url, zoom, scroll, ..
         } = &node.shape
         else {
             return;
         };
         self.paint(element, node, part, false);
         element.style.put("overflow", "hidden");
-        let scale = node.rect.w / screen(*device).0 * f64::from(*zoom);
-        let Some(address) = address(url).filter(|_| scale > 0.0) else {
+        let has_room = node.rect.w > 0.0 && node.rect.h > 0.0;
+        let Some(address) = address(url).filter(|_| has_room) else {
             self.note(format!("{} shows no page", called(node)));
             return;
         };
@@ -493,14 +489,14 @@ impl<'a> Writer<'a, '_> {
         page.put("src", address);
         page.put("title", own_name(&node.name).unwrap_or(url));
         page.put("loading", "lazy");
-        let (w, h) = (node.rect.w / scale, node.rect.h / scale);
+        let zoom = f64::from(*zoom);
         let mut style = Style::default()
             .with("display", "block")
             .with("border", "0")
-            .with("width", px(w))
-            .with("height", px(h));
-        if (scale - 1.0).abs() > 0.001 {
-            style.put("scale", number(scale));
+            .with("width", px(node.rect.w / zoom))
+            .with("height", px(node.rect.h / zoom));
+        if (zoom - 1.0).abs() > 0.001 {
+            style.put("scale", number(zoom));
             style.put("transform-origin", "0 0");
         }
         page.style = style;

@@ -53,8 +53,11 @@
   };
 
   const picture = (from, keys = {}) => host("picture", key(from, "picture"), keys);
-  const isDrawing = (value) => typeof value === "string" && /<svg[\s>]/.test(value);
+  // An SVG and other HTML both start with a tag. HTML can have an SVG in it.
+  const isHtml = (value) => typeof value === "string" && /^\s*<(?!svg[\s>])(?:!doctype\b|!--[^]*?-->\s*<(?!svg[\s>])|[a-z])/i.test(value);
+  const isDrawing = (value) => typeof value === "string" && !isHtml(value) && /<svg[\s>]/.test(value);
   const svg = (source, keys = {}) => host("svg", isObject(source) ? key(source, "svg") : source, keys);
+  const html = (source, keys = {}) => host("html", source, keys);
 
   // Has a layer show a picture that is found or made. The picture comes later
   // by itself.
@@ -96,9 +99,10 @@
     }
   };
 
-  // An SVG can stand wherever a layer goes.
+  // An SVG or HTML can stand wherever a layer goes.
   const drawn = (layer) => {
     if (isDrawing(layer)) return svg(layer);
+    if (isHtml(layer)) return html(layer);
     if (!isObject(layer) || !Array.isArray(layer.children)) return layer;
     return { ...layer, children: layer.children.map(drawn) };
   };
@@ -106,7 +110,7 @@
   const insert = (...given) => {
     // Without a place, it goes on the page the user sees.
     const isNew = (value) =>
-      Array.isArray(value) || isDrawing(value) || (isObject(value) && value.id === undefined);
+      Array.isArray(value) || isDrawing(value) || isHtml(value) || (isObject(value) && value.id === undefined);
     const isHere = given.length === 1 || isNew(given[0]);
     const [parent, layer, at] = isHere ? [null, ...given] : given;
     const into = parent === null || parent === undefined ? null : key(parent, "insert");
@@ -321,7 +325,9 @@
     pages, currentPage, selection, addPage, copyPage, movePage, removePage,
     variables, setVariables, renameVariable, axes, setAxes, useStyle,
     detach, scale, wrap, unwrap, align, spaceOut, emptySpace, screenshot, exportTo,
-    assets, readAsset, writeAsset, editAsset, addPicture, picture, svg, image,
+    assets, readAsset, writeAsset, editAsset, addPicture, picture, svg, html, image,
+    // Layers that a tool made ready.
+    __given: (at, keys = {}) => host("given", at, keys),
     libraries, useLibrary, removeLibrary, renameDesign,
     // The names that agents know from Pen.
     Insert: insert,

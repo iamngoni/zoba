@@ -302,6 +302,15 @@ impl<'a> Resolver<'a> {
 }
 
 impl<'a> Around<'_, 'a> {
+    /// Whether something in the theme around it is `dark`, as `key`'s value
+    /// sees it.
+    fn is_dark(&mut self, key: Key) -> bool {
+        let source = self.resolver.source_for(self.part.doc_for(key));
+        let theme = self.resolver.theme(source, self.set);
+        let mut values = theme.0.values();
+        values.any(|value| value.eq_ignore_ascii_case("dark"))
+    }
+
     /// Looks something up in the variables that `key`'s value follows.
     fn look_up<T>(
         &mut self,
@@ -819,6 +828,7 @@ impl<'a> Around<'_, 'a> {
                     Some(Value::Numbers(at)) if at.len() == 2 => [at[0].to_f32(), at[1].to_f32()],
                     _ => [0.0; 2],
                 },
+                is_dark: self.is_dark(Key::Url),
             },
             Kind::Note => {
                 filled(node, layer, NOTE);

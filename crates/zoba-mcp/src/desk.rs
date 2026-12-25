@@ -13,13 +13,19 @@ use std::{
     fmt,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    time::Duration,
 };
 
 use zoba_draw::Look;
 use zoba_engine::{Design, Engine, Event, Listening};
-use zoba_view::{Studio, Views};
+use zoba_file::{Id, Path};
+use zoba_view::{Laid, LivePages, Studio, View, Views};
+use zoba_web::Browser;
 
-use crate::{Easel, Supplies};
+use crate::{
+    Easel, Pages, Supplies,
+    pages::{Want, Wanted},
+};
 
 /// The open designs with how they look, for the window and for agents.
 /// Clones are the same desk.
@@ -32,6 +38,7 @@ struct Shared {
     /// What each open design looks like, once somebody has looked.
     views: Mutex<Vec<(Design, Arc<Views>)>>,
     easel: Easel,
+    pages: Pages,
     listening: Mutex<Option<Listening>>,
 }
 
@@ -51,11 +58,14 @@ impl Desk {
     /// The same, with something else to make pictures with.
     #[must_use]
     pub fn with(engine: Engine, studio: Studio, supplies: Supplies) -> Self {
+        let browser = supplies.browser.clone();
+        let browser = browser.unwrap_or_else(|| Browser::new(engine.places().web()));
         let shared = Arc::new(Shared {
             engine,
             studio,
             views: Mutex::default(),
             easel: Easel::new(supplies),
+            pages: Pages::new(browser),
             listening: Mutex::default(),
         });
         let weak: Weak<Shared> = Arc::downgrade(&shared);
@@ -66,7 +76,9 @@ impl Desk {
             match event {
                 Event::Closed(design) => {
                     lock(&shared.views).retain(|(own, _)| own != design);
+                    shared.pages.forget(design);
                 }
+                Event::Left(who) => shared.pages.leave(who),
                 Event::Changed { design, .. } => {
                     shared.easel.look_again(&Self(Arc::clone(&shared)), design);
                 }
@@ -95,6 +107,12 @@ impl Desk {
         &self.0.easel
     }
 
+    /// The web pages that are open.
+    #[must_use]
+    pub fn pages(&self) -> &Pages {
+        &self.0.pages
+    }
+
     /// What an open design looks like, from version to version.
     #[must_use]
     pub fn views(&self, design: &Design) -> Arc<Views> {
@@ -110,9 +128,20 @@ impl Desk {
     /// The things around a design that change how it looks.
     #[must_use]
     pub fn surroundings(&self, design: &Design) -> Surroundings {
-        let path = design.path();
+        let folder = design.path().parent().map(PathBuf::from);
+        let (pages, own, place) = (self.pages().clone(), design.clone(), folder.clone());
+        let shown = move |node: &zoba_doc::Node| {
+            let wanted = Wanted::of(node, place.as_deref())?;
+            pages.shown(&own, &node.path, &wanted)
+        };
         Surroundings {
-            folder: path.parent().map(PathBuf::from),
+            folder,
+            web: Some(Web {
+                pages: self.pages().clone(),
+                design: design.clone(),
+                views: self.views(design),
+                shown: Arc::new(shown),
+            }),
         }
     }
 }
@@ -122,16 +151,82 @@ impl Desk {
 pub struct Surroundings {
     /// Where pictures it links to are.
     folder: Option<PathBuf>,
+    /// The web pages in it.
+    web: Option<Web>,
+}
+
+/// The web pages in a design.
+#[derive(Clone)]
+struct Web {
+    pages: Pages,
+    design: Design,
+    views: Arc<Views>,
+    /// What each looks like, as far as anybody knows.
+    shown: LivePages,
+}
+
+impl fmt::Debug for Web {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.pages.fmt(f)
+    }
 }
 
 impl Surroundings {
     /// How to look at the design.
     #[must_use]
     pub fn look(&self) -> Look<'_> {
-        Look {
+        let plain = Look {
             folder: self.folder.as_deref(),
             ..Look::default()
+        };
+        match &self.web {
+            Some(web) => Look {
+                live: &*web.shown,
+                ..plain
+            },
+            None => plain,
         }
+    }
+
+    /// Has the web pages in some layers of a page there, with pictures of how
+    /// they look now. This takes as long as the slowest of them, or `most`.
+    /// Gives a line for each that can't be shown.
+    pub(crate) fn ready(&self, view: &View, tops: &[Id], most: Duration) -> Vec<String> {
+        let Some(web) = &self.web else {
+            return Vec::new();
+        };
+        let wanted = self.wanted(&view.tops(tops));
+        if wanted.is_empty() {
+            return Vec::new();
+        }
+        // What somebody looks at may be a version that never was.
+        let now = web.views.of(&web.design.now().doc);
+        let is_now = |path: &Path, wanted: &Wanted| {
+            let holder = now.holder(path);
+            let own = holder.as_ref().and_then(|holder| holder.find(path));
+            let own = own.and_then(|own| Wanted::of(own.node, self.folder.as_deref()));
+            own.as_ref() == Some(wanted)
+        };
+        let wants = wanted.into_iter().map(|(path, wanted)| -> Want {
+            let is_now = is_now(&path, &wanted);
+            (path, wanted, is_now)
+        });
+        let missing = web.pages.ready(&web.design, wants.collect(), most);
+        let line = |(path, why)| format!("{}: {why}", view.doc().called(&path));
+        missing.into_iter().map(line).collect()
+    }
+
+    /// The web pages that some layers want.
+    fn wanted(&self, tops: &[Arc<Laid>]) -> Vec<(Path, Wanted)> {
+        let mut wanted = Vec::new();
+        for top in tops {
+            top.walk(&mut |own| {
+                let page = Wanted::of(own.node, self.folder.as_deref());
+                wanted.extend(page.map(|page| (own.node.path.clone(), page)));
+                true
+            });
+        }
+        wanted
     }
 }
 

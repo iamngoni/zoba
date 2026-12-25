@@ -63,6 +63,53 @@ fn an_svg_comes_from_anywhere() {
 }
 
 #[test]
+fn html_goes_in_as_layers() {
+    let (office, design, agent) = office(&[screen()]);
+    // As it is, as a part of something larger, and with keys of its own.
+    let row = "<div style='display:flex;gap:8px;padding:12px;background:#eee'><b>Gas</b><svg width=20 height=20><circle cx=10 cy=10 r=8 /></svg></div>";
+    let said = agent.run(&format!(
+        "insert(\"Card\", \"{row}\");
+         insert(\"Card\", {{type: \"frame\", name: \"Held\", children: [\"{row}\"]}});
+         insert(html(\"{row}\", {{name: \"Alone\", x: 900, y: 0, w: \"fill\", opacity: 0.5}}));
+         replace(\"Rent\", \"<!-- a note --> <p style='margin:0;color:#111'>Water</p>\")"
+    ));
+    assert!(!said.contains("different"), "{said}");
+    let alone = agent.value("get(\"Alone\")");
+    assert_eq!(
+        (
+            &alone["layout"],
+            &alone["gap"],
+            &alone["w"],
+            &alone["opacity"]
+        ),
+        (&json!("row"), &json!(8), &json!("fill"), &json!(0.5))
+    );
+    assert_eq!(alone["children"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        agent.value("findAll({type: \"text\", text: \"Gas\"}).length"),
+        3
+    );
+    assert_eq!(agent.value("findAll({text: \"Water\"}).length"), 1);
+    // The whole page, with what isn't quite the same.
+    fs::write(
+        office.at("bills.html"),
+        "<!doctype html><title>Bills</title><body style='margin:0'><h1>Bills</h1>",
+    )
+    .unwrap();
+    let revision = design.now().revision;
+    let page = agent.value("const own = insert(html(\"bills.html\", {w: 402})); get(own).w");
+    assert_eq!(page, 402);
+    assert_eq!(design.now().revision, revision + 1);
+    let why = agent.fail("insert(html(\"bill.html\"))");
+    assert!(
+        why.contains("bill.html can't be opened: there is no such file"),
+        "{why}"
+    );
+    let why = agent.fail("__given(0)");
+    assert!(why.contains("there is nothing like that"), "{why}");
+}
+
+#[test]
 fn a_picture_goes_in_as_large_as_it_is() {
     let (office, design, agent) = office(&[screen()]);
     fs::write(office.at("bread.png"), png(60, 30)).unwrap();
