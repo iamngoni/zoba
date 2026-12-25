@@ -199,7 +199,12 @@ fn a_whole_version_is_there_before_the_log_that_needs_it() {
     };
     let part = &past(&folder).parts[0];
     // Zoba may be stopped between the two.
-    assert!(made(&part.base) < made(&part.log));
+    if cfg!(target_os = "macos") {
+        assert!(made(&part.base) < made(&part.log));
+    } else {
+        // Clocks of files go in steps there, so both may be in the same one.
+        assert!(made(&part.base) <= made(&part.log));
+    }
 }
 
 #[test]
