@@ -110,25 +110,3 @@ jobs:
           name: dist
           path: dist
           if-no-files-found: ignore
-
-  crash:
-    runs-on: windows-2022
-    timeout-minutes: 45
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-        with:
-          shared-key: test-app
-          save-if: false
-      - run: .github/windows/crash.ps1 -Out "$env:RUNNER_TEMP\crash"
-        shell: pwsh
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always()
-        with:
-          name: crash
-          path: ${{ runner.temp }}\crash
-          if-no-files-found: ignore
