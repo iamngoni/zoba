@@ -61,12 +61,26 @@ jobs:
             libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev squashfs-tools \
             xvfb xauth dbus openbox xdotool imagemagick x11-xserver-utils desktop-file-utils shared-mime-info \
             mesa-vulkan-drivers libegl1 libgl1-mesa-dri fonts-dejavu-core fonts-liberation fonts-noto-color-emoji
+      # The two versions are kept, so that a change to the scripts is tried at once.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: kept
+        with:
+          path: trial
+          key: two-linux-${{ matrix.processor }}-${{ hashFiles('crates/**', 'assets/**', 'tools/**', 'packaging/**', 'Cargo.*', '.github/try/two.sh') }}
       - run: rustup toolchain install
+        if: steps.kept.outputs.cache-hit != 'true'
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        if: steps.kept.outputs.cache-hit != 'true'
         with:
           shared-key: update-linux-${{ matrix.processor }}
           cache-on-failure: true
       - run: .github/try/two.sh trial
+        if: steps.kept.outputs.cache-hit != 'true'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: trial
+          key: ${{ steps.kept.outputs.cache-primary-key }}
       - run: xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- .github/try/update-linux.sh trial tried
         timeout-minutes: 15
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -94,12 +108,26 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      # The two versions are kept, so that a change to the scripts is tried at once.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: kept
+        with:
+          path: trial
+          key: two-windows-${{ matrix.processor }}-${{ hashFiles('crates/**', 'assets/**', 'tools/**', 'packaging/**', 'Cargo.*', '.github/try/two.sh') }}
       - run: rustup toolchain install
+        if: steps.kept.outputs.cache-hit != 'true'
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        if: steps.kept.outputs.cache-hit != 'true'
         with:
           shared-key: update-windows-${{ matrix.processor }}
           cache-on-failure: true
       - run: .github/try/two.sh trial
+        if: steps.kept.outputs.cache-hit != 'true'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: trial
+          key: ${{ steps.kept.outputs.cache-primary-key }}
       - run: .github/try/update-windows.ps1 -Trial "$PWD\trial" -Out "$env:RUNNER_TEMP\tried"
         shell: pwsh
         timeout-minutes: 20
@@ -146,12 +174,26 @@ jobs:
           security list-keychains -d user -s "$keychain" login.keychain-db
           security find-identity -p codesigning
           echo "ZOBA_SIGN_IDENTITY=Zoba Trial" >>"$GITHUB_ENV"
+      # The two versions are kept, so that a change to the scripts is tried at once.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: kept
+        with:
+          path: trial
+          key: two-mac-${{ matrix.processor }}-${{ hashFiles('crates/**', 'assets/**', 'tools/**', 'packaging/**', 'Cargo.*', '.github/try/two.sh') }}
       - run: rustup toolchain install
+        if: steps.kept.outputs.cache-hit != 'true'
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        if: steps.kept.outputs.cache-hit != 'true'
         with:
           shared-key: update-mac-${{ matrix.processor }}
           cache-on-failure: true
       - run: .github/try/two.sh trial
+        if: steps.kept.outputs.cache-hit != 'true'
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: trial
+          key: ${{ steps.kept.outputs.cache-primary-key }}
       - run: .github/try/update-mac.sh trial tried
         timeout-minutes: 15
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

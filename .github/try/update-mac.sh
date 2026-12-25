@@ -30,7 +30,7 @@ install_old() {
     rm -rf "$installed"
     disk=$(hdiutil attach -nobrowse -mountpoint /tmp/zoba-disk "$trial"/old/*.dmg | awk '/Apple_HFS/ { print $1 }')
     ditto /tmp/zoba-disk/Zoba.app "$installed"
-    hdiutil detach "$disk"
+    hdiutil detach "${disk:-/private/tmp/zoba-disk}" || diskutil eject /private/tmp/zoba-disk || umount -f /private/tmp/zoba-disk
     codesign -d -r- "$installed"
     is_old
 }

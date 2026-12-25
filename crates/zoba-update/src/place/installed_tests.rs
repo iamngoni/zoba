@@ -14,6 +14,10 @@ use crate::{
     testing::{Setup, program},
 };
 
+/// A library beside the programs. Windows would load one that has the name of a
+/// real one, and this is none.
+const LIBRARY: &str = "beside.dll";
+
 /// Zoba 0.2.0 as it is installed, and what the next installer brings.
 fn desk() -> (TempDir, Installed) {
     let desk = tempfile::tempdir().unwrap();
@@ -23,7 +27,7 @@ fn desk() -> (TempDir, Installed) {
         for name in ["zoba.exe", "zoba-app.exe"] {
             program(&folder.join(name), version);
         }
-        fs::write(folder.join("vcruntime140.dll"), version).unwrap();
+        fs::write(folder.join(LIBRARY), version).unwrap();
         fs::write(folder.join("LICENSE"), version).unwrap();
     }
     for name in [UNINSTALLER, "unins000.dat"] {
@@ -68,9 +72,9 @@ fn the_installer_does_its_work_without_a_word() {
     let names = room::files(&place.0).unwrap();
     let wanted = [
         "LICENSE",
+        LIBRARY,
         "unins000.dat",
         UNINSTALLER,
-        "vcruntime140.dll",
         "zoba-app.exe",
         "zoba.exe",
     ];
@@ -87,7 +91,7 @@ fn when_it_fails_the_programs_are_the_old_ones() {
     for name in ["zoba.exe", "zoba-app.exe"] {
         starts(&place.0.join(name), before).unwrap();
     }
-    let library = place.0.join("vcruntime140.dll");
+    let library = place.0.join(LIBRARY);
     assert_eq!(fs::read_to_string(library).unwrap(), "0.2.0");
 }
 

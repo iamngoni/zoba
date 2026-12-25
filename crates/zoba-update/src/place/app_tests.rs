@@ -287,3 +287,11 @@ fn it_wants_the_file_for_this_mac() {
     let desk = Desk::new(&Made::default());
     assert_eq!(desk.place.kind(), format!("macos-{chip}.tar.xz"));
 }
+
+#[test]
+fn it_says_where_macos_can_be_told_to_let_it() {
+    let words = in_the_way(Errno::PERM).to_string();
+    assert!(words.contains("App Management"), "{words}");
+    let words = in_the_way(Errno::NOSPC).to_string();
+    assert_eq!(words, "there isn't enough room on the disk");
+}

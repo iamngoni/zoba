@@ -50,6 +50,12 @@ pub enum CantUpdate {
     /// The disk is full.
     #[error("there isn't enough room on the disk")]
     NoRoom,
+    /// macOS guards apps against everybody but their makers.
+    #[error(
+        "macOS doesn't let it. Allow it in the System Settings, under Privacy & Security and \
+         then App Management"
+    )]
+    Guarded,
     /// Something is in the way on this computer.
     #[error("{0}")]
     Broken(io::Error),

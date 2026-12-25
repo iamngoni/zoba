@@ -218,7 +218,10 @@ fn swap_in_steps(one: &Path, other: &Path) -> rustix::io::Result<()> {
 }
 
 fn in_the_way(error: Errno) -> CantUpdate {
-    io::Error::from(error).into()
+    match error {
+        Errno::PERM => CantUpdate::Guarded,
+        other => io::Error::from(other).into(),
+    }
 }
 
 #[cfg(test)]

@@ -20,7 +20,7 @@ computer() { sw_vers; uname -a; sysctl -n machdep.cpu.brand_string; system_profi
 install_it() {
     disk=$(hdiutil attach -nobrowse -mountpoint /tmp/zoba-disk "$dist"/*.dmg | awk '/Apple_HFS/ { print $1 }')
     ditto /tmp/zoba-disk/Zoba.app /Applications/Zoba.app
-    hdiutil detach "$disk"
+    hdiutil detach "${disk:-/private/tmp/zoba-disk}" || diskutil eject /private/tmp/zoba-disk || umount -f /private/tmp/zoba-disk
     lipo -archs /Applications/Zoba.app/Contents/MacOS/Zoba "$zoba"
     [ "$("$zoba" --version)" = "zoba $version" ]
 }
