@@ -171,15 +171,28 @@ fn draw_until_stopped(
     mut tell: Sender<()>,
     painter: &mut impl Painter,
 ) {
+    // On Windows the card draws right under the window, or not at all.
+    #[cfg(target_os = "linux")]
+    let mut card = super::Card::find();
     let mut due = None;
     while let Some(viewport) = wait(shared, due) {
         let started = Instant::now();
-        let Some((frame, next)) = draw_frame(painter, viewport) else {
+        let info = layout(viewport);
+        #[cfg(target_os = "linux")]
+        let drawn = card
+            .draw(painter, viewport, &info)
+            .or_else(|| draw_frame(painter, viewport, &info));
+        #[cfg(windows)]
+        let drawn = draw_frame(painter, viewport, &info);
+        let Some((pixels, next)) = drawn else {
             eprintln!("the canvas dropped a frame");
             due = None;
             continue;
         };
-        slot.put(frame);
+        slot.put(Frame {
+            pixels,
+            size: (viewport.width, viewport.height),
+        });
         // When it is full, the window knows already.
         tell.try_send(()).ok();
         let mut mail = shared.lock();
@@ -193,21 +206,25 @@ fn draw_until_stopped(
     }
 }
 
-/// Draws one frame, on the processor.
-fn draw_frame(painter: &mut impl Painter, viewport: Viewport) -> Option<(Frame, Next)> {
+/// How the pixels of a frame are laid out.
+fn layout(viewport: Viewport) -> ImageInfo {
     let size = (viewport.width.cast_signed(), viewport.height.cast_signed());
     let color = ColorSpace::new_srgb();
-    let info = ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, color);
+    ImageInfo::new(size, ColorType::BGRA8888, AlphaType::Premul, color)
+}
+
+/// Draws the pixels of one frame, on the processor.
+fn draw_frame(
+    painter: &mut impl Painter,
+    viewport: Viewport,
+    info: &ImageInfo,
+) -> Option<(Vec<u8>, Next)> {
     let row = info.min_row_bytes();
     let mut pixels = vec![0; info.compute_byte_size(row)];
-    let mut surface = surfaces::wrap_pixels(&info, &mut pixels, row, None)?;
+    let mut surface = surfaces::wrap_pixels(info, &mut pixels, row, None)?;
     let next = painter.paint(surface.canvas(), None, viewport);
     drop(surface);
-    let frame = Frame {
-        pixels,
-        size: (viewport.width, viewport.height),
-    };
-    Some((frame, next))
+    Some((pixels, next))
 }
 
 /// Where a surface is seen in a window.

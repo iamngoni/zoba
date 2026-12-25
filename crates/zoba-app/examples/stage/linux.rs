@@ -8,8 +8,13 @@
 
 //! The graphics card on Linux.
 
+#[path = "../../src/canvas/surface/linux/vulkan.rs"]
+mod vulkan;
+
 use skia_safe::gpu::DirectContext;
 
 pub fn gpu() -> DirectContext {
-    unimplemented!("Zoba doesn't draw on the graphics card on Linux yet")
+    // It has to be there for as long as anything is drawn, which is always.
+    let vulkan = Box::leak(Box::new(vulkan::Vulkan::find().unwrap()));
+    vulkan.skia().clone()
 }

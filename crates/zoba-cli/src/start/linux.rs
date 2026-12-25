@@ -10,7 +10,7 @@
 
 use std::{
     env, fs, io,
-    os::unix::process::CommandExt as _,
+    os::unix::{fs::MetadataExt as _, process::CommandExt as _},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
@@ -30,12 +30,62 @@ fn app(program: &Path, folders: &[PathBuf]) -> Option<PathBuf> {
     all.find(|path| path.is_file())
 }
 
+/// What an app has to know of the desktop somebody uses, apart from what
+/// everybody knows.
+type Screen = Vec<(String, String)>;
+
+/// What says where windows go.
+const WINDOWS: [&str; 2] = ["WAYLAND_DISPLAY", "DISPLAY"];
+/// What an app needs besides that.
+const DESKTOP: [&str; 6] = [
+    "XAUTHORITY",
+    "XDG_RUNTIME_DIR",
+    "XDG_SESSION_TYPE",
+    "XDG_CURRENT_DESKTOP",
+    "XDG_DATA_DIRS",
+    "DBUS_SESSION_BUS_ADDRESS",
+];
+
+/// The desktop somebody uses, or `None` when there is none. Agents often keep it
+/// from what they start, but the system knows.
+fn screen() -> Option<Screen> {
+    if WINDOWS.iter().any(|name| env::var_os(name).is_some()) {
+        return Some(Screen::new());
+    }
+    let user = fs::metadata("/proc/self").ok()?.uid();
+    let run = env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| format!("/run/user/{user}").into());
+    let said = Command::new("systemctl")
+        .args(["--user", "show-environment"])
+        .env("XDG_RUNTIME_DIR", run)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    screen_in(&String::from_utf8_lossy(&said.stdout))
+}
+
+/// The same from what the system says: a variable on each line.
+fn screen_in(said: &str) -> Option<Screen> {
+    let is_wanted = |name: &str| WINDOWS.contains(&name) || DESKTOP.contains(&name);
+    let all: Screen = said
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        // It writes unusual ones for a shell, and none of these is.
+        .filter(|(name, own)| is_wanted(name) && !own.is_empty() && !own.starts_with("$'"))
+        .map(|(name, own)| (name.to_owned(), own.to_owned()))
+        .collect();
+    let has_windows = all.iter().any(|(name, _)| WINDOWS.contains(&name.as_str()));
+    has_windows.then_some(all)
+}
+
 /// What there is to start Zoba with.
 #[derive(Debug, Clone)]
 pub(crate) struct Start {
     /// This program.
     program: PathBuf,
     app: Option<PathBuf>,
+    /// Finds the desktop to open it on.
+    screen: fn() -> Option<Screen>,
 }
 
 impl Start {
@@ -46,6 +96,7 @@ impl Start {
         Ok(Self {
             app: app(&program, &folders),
             program,
+            screen,
         })
     }
 
@@ -56,13 +107,13 @@ impl Start {
     }
 
     /// Starts Zoba for an agent, out of the way: whatever the user is busy
-    /// with stays in front. Without the app, one that has no window does the
-    /// work.
+    /// with stays in front. Without the app, or a desktop to open it on, one that
+    /// has no window does the work.
     pub(crate) fn behind(&self, places: &Places) -> io::Result<()> {
-        let Some(app) = &self.app else {
+        let Some((app, screen)) = self.app.as_ref().zip((self.screen)()) else {
             return serve(&self.program, places);
         };
-        run(Command::new(app).arg("--behind"))
+        run(Command::new(app).arg("--behind").envs(screen))
     }
 
     /// Opens designs in the window, in front of everything.
@@ -70,7 +121,9 @@ impl Start {
         let app = self.app.as_ref().ok_or_else(|| {
             io::Error::other("Zoba's app isn't installed. Its program is zoba-app")
         })?;
-        run(Command::new(app).args(designs))
+        let screen =
+            (self.screen)().ok_or_else(|| io::Error::other("There is no desktop to open it on"))?;
+        run(Command::new(app).args(designs).envs(screen))
     }
 }
 
