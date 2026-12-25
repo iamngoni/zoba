@@ -15,6 +15,8 @@ use std::{
     time::Instant,
 };
 
+#[cfg(windows)]
+use rquickjs::qjs;
 use rquickjs::{
     CaughtError, Context, Ctx, Error, Exception, Function, Object, Persistent, Runtime, Value,
     context::{EvalOptions, intrinsic},
@@ -150,6 +152,7 @@ impl<'a> Engine<'a> {
     fn start(limits: Limits, prelude: &'a str, line: Rc<Line>) -> Result<Self, ScriptError> {
         let runtime = Runtime::new().map_err(ScriptError::engine)?;
         runtime.set_memory_limit(limits.memory);
+        #[cfg(not(windows))]
         runtime.set_max_stack_size(STACK);
         let on_time = Rc::clone(&line);
         runtime.set_interrupt_handler(Some(Box::new(move || on_time.clock.is_over())));
@@ -176,6 +179,8 @@ impl<'a> Engine<'a> {
         self.line.clock.start(self.limits);
         let context = Context::custom::<Parts>(&self.runtime).map_err(ScriptError::engine)?;
         let (prepare, tools) = context.with(|ctx| {
+            #[cfg(windows)]
+            limit_calls(&ctx);
             fill(&ctx, self.prelude, &self.line)
                 .map_err(|error| self.explain(&ctx, error, PRELUDE, Stage::Reading))
         })?;
@@ -372,6 +377,18 @@ fn evaluate(
         *odd = Some(found).filter(|found| !found.is_empty());
     }
     Ok(text)
+}
+
+/// Has calls stop at [`STACK`]. `rquickjs` takes more than 16 MB for no limit
+/// at all, and then a script that calls itself for ever would end Zoba.
+#[cfg(windows)]
+fn limit_calls(ctx: &Ctx<'_>) {
+    // SAFETY: the context is alive, and so is its runtime. Both are only used on
+    // this thread, whose stack is larger than what is told here.
+    unsafe {
+        let runtime = qjs::JS_GetRuntime(ctx.as_raw().as_ptr());
+        qjs::JS_SetMaxStackSize(runtime, STACK as _);
+    }
 }
 
 /// How many places are tried as the start of the last statement.

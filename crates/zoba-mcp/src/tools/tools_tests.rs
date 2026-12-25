@@ -147,7 +147,7 @@ fn designs_are_listed_where_they_can_be_found() {
     );
     let said = plain(&office, &agent.told("files", json!({})));
     assert_eq!(
-        said,
+        said.replace('\\', "/"),
         "Open:\n\
          - /project/home.zob \"Test\", 5 layers. The user is looking at it. Codex is working on frame \"Home\" (screen01): Bigger rent\n\
          In /project:\n\

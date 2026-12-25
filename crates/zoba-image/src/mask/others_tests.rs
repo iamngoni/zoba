@@ -1,12 +1,12 @@
 //
 //  Zoba
-//  linux_tests.rs
+//  others_tests.rs
 //
 //  Created by Ngonidzashe Mangudya on 25/12/2026.
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! Tests for finding what stands out on Linux.
+//! Tests for finding what stands out on Linux and Windows.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -65,7 +65,12 @@ fn it_is_fetched_once_and_only_when_it_is_the_right_one() {
 fn it_is_kept_where_things_can_be_deleted() {
     let own = folder(Some(PathBuf::from("/scratch"))).unwrap();
     assert_eq!(own, Path::new("/scratch/.cache/zoba/models"));
-    assert!(folder(None).unwrap().ends_with("zoba/models"));
+    let usual = if cfg!(windows) {
+        "Zoba/models"
+    } else {
+        "zoba/models"
+    };
+    assert!(folder(None).unwrap().ends_with(usual));
 }
 
 /// A field of a message, the way such files are written: its number, and

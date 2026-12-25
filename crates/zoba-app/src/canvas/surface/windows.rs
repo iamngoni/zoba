@@ -8,7 +8,7 @@
 
 //! The surface on Windows.
 //!
-//! GPUI puts its panels over its window with DirectComposition, and nothing of
+//! GPUI puts its panels over its window with `DirectComposition`, and nothing of
 //! its own under them. So the canvas is a chain of Direct3D 12 frames on the
 //! window itself, which Windows shows wherever the panels leave it clear.
 //! Where that can't be, pictures are made as on other systems.
@@ -25,12 +25,12 @@ use std::{
 };
 
 use gpui_kit::{AnyElement, IntoElement as _, Styled as _, Window, canvas};
-use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
-use windows::Win32::UI::WindowsAndMessaging::ShowCursor;
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use windows::Win32::{Graphics::Dxgi::DXGI_ERROR_NOT_FOUND, UI::WindowsAndMessaging::ShowCursor};
 use zoba_file::Color;
 use zoba_view::Next;
 
-use self::card::Card;
+use self::card::{Card, Cards};
 pub use self::others::{Pane, Surface};
 use super::{Painter, Shared, wait};
 
@@ -115,6 +115,7 @@ impl Spots {
 struct Direct {
     /// The window, as Windows knows it.
     window: isize,
+    cards: Cards,
     spots: Spots,
 }
 
@@ -138,7 +139,8 @@ enum End {
 impl Direct {
     fn of(window: &Window, shared: &Arc<Shared>) -> Option<(Self, Lens)> {
         // Windows that tests make aren't real.
-        let RawWindowHandle::Win32(own) = window.window_handle().ok()?.as_raw() else {
+        let RawWindowHandle::Win32(own) = HasWindowHandle::window_handle(window).ok()?.as_raw()
+        else {
             return None;
         };
         if !is_clear() {
@@ -150,6 +152,7 @@ impl Direct {
         };
         let direct = Self {
             window: own.hwnd.get(),
+            cards: Cards::Real,
             spots: spots.clone(),
         };
         Some((direct, Lens(spots)))
@@ -160,13 +163,15 @@ impl Direct {
     fn draw(self, shared: &Shared, painter: &mut impl Painter, under: &mut dyn FnMut(bool)) {
         let mut failed = 0;
         while failed < TRIES {
-            let end = match Card::new(self.window) {
+            let end = match Card::new(self.window, self.cards) {
                 Ok(mut card) => {
                     let end = self.draw_with(&mut card, shared, painter, under);
                     // What it kept is on that card.
                     painter.forget();
                     end
                 }
+                // There never was one, so none comes back.
+                Err(error) if failed == 0 && error.code() == DXGI_ERROR_NOT_FOUND => break,
                 Err(error) => End::Failed(error, 0),
             };
             let End::Failed(error, frames) = end else {

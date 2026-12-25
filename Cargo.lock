@@ -9928,6 +9928,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "windows 0.101.0",
+ "windows 0.62.2",
  "zoba-doc",
  "zoba-draw",
  "zoba-engine",

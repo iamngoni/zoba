@@ -11,7 +11,7 @@
 use std::{
     fs,
     io::{self, Read as _},
-    path::{Path, PathBuf},
+    path::{Path, PathBuf, is_separator},
     process::ExitCode,
 };
 
@@ -76,9 +76,9 @@ fn wanted(command: Command) -> Result<Option<Use>, String> {
             theme,
         } => {
             // A folder has to look like one, also when it isn't there yet.
-            let is_folder = to.as_os_str().as_encoded_bytes().ends_with(b"/");
+            let is_folder = to.to_string_lossy().ends_with(is_separator);
             let slash = if is_folder { "/" } else { "" };
-            let to = format!("{}{slash}", whole(&to)?.trim_end_matches('/'));
+            let to = format!("{}{slash}", whole(&to)?.trim_end_matches(is_separator));
             let mut args = of(&what)?;
             args["to"] = json!(to);
             args["format"] = json!(format);

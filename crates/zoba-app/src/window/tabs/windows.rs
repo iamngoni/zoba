@@ -26,7 +26,7 @@ use crate::{
     look::Look,
     ui::{
         floats::{Floats, Place},
-        icon, known, press,
+        icon, known,
     },
 };
 
@@ -41,8 +41,20 @@ const FREE: f32 = 64.0;
 #[expect(clippy::unnecessary_wraps, reason = "other systems have nothing here")]
 pub(super) fn before(floats: &Entity<Floats>, cx: &App) -> Option<AnyElement> {
     let floats = floats.clone();
-    let button = press::small("menus", "menu", "Menu", cx)
+    let look = Look::of(cx);
+    // Without a hint, which would lie over the menu.
+    let button = known("menus")
+        .role(Role::Button)
+        .aria_label("Menu")
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
         .size(px(28.0))
+        .rounded(px(5.0))
+        .text_color(look.mute)
+        .hover(|own| own.bg(look.over).text_color(look.text))
+        .child(icon("menu", 14.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| {
             floats.update(cx, |floats, cx| {
@@ -65,14 +77,11 @@ fn all(menu: PopupMenu, window: &mut Window, cx: &mut Context<PopupMenu>) -> Pop
         menu = menu.submenu(bar.name, window, cx, move |menu, _, _| {
             // It is made again whenever it opens.
             let bar = menus().into_iter().find(|bar| bar.name == at);
-            let items = bar.map(|bar| bar.items).unwrap_or_default();
+            let items = bar.map_or_default(|bar| bar.items);
             fill(menu.scrollable(true).max_h(room), items)
         });
     }
-    fill(
-        menu.separator(),
-        zoba.map(|bar| bar.items).unwrap_or_default(),
-    )
+    fill(menu.separator(), zoba.map_or_default(|bar| bar.items))
 }
 
 fn fill(menu: PopupMenu, items: Vec<gpui_kit::MenuItem>) -> PopupMenu {

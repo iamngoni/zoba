@@ -8,7 +8,7 @@
 
 //! What tests need from Windows.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use gpui_kit::{
     DevicePixels, Platform as _, PlatformAtlas, PlatformHeadlessRenderer, PlatformTextSystem,
@@ -66,6 +66,13 @@ impl Drop for Hidden {
     }
 }
 
+/// Lets only one test at a time have the processor play a graphics card for
+/// Direct3D 12, which has crashed when several did.
+pub(crate) fn one_by_one() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Draws a window the way GPUI does, and gives a picture of it.
 struct Shown {
     renderer: D3D11Renderer,
@@ -95,6 +102,7 @@ impl PlatformHeadlessRenderer for Shown {
 /// What draws windows that nobody sees. GPUI has nothing for that here.
 pub(crate) fn renderer() -> Result<Option<Box<dyn PlatformHeadlessRenderer>>> {
     let window = Hidden::new();
+    let own = gpui_windows::Win32::Foundation::HWND(window.0.0);
     // What Windows uses until somebody says otherwise.
     let fonts = FontRenderingParams {
         gamma_ratios: get_gamma_correction_ratios(1.8),
@@ -103,7 +111,7 @@ pub(crate) fn renderer() -> Result<Option<Box<dyn PlatformHeadlessRenderer>>> {
         is_bgr: false,
     };
     Ok(Some(Box::new(Shown {
-        renderer: D3D11Session::new(true)?.create_renderer(window.0, fonts)?,
+        renderer: D3D11Session::new(true)?.create_renderer(own, fonts)?,
         _window: window,
     })))
 }

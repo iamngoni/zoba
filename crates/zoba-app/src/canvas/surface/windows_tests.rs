@@ -21,7 +21,7 @@ use skia_safe::{Canvas, gpu::DirectContext};
 use super::*;
 use crate::{
     canvas::surface::{Mail, Viewport},
-    testing::Hidden as Seat,
+    testing::{Hidden as Seat, one_by_one},
 };
 
 /// Paints nothing, again and again.
@@ -58,7 +58,7 @@ fn shared() -> Arc<Shared> {
 
 /// What the window was told about frames under it, and how often the painter
 /// was told that its card is gone.
-fn drawn(window: isize, until: u64) -> (Vec<bool>, usize) {
+fn drawn(window: isize, cards: Cards, until: u64) -> (Vec<bool>, usize) {
     let shared = shared();
     let spots = Spots {
         shared: Some(Arc::clone(&shared)),
@@ -68,6 +68,7 @@ fn drawn(window: isize, until: u64) -> (Vec<bool>, usize) {
     let told = thread::scope(|scope| {
         let direct = Direct {
             window,
+            cards,
             spots: spots.clone(),
         };
         let (shared, forgot) = (&shared, &forgot);
@@ -95,14 +96,18 @@ fn drawn(window: isize, until: u64) -> (Vec<bool>, usize) {
 
 #[test]
 fn frames_go_under_the_window_until_nobody_wants_any() {
+    let _alone = one_by_one();
     let seat = Seat::new();
     let window = seat.0.0.expose_provenance().cast_signed();
-    assert_eq!(drawn(window, 20), (vec![true], 1));
+    assert_eq!(drawn(window, Cards::Played, 20), (vec![true], 1));
 }
 
 #[test]
 fn without_a_card_pictures_are_made() {
-    assert_eq!(drawn(0, 0), (vec![false], 0));
+    let _alone = one_by_one();
+    for cards in [Cards::Played, Cards::Real] {
+        assert_eq!(drawn(0, cards, 0), (vec![false], 0));
+    }
 }
 
 #[test]

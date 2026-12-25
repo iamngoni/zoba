@@ -13,7 +13,7 @@
 #[cfg_attr(windows, path = "testing/windows.rs")]
 mod system;
 
-use std::{fs, path::PathBuf, sync::LazyLock};
+use std::{path::PathBuf, sync::LazyLock};
 
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
@@ -33,7 +33,7 @@ use zoba_view::Studio;
 use crate::board::Board;
 
 #[cfg(windows)]
-pub(crate) use self::system::Hidden;
+pub(crate) use self::system::{Hidden, one_by_one};
 pub(crate) use self::system::{renderer, text_system};
 
 /// Keys as a Mac has them, one after the other, the way this system has them.
@@ -67,7 +67,7 @@ pub(crate) struct Room {
 impl Room {
     pub fn new() -> Self {
         let kept = TempDir::new().unwrap();
-        let folder = fs::canonicalize(kept.path()).unwrap();
+        let folder = zoba_engine::real(kept.path()).unwrap();
         let places = Places::in_home(&folder.join("home"));
         let clock = Clock::stopped_at(1_800_000_000);
         let engine = Engine::start(places, clock.clone()).unwrap();

@@ -40,6 +40,18 @@ pub(super) fn written(
     picture.file(format)
 }
 
+/// The pixels of a HEIC or an AVIF, the right way up and in the colours that
+/// everybody has.
+pub(super) fn photo(bytes: &[u8]) -> Option<Pixels> {
+    let photo = heifer::decode_srgb(bytes).ok()?;
+    let (width, height) = (photo.width, photo.height);
+    Some(Pixels {
+        width: usize::try_from(width).ok()?,
+        height: usize::try_from(height).ok()?,
+        data: photo.to_rgba8(),
+    })
+}
+
 /// What a kind of picture that Skia can't read is called.
 pub(super) fn kind_of(bytes: &[u8]) -> Option<&'static str> {
     if [b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"]

@@ -6,7 +6,9 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use std::{fs, os::unix::fs::PermissionsExt as _};
+use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt as _;
 
 use super::*;
 use crate::{look::Wanted, shots::Shot};
@@ -16,9 +18,15 @@ fn ways(folder: &FilePath, agents: &[(&str, &str)]) -> Ways {
     let bin = folder.join("bin");
     fs::create_dir_all(&bin).unwrap();
     for (name, script) in agents {
-        let path = bin.join(name);
-        fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        let script = format!("#!/bin/sh\n{script}\n");
+        #[cfg(windows)]
+        zoba_windows::testing::program(&bin, name, &script);
+        #[cfg(unix)]
+        {
+            let path = bin.join(name);
+            fs::write(&path, script).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
     }
     let path = std::env::join_paths([bin, "/bin".into(), "/usr/bin".into()]).unwrap();
     Ways {
@@ -45,7 +53,8 @@ fn agents_are_connected_with_a_click() {
         r#"{"mcpServers": {"zoba": {}}}"#,
     )
     .unwrap();
-    let told = format!("echo \"$@\" > {}", folder.join("told").display());
+    let told = folder.join("told").display().to_string().replace('\\', "/");
+    let told = format!("echo \"$@\" > '{told}'");
     let agents = [
         ("claude", ""),
         ("codex", &told),

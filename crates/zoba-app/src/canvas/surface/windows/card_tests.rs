@@ -14,7 +14,7 @@ use skia_safe::{Canvas, Color, ImageInfo};
 use zoba_file::Color as Paper;
 
 use super::*;
-use crate::testing::Hidden;
+use crate::testing::{Hidden, one_by_one};
 
 /// Paints everything in one colour.
 struct Plain(Color);
@@ -36,11 +36,12 @@ fn viewport(width: u32, height: u32) -> Viewport {
 }
 
 fn card(window: &Hidden) -> Card {
-    Card::new(window.0.0.expose_provenance().cast_signed()).unwrap()
+    Card::new(window.0.0.expose_provenance().cast_signed(), Cards::Played).unwrap()
 }
 
 #[test]
 fn frames_are_drawn_in_every_size() {
+    let _alone = one_by_one();
     let window = Hidden::new();
     let mut card = card(&window);
     let mut painter = Plain(Color::RED);
@@ -69,15 +70,17 @@ fn frames_are_drawn_in_every_size() {
 
 #[test]
 fn a_window_that_is_gone_says_so() {
-    assert!(Card::new(0).is_err());
+    let _alone = one_by_one();
+    assert!(Card::new(0, Cards::Played).is_err());
     let window = Hidden::new();
     let number = window.0.0.expose_provenance().cast_signed();
     drop(window);
-    assert!(Card::new(number).is_err());
+    assert!(Card::new(number, Cards::Played).is_err());
 }
 
 #[test]
 fn a_window_can_have_another_card_after_the_first() {
+    let _alone = one_by_one();
     let window = Hidden::new();
     for _ in 0..3 {
         let mut card = card(&window);

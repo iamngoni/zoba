@@ -44,12 +44,14 @@ objc2-foundation.workspace = true
 objc2-natural-language.workspace = true
 objc2-vision.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(not(target_os = "macos"))'.dependencies]
 heifer.workspace = true
-image = { workspace = true, features = ["tiff"] }
 rten.workspace = true
 rten-tensor.workspace = true
 sha2.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+image = { workspace = true, features = ["tiff"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
@@ -58,4 +60,5 @@ rustix.workspace = true
 zoba-windows.workspace = true
 
 [target.'cfg(windows)'.dev-dependencies]
+image = { workspace = true, features = ["tiff"] }
 zoba-windows = { workspace = true, features = ["testing"] }

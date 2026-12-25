@@ -42,7 +42,7 @@ fn as_a(kind: &str, w: u32, h: u32) -> Vec<u8> {
 }
 
 /// The same as another kind of picture.
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 fn as_a(kind: &str, w: u32, h: u32) -> Vec<u8> {
     let format = match kind {
         "jpeg" => Format::Jpeg(90),

@@ -34,8 +34,8 @@ use windows::{
             Dxgi::{
                 Common::{DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC},
                 CreateDXGIFactory2, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_CREATE_FACTORY_FLAGS,
-                DXGI_GPU_PREFERENCE_UNSPECIFIED, DXGI_MWA_NO_ALT_ENTER, DXGI_MWA_NO_WINDOW_CHANGES,
-                DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SWAP_CHAIN_DESC1,
+                DXGI_ERROR_NOT_FOUND, DXGI_GPU_PREFERENCE_UNSPECIFIED, DXGI_MWA_NO_ALT_ENTER,
+                DXGI_MWA_NO_WINDOW_CHANGES, DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SWAP_CHAIN_DESC1,
                 DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT, DXGI_SWAP_EFFECT_FLIP_DISCARD,
                 DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1, IDXGIFactory6, IDXGISwapChain3,
             },
@@ -83,16 +83,28 @@ pub(super) struct Card {
     device: ID3D12Device,
 }
 
-/// The graphics card that draws the screen, or the processor where there is
-/// none that can.
-pub(super) fn adapter(factory: &IDXGIFactory6) -> Result<(IDXGIAdapter1, ID3D12Device)> {
+/// What may draw.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Cards {
+    /// Only a graphics card. Windows can have the processor play one, but that
+    /// has crashed on its own threads, which would be the end of Zoba. Skia
+    /// draws just as well on the processor by itself.
+    Real,
+    /// The processor too, because machines that only test have nothing else.
+    #[cfg(test)]
+    Played,
+}
+
+/// The graphics card that draws the screen. Without one, this is
+/// `DXGI_ERROR_NOT_FOUND`.
+fn adapter(factory: &IDXGIFactory6, cards: Cards) -> Result<(IDXGIAdapter1, ID3D12Device)> {
     // SAFETY: these only look, and what they give counts who has it.
-    let cards = (0..).map_while(|at| unsafe {
+    let all = (0..).map_while(|at| unsafe {
         factory
             .EnumAdapterByGpuPreference::<IDXGIAdapter1>(at, DXGI_GPU_PREFERENCE_UNSPECIFIED)
             .ok()
     });
-    let mut real = cards.filter(|own| {
+    let mut real = all.filter(|own| {
         // SAFETY: as above.
         let told = unsafe { own.GetDesc1() };
         told.is_ok_and(|told| told.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0.cast_unsigned() == 0)
@@ -100,10 +112,16 @@ pub(super) fn adapter(factory: &IDXGIFactory6) -> Result<(IDXGIAdapter1, ID3D12D
     if let Some(found) = real.find_map(|own| Some((own.clone(), device(&own).ok()?))) {
         return Ok(found);
     }
-    // SAFETY: as above.
-    let own: IDXGIAdapter1 = unsafe { factory.EnumWarpAdapter() }?;
-    let device = device(&own)?;
-    Ok((own, device))
+    match cards {
+        Cards::Real => Err(DXGI_ERROR_NOT_FOUND.into()),
+        #[cfg(test)]
+        Cards::Played => {
+            // SAFETY: as above.
+            let own: IDXGIAdapter1 = unsafe { factory.EnumWarpAdapter() }?;
+            let device = device(&own)?;
+            Ok((own, device))
+        }
+    }
 }
 
 fn device(adapter: &IDXGIAdapter1) -> Result<ID3D12Device> {
@@ -149,13 +167,13 @@ pub(super) fn roomy((width, height): (i32, i32)) -> (i32, i32) {
 
 impl Card {
     /// Gets a graphics card ready to draw what is under a window.
-    pub(super) fn new(window: isize) -> Result<Self> {
+    pub(super) fn new(window: isize, cards: Cards) -> Result<Self> {
         let window = HWND(std::ptr::with_exposed_provenance_mut(
             window.cast_unsigned(),
         ));
         // SAFETY: nothing is handed over but a number.
         let factory: IDXGIFactory6 = unsafe { CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)) }?;
-        let (adapter, device) = adapter(&factory)?;
+        let (adapter, device) = adapter(&factory, cards)?;
         let (skia, queue) = skia(adapter, &device)?;
         let size = roomy((0, 0));
         let kind = DXGI_SWAP_CHAIN_DESC1 {
@@ -255,12 +273,12 @@ impl Card {
         #[expect(clippy::cast_precision_loss, reason = "no screen has that many pixels")]
         let at = (spot.at.0 as f32, spot.at.1 as f32);
         board.draw(canvas, at, SamplingOptions::default(), Some(&paint));
-        self.skia.flush_surface_with_access(
+        let flushed = self.skia.flush_surface_with_access(
             &mut frame,
             BackendSurfaceAccess::Present,
             &FlushInfo::default(),
         );
-        let is_handed_in = self.skia.submit(None);
+        let is_handed_in = flushed.is_ok() && self.skia.submit(None);
         // Nobody may have the frame when its size changes.
         drop((frame, target, info));
         if !is_handed_in {

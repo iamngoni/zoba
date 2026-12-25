@@ -52,7 +52,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 # Keeps the keys Zoba doesn't know in the order they were written.
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
-# What Linux has for work that a Mac does by itself: photos of phones, scans, and
+# What Linux and Windows have for work that a Mac does by itself: photos of phones, scans, and
 # finding what a photo shows. All of it is Rust, under MIT and Apache-2.0.
 heifer = { version = "1.10", default-features = false, features = ["heic", "avif"] }
 rten = "0.28"
@@ -134,3 +134,9 @@ incremental = false
 # Layout, drawing and text run hot even while developing.
 opt-level = 2
 debug = false
+
+[profile.dev.package.gpui_renderer_d3d11]
+# While it is checked, every window that closes on Windows has all of Direct3D's
+# objects listed. That crashes when another thread has a window of its own, as
+# tests do.
+debug-assertions = false

@@ -44,8 +44,9 @@ const TICK: Duration = Duration::from_millis(16);
 pub(super) fn stamp_of(file: &File) -> io::Result<Stamp> {
     let mut meta = file.metadata()?;
     let age = meta.modified()?.elapsed().unwrap_or_default();
-    if age < TICK {
-        thread::sleep(TICK - age);
+    let left = TICK.saturating_sub(age);
+    if !left.is_zero() {
+        thread::sleep(left);
         meta = file.metadata()?;
     }
     stamp(file, &meta)

@@ -17,7 +17,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  # One can still tell what is wrong while the next is on its way. Whoever pushes
+  # stops what has become of no use.
+  group: windows-${{ github.sha }}
   cancel-in-progress: true
 
 env:
@@ -44,7 +46,7 @@ jobs:
 
   test:
     runs-on: windows-2022
-    timeout-minutes: 60
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -67,6 +69,7 @@ jobs:
         with:
           shared-key: test-${{ matrix.name }}
           cache-on-failure: true
+      - run: mkdir ${{ runner.temp }}\shots
       - run: cargo test --no-fail-fast ${{ matrix.crates }}
         env:
           ZOBA_SHOTS: ${{ runner.temp }}\shots
@@ -75,4 +78,35 @@ jobs:
         with:
           name: shots-${{ matrix.name }}
           path: ${{ runner.temp }}\shots
+          if-no-files-found: ignore
+
+  try:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: try
+          cache-on-failure: true
+      - run: tools/bundle-windows.ps1 -Name 0.1.0-try
+        shell: powershell
+      - run: .github/windows/drive.ps1 -Dist "$PWD\dist" -Out "$env:RUNNER_TEMP\tried"
+        shell: pwsh
+        timeout-minutes: 12
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: tried
+          path: ${{ runner.temp }}\tried
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: dist
+          path: dist
           if-no-files-found: ignore

@@ -32,22 +32,10 @@ pub(super) fn again(
 ) -> Result<Vec<u8>, CantTake> {
     let picture = match others::kind_of(bytes) {
         Some("TIFF") => scan(bytes),
-        Some(_) => photo(bytes),
+        Some(_) => others::photo(bytes),
         None => return others::again(bytes, ending, is_large),
     };
     others::written(picture.ok_or(CantTake::Unknown)?, ending, is_large)
-}
-
-/// The pixels of a HEIC or an AVIF, the right way up and in the colours that
-/// everybody has.
-fn photo(bytes: &[u8]) -> Option<Pixels> {
-    let photo = heifer::decode_srgb(bytes).ok()?;
-    let (width, height) = (photo.width, photo.height);
-    Some(Pixels {
-        width: usize::try_from(width).ok()?,
-        height: usize::try_from(height).ok()?,
-        data: photo.to_rgba8(),
-    })
 }
 
 /// The pixels of a TIFF.

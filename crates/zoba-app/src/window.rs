@@ -111,10 +111,13 @@ struct Strip {
     export: Spot,
 }
 
+/// A design's board, and what is heard of it.
+type Tab = (Entity<Board>, [Subscription; 2]);
+
 /// The window.
 pub struct Shell {
     desk: Desk,
-    boards: Vec<(Entity<Board>, [Subscription; 2])>,
+    boards: Vec<Tab>,
     front: Option<usize>,
     canvas: Entity<CanvasView>,
     pages: Entity<Pages>,
@@ -291,22 +294,75 @@ impl Shell {
         let is_it = |(board, _): &(Entity<Board>, _)| *board.read(cx).design() == design;
         let at = self.boards.iter().position(is_it);
         let at = at.unwrap_or_else(|| {
-            // An agent may have opened it. When that leaves, it stays.
-            let (engine, path) = (self.desk.engine().clone(), design.path());
-            cx.background_spawn(async move { drop(engine.open(&path, &Author::User)) })
-                .detach();
-            let board = cx.new(|cx| Board::new(&self.desk, design, cx));
-            let watches = [
-                cx.subscribe_in(&board, window, Self::board_said),
-                cx.observe_in(&board, window, |shell, _, window, cx| {
-                    shell.follow_remark(window, cx);
-                    cx.notify();
-                }),
-            ];
-            self.boards.push((board, watches));
+            self.hold(&design, window, cx);
+            let tab = self.tab(design, window, cx);
+            self.boards.push(tab);
             self.boards.len() - 1
         });
         self.turn_to(at, window, cx);
+    }
+
+    /// Makes a tab, which isn't among the others yet.
+    fn tab(&self, design: Design, window: &mut Window, cx: &mut Context<Self>) -> Tab {
+        let board = cx.new(|cx| Board::new(&self.desk, design, cx));
+        let watches = [
+            cx.subscribe_in(&board, window, Self::board_said),
+            cx.observe_in(&board, window, |shell, _, window, cx| {
+                shell.follow_remark(window, cx);
+                cx.notify();
+            }),
+        ];
+        (board, watches)
+    }
+
+    /// Has a design open for the user too. An agent may have opened it, and
+    /// when that leaves, it stays.
+    fn hold(&self, design: &Design, window: &mut Window, cx: &mut Context<Self>) {
+        let (engine, was) = (self.desk.engine().clone(), design.clone());
+        let held = cx.background_spawn(async move {
+            let now = engine.open(&was.path(), &Author::User);
+            now.ok().filter(|now| *now != was).map(|now| (was, now))
+        });
+        cx.spawn_in(window, async move |shell, cx| {
+            let Some((was, now)) = held.await else {
+                return;
+            };
+            let done = shell.update_in(cx, |shell, window, cx| {
+                shell.renew(&was, now, window, cx);
+            });
+            // The window may be gone by now.
+            done.ok();
+        })
+        .detach();
+    }
+
+    /// Puts a design in the place of one that was closed before the user had
+    /// it, because whoever opened it left at once. Nothing hears of what is
+    /// done to that one any more.
+    fn renew(&mut self, was: &Design, now: Design, window: &mut Window, cx: &mut Context<Self>) {
+        let place = |design: &Design, cx: &App| {
+            let is_it = |(board, _): &Tab| board.read(cx).design() == design;
+            self.boards.iter().position(is_it)
+        };
+        let Some(at) = place(was, cx) else {
+            return;
+        };
+        let other = place(&now, cx);
+        let mut front = self.front;
+        let board = self.boards[at].0.entity_id();
+        self.covered.remove(&board);
+        self.layers.update(cx, |layers, _| layers.forget(board));
+        if let Some(other) = other {
+            // It has a tab already, so the old one only goes.
+            drop(self.boards.remove(at));
+            let moved = |own: usize| if own > at { own - 1 } else { own };
+            front = front.map(|own| moved(if own == at { other } else { own }));
+        } else {
+            self.boards[at] = self.tab(now, window, cx);
+        }
+        if let Some(front) = front {
+            self.turn_to(front, window, cx);
+        }
     }
 
     /// Goes to a tab.
