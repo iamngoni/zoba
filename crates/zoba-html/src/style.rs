@@ -14,7 +14,7 @@ use zoba_doc::css;
 use zoba_file::Color;
 
 /// The styles that are asked for, in order.
-pub(crate) const NAMES: [&str; 111] = [
+pub(crate) const NAMES: [&str; 113] = [
     "-webkit-line-clamp",
     "-webkit-text-fill-color",
     "-webkit-text-stroke-color",
@@ -49,6 +49,7 @@ pub(crate) const NAMES: [&str; 111] = [
     "border-top-right-radius",
     "border-top-style",
     "border-top-width",
+    "box-decoration-break",
     "box-shadow",
     "clip-path",
     "color",
@@ -83,6 +84,7 @@ pub(crate) const NAMES: [&str; 111] = [
     "justify-self",
     "letter-spacing",
     "line-height",
+    "list-style-image",
     "list-style-position",
     "list-style-type",
     "margin-bottom",
@@ -173,6 +175,26 @@ impl Style {
     /// The room between the border and what is inside, on each side.
     pub fn padding(&self) -> [f64; 4] {
         SIDES.map(|side| self.number(&format!("padding-{side}")))
+    }
+
+    /// The same for a box that is open on the `left` or `right`, where it goes
+    /// on in another line.
+    pub fn without(&self, side: &str) -> Self {
+        let mut own: Vec<Arc<str>> = self.0.to_vec();
+        let none: Arc<str> = Arc::from("0px");
+        for name in [
+            format!("border-{side}-width"),
+            format!("padding-{side}"),
+            format!("margin-{side}"),
+            format!("border-top-{side}-radius"),
+            format!("border-bottom-{side}-radius"),
+        ] {
+            let at = NAMES.binary_search(&name.as_str()).ok();
+            if let Some(own) = at.and_then(|at| own.get_mut(at)) {
+                *own = Arc::clone(&none);
+            }
+        }
+        Self(own.into())
     }
 
     /// Whether something with these can be seen, as far as it says itself.

@@ -9,16 +9,14 @@ globalThis.zobaRead = (() => {
   let sheets = [];
   let scrolled = [];
 
-  // What is under an element as it is shown: in what custom elements keep to
-  // themselves, and in the places those have for what is put into them.
+  // What is in an element as it is shown: what custom elements keep to
+  // themselves, and in the slots of those what is put into them.
   const inside = (own) => {
-    if (own.shadowRoot) return [...own.shadowRoot.children];
-    if (own.localName === "slot") {
-      const given = own.assignedElements();
-      if (given.length) return given;
-    }
-    return [...own.children];
+    const given = own.localName === "slot" ? own.assignedNodes() : [];
+    return [...(given.length ? given : (own.shadowRoot ?? own).childNodes)];
   };
+  const elementsOf = (own) => inside(own).filter((one) => one.nodeType === 1);
+  const textsOf = (own) => inside(own).filter((one) => one.nodeType === 3);
 
   // The rules of a page may keep it from having new elements with styles, but
   // not from this.
@@ -266,6 +264,13 @@ globalThis.zobaRead = (() => {
     return style.writingMode !== "horizontal-tb" && above === "horizontal-tb";
   };
 
+  let pen;
+  const ascent = ({ fontStyle, fontWeight, fontSize, fontFamily }) => {
+    pen ??= document.createElement("canvas").getContext("2d");
+    pen.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+    return pen.measureText("x").fontBoundingBoxAscent;
+  };
+
   const DRAWN = /^(canvas|video|iframe|embed|object|progress|meter|audio|fencedframe)$/;
   const PICKED = /^(checkbox|radio|range|color|file|date|time|month|week|datetime-local)$/;
 
@@ -286,6 +291,12 @@ globalThis.zobaRead = (() => {
     }
     if (Object.keys(said).length) about.said = said;
     const tag = own.localName;
+    // How far up the letters beside an item reach, for the sign that browsers
+    // draw there themselves.
+    if (style.display.includes("list-item")) {
+      const marker = getComputedStyle(own, "::marker");
+      if (marker.content === "normal") about.ascent = ascent(marker);
+    }
     const way = turned(own, style);
     if (way) about.way = way;
     if (tag === "svg") {
@@ -305,11 +316,6 @@ globalThis.zobaRead = (() => {
     } else if (DRAWN.test(tag)) about.shot = true;
     const isCut = /url\(/.test(style.clipPath) && !own.textContent.trim();
     if (way === "odd" || isCut || isSign(own) || isUpright(own, style)) about.shot = true;
-    // What is put into a custom element is shown somewhere in it.
-    if (own.assignedSlot) about.slot = own.assignedSlot;
-    if (tag === "slot" && own.assignedNodes().some((one) => one.nodeType === 3 && one.data.trim())) {
-      about.words = own.getRootNode().host;
-    }
     return about;
   };
 
@@ -336,13 +342,35 @@ globalThis.zobaRead = (() => {
 
   // Where each line of the texts in an element is.
   const linesOf = (own) =>
-    [...own.childNodes]
-      .filter((one) => one.nodeType === 3)
-      .map((one) => {
-        const range = document.createRange();
-        range.selectNodeContents(one);
-        return [...range.getClientRects()].map(({ x, y, width, height }) => [x + scrollX, y + scrollY, width, height]);
-      });
+    textsOf(own).map((one) => {
+      const range = document.createRange();
+      range.selectNodeContents(one);
+      return [...range.getClientRects()].map(({ x, y, width, height }) => [x + scrollX, y + scrollY, width, height]);
+    });
+
+  // An element that no rule of the page changes.
+  const add = (to, styles, text = "") => {
+    const own = document.createElement("div");
+    own.style.setProperty("all", "initial", "important");
+    for (const [name, value] of Object.entries(styles)) own.style.setProperty(name, value, "important");
+    own.textContent = text;
+    to.append(own);
+    return own;
+  };
+
+  // How high a line is in the fonts of some fields whose styles don't say.
+  const heights = (fields) => {
+    const room = add(document.documentElement, { position: "absolute", visibility: "hidden", display: "block" });
+    const rows = fields.map(({ own }) => {
+      const style = getComputedStyle(own);
+      const names = ["font-family", "font-size", "font-weight", "font-style", "font-variation-settings"];
+      const styles = Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
+      return add(room, { ...styles, display: "block" }, "x");
+    });
+    const all = rows.map((row) => row.getBoundingClientRect().height);
+    room.remove();
+    return all;
+  };
 
   // Marks everything in an element, and gives what can't be seen from outside.
   const begin = async (what) => {
@@ -355,6 +383,7 @@ globalThis.zobaRead = (() => {
     await still(roots);
     zoba.unfold();
     const extras = [];
+    const fields = [];
     const columned = new Set();
     const walk = async (own, isColumned) => {
       const style = getComputedStyle(own);
@@ -362,17 +391,14 @@ globalThis.zobaRead = (() => {
       marked.push(own);
       const about = await extra(own, style);
       extras.push(about);
+      if (about.value && style.lineHeight === "normal") fields.push({ own, value: about.value });
       if (about.svg || about.shot || about.value || about.picture) return;
       const isIn = isColumned || style.columnCount !== "auto" || style.columnWidth !== "auto";
       if (isIn) columned.add(own);
-      for (const one of inside(own)) await walk(one, isIn);
+      for (const one of elementsOf(own)) await walk(one, isIn);
     };
     await walk(root, false);
-    const numbers = new Map(marked.map((own, at) => [own, at]));
-    for (const about of extras) {
-      if (about.slot) about.slot = numbers.get(about.slot);
-      if (about.words) about.words = numbers.get(about.words);
-    }
+    if (fields.length) heights(fields).forEach((high, at) => (fields[at].value.line = high));
     // Only now, so that nothing had to be laid out anew in between.
     marked.forEach((own, at) => {
       own.setAttribute(MARK, at);
@@ -431,7 +457,7 @@ globalThis.zobaRead = (() => {
 
   // How wide a part of one of the texts in an element is.
   const wide = (at, nth, start, end) => {
-    const own = [...(marked[at]?.childNodes ?? [])].filter((one) => one.nodeType === 3)[nth];
+    const own = marked[at] && textsOf(marked[at])[nth];
     if (!own) return null;
     const range = document.createRange();
     range.setStart(own, start);
@@ -443,14 +469,6 @@ globalThis.zobaRead = (() => {
   // Gives where. Each is as styles ask for it, and drawn as at its size.
   let samples;
   const show = (fonts, words, high) => {
-    const add = (to, styles, text = "") => {
-      const own = document.createElement("div");
-      own.style.setProperty("all", "initial", "important");
-      for (const [name, value] of Object.entries(styles)) own.style.setProperty(name, value, "important");
-      own.textContent = text;
-      to.append(own);
-      return own;
-    };
     const row = high * 1.5;
     samples = add(document.documentElement, {
       position: "absolute", left: "0", top: "0", width: `${high * 12}px`, height: `${row * fonts.length}px`,

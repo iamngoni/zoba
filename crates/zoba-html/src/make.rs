@@ -8,11 +8,14 @@
 
 //! Turns the elements of a page into pieces, each with its look and its place.
 
+mod bullets;
 mod corners;
 mod cuts;
 mod edges;
 mod heavy;
 mod icons;
+mod lettering;
+mod lines;
 mod look;
 mod paint;
 mod pictures;
@@ -82,6 +85,8 @@ pub(crate) struct Maker<'a> {
     /// How much further apart letters stand than the page says, by their
     /// voice.
     spread: HashMap<String, f64>,
+    /// Which fonts have small capitals of their own.
+    capitals: HashMap<heavy::Cut, bool>,
     pub assets: Vec<Asset>,
     /// The pictures by their addresses, and those that aren't to be had.
     pictures: HashMap<String, Option<(String, (f64, f64))>>,
@@ -95,6 +100,9 @@ pub(crate) struct Maker<'a> {
     under: Vec<(Vec<Json>, Rect)>,
     /// What lines go around, of everything that they stand in.
     rooms: Vec<room::Room>,
+    /// In how many turned elements this is. Where things in those are says
+    /// little about where they are seen.
+    turns: usize,
 }
 
 fn look_of(style: &Style) -> Look {
@@ -142,6 +150,7 @@ impl<'a> Maker<'a> {
             spaces: HashMap::new(),
             heavy: HashMap::new(),
             spread: HashMap::new(),
+            capitals: HashMap::new(),
             assets: Vec::new(),
             pictures: HashMap::new(),
             ready: pictures::gathered(reading),
@@ -150,6 +159,7 @@ impl<'a> Maker<'a> {
             shots: 0,
             under: Vec::new(),
             rooms: Vec::new(),
+            turns: 0,
         };
         own.weigh(&texts);
         own.measure(&texts);
@@ -178,6 +188,18 @@ impl<'a> Maker<'a> {
         (found, optical.filter(|own| (own - 14.0).abs() > 0.05))
     }
 
+    /// Whether something is beside the page, where nobody gets to see it.
+    fn is_beyond(&self, rect: &Rect) -> bool {
+        let about = &self.reading.about;
+        let (wide, high) = (
+            about.size.0.max(about.screen.0),
+            about.size.1.max(about.screen.1),
+        );
+        let is_out =
+            rect.right() <= 0.0 || rect.bottom() <= 0.0 || rect.x >= wide || rect.y >= high;
+        is_out && self.turns == 0
+    }
+
     /// An element with everything in it. Nothing for one that can't be seen.
     pub fn element(&mut self, own: &Element, holder: Option<&Element>, lens: Lens) -> Vec<Piece> {
         if is_gone(own) {
@@ -187,6 +209,9 @@ impl<'a> Maker<'a> {
         let Some((rect, lens, turn)) = turned(own, lens) else {
             return Vec::new();
         };
+        if let Some(bullet) = holder.and_then(|holder| self.bullet(own, holder, lens)) {
+            return vec![bullet];
+        }
         let mut piece = Piece {
             rect,
             name: names::name(own),
@@ -243,7 +268,9 @@ impl<'a> Maker<'a> {
                 self.under.push((ground.letters, own.rect));
             }
             let mut kids = ground.parts;
+            self.turns += usize::from(turn.is_some());
             let (own, flow) = self.held(own, holder, lens);
+            self.turns -= usize::from(turn.is_some());
             kids.extend(own);
             if let Some(flow) = flow {
                 piece.hint.flow = flow;
@@ -257,7 +284,7 @@ impl<'a> Maker<'a> {
             }
             true
         };
-        if !made {
+        if !made || (holder.is_some() && turn.is_none() && self.is_beyond(&piece.reach())) {
             return Vec::new();
         }
         if let Some(corners) = oval {
@@ -335,7 +362,9 @@ impl<'a> Maker<'a> {
             let is_beside = match kid {
                 Kid::Text(_) => true,
                 Kid::Element(kid) => {
-                    if kid.tag == "::marker" && kid.rect.right() <= own.rect.x + 1.0 {
+                    let is_outside = kid.rect.right() <= own.rect.x + 1.0
+                        || kid.rect.x >= own.rect.right() - 1.0;
+                    if kid.tag == "::marker" && is_outside {
                         marker = self.element(kid, Some(own), lens).pop();
                         continue;
                     }

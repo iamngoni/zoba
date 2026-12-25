@@ -123,12 +123,7 @@ fn whole(room: f64, left: f64, density: f64) -> f64 {
 }
 
 /// Parts of an area as one picture. What none of them shows is see-through.
-fn joined(
-    area: &Area,
-    parts: &[(Area, Vec<u8>)],
-    density: f64,
-    is_fast: bool,
-) -> Option<Vec<u8>> {
+fn joined(area: &Area, parts: &[(Area, Vec<u8>)], density: f64, is_fast: bool) -> Option<Vec<u8>> {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -142,7 +137,11 @@ fn joined(
         image::imageops::replace(&mut all, &own.into_rgba8(), x.into(), y.into());
     }
     let mut file = Vec::new();
-    let effort = if is_fast { CompressionType::Fast } else { CompressionType::Default };
+    let effort = if is_fast {
+        CompressionType::Fast
+    } else {
+        CompressionType::Default
+    };
     let writer = PngEncoder::new_with_quality(&mut file, effort, FilterType::Adaptive);
     all.write_with_encoder(writer).ok()?;
     Some(file)

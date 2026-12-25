@@ -16,49 +16,16 @@ use serde_json::{Value as Json, json};
 use zoba_doc::{Rect, css};
 use zoba_file::JsonMap;
 
-use super::{Lens, Maker, heavy::cut_of, look, lower, paint, spread::voice};
+use super::{
+    Lens, Maker,
+    lines::{Gathered, Item, Letters, Line, gather, lines},
+    look, lower, paint,
+};
 use crate::{
     piece::{Align, Flow, Hint, Justify, Name, Piece, Side, What, Words, number},
     style::Style,
     tree::{Element, Kid, Slice, Text},
 };
-
-/// Something that stands in a line.
-#[derive(Clone, Debug)]
-enum Item<'a> {
-    Letters(Letters<'a>),
-    /// Where a line ends because the page says so.
-    Break,
-    Box(Element),
-}
-
-/// Some letters on one line.
-#[derive(Clone, Copy, Debug)]
-struct Letters<'a> {
-    text: &'a Text,
-    slice: Slice,
-    link: Option<&'a str>,
-    /// How much of them is seen, through what they are in.
-    opacity: f64,
-}
-
-/// One line of what stands in lines.
-#[derive(Clone, Debug, Default)]
-struct Line<'a> {
-    items: Vec<Item<'a>>,
-    /// Whether the page says that it ends here.
-    is_ended: bool,
-}
-
-impl Item<'_> {
-    fn rect(&self) -> Option<Rect> {
-        match self {
-            Self::Letters(own) => Some(own.slice.rect),
-            Self::Box(own) => Some(own.rect),
-            Self::Break => None,
-        }
-    }
-}
 
 const fn is_space(unit: u16) -> bool {
     matches!(unit, 0x20 | 0x09 | 0x0A | 0x0D | 0x0C)
@@ -84,228 +51,8 @@ fn is_unseen(own: char) -> bool {
 }
 
 /// Whether line breaks and spaces in the code of a page are seen.
-fn keeps_spaces(style: &Style) -> bool {
+pub(super) fn keeps_spaces(style: &Style) -> bool {
     !matches!(style.get("white-space-collapse"), "collapse" | "")
-}
-
-/// Whether an element in a line is only there for how its letters look.
-fn is_plain(own: &Element) -> bool {
-    let style = &own.style;
-    let sides = [
-        "padding-left",
-        "padding-right",
-        "margin-left",
-        "margin-right",
-    ];
-    let room: f64 = sides.iter().map(|side| style.number(side).abs()).sum();
-    style.is("display", "inline")
-        && own.extra.svg.is_none()
-        && own.extra.picture.is_none()
-        && own.extra.value.is_none()
-        && !own.extra.shot
-        && own.extra.way.is_none()
-        && room < 1.0
-        && !is_seen(style)
-        && matches!(style.get("vertical-align"), "baseline" | "" | "middle")
-}
-
-/// Whether the box of something can be seen.
-fn is_seen(style: &Style) -> bool {
-    let has_color = style.color("background-color").is_some_and(|own| own.a > 0);
-    let is_letters = style.is("background-clip", "text");
-    ((has_color || !matches!(style.get("background-image"), "none" | "")) && !is_letters)
-        || style.borders().iter().any(|own| *own > 0.0)
-        || !matches!(style.get("box-shadow"), "none" | "")
-        || !matches!(style.get("filter"), "none" | "")
-}
-
-/// The part of an element that is on one line, with its box there.
-fn on_line(own: &Element, line: &Rect) -> Option<Element> {
-    fn cut(own: &Element, line: &Rect) -> Option<Element> {
-        let is_here = |rect: &Rect| {
-            let middle = rect.y + rect.h / 2.0;
-            middle > line.y && middle < line.bottom()
-        };
-        let mut part = Element {
-            kids: Vec::new(),
-            ..own.clone()
-        };
-        for kid in &own.kids {
-            match kid {
-                Kid::Element(kid) => {
-                    part.kids.extend(cut(kid, line).map(Kid::Element));
-                }
-                Kid::Text(text) => {
-                    let mut text = text.clone();
-                    text.slices.retain(|own| is_here(&own.rect));
-                    if !text.slices.is_empty() {
-                        part.kids.push(Kid::Text(text));
-                    }
-                }
-            }
-        }
-        if part.kids.is_empty() {
-            return is_here(&own.rect)
-                .then_some(part)
-                .filter(|_| own.kids.is_empty());
-        }
-        Some(part)
-    }
-    fn bounds(own: &Element) -> Option<Rect> {
-        let rects = own.kids.iter().flat_map(|kid| match kid {
-            Kid::Element(own) => bounds(own).into_iter().collect::<Vec<_>>(),
-            Kid::Text(text) => text.slices.iter().map(|own| own.rect).collect(),
-        });
-        rects.reduce(|all, own| all.union(&own)).or(Some(own.rect))
-    }
-    let mut part = cut(own, line)?;
-    let inner = bounds(&part)?;
-    let style = &own.style;
-    let (border, padding) = (style.borders(), style.padding());
-    let side = |at: usize| border[at] + padding[at];
-    // Only the first part has the left side, and only the last the right one.
-    let is_first = (inner.x - own.rect.x).abs() < side(3) + 1.0;
-    let is_last = (own.rect.right() - inner.right()).abs() < side(1) + 1.0;
-    let left = if is_first { side(3) } else { 0.0 };
-    let right = if is_last { side(1) } else { 0.0 };
-    part.rect = Rect::new(
-        inner.x - left,
-        inner.y - side(0),
-        inner.w + left + right,
-        inner.h + side(0) + side(2),
-    );
-    Some(part)
-}
-
-/// The lines that an element in a line goes over.
-fn bands(own: &Element) -> Vec<Rect> {
-    let mut rects: Vec<Rect> = Vec::new();
-    own.walk(&mut |one| {
-        for kid in &one.kids {
-            if let Kid::Text(text) = kid {
-                rects.extend(text.slices.iter().map(|own| own.rect));
-            }
-        }
-    });
-    let mut bands: Vec<Rect> = Vec::new();
-    for rect in rects {
-        match bands.last_mut() {
-            Some(band) if overlap(band, &rect) > 0.4 => *band = band.union(&rect),
-            _ => bands.push(rect),
-        }
-    }
-    bands
-}
-
-/// How much of the lower of two boxes is beside the other, from top to
-/// bottom.
-fn overlap(a: &Rect, b: &Rect) -> f64 {
-    let both = a.bottom().min(b.bottom()) - a.y.max(b.y);
-    both / a.h.min(b.h).max(1e-6)
-}
-
-/// What stands in lines, and what is only written among it: that has a place
-/// of its own, or floats.
-#[derive(Default)]
-struct Gathered<'a> {
-    items: Vec<Item<'a>>,
-    apart: Vec<&'a Element>,
-}
-
-/// Puts what stands in lines in order, through elements that only say how
-/// letters look.
-fn gather<'a>(kids: &'a [Kid], link: Option<&'a str>, opacity: f64, all: &mut Gathered<'a>) {
-    for kid in kids {
-        let to = &mut all.items;
-        match kid {
-            Kid::Element(own) if own.style.is_free() || !own.style.is("float", "none") => {
-                all.apart.push(own);
-            }
-            Kid::Text(text) => to.extend(text.slices.iter().map(|slice| {
-                Item::Letters(Letters {
-                    text,
-                    slice: *slice,
-                    link,
-                    opacity,
-                })
-            })),
-            Kid::Element(own) if own.tag == "br" => to.push(Item::Break),
-            Kid::Element(own) if is_plain(own) => {
-                let address = own.attribute("href").filter(|_| own.tag == "a");
-                let faded = own.style.get("opacity").parse().unwrap_or(1.0);
-                gather(&own.kids, address.or(link), opacity * faded, all);
-            }
-            Kid::Element(own) => {
-                let bands = bands(own);
-                if own.style.is("display", "inline") && bands.len() > 1 {
-                    let parts = bands.iter().filter_map(|band| on_line(own, band));
-                    to.extend(parts.map(Item::Box));
-                } else {
-                    to.push(Item::Box(own.clone()));
-                }
-            }
-        }
-    }
-}
-
-/// Sorts what stands in lines into them.
-fn lines(items: Vec<Item<'_>>) -> Vec<Line<'_>> {
-    let mut lines: Vec<Line<'_>> = vec![Line::default()];
-    let mut band: Option<Rect> = None;
-    for item in items {
-        let Some(line) = lines.last_mut() else { break };
-        let Some(rect) = item.rect() else {
-            line.is_ended = true;
-            band = None;
-            lines.push(Line::default());
-            continue;
-        };
-        let is_break = |letters: &Letters<'_>| {
-            let units = &letters.text.shown[letters.slice.start..letters.slice.end];
-            keeps_spaces(&letters.text.style) && units == [0x0A]
-        };
-        if matches!(&item, Item::Letters(own) if is_break(own)) {
-            line.is_ended = true;
-            band = None;
-            lines.push(Line::default());
-            continue;
-        }
-        let is_beside = band.is_none_or(|band| {
-            overlap(&band, &rect) > 0.3 && rect.x > band.right() - rect.w.max(1.0) - 1.0
-        });
-        if is_beside {
-            band = Some(band.map_or(rect, |band| band.union(&rect)));
-            line.items.push(item);
-        } else {
-            band = Some(rect);
-            lines.push(Line {
-                items: vec![item],
-                is_ended: false,
-            });
-        }
-    }
-    while lines.last().is_some_and(|line| line.items.is_empty()) {
-        lines.pop();
-    }
-    lines
-}
-
-impl<'a> Line<'a> {
-    /// Its letters, when it has nothing else.
-    fn letters(&self) -> Option<Vec<Letters<'a>>> {
-        self.items
-            .iter()
-            .map(|item| match item {
-                Item::Letters(own) => Some(*own),
-                _ => None,
-            })
-            .collect()
-    }
-
-    fn rect(&self) -> Rect {
-        let rects = self.items.iter().filter_map(Item::rect);
-        rects.reduce(|all, own| all.union(&own)).unwrap_or_default()
-    }
 }
 
 /// How high the line of some letters is, and where it starts.
@@ -378,6 +125,28 @@ fn has_space_between(before: &Letters<'_>, after: &Letters<'_>) -> bool {
     }
 }
 
+/// How much further in the first line of something starts than the others, or
+/// how much before them when it is less than nothing. `line` is one that would
+/// start at `left` otherwise.
+fn indent(holder: &Element, line: &Rect, left: f64) -> f64 {
+    let own = css::length(holder.style.get("text-indent"), 16.0).unwrap_or(0.0);
+    let is_first = own.abs() > 0.5 && (line.x - left - own).abs() <= 1.5;
+    if is_first { own } else { 0.0 }
+}
+
+/// How much further inside than their styles say the words are in a field that
+/// opens a list.
+const LIST: f64 = 4.0;
+
+/// Whether some letters are read from right to left.
+fn goes_back(own: &Letters<'_>) -> bool {
+    let units = &own.text.shown[own.slice.start..own.slice.end];
+    let mut letters = char::decode_utf16(units.iter().copied()).filter_map(Result::ok);
+    let is_back = |own: char| matches!(own, '\u{590}'..='\u{8FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFC}');
+    let first = letters.find(|own| own.is_alphabetic());
+    first.map_or_else(|| own.text.style.is("direction", "rtl"), is_back)
+}
+
 impl Maker<'_> {
     /// What stands in lines in an element, as pieces: the words and boxes of a
     /// single line, or one piece for each paragraph and line. `holder` is what
@@ -398,7 +167,9 @@ impl Maker<'_> {
         }
         let mut items = gathered.items;
         items.retain(|item| match item {
-            Item::Letters(own) => own.text.style.is_seen(),
+            Item::Letters(own) => {
+                own.text.style.is_seen() && !self.is_beyond(&lens.rect(&own.slice.rect))
+            }
             _ => true,
         });
         let lines = lines(items);
@@ -472,7 +243,16 @@ impl Maker<'_> {
         let mut letters: Vec<Letters<'_>> = Vec::new();
         for item in &line.items {
             match item {
-                Item::Letters(own) => letters.push(*own),
+                Item::Letters(own) => {
+                    // Where two ways to read meet, words that follow each other
+                    // may stand on both sides of a box.
+                    let before = letters.last().map(|own| own.slice.rect);
+                    if before.is_some_and(|before| line.parts(&before, &own.slice.rect)) {
+                        let words = [(std::mem::take(&mut letters), false)];
+                        parts.extend(self.paragraphs(holder, &words, lens, false));
+                    }
+                    letters.push(*own);
+                }
                 Item::Box(own) => {
                     let words = [(std::mem::take(&mut letters), false)];
                     parts.extend(self.paragraphs(holder, &words, lens, false));
@@ -510,7 +290,12 @@ impl Maker<'_> {
             let rects = letters.iter().map(|own| own.slice.rect);
             let ink = rects.reduce(|all, own| all.union(&own))?;
             let line = Rect::new(ink.x, own.0, ink.w, own.1);
-            let band = is_alone.then(|| self.band(holder, &line));
+            let band = is_alone.then(|| {
+                // A first line that starts before the others is a text of its
+                // own.
+                let (left, right) = self.band(holder, &line);
+                (left + indent(holder, &ink, left).min(0.0), right)
+            });
             Some((own.0, own.1, band))
         };
         let is_same = |a: Option<(f64, f64)>, b: Option<(f64, f64)>| match (a, b) {
@@ -574,6 +359,11 @@ impl Maker<'_> {
         band: Option<(f64, f64)>,
     ) -> Option<Piece> {
         let is_alone = band.is_some();
+        let first = lines.first().and_then(|(own, _)| own.first());
+        let indent = first.map_or(0.0, |own| {
+            let left = band.map_or(own.slice.rect.x, |own| own.0);
+            indent(holder, &own.slice.rect, left)
+        });
         let mut joined = Joined::default();
         let (mut ink, mut width): (Option<Rect>, f64) = (None, 0.0);
         let mut before: Option<Letters<'_>> = None;
@@ -594,6 +384,13 @@ impl Maker<'_> {
                 }
                 let (style, is_there) = self.letters(part, pitch, lens);
                 is_same &= is_there;
+                if at == 0 && nth == 0 && indent > 0.0 {
+                    // Room at the start of a paragraph is a space as wide.
+                    let width = indent - self.blank(part.text);
+                    let mut style = style.clone();
+                    style.insert("tracking".to_owned(), number(width * lens.scale));
+                    joined.push("\u{A0}", style);
+                }
                 let mut words = written(part);
                 if !is_there && words.contains(is_sign) {
                     // No other font has the signs of this one.
@@ -605,7 +402,9 @@ impl Maker<'_> {
                         "signs of the font {family}, which Zoba doesn't have"
                     ));
                 }
-                joined.push(&words, style);
+                for (words, style) in self.varied(&words, style, &part.text.style, lens) {
+                    joined.push(words, style);
+                }
                 let rect = part.slice.rect;
                 own = Some(own.map_or(rect, |own| own.union(&rect)));
                 before = Some(*part);
@@ -615,7 +414,8 @@ impl Maker<'_> {
             }
             is_ended = *ends;
             if let Some(own) = own {
-                width = width.max(own.w);
+                let room = if at == 0 { indent } else { 0.0 };
+                width = width.max(own.w + room);
                 ink = Some(ink.map_or(own, |ink| ink.union(&own)));
             }
         }
@@ -744,8 +544,8 @@ impl Maker<'_> {
         Some(piece)
     }
 
-    /// How much room the spaces at the start and at the end of a line take.
-    /// Its text goes without them.
+    /// How much room the spaces at the start and at the end of a line take on
+    /// its left and right. Its text goes without them.
     fn ends(&mut self, letters: &[Letters<'_>]) -> (f64, f64) {
         fn all<'a, 'b: 'a>(
             maker: &mut Maker<'_>,
@@ -775,7 +575,31 @@ impl Maker<'_> {
             width
         }
         let start = all(self, letters.iter(), false);
-        (start, all(self, letters.iter().rev(), true))
+        let end = all(self, letters.iter().rev(), true);
+        let is_back = |own: Option<&Letters<'_>>| own.is_some_and(goes_back);
+        let (mut left, mut right) = (0.0, 0.0);
+        *(if is_back(letters.first()) {
+            &mut right
+        } else {
+            &mut left
+        }) += start;
+        *(if is_back(letters.last()) {
+            &mut left
+        } else {
+            &mut right
+        }) += end;
+        (left, right)
+    }
+
+    /// How wide one space is in a text, without what styles add to it.
+    fn blank(&mut self, text: &Text) -> f64 {
+        let units = text.shown.iter();
+        let at = units.clone().position(|own| is_space(*own));
+        let own = match at {
+            Some(at) => self.space(text, at, at + 1),
+            None => text.style.number("font-size") * 0.25,
+        };
+        own - text.style.number("letter-spacing") - text.style.number("word-spacing")
     }
 
     /// How wide the spaces in a part of a text are.
@@ -796,110 +620,19 @@ impl Maker<'_> {
         width
     }
 
-    /// How some letters look, as the keys of a run, and whether Zoba has their
-    /// font.
-    fn letters(&mut self, own: &Letters<'_>, pitch: f64, lens: Lens) -> (JsonMap, bool) {
-        let (mut keys, is_there) = self.lettering(&own.text.style, pitch, lens);
-        if own.opacity < 0.999
-            && let Some(color) = keys.get("fill").and_then(Json::as_str)
-            && let Ok(color) = color.parse::<zoba_file::Color>()
-        {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "a share of a byte"
-            )]
-            let alpha = (f64::from(color.a) * own.opacity).round() as u8;
-            let faded = color.with_alpha(alpha).to_string();
-            keys.insert("fill".to_owned(), json!(faded));
-        }
-        if let Some(link) = own.link.filter(|own| own.starts_with("http")) {
-            keys.insert("link".to_owned(), json!(link));
-        }
-        (keys, is_there)
-    }
-
-    /// How letters in some style look.
-    pub(super) fn lettering(&mut self, style: &Style, pitch: f64, lens: Lens) -> (JsonMap, bool) {
-        let mut keys = JsonMap::new();
-        let (family, optical) = self.family(style);
-        let size = style.number("font-size");
-        let mut weight = family.weight.unwrap_or_else(|| style.number("font-weight"));
-        let mut axes = JsonMap::new();
-        if let Some(optical) = optical {
-            axes.insert("opsz".to_owned(), number(optical));
-        }
-        for own in css::split(style.get("font-variation-settings"), ',') {
-            let mut parts = css::split(own, ' ').into_iter();
-            let axis = parts.next().map(|own| own.trim_matches(['"', '\'']));
-            let value = parts.next().and_then(|own| own.parse::<f64>().ok());
-            match (axis, value) {
-                // This one wins over the weight that styles ask for.
-                (Some("wght"), Some(value)) => weight = value,
-                (Some(axis), Some(value)) if axis.len() == 4 => {
-                    axes.insert(axis.to_owned(), number(value));
-                }
-                _ => {}
-            }
-        }
-        if family.missing.is_some() {
-            weight = self.heavy.get(&cut_of(style)).copied().unwrap_or(weight);
-        }
-        let mut set = |key: &str, value: Json| drop(keys.insert(key.to_owned(), value));
-        set("font", json!(family.name));
-        set("size", number(size * lens.scale));
-        if (weight - 400.0).abs() > 0.5 && weight > 0.0 {
-            set("weight", number(weight));
-        }
-        if !matches!(style.get("font-style"), "normal" | "") {
-            set("italic", json!(true));
-        }
-        if size > 0.0 {
-            let lines = (pitch / size * 1e4).round() / 1e4;
-            set("lineHeight", json!(lines));
-        }
-        let spread = self.spread.get(&voice(style)).copied().unwrap_or(0.0);
-        let tracking = (style.number("letter-spacing") + spread) * lens.scale;
-        if tracking.abs() > 0.004 {
-            set("tracking", json!((tracking * 1e3).round() / 1e3));
-        }
-        let line = style.get("text-decoration-line");
-        for (word, key) in [("underline", "underline"), ("line-through", "strike")] {
-            if line.contains(word) {
-                set(key, json!(true));
-            }
-        }
-        let case = match style.get("text-transform") {
-            "uppercase" => Some("upper"),
-            "lowercase" => Some("lower"),
-            "capitalize" => Some("title"),
-            _ => None,
-        };
-        if let Some(case) = case {
-            set("case", json!(case));
-        }
-        let features = features(style);
-        if !features.is_empty() {
-            set("features", json!(features));
-        }
-        if !axes.is_empty() {
-            set("axes", json!(axes));
-        }
-        let color = style.color("-webkit-text-fill-color");
-        let color = color.or_else(|| style.color("color")).unwrap_or_default();
-        set("fill", json!(color.to_string()));
-        (keys, family.missing.is_none())
-    }
-
     /// The words in a field of a form.
     pub(super) fn field(&mut self, own: &Element, lens: Lens) -> Option<Piece> {
         let value = own.extra.value.as_ref()?;
         if value.text.trim().is_empty() {
             return None;
         }
-        let room = own.room();
-        let size = own.style.number("font-size");
-        let pitch = css::length(own.style.get("line-height"), 16.0).unwrap_or(size * 1.2);
+        let mut room = own.room();
+        if value.is_list {
+            room.x += LIST;
+            room.w -= LIST;
+        }
+        let line = css::length(own.style.get("line-height"), 16.0).or(value.line);
+        let pitch = line.unwrap_or_else(|| own.style.number("font-size") * 1.2);
         let (mut keys, is_same) = self.lettering(&own.style, pitch, lens);
         if let Some(color) = value
             .color
@@ -955,46 +688,6 @@ impl Maker<'_> {
             ..Piece::default()
         })
     }
-}
-
-/// The OpenType features that styles ask for, as Zoba writes them.
-fn features(style: &Style) -> Vec<String> {
-    let mut features = Vec::new();
-    for word in style.get("font-variant-numeric").split(' ') {
-        let own = match word {
-            "tabular-nums" => "tnum",
-            "proportional-nums" => "pnum",
-            "lining-nums" => "lnum",
-            "oldstyle-nums" => "onum",
-            "slashed-zero" => "zero",
-            "ordinal" => "ordn",
-            "diagonal-fractions" => "frac",
-            "stacked-fractions" => "afrc",
-            _ => continue,
-        };
-        features.push(own.to_owned());
-    }
-    match style.get("font-variant-caps") {
-        "small-caps" => features.push("smcp".to_owned()),
-        "all-small-caps" => features.extend(["c2sc", "smcp"].map(ToOwned::to_owned)),
-        _ => {}
-    }
-    for own in css::split(style.get("font-feature-settings"), ',') {
-        let mut parts = css::split(own, ' ').into_iter();
-        let name = parts.next().map(|own| own.trim_matches(['"', '\'']));
-        let Some(name) = name.filter(|own| own.len() == 4) else {
-            continue;
-        };
-        let own = match parts.next() {
-            None | Some("1" | "on") => name.to_owned(),
-            Some("off") => format!("{name}=0"),
-            Some(value) => format!("{name}={value}"),
-        };
-        if !features.contains(&own) {
-            features.push(own);
-        }
-    }
-    features
 }
 
 #[cfg(test)]

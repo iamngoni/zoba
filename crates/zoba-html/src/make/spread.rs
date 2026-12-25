@@ -19,7 +19,10 @@ use zoba_doc::Shape;
 use zoba_file::JsonMap;
 use zoba_view::{Studio, Views};
 
-use super::{Lens, Maker};
+use super::{
+    Lens, Maker,
+    lettering::{Capitals, capitals},
+};
 use crate::{settle::laid, style::Style, tree::Text};
 
 /// How much further apart or closer letters stand at most, as a share of their
@@ -85,6 +88,12 @@ struct Look {
 
 impl Look {
     fn take(&mut self, text: &Text) {
+        // Small capitals may be made of others, which says nothing about how
+        // far apart those stand.
+        if capitals(&text.style) != Capitals::None {
+            return;
+        }
+        let more = text.style.number("word-spacing");
         for slice in &text.slices {
             if self.letters >= ENOUGH {
                 return;
@@ -97,7 +106,10 @@ impl Look {
                 continue;
             }
             self.letters += words.chars().count();
-            self.samples.push((words, slice.rect.w));
+            let gaps = words.chars().filter(|own| *own == ' ').count();
+            #[expect(clippy::cast_precision_loss, reason = "a few spaces")]
+            let width = slice.rect.w - more * gaps as f64;
+            self.samples.push((words, width));
         }
     }
 
@@ -120,9 +132,23 @@ impl Look {
 fn widths(looks: &[&Look], studio: &Studio) -> Option<Vec<f64>> {
     let texts = looks.iter().map(|look| {
         let words: Vec<&str> = look.samples.iter().map(|(own, _)| own.as_str()).collect();
-        let mut keys = look.keys.clone();
+        (look.keys.clone(), words.join("\n"))
+    });
+    let texts: Vec<_> = texts.collect();
+    let texts: Vec<_> = texts
+        .iter()
+        .map(|(keys, words)| (keys.clone(), words.as_str()))
+        .collect();
+    sizes(&texts, studio)
+}
+
+/// How wide some words are in Zoba, all of their lines together. None when
+/// their fonts don't come.
+pub(super) fn sizes(texts: &[(JsonMap, &str)], studio: &Studio) -> Option<Vec<f64>> {
+    let texts = texts.iter().map(|(keys, words)| {
+        let mut keys = keys.clone();
         keys.insert("type".to_owned(), json!("text"));
-        keys.insert("text".to_owned(), json!(words.join("\n")));
+        keys.insert("text".to_owned(), json!(words));
         keys
     });
     let all = json!({"type": "frame", "layout": "column", "children": texts.collect::<Vec<_>>()});

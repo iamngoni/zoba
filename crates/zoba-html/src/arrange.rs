@@ -662,12 +662,17 @@ fn line(
                     align,
                     ..Hint::default()
                 };
+                let is_filled = axis == Axis::Down && group.iter().all(fills);
                 let (plan, kids) = line_or_free(group, axis, &rect, &hint);
                 Layer {
                     rect,
                     paint,
                     plan: Some(plan),
                     kids,
+                    hint: Hint {
+                        w: if is_filled { Side::Fill } else { Side::Hug },
+                        ..Hint::default()
+                    },
                     ..Layer::default()
                 }
             })
@@ -813,20 +818,31 @@ fn aligned(
     let all = around(&kids);
     let (first, last) = (other.start(&all) - start, end - other.end(&all));
     let told = other.sides(hint.padding);
-    // Space that nothing reaches into counts, unless something does.
-    let space = (
-        if first < told.0 - NEAR {
-            first.max(0.0)
+    // Space that nothing reaches into counts, unless something does. So does
+    // what is left beside things that fill all the room they are given.
+    let is_filled = axis == Axis::Down && kids.iter().any(fills);
+    let side = |own: f64, told: f64| {
+        if is_filled || own < told - NEAR {
+            own.max(0.0)
         } else {
-            told.0
-        },
-        if last < told.1 - NEAR {
-            last.max(0.0)
-        } else {
-            told.1
-        },
-    );
+            told
+        }
+    };
+    let space = (side(first, told.0), side(last, told.1));
     let (from, to) = (start + space.0, end - space.1);
+    let place = |kid: &Layer| (other.start(&kid.rect) - from, to - other.end(&kid.rect));
+    let kids: Vec<Layer> = kids
+        .into_iter()
+        .map(|kid| {
+            let (before, after) = place(&kid);
+            let is_inside = before > -NEAR && after > -NEAR && before.max(after) > NEAR;
+            if axis == Axis::Down && fills(&kid) && is_inside {
+                inset(kid, (from, to))
+            } else {
+                kid
+            }
+        })
+        .collect();
     let place = |kid: &Layer| (other.start(&kid.rect) - from, to - other.end(&kid.rect));
     let fits = |kid: &Layer, align: Align| {
         let (before, after) = place(kid);
@@ -888,6 +904,35 @@ fn aligned(
         })
         .collect();
     (best, space, kids)
+}
+
+/// Whether something takes all the width that it is given.
+fn fills(own: &Layer) -> bool {
+    own.hint.w == Side::Fill && own.hint.most.is_none() && !own.is_free
+}
+
+/// Something that fills its room, but further inside than the others in its
+/// column: in a box with that much space at its sides.
+fn inset(kid: Layer, (from, to): (f64, f64)) -> Layer {
+    let own = kid.rect;
+    let padding = [0.0, to - own.right(), 0.0, own.x - from];
+    let padding = padding.map(|own| nice(own.max(0.0), 1));
+    Layer {
+        rect: Rect::new(from, own.y, to - from, own.h),
+        paint: kid.paint,
+        plan: Some(Plan {
+            way: Way::Column,
+            padding,
+            ..Plan::default()
+        }),
+        hint: Hint {
+            w: Side::Fill,
+            padding,
+            ..Hint::default()
+        },
+        kids: vec![kid],
+        ..Layer::default()
+    }
 }
 
 /// A layer in a box from one side of a line to the other.
@@ -1069,7 +1114,7 @@ fn grid(
     let row_gap = nice(row_gap, rows.len());
     let first = tops.first().copied().filter(|own| *own < f64::MAX)? - frame.y;
     let last = frame.bottom() - bottoms.iter().copied().fold(f64::MIN, f64::max);
-    let last = if hint.h == Side::Hug {
+    let last = if hint.h == Side::Hug && hint.least.is_none() {
         last
     } else {
         hint.padding[2].min(last)

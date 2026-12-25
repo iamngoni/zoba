@@ -88,12 +88,11 @@ pub(crate) struct Extra {
     /// Only a picture can show what it looks like.
     pub shot: bool,
     pub value: Option<Value>,
+    /// How far the letters beside an item of a list reach up, where a browser
+    /// draws its sign itself.
+    pub ascent: Option<f64>,
     /// Where each line of its texts is, for those in columns.
     lines: Vec<Vec<[f64; 4]>>,
-    /// Where something that is put into a custom element is shown.
-    slot: Option<usize>,
-    /// The element whose words are shown in this slot.
-    words: Option<usize>,
     /// What the code of the page calls it.
     #[serde(skip)]
     pub component: Option<String>,
@@ -130,6 +129,8 @@ pub(crate) struct Value {
     /// How a hint looks, which is there until somebody types.
     pub color: Option<String>,
     pub opacity: Option<f64>,
+    /// How high a line of it is, when its styles don't say.
+    pub line: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -193,8 +194,6 @@ struct Reader {
     slices: Vec<Vec<Slice>>,
     numbers: Vec<Option<usize>>,
     extras: Vec<Extra>,
-    /// The nodes that are shown in each slot, by its number.
-    shown_in: HashMap<usize, Vec<usize>>,
     /// Whether a text of nothing but spaces came last, which isn't seen.
     has_space: Cell<bool>,
 }
@@ -211,7 +210,6 @@ pub(crate) fn read(snapshot: Json, extras: Vec<Extra>) -> Option<Element> {
         boxes: vec![Vec::new(); count],
         slices: vec![Vec::new(); own.layout.node_index.len()],
         numbers: vec![None; count],
-        shown_in: HashMap::new(),
         has_space: Cell::new(false),
         strings,
         own,
@@ -256,34 +254,15 @@ impl Reader {
                 });
             }
         }
+        // Browsers tell from the left what is on a line, which isn't how all of
+        // it is read.
+        for own in &mut self.slices {
+            own.sort_by_key(|own| own.start);
+        }
         for at in 0..self.own.nodes.parent_index.len() {
             let mark = self.attributes(at).find(|(name, _)| *name == MARK);
             self.numbers[at] = mark.and_then(|(_, own)| own.parse().ok());
         }
-        // What is put into a custom element is shown in one of its slots.
-        let (mut shown, mut words) = (HashMap::<_, Vec<_>>::new(), HashMap::new());
-        for (at, number) in self.numbers.iter().enumerate() {
-            let Some(extra) = number.and_then(|own| self.extras.get(own)) else {
-                continue;
-            };
-            if let Some(slot) = extra.slot {
-                shown.entry(slot).or_default().push(at);
-            }
-            if let (Some(host), Some(slot)) = (extra.words, *number) {
-                words.insert(host, slot);
-            }
-        }
-        for (at, number) in self.numbers.iter().enumerate() {
-            let slot = number.and_then(|own| words.get(&own));
-            let Some(slot) = slot else { continue };
-            let own = self.inside[at].iter();
-            let own = own.filter(|kid| self.own.nodes.node_type[**kid] == 3);
-            shown.entry(*slot).or_default().extend(own);
-        }
-        for own in shown.values_mut() {
-            own.sort_unstable();
-        }
-        self.shown_in = shown;
     }
 
     fn attributes(&self, node: usize) -> impl Iterator<Item = (&str, &str)> {
@@ -295,23 +274,10 @@ impl Reader {
             .map(|[name, value]| (self.string(*name), self.string(*value)))
     }
 
-    /// The nodes that are shown in a node, in order.
+    /// The nodes that are shown in a node, in order. What is put into a custom
+    /// element is in the slot that shows it.
     fn kids(&self, node: usize) -> Vec<usize> {
-        let slot = self.numbers[node].and_then(|own| self.shown_in.get(&own));
-        if let Some(own) = slot {
-            return own.clone();
-        }
-        let is_elsewhere = |kid: &usize| {
-            self.shown_in
-                .values()
-                .any(|own| own.binary_search(kid).is_ok())
-        };
-        let mut kids: Vec<usize> = if self.shown_in.is_empty() {
-            self.inside[node].clone()
-        } else {
-            let own = self.inside[node].iter().copied();
-            own.filter(|kid| !is_elsewhere(kid)).collect()
-        };
+        let mut kids = self.inside[node].clone();
         // Browsers name what styles add before anything else that is there.
         let place = |kid: &usize| match self.string(self.own.nodes.node_name[*kid]) {
             "::marker" => 0,

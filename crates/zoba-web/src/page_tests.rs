@@ -560,7 +560,9 @@ fn what_the_user_does_reaches_the_page() {
 fn the_files_a_page_shows_can_be_had() {
     let open = open("<p>Nothing yet</p>");
     let dot = BASE64_DOT.trim();
-    let file = open.file(&format!("data:image/gif;base64,{dot}")).unwrap();
+    let file = open
+        .file(&format!("data:image/gif;base64,{dot}"), LONG)
+        .unwrap();
     assert!(file.starts_with(b"GIF89a"), "{file:?}");
     open.site.put("/dot.gif", "image/gif", &file);
     open.site.put(
@@ -574,8 +576,8 @@ fn the_files_a_page_shows_can_be_had() {
     .unwrap();
     open.settle(LONG).unwrap();
     let before = open.site.asked().len();
-    assert_eq!(open.file(&open.site.at("/dot.gif")).unwrap(), file);
-    let svg = open.file(&open.site.at("/dot.svg")).unwrap();
+    assert_eq!(open.file(&open.site.at("/dot.gif"), LONG).unwrap(), file);
+    let svg = open.file(&open.site.at("/dot.svg"), LONG).unwrap();
     assert!(svg.starts_with(b"<svg"), "text comes as it is");
     assert_eq!(
         open.site.asked().len(),
@@ -585,10 +587,10 @@ fn the_files_a_page_shows_can_be_had() {
     let blob = open.run("URL.createObjectURL(new Blob(['in the page only']))");
     let blob = blob.unwrap();
     assert_eq!(
-        open.file(blob.as_str().unwrap()).unwrap(),
+        open.file(blob.as_str().unwrap(), LONG).unwrap(),
         b"in the page only"
     );
-    let missing = open.file(&open.site.at("/nowhere.png")).unwrap_err();
+    let missing = open.file(&open.site.at("/nowhere.png"), LONG).unwrap_err();
     assert!(matches!(missing, CantBrowse::Nothing(_)), "{missing}");
 }
 
@@ -611,10 +613,10 @@ fn a_page_from_disk_shows_files_beside_it() {
     let shown = shown.unwrap();
     let shown = shown.as_str().unwrap();
     let shown = shown.trim_start_matches("url(\"").trim_end_matches("\")");
-    assert_eq!(open.file(shown).unwrap(), dot);
+    assert_eq!(open.file(shown, LONG).unwrap(), dot);
     // One that the page doesn't show is none of its business.
     let other = shown.replace("a%20dot", "other");
-    assert!(open.file(&other).is_err());
+    assert!(open.file(&other, LONG).is_err());
 }
 
 fn zoba_decode(text: &str) -> Vec<u8> {

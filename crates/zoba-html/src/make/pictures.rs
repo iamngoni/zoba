@@ -145,7 +145,7 @@ fn addresses<'a>(own: &'a Element, to: &mut BTreeSet<&'a str>) {
     }
     if own.style.is_seen() {
         to.extend(own.extra.picture.as_ref().map(|own| own.address.as_str()));
-        for name in ["background-image", "mask-image"] {
+        for name in ["background-image", "mask-image", "list-style-image"] {
             let all = css::split(own.style.get(name), ',');
             to.extend(all.into_iter().filter_map(paint::address));
         }
