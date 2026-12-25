@@ -47,6 +47,13 @@ const BUDGET: usize = 768 << 20;
 /// The most a linked file may hold.
 const LARGEST_FILE: u64 = 256 << 20;
 
+/// The largest SVG that is drawn anew for being repeated, in bytes. That
+/// happens while somebody waits for the canvas.
+const LARGEST_TILE: usize = 256 << 10;
+
+/// The most of those that are kept.
+const TILES: usize = 100;
+
 /// What became of a picture.
 #[derive(Clone, Debug)]
 pub enum Picture {
@@ -116,9 +123,15 @@ fn bytes(image: &Image) -> usize {
     image.image_info().compute_min_byte_size() / 3 * 4
 }
 
+/// Which SVG is repeated, and how many pixels each unit of it has: 1 for two,
+/// 2 for four and so on.
+type Tile = (AssetId, u32);
+
 #[derive(Default)]
 struct Store {
     shelf: Mutex<Shelf>,
+    /// Nothing for those that can't be drawn that way.
+    tiles: Mutex<HashMap<Tile, Option<Image>>>,
     version: AtomicU64,
 }
 
@@ -144,6 +157,42 @@ impl Pictures {
                 Picture::Coming
             }
         }
+    }
+
+    /// An SVG that is repeated, drawn as sharp as it is seen: its lines are
+    /// often as thin as lines get. `None` for other pictures, and for large
+    /// ones, which stay sharp enough as they are.
+    #[must_use]
+    pub fn tile(&self, asset: &Asset, folder: Option<&Path>, density: f32) -> Option<Image> {
+        let AssetData::Text(text) = &asset.data else {
+            return None;
+        };
+        if text.len() > LARGEST_TILE {
+            return None;
+        }
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "from 2 to 4"
+        )]
+        let level = density.max(1.0).log2().ceil().clamp(2.0, 4.0) as u32;
+        let key = (asset.id.clone(), level);
+        let tiles = || self.0.tiles.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = tiles().get(&key) {
+            return known.clone();
+        }
+        let image = bytes_of(asset, folder).and_then(|bytes| {
+            let (w, h) = asset.natural()?;
+            let side = |own: u32| own.checked_mul(1 << level).filter(|own| *own <= 2048);
+            let size = (side(w)?, side(h)?);
+            looks_like_svg(&bytes).then(|| drawn(&bytes, Some(size)))?
+        });
+        let mut tiles = tiles();
+        if tiles.len() >= TILES {
+            tiles.clear();
+        }
+        tiles.insert(key, image.clone());
+        image
     }
 
     /// Goes up each time a picture that was coming is ready, or found to be
@@ -204,7 +253,7 @@ fn linked(file: &str, folder: &Path) -> Option<Vec<u8>> {
 /// is drawn small.
 fn decode(bytes: &[u8]) -> Option<Image> {
     if looks_like_svg(bytes) {
-        return drawn(bytes);
+        return drawn(bytes, None);
     }
     let image = images::deferred_from_encoded_data(Data::new_copy(bytes), None)?;
     let (w, h) = (image.width(), image.height());
@@ -240,21 +289,24 @@ pub(crate) fn looks_like_svg(bytes: &[u8]) -> bool {
     text.starts_with("<svg") || (text.starts_with('<') && text.contains("<svg"))
 }
 
-/// Draws an SVG large enough to stay sharp.
-fn drawn(bytes: &[u8]) -> Option<Image> {
+/// Draws an SVG as large as it is said, or large enough to stay sharp.
+fn drawn(bytes: &[u8], size: Option<(u32, u32)>) -> Option<Image> {
     const SIDE: f32 = 2048.0;
     let tree = read_svg(bytes).ok()?;
     let (w, h) = (tree.size().width(), tree.size().height());
-    let scale = SIDE / w.max(h);
-    let side = |length: f32| (length * scale).round().max(1.0);
-    let (wide, high) = (side(w), side(h));
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "from 1 to SIDE"
-    )]
-    let mut pixels = Pixmap::new(wide as u32, high as u32)?;
-    let to = Transform::from_scale(wide / w, high / h);
+    let (wide, high) = size.unwrap_or_else(|| {
+        let scale = SIDE / w.max(h);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "from 1 to SIDE"
+        )]
+        let side = |length: f32| (length * scale).round().max(1.0) as u32;
+        (side(w), side(h))
+    });
+    let mut pixels = Pixmap::new(wide, high)?;
+    #[expect(clippy::cast_precision_loss, reason = "a few thousand pixels")]
+    let to = Transform::from_scale(wide as f32 / w, high as f32 / h);
     resvg::render(&tree, to, &mut pixels.as_mut());
     let info = ImageInfo::new(
         (

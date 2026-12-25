@@ -165,7 +165,7 @@ pub fn value_for(key: Key) -> BoxedStrategy<Json> {
         Key::TextAlign => word(&["left", "center", "right", "justify"]).boxed(),
         Key::VAlign => word(&["top", "middle", "bottom"]).boxed(),
         Key::Case => word(&["upper", "lower", "title"]).boxed(),
-        Key::Features => vec(select(&["tnum", "ss01", "liga", "zero"][..]), 0..3).prop_map(|tags| json!(tags)).boxed(),
+        Key::Features => vec(select(&["tnum", "ss01=2", "liga=0", "zero"][..]), 0..3).prop_map(|tags| json!(tags)).boxed(),
         Key::Axes => (100..1000i32).prop_map(|weight| json!({"opsz": 32, "wdth": weight})).boxed(),
         Key::Data => "M[0-9]{1,3} [0-9]{1,3}L[0-9]{1,3} [0-9]{1,3}Z".prop_map(|data| json!(data)).boxed(),
         Key::Box => (1..99i32, 1..99i32).prop_map(|(w, h)| json!([0, 0, w, h])).boxed(),

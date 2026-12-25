@@ -555,3 +555,86 @@ fn what_the_user_does_reaches_the_page() {
     let seen = own.run("[...new Set(seen)].join(' ')").unwrap();
     assert_eq!(seen, "mousemove+ mousedown mouseup keydown wheel");
 }
+
+#[test]
+fn the_files_a_page_shows_can_be_had() {
+    let open = open("<p>Nothing yet</p>");
+    let dot = BASE64_DOT.trim();
+    let file = open.file(&format!("data:image/gif;base64,{dot}")).unwrap();
+    assert!(file.starts_with(b"GIF89a"), "{file:?}");
+    open.site.put("/dot.gif", "image/gif", &file);
+    open.site.put(
+        "/dot.svg",
+        "image/svg+xml",
+        b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+    );
+    open.run(
+        "for (const own of ['/dot.gif', '/dot.svg']) document.body.append(Object.assign(new Image(), { src: own }))",
+    )
+    .unwrap();
+    open.settle(LONG).unwrap();
+    let before = open.site.asked().len();
+    assert_eq!(open.file(&open.site.at("/dot.gif")).unwrap(), file);
+    let svg = open.file(&open.site.at("/dot.svg")).unwrap();
+    assert!(svg.starts_with(b"<svg"), "text comes as it is");
+    assert_eq!(
+        open.site.asked().len(),
+        before,
+        "the browser still had them, so the site isn't asked again"
+    );
+    let blob = open.run("URL.createObjectURL(new Blob(['in the page only']))");
+    let blob = blob.unwrap();
+    assert_eq!(
+        open.file(blob.as_str().unwrap()).unwrap(),
+        b"in the page only"
+    );
+    let missing = open.file(&open.site.at("/nowhere.png")).unwrap_err();
+    assert!(matches!(missing, CantBrowse::Nothing(_)), "{missing}");
+}
+
+#[test]
+fn a_page_from_disk_shows_files_beside_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let dot = zoba_decode(BASE64_DOT);
+    std::fs::write(folder.path().join("a dot.gif"), &dot).unwrap();
+    std::fs::write(folder.path().join("other.gif"), &dot).unwrap();
+    let page = folder.path().join("page.html");
+    std::fs::write(
+        &page,
+        "<div style=\"background:url('a dot.gif');height:9px\">Dot</div>",
+    )
+    .unwrap();
+    let open = open("<p>Nothing yet</p>");
+    let address = format!("file://{}", page.display());
+    open.go(&address, LONG).unwrap();
+    let shown = open.run("getComputedStyle(document.querySelector('div')).backgroundImage");
+    let shown = shown.unwrap();
+    let shown = shown.as_str().unwrap();
+    let shown = shown.trim_start_matches("url(\"").trim_end_matches("\")");
+    assert_eq!(open.file(shown).unwrap(), dot);
+    // One that the page doesn't show is none of its business.
+    let other = shown.replace("a%20dot", "other");
+    assert!(open.file(&other).is_err());
+}
+
+fn zoba_decode(text: &str) -> Vec<u8> {
+    super::look::decoded(text).unwrap()
+}
+
+/// A picture of one dot.
+const BASE64_DOT: &str = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
+#[test]
+fn zobas_own_scripts_are_out_of_the_pages_sight() {
+    let open = open("<p id=own>Here</p><script>window.mine = 1</script>");
+    let within = |script: &str| open.within(script, LONG);
+    assert_eq!(within("own.textContent").unwrap(), "Here");
+    assert_eq!(within("typeof mine").unwrap(), "undefined");
+    assert_eq!(
+        within("globalThis.yours = 2; Promise.resolve(yours)").unwrap(),
+        2
+    );
+    assert_eq!(open.run("typeof yours").unwrap(), "undefined");
+    let wrong = within("nothing.here").unwrap_err();
+    assert!(matches!(wrong, CantBrowse::Script(_)), "{wrong}");
+}

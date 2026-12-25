@@ -9,6 +9,7 @@
 //! Reads SVGs.
 
 use std::{
+    borrow::Cow,
     str,
     sync::{Arc, LazyLock},
 };
@@ -17,7 +18,8 @@ use resvg::usvg::{
     Font, FontFamily, FontResolver, FontStretch, FontStyle, ImageHrefResolver, Options, Tree,
     fontdb::{Database, Family, ID, Query, Source, Stretch, Style, Weight},
 };
-use zoba_file::whole_svg;
+use zoba_doc::css;
+use zoba_file::{Color, whole_svg};
 
 use crate::fonts::{INTER, mac_name};
 
@@ -112,11 +114,71 @@ pub fn read_svg(bytes: &[u8]) -> Result<Tree, String> {
         ..Options::default()
     };
     let tree = match str::from_utf8(bytes) {
-        Ok(text) => Tree::from_str(&whole_svg(text), &options),
+        Ok(text) => Tree::from_str(&plain_colors(&whole_svg(text)), &options),
         // It may be packed.
         Err(_) => Tree::from_data(bytes, &options),
     };
     tree.map_err(|why| why.to_string())
+}
+
+/// Colours in the ways to write them that every reader of SVGs knows. Newer
+/// ones would become black, and so would variables of a page that isn't there.
+/// Those may say what to take instead.
+fn plain_colors(text: &str) -> Cow<'_, str> {
+    let mut plain = String::new();
+    let (mut done, mut from) = (0, 0);
+    while let Some(open) = text[from..].find('(').map(|at| from + at) {
+        from = open + 1;
+        let is_name = |own: &u8| own.is_ascii_alphanumeric() || *own == b'-';
+        let name = text[done..open].bytes().rev().take_while(is_name).count();
+        let start = open - name;
+        let name = &text[start..open];
+        let is_old = matches!(name, "rgb" | "rgba" | "hsl" | "hsla");
+        let is_new = matches!(name, "oklch" | "oklab" | "lch" | "lab" | "hwb" | "color");
+        let is_other = matches!(name, "var" | "light-dark");
+        if !is_old && !is_new && !is_other {
+            continue;
+        }
+        let Some(end) = closing(text, open) else {
+            break;
+        };
+        let inside = &text[from..end];
+        let other = if is_other {
+            // The first after the name of a variable, and the light one of two.
+            let own = css::split(inside, ',');
+            let own = own.get(usize::from(name == "var"));
+            own.map(|own| plain_colors(own).into_owned())
+        } else if is_new || inside.contains('/') {
+            let color = text[start..=end].parse::<Color>();
+            color.ok().map(|own| own.to_string())
+        } else {
+            None
+        };
+        if let Some(other) = other {
+            plain.push_str(&text[done..start]);
+            plain.push_str(&other);
+            (done, from) = (end + 1, end + 1);
+        }
+    }
+    if done == 0 {
+        return Cow::Borrowed(text);
+    }
+    plain.push_str(&text[done..]);
+    Cow::Owned(plain)
+}
+
+/// Where a bracket closes that opens at `open`.
+fn closing(text: &str, open: usize) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (at, own) in text[open..].bytes().enumerate() {
+        match own {
+            b'(' => depth += 1,
+            b')' if depth == 1 => return Some(open + at),
+            b')' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
 }
 
 #[cfg(test)]

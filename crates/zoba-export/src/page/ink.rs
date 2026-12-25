@@ -266,7 +266,7 @@ impl<'a> Writer<'a, '_> {
                         Fit::Cover => format!("url(\"{url}\") center / cover no-repeat"),
                         Fit::Contain => format!("url(\"{url}\") center / contain no-repeat"),
                         Fit::Stretch => format!("url(\"{url}\") center / 100% 100% no-repeat"),
-                        Fit::Tile => format!("url(\"{url}\")"),
+                        Fit::Tile => format!("url(\"{url}\"){}", tiled(asset, *crop)),
                     },
                 ))
             }
@@ -450,6 +450,20 @@ fn sheet((w, h): (f64, f64), fill: Fill) -> Node {
     node.rect = Rect::new(0.0, 0.0, w, h);
     node.fills = Arc::from([fill]);
     node
+}
+
+/// How large an SVG is each time it is repeated. Some don't say so themselves,
+/// and browsers would make them as large as the box. They know the size of all
+/// other pictures.
+fn tiled(asset: &Asset, crop: [f32; 4]) -> String {
+    let [left, top, right, bottom] = crop.map(f64::from);
+    let own = asset
+        .natural()
+        .filter(|_| &*asset.mime == "image/svg+xml");
+    own.map_or_else(String::new, |(w, h)| {
+        let (w, h) = (f64::from(w) * (right - left), f64::from(h) * (bottom - top));
+        format!(" 0 0 / {}px {}px", number(w), number(h))
+    })
 }
 
 /// What the files of a kind of picture end with.

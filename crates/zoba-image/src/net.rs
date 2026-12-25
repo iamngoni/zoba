@@ -106,8 +106,8 @@ impl Web {
 impl Net for Web {
     fn get(&self, address: &str, most: u64) -> Result<Vec<u8>, CantFetch> {
         let address = address.trim();
-        if let Some(own) = address.strip_prefix("data:") {
-            let own = within(own).filter(|own| own.len() as u64 <= most);
+        if address.starts_with("data:") {
+            let own = data_in(address).filter(|own| own.len() as u64 <= most);
             return own.ok_or_else(|| CantFetch::NotAnAddress(short(address)));
         }
         let lower = address.to_ascii_lowercase();
@@ -231,9 +231,10 @@ fn short(address: &str) -> String {
     start
 }
 
-/// What an address that starts with `data:` holds itself.
-fn within(own: &str) -> Option<Vec<u8>> {
-    let (kind, content) = own.split_once(',')?;
+/// What an address that starts with `data:` holds itself. None for others.
+#[must_use]
+pub fn data_in(address: &str) -> Option<Vec<u8>> {
+    let (kind, content) = address.trim().strip_prefix("data:")?.split_once(',')?;
     let plain = percent(content);
     if !kind.trim_end().ends_with(";base64") {
         return Some(plain);

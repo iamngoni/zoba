@@ -38,6 +38,10 @@ pub(crate) const SOON: Duration = Duration::from_secs(20);
 /// How long a page may go on getting things once it has loaded.
 const QUIET: Duration = Duration::from_millis(2_500);
 
+/// How long nothing may have been added to a page before it counts as ready.
+/// Many put themselves together only once they have loaded.
+const CALM: Duration = Duration::from_millis(300);
+
 /// Commands that are about the browser and all of its pages.
 const FOR_ALL: [&str; 6] = [
     "Browser.",
@@ -363,7 +367,9 @@ impl Page {
         self.0.sight.wait(left().min(QUIET), |seen| seen.is_quiet);
         // Some pages go elsewhere at once, and take these with them.
         for _ in 0..3 {
-            let settled = self.settle(left().clamp(Duration::from_millis(100), QUIET));
+            let most = left().clamp(Duration::from_millis(100), QUIET);
+            let own = format!("settle({}, {})", most.as_millis(), CALM.as_millis());
+            let settled = self.tool(&own);
             if settled.is_ok() || self.is_gone() {
                 break;
             }
@@ -470,18 +476,58 @@ impl Page {
         result_of(&self.call_for("Runtime.evaluate", ask, Duration::from_secs(60))?)
     }
 
+    /// Runs JavaScript in Zoba's own world: with the same document, but out of
+    /// sight of the page's scripts, and without them. Gives what comes of it.
+    ///
+    /// # Errors
+    ///
+    /// Says what the script did wrong.
+    pub fn within(&self, script: &str, most: Duration) -> Result<Json, CantBrowse> {
+        let world = self.world()?;
+        let ask = json!({
+            "expression": script, "contextId": world, "awaitPromise": true,
+            "returnByValue": true, "userGesture": true,
+        });
+        result_of(&self.call_for("Runtime.evaluate", ask, most)?)
+    }
+
     /// Runs one of Zoba's own functions.
     fn tool(&self, call: &str) -> Result<Json, CantBrowse> {
         self.tool_for(call, SOON)
     }
 
     fn tool_for(&self, call: &str, most: Duration) -> Result<Json, CantBrowse> {
-        let world = self.world()?;
-        let ask = json!({
-            "expression": format!("zoba.{call}"), "contextId": world, "awaitPromise": true,
-            "returnByValue": true, "userGesture": true,
-        });
-        result_of(&self.call_for("Runtime.evaluate", ask, most)?)
+        self.within(&format!("zoba.{call}"), most)
+    }
+
+    /// The file behind an address that the page shows, such as a picture,
+    /// without asking for it again where the browser still has it. Getting it
+    /// may take `most`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the browser doesn't have it and can't get it.
+    pub fn file(&self, address: &str, most: Duration) -> Result<Vec<u8>, CantBrowse> {
+        let frame = self.0.sight.now().frame.clone();
+        let nothing = || CantBrowse::Nothing(format!("the file {address}"));
+        let ask = json!({"frameId": frame, "url": address});
+        // What is written in an address or made by the page isn't a file to the
+        // browser.
+        let is_file = !address.starts_with("data:") && !address.starts_with("blob:");
+        if is_file && let Ok(own) = self.call("Page.getResourceContent", ask) {
+            let text = own["content"].as_str().unwrap_or_default();
+            let is_coded = own["base64Encoded"] == json!(true);
+            let file = if is_coded {
+                look::decoded(text)
+            } else {
+                Some(text.as_bytes().to_vec())
+            };
+            return file.filter(|own| !own.is_empty()).ok_or_else(nothing);
+        }
+        // It may have let go of it, or never have got it over the network.
+        let got = self.tool_for(&format!("file({})", json!(address)), most)?;
+        let file = got.as_str().and_then(look::decoded);
+        file.filter(|own| !own.is_empty()).ok_or_else(nothing)
     }
 
     /// The world of Zoba's own scripts on the document that is there now.

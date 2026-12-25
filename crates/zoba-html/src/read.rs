@@ -1,0 +1,202 @@
+//
+//  Zoba
+//  read.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Asks a page everything that its layers need.
+
+use std::{collections::HashMap, time::Duration};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value as Json, json};
+use zoba_doc::Rect;
+use zoba_file::Color;
+use zoba_web::{Area, CantBrowse, Page};
+
+use crate::{
+    CantRead,
+    fonts::Face,
+    style::NAMES,
+    tree::{self, Element, Extra, Text},
+};
+
+const SCRIPT: &str = include_str!("read.js");
+const COMPONENTS: &str = include_str!("names.js");
+
+/// How long each question may take. Large pages have a lot to say.
+const PATIENCE: Duration = Duration::from_secs(60);
+
+/// How many pixels a unit has in pictures of what no layer can be.
+const DENSITY: f64 = 2.0;
+
+/// The most pixels a side of such a picture has.
+const MOST: f64 = 4_096.0;
+
+/// Letters of a page in one of its fonts, as styles ask for it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub(crate) struct Sample {
+    pub family: String,
+    pub weight: String,
+    pub slant: String,
+    pub variation: String,
+    pub size: f64,
+}
+
+/// What a page is, while somebody reads it. The page stands still for as long,
+/// and is as it was afterwards.
+pub(crate) struct Reading<'a> {
+    page: &'a Page,
+    pub root: Element,
+    pub about: About,
+}
+
+/// What the script on the page says about all of it.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub(crate) struct About {
+    extras: Vec<Extra>,
+    /// How wide and high the whole page is.
+    pub size: (f64, f64),
+    /// How much of it is seen at once.
+    pub screen: (f64, f64),
+    /// The colour behind it.
+    pub behind: String,
+    pub title: String,
+    pub address: String,
+}
+
+/// Puts a page back as it was.
+struct Restore<'a>(&'a Page);
+
+impl Drop for Restore<'_> {
+    fn drop(&mut self) {
+        // When it has gone, there is nothing to put back.
+        drop(self.0.within("globalThis.zobaRead?.end()", PATIENCE));
+    }
+}
+
+impl<'a> Reading<'a> {
+    /// Starts to read a page, or something on it.
+    pub fn begin(page: &'a Page, what: Option<&str>) -> Result<Self, CantRead> {
+        page.within(SCRIPT, PATIENCE)?;
+        let restore = Restore(page);
+        let about = page.within(&format!("zobaRead.begin({})", json!(what)), PATIENCE)?;
+        if about.is_null() {
+            let what = what.unwrap_or("that");
+            return Err(CantBrowse::Nothing(format!("`{what}`")).into());
+        }
+        let mut about: About = serde_json::from_value(about).map_err(|_| CantRead::Odd)?;
+        let behind = about.behind.parse().unwrap_or(Color::WHITE);
+        about.behind = behind.to_string();
+        // Its code may be written with names, or not.
+        let names = page.run(COMPONENTS).unwrap_or_default();
+        for (at, name) in names.as_object().into_iter().flatten() {
+            let own = at.parse::<usize>().ok();
+            if let Some(own) = own.and_then(|at| about.extras.get_mut(at)) {
+                own.component = name.as_str().map(ToOwned::to_owned);
+            }
+        }
+        let seen = page.command(
+            "DOMSnapshot.captureSnapshot",
+            json!({"computedStyles": NAMES.as_slice(), "includePaintOrder": true}),
+        )?;
+        let extras = std::mem::take(&mut about.extras);
+        let root = tree::read(seen, extras).ok_or(CantRead::Odd)?;
+        std::mem::forget(restore);
+        Ok(Self { page, root, about })
+    }
+
+    /// A picture of an element alone, with nothing behind it or in front of
+    /// it, and which part of its box that shows: what is beside the page can't
+    /// be seen. A bare one is without what is in it.
+    pub fn picture(&self, number: usize, is_bare: bool) -> Option<(Vec<u8>, Rect)> {
+        let own = format!("zobaRead.only({number}, {is_bare})");
+        let area = self.page.within(&own, PATIENCE).ok()?;
+        let taken = self.shoot(&area);
+        drop(self.page.within("zobaRead.all()", PATIENCE));
+        taken
+    }
+
+    fn shoot(&self, area: &Json) -> Option<(Vec<u8>, Rect)> {
+        let side = |at: usize| area[at].as_f64().filter(|own| own.is_finite());
+        let own = Rect::new(side(0)?, side(1)?, side(2)?, side(3)?);
+        let (wide, high) = self.about.size;
+        let (x, y) = (own.x.max(0.0), own.y.max(0.0));
+        let part = Area {
+            x,
+            y,
+            w: own.right().min(wide) - x,
+            h: own.bottom().min(high) - y,
+        };
+        if part.w < 1.0 || part.h < 1.0 {
+            return None;
+        }
+        let density = DENSITY.min(MOST / part.w.max(part.h));
+        let file = self.page.cut(part, density).ok()?;
+        Some((file, Rect::new(x - own.x, y - own.y, part.w, part.h)))
+    }
+
+    /// How wide a part of a text is.
+    pub fn wide(&self, text: &Text, start: usize, end: usize) -> Option<f64> {
+        let (number, nth) = text.place?;
+        let own = format!("zobaRead.wide({number}, {nth}, {start}, {end})");
+        self.page.within(&own, PATIENCE).ok()?.as_f64()
+    }
+
+    /// The same letters in some fonts of the page, one below the other: a
+    /// picture in which each has as many pixels. They are `high`.
+    pub fn sample(&self, fonts: &[Sample], words: &str, high: f64) -> Option<Vec<u8>> {
+        let own = format!(
+            "zobaRead.show({}, {}, {})",
+            json!(fonts),
+            json!(words),
+            high / DENSITY
+        );
+        let area = self.page.within(&own, PATIENCE).ok()?;
+        let taken = self.shoot(&area);
+        drop(self.page.within("zobaRead.unshow()", PATIENCE));
+        taken.map(|(file, _)| file)
+    }
+
+    /// The file behind an address on the page, which may take `most`.
+    pub fn file(&self, address: &str, most: Duration) -> Option<Vec<u8>> {
+        self.page.file(address, most).ok()
+    }
+
+    /// The fonts that some texts are really in, by their nodes.
+    pub fn faces(&self, texts: &[i64]) -> HashMap<i64, Face> {
+        let ask = |method: &str, params: Json| self.page.command(method, params).ok();
+        let mut faces = HashMap::new();
+        let is_ready = ask("DOM.enable", json!({})).is_some()
+            && ask("DOM.getDocument", json!({"depth": 0})).is_some()
+            && ask("CSS.enable", json!({})).is_some();
+        if is_ready {
+            let nodes = ask(
+                "DOM.pushNodesByBackendIdsToFrontend",
+                json!({"backendNodeIds": texts}),
+            );
+            let nodes = nodes.unwrap_or_default();
+            for (at, text) in texts.iter().enumerate() {
+                let node = &nodes["nodeIds"][at];
+                let fonts = ask("CSS.getPlatformFontsForNode", json!({"nodeId": node}));
+                let face = fonts.and_then(|own| Face::of(&own["fonts"]));
+                faces.extend(face.map(|face| (*text, face)));
+            }
+        }
+        ask("CSS.disable", json!({}));
+        ask("DOM.disable", json!({}));
+        faces
+    }
+}
+
+impl Drop for Reading<'_> {
+    fn drop(&mut self) {
+        drop(Restore(self.page));
+    }
+}
+
+#[cfg(test)]
+#[path = "read_tests.rs"]
+mod tests;

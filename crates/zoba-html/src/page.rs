@@ -1,0 +1,206 @@
+//
+//  Zoba
+//  page.rs
+//
+//  Created by Ngonidzashe Mangudya on 25/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! Turns a page, or a part of it, into layers.
+
+use std::time::Duration;
+
+use serde_json::{Value as Json, json};
+use zoba_doc::Rect;
+use zoba_file::Asset;
+use zoba_view::Studio;
+use zoba_web::Page;
+
+use crate::{
+    CantRead,
+    arrange::{self, Layer, arrange},
+    make::{Lens, Maker},
+    piece::{Flow, Hint, Name, Piece, Side, What, flat, tidy},
+    read::Reading,
+    settle::settle,
+    size, write,
+};
+
+/// How long pictures may take that only come when somebody scrolls to them.
+const PATIENCE: Duration = Duration::from_secs(8);
+
+/// What a page comes to in a design.
+#[derive(Clone, Debug)]
+pub struct Layers {
+    /// One frame with everything in it, for an agent's way to put layers in.
+    pub layer: Json,
+    /// The pictures it shows.
+    pub assets: Vec<Asset>,
+    /// What the layers don't show as the page does.
+    pub notes: Vec<String>,
+    /// How many layers there are.
+    pub count: usize,
+    /// Whether everything is where it is on the page.
+    pub is_same: bool,
+    /// What the page is called.
+    pub title: String,
+    /// Where it is.
+    pub address: String,
+}
+
+/// Turns a page into layers, or only `what` is asked for: words on it, or a
+/// CSS selector. The page is as it was afterwards.
+///
+/// # Errors
+///
+/// Says so when the browser can't, when there is no such thing on the page,
+/// or when nothing of it can be seen.
+pub fn layers_of(page: &Page, what: Option<&str>, studio: &Studio) -> Result<Layers, CantRead> {
+    if what.is_none() {
+        page.unroll(PATIENCE)?;
+    }
+    let reading = Reading::begin(page, what)?;
+    let mut maker = Maker::new(&reading, studio);
+    let made = maker.element(&reading.root, None, Lens::PLAIN).pop();
+    let empty = || CantRead::Empty(what.map_or_else(|| "The page".to_owned(), |own| format!("`{own}`")));
+    let made = made.ok_or_else(empty)?;
+    let own = if what.is_none() {
+        whole(made, &reading)
+    } else {
+        let own = tidy(made, &Flow::Block).ok_or_else(empty)?;
+        part(own, &reading)
+    };
+    let mut layer = arrange(own);
+    if layer.kids.is_empty() && layer.keys.is_empty() && layer.words.is_none() {
+        return Err(empty());
+    }
+    size::size(&mut layer);
+    let is_same = settle(&mut layer, studio);
+    arrange::named(&mut layer);
+    let json = write::json(&layer, None, false);
+    // Some pictures became something else.
+    let text = json.to_string();
+    let is_used = |own: &Asset| text.contains(&format!("\"{}\"", own.id));
+    let assets = std::mem::take(&mut maker.assets);
+    Ok(Layers {
+        layer: json,
+        count: count(&layer),
+        is_same,
+        assets: assets.into_iter().filter(is_used).collect(),
+        notes: std::mem::take(&mut maker.notes).into_iter().collect(),
+        title: reading.about.title.clone(),
+        address: reading.about.address.clone(),
+    })
+}
+
+fn count(own: &Layer) -> usize {
+    1 + own.kids.iter().map(count).sum::<usize>()
+}
+
+/// How much wider than the window a page may be before it counts. Less is
+/// mostly something that sticks out by mistake.
+const WIDER: f64 = 1.05;
+
+/// A frame as wide as the window and as high as the page, with all of it.
+fn whole(mut own: Piece, reading: &Reading<'_>) -> Piece {
+    let about = &reading.about;
+    let (window, page) = (about.screen, about.size);
+    let wide = if page.0 > window.0 * WIDER {
+        page.0
+    } else {
+        window.0
+    };
+    let title = match about.title.trim() {
+        "" => "Page",
+        own => own,
+    };
+    // The ground of a page is that of its outermost element that has one, and
+    // reaches everywhere.
+    let fill = own.keys.shift_remove("fill").or_else(|| {
+        let What::Holds(kids) = &mut own.what else {
+            return None;
+        };
+        let body = kids.iter_mut().find(|kid| is_a(kid, "body"))?;
+        body.keys.shift_remove("fill")
+    });
+    let mut page = Piece {
+        rect: Rect::new(0.0, 0.0, wide, page.1.max(window.1)),
+        name: Name::new(title, u8::MAX),
+        about: about.address.clone(),
+        clips: true,
+        hint: Hint {
+            flow: Flow::Block,
+            w: Side::Is,
+            least: Some(window.1).filter(|own| (own - page.1).abs() < 1.0),
+            ..Hint::default()
+        },
+        paint: own.paint,
+        ..Piece::default()
+    };
+    page.set("fill", fill.unwrap_or_else(|| json!(about.behind)));
+    page.what = What::Holds(tidy(own, &Flow::Block).into_iter().collect());
+    Piece {
+        clips: true,
+        ..flat(joined(page))
+    }
+}
+
+/// Whether a piece was an element of some kind.
+fn is_a(own: &Piece, tag: &str) -> bool {
+    let last = own.about.rsplit(' ').next().unwrap_or_default();
+    last.split(['#', '.']).next() == Some(tag)
+}
+
+/// The frame of a page with what is right in it, instead of one box that holds
+/// everything.
+fn joined(mut page: Piece) -> Piece {
+    loop {
+        let What::Holds(mut kids) = std::mem::take(&mut page.what) else {
+            return page;
+        };
+        let is_one = kids.len() == 1 && kids[0].is_bare() && !kids[0].is_free;
+        if !is_one {
+            page.what = What::Holds(kids);
+            return page;
+        }
+        let kid = kids.remove(0);
+        page.hint.flow = kid.hint.flow.clone();
+        page.hint.align = kid.hint.align;
+        let around = [
+            kid.rect.y - page.rect.y,
+            page.rect.right() - kid.rect.right(),
+            0.0,
+            kid.rect.x - page.rect.x,
+        ];
+        for (side, room) in around.into_iter().enumerate() {
+            page.hint.padding[side] = (room + kid.hint.padding[side]).max(0.0);
+        }
+        page.what = kid.what;
+        if page.kids().is_empty() {
+            return page;
+        }
+    }
+}
+
+/// Something on a page alone. What was behind it goes along, because its words
+/// may be hard to see without.
+fn part(mut own: Piece, reading: &Reading<'_>) -> Piece {
+    own.is_free = false;
+    if matches!(own.what, What::Text(_) | What::Layer) {
+        let rect = own.rect;
+        own = Piece {
+            rect,
+            name: own.name.clone(),
+            what: What::Holds(vec![own]),
+            ..Piece::default()
+        };
+    }
+    if !own.keys.contains_key("fill") {
+        own.set("fill", reading.about.behind.clone());
+    }
+    own
+}
+
+#[cfg(test)]
+#[path = "page_tests.rs"]
+mod tests;

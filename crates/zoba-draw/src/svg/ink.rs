@@ -25,7 +25,7 @@ use crate::{
     coat::{Coat, Ground, Tone},
     export::{Format, Shot, encode},
     num::from_sk,
-    paint::{around, over, placed},
+    paint::{around, natural, over, placed},
     picture::{Picture, bytes_of, looks_like_svg},
     png::{Hides, hides},
     scene::{Artist, scale_of},
@@ -167,11 +167,11 @@ impl Pen<'_, '_> {
         area: SkRect,
         reach: SkRect,
     ) -> Option<Ink> {
-        let placed = placed(photo.size, fit, crop, area)?;
+        let placed = placed(photo.size, photo.own, fit, crop, area)?;
         let link = Tag::new("use").with("href", format!("#{}", photo.id));
         let tag = if fit == Fit::Tile {
             let link = link.with("transform", matrix(&placed.way()));
-            let size = (placed.part.width(), placed.part.height());
+            let size = placed.size();
             tile(
                 SkRect::from_xywh(area.left, area.top, size.0, size.1),
                 vec![link],
@@ -281,14 +281,18 @@ impl Pen<'_, '_> {
             });
         }
         let id = self.defs.keyed("picture", &key, || Tag::new("image"));
-        Some(Photo { id, size })
+        let own = natural(asset);
+        Some(Photo { id, size, own })
     }
 }
 
 /// A picture that is in the SVG.
 struct Photo {
     id: String,
+    /// In pixels.
     size: (f32, f32),
+    /// By itself, in units, when it says so.
+    own: Option<(f32, f32)>,
 }
 
 /// A gradient without its colours. `None` when there is no room for one, or

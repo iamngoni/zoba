@@ -13,7 +13,7 @@
 //! fill never sets text again.
 
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap},
     ops::Range,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -36,6 +36,7 @@ use zoba_layout::TextSize;
 use crate::{
     fonts::{Fonts, system},
     num::px,
+    spacing::Spacing,
 };
 
 /// How far text may stick out before it breaks, to forgive rounding.
@@ -425,7 +426,8 @@ pub struct Typesetter {
     cache: TextCache,
     collection: FontCollection,
     provider: TypefaceFontProvider,
-    known: HashSet<Arc<str>>,
+    /// The faces it has told Skia of, and the space each puts between letters.
+    known: HashMap<Arc<str>, Spacing>,
 }
 
 impl Typesetter {
@@ -443,7 +445,7 @@ impl Typesetter {
             cache,
             collection,
             provider,
-            known: HashSet::new(),
+            known: HashMap::new(),
         }
     }
 
@@ -469,14 +471,15 @@ impl Typesetter {
         if let Some(text) = self.cache.get(&key, version) {
             return text;
         }
-        let mut paragraph = self.paragraph(words, words.align == TextAlign::Justify);
+        let (mut paragraph, spaced) = self.paragraph(words, words.align == TextAlign::Justify);
         paragraph.layout(width.map_or(f32::INFINITY, |width| px(width + SLACK)));
-        let text = Arc::new(collect(&mut paragraph, words, width.is_none()));
+        let text = Arc::new(collect(&mut paragraph, words, spaced, width.is_none()));
         self.cache.put(key, version, &text);
         text
     }
 
-    fn paragraph(&mut self, words: &Words, justify: bool) -> Paragraph {
+    /// Words ready to be set, and the most space between two of its letters.
+    fn paragraph(&mut self, words: &Words, justify: bool) -> (Paragraph, f32) {
         let styles: Vec<_> = words
             .runs
             .iter()
@@ -501,21 +504,25 @@ impl Typesetter {
         if let Some(lines) = words.lines {
             style.set_max_lines(lines.max(1)).set_ellipsis("\u{2026}");
         }
+        let spaced = styles.iter().map(|own| own.letter_spacing().abs());
+        let spaced = spaced.fold(0.0, f32::max);
         let mut builder = ParagraphBuilder::new(&style, self.collection.clone());
         for (run, style) in words.runs.iter().zip(&styles) {
             builder.push_style(style);
             builder.add_text(&*run.text);
             builder.pop();
         }
-        builder.build()
+        (builder.build(), spaced)
     }
 
     fn style(&mut self, style: &TextStyle, run: usize) -> SkTextStyle {
         let pick = self.fonts.pick(style);
-        if self.known.insert(pick.alias.clone()) {
-            self.provider
-                .register_typeface(pick.typeface.clone(), Some(&*pick.alias));
-        }
+        let provider = &mut self.provider;
+        let spacing = self.known.entry(pick.alias.clone()).or_insert_with(|| {
+            provider.register_typeface(pick.typeface.clone(), Some(&*pick.alias));
+            Spacing::of(&pick.typeface)
+        });
+        let space = style.tracking + spacing.at(style.size);
         // Skia thickens and slants a face when it is asked for more than the
         // face has, so ask for exactly what it has unless that is wanted.
         let own = pick.typeface.font_style();
@@ -533,7 +540,7 @@ impl Typesetter {
         out.set_font_families(&[&*pick.alias])
             .set_font_style(FontStyle::new(weight, Width::NORMAL, slant))
             .set_font_size(style.size)
-            .set_letter_spacing(style.tracking)
+            .set_letter_spacing(space)
             .set_font_edging(Edging::AntiAlias)
             .set_font_hinting(FontHinting::None)
             .set_subpixel(true);
@@ -621,7 +628,7 @@ fn direction(text: &str) -> TextDirection {
 /// Turns Skia's paragraph into lines and glyphs of our own. Spaces at the end
 /// of a line hang over the side of a box, but make room in text that is as wide
 /// as it likes.
-fn collect(paragraph: &mut Paragraph, words: &Words, is_free: bool) -> SetText {
+fn collect(paragraph: &mut Paragraph, words: &Words, spaced: f32, is_free: bool) -> SetText {
     let text = words.text();
     if text.is_empty() {
         return empty(paragraph);
@@ -630,11 +637,7 @@ fn collect(paragraph: &mut Paragraph, words: &Words, is_free: bool) -> SetText {
     let mut glyphs = glyphs(paragraph, words);
     // Skia starts a line half a letter space in. CSS starts it at the edge,
     // where it lines up with text that has no tracking.
-    let half = words
-        .runs
-        .iter()
-        .map(|run| run.style.tracking.abs() / 2.0)
-        .fold(0.0, f32::max);
+    let half = spaced / 2.0;
     for (at, line) in lines.iter_mut().enumerate() {
         let here = |glyphs: &&mut Glyphs| glyphs.line == at;
         let first = glyphs

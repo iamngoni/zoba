@@ -27,7 +27,7 @@ mod vision;
 
 pub use cut::{CantCut, cut_out};
 pub use found::{CantFind, Found, Seen, Wanted, find};
-pub use net::{CantFetch, Net, Reach, Web};
+pub use net::{CantFetch, Net, Reach, Web, data_in};
 pub use painter::{CantPaint, ON_A_SHEET, Painter, Task, Ways, grid};
 pub use pixels::Pixels;
 #[cfg(any(test, feature = "testing"))]

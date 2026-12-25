@@ -193,11 +193,21 @@ impl Mixer {
                     )
                     .map(Mix::Shader)
             }
-            FillKind::Image { asset, fit, crop } => match self.picture(asset, look) {
-                Picture::Ready(image) => fitted(&image, *fit, *crop, area, scale).map(Mix::Shader),
-                Picture::Coming => None,
-                Picture::Broken => Some(Mix::Shader(missing(area))),
-            },
+            FillKind::Image { asset, fit, crop } => {
+                let own = natural(asset);
+                if *fit == Fit::Tile
+                    && let Some(image) = self.pictures.tile(asset, look.folder, scale)
+                {
+                    return fitted(&image, own, *fit, *crop, area, scale).map(Mix::Shader);
+                }
+                match self.picture(asset, look) {
+                    Picture::Ready(image) => {
+                        fitted(&image, own, *fit, *crop, area, scale).map(Mix::Shader)
+                    }
+                    Picture::Coming => None,
+                    Picture::Broken => Some(Mix::Shader(missing(area))),
+                }
+            }
             FillKind::Shader { .. } | FillKind::Missing(_) => Some(Mix::Shader(missing(area))),
         }
     }
@@ -263,10 +273,31 @@ impl Placed {
         };
         Matrix::scale_translate((x, y), (left - part.left * x, top - part.top * y))
     }
+
+    /// How large the part is in the box.
+    pub fn size(&self) -> (f32, f32) {
+        let (part, (x, y)) = (self.part, self.scale);
+        (part.width() * x, part.height() * y)
+    }
 }
 
-/// Where a picture of some size goes in a box.
-pub(crate) fn placed((w, h): (f32, f32), fit: Fit, crop: [f32; 4], area: SkRect) -> Option<Placed> {
+/// How large a picture is by itself, in units, when it says so. One that is
+/// drawn from an SVG has far more pixels than that.
+pub(crate) fn natural(asset: &Asset) -> Option<(f32, f32)> {
+    #[expect(clippy::cast_precision_loss, reason = "pictures are far smaller")]
+    let units = |(w, h): (u32, u32)| (w as f32, h as f32);
+    asset.natural().filter(|(w, h)| *w > 0 && *h > 0).map(units)
+}
+
+/// Where a picture of some pixels goes in a box. `own` is how large it is by
+/// itself, when that is something else.
+pub(crate) fn placed(
+    (w, h): (f32, f32),
+    own: Option<(f32, f32)>,
+    fit: Fit,
+    crop: [f32; 4],
+    area: SkRect,
+) -> Option<Placed> {
     let part = SkRect::new(crop[0] * w, crop[1] * h, crop[2] * w, crop[3] * h);
     if part.is_empty() || area.is_empty() {
         return None;
@@ -276,7 +307,7 @@ pub(crate) fn placed((w, h): (f32, f32), fit: Fit, crop: [f32; 4], area: SkRect)
         Fit::Cover => (across.max(down), across.max(down)),
         Fit::Contain => (across.min(down), across.min(down)),
         Fit::Stretch => (across, down),
-        Fit::Tile => (1.0, 1.0),
+        Fit::Tile => own.map_or((1.0, 1.0), |own| (own.0 / w, own.1 / h)),
     };
     Some(Placed {
         part,
@@ -287,10 +318,17 @@ pub(crate) fn placed((w, h): (f32, f32), fit: Fit, crop: [f32; 4], area: SkRect)
 }
 
 /// A picture placed in a box.
-fn fitted(image: &Image, fit: Fit, crop: [f32; 4], area: SkRect, scale: f32) -> Option<Shader> {
+fn fitted(
+    image: &Image,
+    own: Option<(f32, f32)>,
+    fit: Fit,
+    crop: [f32; 4],
+    area: SkRect,
+    scale: f32,
+) -> Option<Shader> {
     #[expect(clippy::cast_precision_loss, reason = "pictures are far smaller")]
     let (w, h) = (image.width() as f32, image.height() as f32);
-    let mut placed = placed((w, h), fit, crop, area)?;
+    let mut placed = placed((w, h), own, fit, crop, area)?;
     // Only the part is left when what is around it could show.
     let is_part = placed.part.width() < w || placed.part.height() < h;
     let image = match fit {

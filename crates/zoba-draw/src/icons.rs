@@ -265,6 +265,63 @@ pub fn icon(pack: Pack, name: &str) -> Option<IconName> {
     })
 }
 
+/// The icons by their paths, for those that are nothing but paths. Two-tone
+/// ones are drawn in two parts, which no path tells.
+static PATHS: LazyLock<HashMap<&'static str, (Pack, usize, Ending)>> = LazyLock::new(|| {
+    let drawings: [(Pack, &[Ending]); 3] = [
+        (Pack::Feather, &[Ending::Regular]),
+        (
+            Pack::Phosphor,
+            &[
+                Ending::Thin,
+                Ending::Light,
+                Ending::Regular,
+                Ending::Bold,
+                Ending::Fill,
+            ],
+        ),
+        (Pack::Lucide, &[Ending::Regular]),
+    ];
+    let mut paths = HashMap::new();
+    for (pack, endings) in drawings {
+        for (at, entry) in shelf(pack).entries.iter().enumerate() {
+            for (drawing, ending) in entry.drawings.iter().zip(endings) {
+                paths.insert(*drawing, (pack, at, *ending));
+            }
+        }
+    }
+    paths
+});
+
+/// The icon that some paths of an SVG are, and its weight, when they are just
+/// what its collection wrote. Lines have the weight that their width tells.
+#[must_use]
+pub fn icon_drawn_as<S: AsRef<str>>(paths: &[S]) -> Option<(IconName, Cow<'static, str>, f32)> {
+    let paths: Vec<&str> = paths.iter().map(AsRef::as_ref).collect();
+    let (pack, at, ending) = PATHS.get(&*paths.join("|"))?;
+    let name = shelf(*pack).entries[*at].name;
+    let icon = IconName { pack: *pack, name };
+    Some(match ending {
+        Ending::Thin => (icon, name.into(), 100.0),
+        Ending::Light => (icon, name.into(), 300.0),
+        Ending::Bold => (icon, name.into(), 700.0),
+        Ending::Fill => (icon, format!("{name}-fill").into(), 400.0),
+        Ending::Regular | Ending::Duotone => (icon, name.into(), 400.0),
+    })
+}
+
+/// The weight at which the lines of an icon are this thick, in a box of 24.
+#[must_use]
+pub fn icon_weight(width: f32) -> f32 {
+    let (thinnest, thickest) = (WIDTHS[0], WIDTHS[WIDTHS.len() - 1]);
+    let width = width.clamp(thinnest.1, thickest.1);
+    let pair = WIDTHS.windows(2).find(|pair| width <= pair[1].1);
+    pair.map_or(thickest.0, |pair| {
+        let ((from, thin), (to, thick)) = (pair[0], pair[1]);
+        from + (to - from) * (width - thin) / (thick - thin)
+    })
+}
+
 /// Icons that suit some words, the best first. Without words, all of them by
 /// name. Without a pack, Lucide's come before equally good ones of others.
 #[must_use]

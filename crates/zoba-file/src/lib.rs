@@ -31,7 +31,7 @@ mod value;
 mod var;
 mod way;
 
-pub use color::Color;
+pub use color::{Color, Mix};
 pub use comment::{Comment, Reply};
 pub use file::{
     Asset, AssetData, DEEPEST, File, Header, Library, Line, NotAPicture, NotZob, PageLines,

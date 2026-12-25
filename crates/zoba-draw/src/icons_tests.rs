@@ -447,6 +447,45 @@ fn an_icon_is_written_the_way_its_collection_wrote_it() {
     );
 }
 
+#[test]
+fn an_icon_is_known_by_its_paths_again() {
+    let fonts = Fonts::default();
+    let mut known = 0;
+    for pack in [Pack::Lucide, Pack::Feather, Pack::Phosphor] {
+        for own in find_icons("", Some(pack), usize::MAX) {
+            let drawn = icon_paths(pack, own.name, 400.0, &fonts).unwrap();
+            let Some((found, name, weight)) = icon_drawn_as(&drawn.paths) else {
+                panic!("nobody knows {} in {pack:?}", own.name);
+            };
+            // Lucide has some that Feather drew as well, and some names stand
+            // for the same drawing.
+            let again = icon_paths(found.pack, &name, weight, &fonts).unwrap();
+            assert_eq!(again.paths, drawn.paths, "{} in {pack:?}", own.name);
+            known += usize::from(found == own);
+        }
+    }
+    assert!(known > 3_300, "{known}");
+    let bold = icon_paths(Pack::Phosphor, "house", 700.0, &fonts).unwrap();
+    let (icon, name, weight) = icon_drawn_as(&bold.paths).unwrap();
+    assert_eq!((icon.name, &*name, weight), ("house", "house", 700.0));
+    let full = icon_paths(Pack::Phosphor, "house-fill", 400.0, &fonts).unwrap();
+    assert_eq!(icon_drawn_as(&full.paths).unwrap().1, "house-fill");
+    assert!(icon_drawn_as(&["M0 0h24v24H0z"]).is_none());
+    assert!(icon_drawn_as::<&str>(&[]).is_none());
+}
+
+#[test]
+fn the_thickness_of_lines_tells_their_weight() {
+    for weight in [100.0, 200.0, 250.0, 300.0, 400.0, 600.0, 700.0] {
+        assert!(
+            (icon_weight(width(weight)) - weight).abs() < 0.01,
+            "{weight}"
+        );
+    }
+    assert_eq!(icon_weight(0.2), 100.0);
+    assert_eq!(icon_weight(9.0), 700.0);
+}
+
 /// What another program makes of an icon.
 fn read_back(svg: &str) -> Photo {
     let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).unwrap();

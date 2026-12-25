@@ -93,7 +93,8 @@ fn names_the_key_in_errors() {
     );
     assert_eq!(
         says(Key::Features, json!(["tabular"])),
-        "`features[0]`: expected a font feature of 4 letters, such as \"tnum\", got \"tabular\""
+        "`features[0]`: expected a font feature of 4 letters, such as \"tnum\", or \"calt=0\" for \
+         one that is off, got \"tabular\""
     );
     assert_eq!(
         says(Key::Box, json!([0, 0])),
@@ -175,6 +176,20 @@ fn knows_which_keys_fit_which_layers() {
             "{}",
             kind.name()
         );
+    }
+}
+
+#[test]
+fn font_features_can_be_off_or_take_another_form() {
+    let read = |json| Key::Features.read(&json).map(|own| own.to_json());
+    let same = json!(["tnum", "ss01=2", "calt=0"]);
+    assert_eq!(read(same.clone()), Ok(same));
+    assert_eq!(
+        read(json!(["liga=1", "-liga"])),
+        Ok(json!(["liga", "liga=0"]))
+    );
+    for wrong in ["ss01=two", "ss01=300", "=1", "liga=", "--liga"] {
+        assert!(read(json!([wrong])).is_err(), "{wrong}");
     }
 }
 

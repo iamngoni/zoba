@@ -9798,6 +9798,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "zoba-html"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.24",
+ "zoba-doc",
+ "zoba-draw",
+ "zoba-file",
+ "zoba-fonts",
+ "zoba-image",
+ "zoba-layout",
+ "zoba-view",
+ "zoba-web",
+]
+
+[[package]]
 name = "zoba-image"
 version = "0.1.0"
 dependencies = [
@@ -9948,6 +9966,7 @@ name = "zoba-web"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "image",
  "imagesize",
  "proptest",
  "rustix",

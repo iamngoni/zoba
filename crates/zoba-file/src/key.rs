@@ -259,18 +259,28 @@ fn weight(json: &Json) -> Result<Value, Expected> {
     }
 }
 
+/// A font feature. One that is on is only its name, and others say which of
+/// its forms they want: `ss01=2`, or `calt=0` for one that is off.
+fn feature(text: &str) -> Option<Arc<str>> {
+    let (tag, form) = match text.split_once('=') {
+        Some((tag, form)) => (tag, form.trim().parse::<u8>().ok()?),
+        None => text.strip_prefix('-').map_or((text, 1), |tag| (tag, 0)),
+    };
+    let fits = tag.len() == 4 && tag.bytes().all(|byte| byte.is_ascii_alphanumeric());
+    fits.then(|| match form {
+        1 => tag.into(),
+        form => format!("{tag}={form}").into(),
+    })
+}
+
 fn features(json: &Json) -> Result<Value, Expected> {
     let tag = |json: &Json| {
-        let tag = text(json, "a font feature such as \"tnum\"")?;
-        let fits = tag.len() == 4 && tag.bytes().all(|byte| byte.is_ascii_alphanumeric());
-        if fits {
-            Ok(tag.into())
-        } else {
-            Err(Expected::new(
-                "a font feature of 4 letters, such as \"tnum\"",
-                json,
-            ))
-        }
+        let own = text(json, "a font feature such as \"tnum\"")?;
+        feature(own).ok_or_else(|| {
+            let wanted =
+                "a font feature of 4 letters, such as \"tnum\", or \"calt=0\" for one that is off";
+            Expected::new(wanted, json)
+        })
     };
     list(json, "a list of font features, such as [\"tnum\"]", tag)
         .map(|tags: Vec<Arc<str>>| Value::Features(tags.into()))

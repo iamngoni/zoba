@@ -182,6 +182,15 @@ impl Asset {
         Ok(Self::picture(name, mime, size, content))
     }
 
+    /// How large a picture is by itself. Some SVGs only say so in their text.
+    #[must_use]
+    pub fn natural(&self) -> Option<(u32, u32)> {
+        self.size.or_else(|| match &self.data {
+            AssetData::Text(text) => size::of_svg(text),
+            _ => None,
+        })
+    }
+
     /// What is to take its place once that is found or made. `None` for a
     /// picture that is there for itself.
     #[must_use]

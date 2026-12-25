@@ -13,7 +13,7 @@
 //! becomes the next snapshot or is thrown away, so nobody sees half an edit.
 
 mod clash;
-mod css;
+pub mod css;
 mod delta;
 mod document;
 mod draft;
@@ -31,7 +31,6 @@ pub mod testing;
 mod vars;
 
 pub use clash::Wrote;
-pub use css::{gradient_line, stretched_line};
 pub use delta::{Applied, Change, Delta, Kept, Removing, Touched};
 pub use document::{Broken, Component, Document, LibraryDocs, References, words_of};
 pub use draft::{At, Draft, NewComment, Users};

@@ -38,6 +38,7 @@ mod setting;
 mod shader;
 mod shadow;
 mod shape;
+mod spacing;
 mod stand_in;
 mod svg;
 mod text;
@@ -49,7 +50,10 @@ pub use coat::Stir;
 pub use curve::{Bond, Curve, Knot, Near, Piece, Place, Spot, Strand};
 pub use export::{CantExport, Format, Shot, encode};
 pub use fonts::{FontAxis, FontSource, Fonts, NoSource, Supply, WeakFonts};
-pub use icons::{IconName, IconPaths, families, find_icons, icon, icon_font, icon_paths, icon_svg};
+pub use icons::{
+    IconName, IconPaths, families, find_icons, icon, icon_drawn_as, icon_font, icon_paths,
+    icon_svg, icon_weight,
+};
 pub use lean::Lean;
 pub use look::{Live, Look};
 pub use mesh::Net;

@@ -170,30 +170,94 @@ globalThis.zoba = (() => {
 
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
+  // Nothing has been added to the page for a while, and nothing came for it,
+  // or it has taken long enough.
+  const calm = (quiet, most) =>
+    new Promise((done) => {
+      let timer;
+      const stop = () => {
+        clearTimeout(timer);
+        clearTimeout(end);
+        seen.disconnect();
+        got.disconnect();
+        done();
+      };
+      const wait = () => {
+        clearTimeout(timer);
+        timer = setTimeout(stop, quiet);
+      };
+      const isNew = (one) => [...one.addedNodes].some((own) => own.nodeType === 1);
+      const seen = new MutationObserver((all) => all.some(isNew) && wait());
+      const got = new PerformanceObserver(wait);
+      seen.observe(document, { childList: true, subtree: true });
+      got.observe({ type: "resource" });
+      const end = setTimeout(stop, most);
+      wait();
+    });
+
+  // What has changed is drawn, and whoever watches what is seen has been told.
+  const drawn = (most) => {
+    const own = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return Promise.race([own, pause(most)]);
+  };
+
   // Fonts and pictures are there and what changed is drawn, or it has taken
-  // long enough.
-  const settle = async (most) => {
+  // long enough. With `quiet`, nothing new has come for so long either.
+  const settle = async (most, quiet = 0) => {
     const until = performance.now() + most;
+    if (quiet) await calm(quiet, most * 0.8);
     await Promise.race([document.fonts.ready, pause(most)]);
     const isComing = (own) => !own.complete && own.loading !== "lazy" && own.currentSrc;
     while (performance.now() < until && [...document.images].some(isComing)) await pause(50);
-    const drawn = new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-    await Promise.race([drawn, pause(200)]);
+    await drawn(200);
   };
 
-  // Goes down the page once, because much only comes when somebody gets there.
+  // Browsers leave out how a part of a page looks for as long as nobody gets
+  // there, if it lets them, and only guess how high it is.
+  const unfold = () => {
+    for (const own of everything(document)) {
+      if (getComputedStyle(own).contentVisibility !== "auto") continue;
+      own.style.setProperty("content-visibility", "visible", "important");
+    }
+  };
+
+  // Goes down the page, because much only comes when somebody gets there. Some
+  // of that waits for somebody to come again before it shows itself.
   const unroll = async (most) => {
     const own = scroller();
     const until = performance.now() + most;
     const start = own.scrollTop;
-    const step = Math.max(200, own.clientHeight * 0.8);
-    for (let at = 0; at < own.scrollHeight && performance.now() < until; at += step) {
-      own.scrollTo({ top: at, behavior: "instant" });
-      await pause(60);
+    const count = () => [...everything(document)].length;
+    // Pictures beside what is seen, as in the next cards of a row, would never
+    // come otherwise.
+    const hurry = () => {
+      for (const one of everything(document)) {
+        if (one.localName === "img" && one.loading === "lazy") one.loading = "eager";
+        if (one.localName === "video" && one.preload !== "auto") one.preload = "auto";
+      }
+      unfold();
+    };
+    let before = count();
+    for (let nth = 0; nth < 2; nth++) {
+      hurry();
+      // Some of it has to be seen as a whole.
+      const step = Math.max(200, own.clientHeight * 0.4);
+      for (let at = 0; at < own.scrollHeight && performance.now() < until; at += step) {
+        own.scrollTo({ top: at, behavior: "instant" });
+        await drawn(100);
+      }
+      own.scrollTo({ top: start, behavior: "instant" });
+      await settle(Math.max(200, Math.min(2500, until - performance.now())), 400);
+      const now = count();
+      if (now === before) break;
+      before = now;
     }
-    own.scrollTo({ top: start, behavior: "instant" });
-    await pause(60);
-    await settle(Math.max(200, until - performance.now()));
+    // The first picture of a video is there.
+    const LOADING = 2;
+    const isBlank = (one) => one.networkState === LOADING && one.readyState < 2 && !one.error;
+    const videos = [...everything(document)].filter((one) => one.localName === "video");
+    const end = Math.min(until, performance.now() + 2500);
+    while (performance.now() < end && videos.some(isBlank)) await pause(50);
   };
 
   // Chooses in a list, by what it says or by its value.
@@ -275,7 +339,73 @@ globalThis.zoba = (() => {
     ];
   };
 
+  // What is seen now: where it starts on the page, and how large it is.
+  const seen = () => {
+    const own = globalThis.visualViewport;
+    return [own.pageLeft, own.pageTop, own.width, own.height];
+  };
+
+  const go = (left, top) => {
+    scrollTo({ left, top, behavior: "instant" });
+    return seen();
+  };
+
+  // While pictures of one part after the other are taken, a page mustn't stop
+  // anywhere by itself. In one of all of it, what sticks to a side is where it
+  // belongs, and what is fixed to the window is there once and not in every
+  // part. Pages change the styles of such things while they go by, but not a
+  // mark they don't know. And their rules may keep new sheets of styles out,
+  // but not one that is only made.
+  const [STICKY, FIXED] = ["data-zoba-sticky", "data-zoba-fixed"];
+  const POSED =
+    "html{scroll-snap-type:none!important;scroll-behavior:auto!important}" +
+    `[${STICKY}]{position:relative!important;inset:auto!important}` +
+    `[${FIXED}]{opacity:0!important;transition:none!important}`;
+  let sheet;
+  let rooms = [];
+  const dress = (room) => {
+    sheet ??= new CSSStyleSheet();
+    sheet.replaceSync(POSED);
+    if (rooms.includes(room)) return;
+    room.adoptedStyleSheets = [...room.adoptedStyleSheets, sheet];
+    rooms.push(room);
+  };
+
+  const pose = () => dress(document);
+
+  // Holds what would move along with the window, and hides what doesn't belong
+  // to any part of the page but the first.
+  const hold = (isFirst) => {
+    for (const own of everything(document)) {
+      const { position } = getComputedStyle(own);
+      const mark = position === "sticky" ? STICKY : position === "fixed" && !isFirst ? FIXED : null;
+      // A section that a script holds for a while is no bar.
+      if (!mark || own.parentElement?.classList.contains("pin-spacer")) continue;
+      own.setAttribute(mark, "");
+      dress(own.getRootNode());
+    }
+  };
+
+  const relax = () => {
+    for (const own of everything(document)) for (const mark of [STICKY, FIXED]) own.removeAttribute(mark);
+    for (const room of rooms) room.adoptedStyleSheets = room.adoptedStyleSheets.filter((own) => own !== sheet);
+    rooms = [];
+  };
+
+  // A file the page can read, as base64.
+  const file = async (address) => {
+    const answer = await fetch(address, { cache: "force-cache" }).catch(() => null);
+    if (!answer?.ok) return null;
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    let text = "";
+    for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+    return btoa(text);
+  };
+
   const status = () => performance.getEntriesByType("navigation")[0]?.responseStatus ?? 0;
 
-  return { find, place, scroll, settle, unroll, choose, outline, styles, size, status, called, box, isSeen, topmost };
+  return {
+    find, place, scroll, settle, unroll, choose, outline, styles, size, status, file, called, box, isSeen, topmost,
+    seen, go, pose, hold, relax, unfold,
+  };
 })();

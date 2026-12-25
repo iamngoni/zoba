@@ -119,7 +119,7 @@ impl Making<'_, '_> {
         }
         let (mut made, shows_after) = match kind {
             "linear" => {
-                let (from, to) = zoba_doc::stretched_line(angle, at, h);
+                let (from, to) = zoba_doc::css::stretched_line(angle, at, h);
                 (json!({"paint": "linear", "from": from, "to": to}), 90.0)
             }
             "radial" | "angular" => (

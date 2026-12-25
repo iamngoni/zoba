@@ -196,6 +196,19 @@ fn a_picture_can_repeat() {
         photo.is((50, 50), "#FF0000"),
         "tiles are as large as the picture"
     );
+    // A small one stays small, and its lines are sharp.
+    let lines = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 20'>\
+        <path fill='red' d='M0 0h1v20H0z'/></svg>";
+    let lines = Asset::text("lines.svg", "image/svg+xml", lines);
+    let photo = pictured(&lines, 100, &json!({"fit": "tile"}));
+    for at in 0..10 {
+        assert!(photo.is((at * 10, 7), "#FF0000"), "{at}");
+        assert!(photo.is((at * 10 + 1, 7), "#FFFFFF"), "{at}");
+        assert!(photo.is((at * 10 + 9, 53), "#FFFFFF"), "{at}");
+    }
+    let half = json!({"fit": "tile", "crop": [0, 0, 0.5, 1]});
+    let photo = pictured(&lines, 100, &half);
+    assert!(photo.is((5, 7), "#FF0000") && photo.is((95, 7), "#FF0000"));
 }
 
 #[test]

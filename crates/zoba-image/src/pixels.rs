@@ -90,7 +90,14 @@ impl Pixels {
         self.data.as_chunks::<4>().0[y * self.width + x]
     }
 
-    /// Whether anything can be seen through it.
+    /// Whether there is nothing to be seen in it.
+    #[must_use]
+    pub fn is_clear(&self) -> bool {
+        let (all, _) = self.data.as_chunks::<4>();
+        all.iter().all(|own| own[3] < 4)
+    }
+
+    /// Whether anything can be seen through any of it.
     #[must_use]
     pub fn is_see_through(&self) -> bool {
         self.data

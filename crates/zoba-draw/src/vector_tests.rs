@@ -6,12 +6,12 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use std::io::Write as _;
+use std::{borrow::Cow, io::Write as _};
 
 use flate2::{Compression, write::GzEncoder};
-use resvg::usvg::Node;
+use resvg::usvg::{Node, Paint};
 
-use super::{has_font, read_svg};
+use super::{has_font, plain_colors, read_svg};
 
 #[test]
 fn it_reads_what_a_page_reads() {
@@ -79,4 +79,45 @@ fn it_knows_which_fonts_are_there() {
     ];
     assert!(there.into_iter().all(has_font));
     assert!(!has_font("No such font"));
+}
+
+#[test]
+fn colours_may_be_written_in_new_ways() {
+    let same = |new: &str, old: &str| assert_eq!(plain_colors(new), old);
+    same("<a fill='oklch(1 0 0)'/>", "<a fill='#FFFFFF'/>");
+    same("fill:color(srgb 1 0 0 / 0.5);x", "fill:#FF000080;x");
+    same("rgb(255 0 0 / 50%) rgb(1, 2, 3)", "#FF000080 rgb(1, 2, 3)");
+    // Variables of a page that isn't there.
+    same("var(--fill-0, white)", "white");
+    same("var(--a, var(--b, lab(0% 0 0)))z", "#000000z");
+    same("light-dark(#123, rgb(1, 2, 3))", "#123");
+    // What it doesn't know stays.
+    let others = [
+        "url(#a) matrix(1 0 0 1 2 3)",
+        "var(--a)",
+        "oklch(a b c)",
+        "oklch(1 0 0",
+        "xoklch(1 0 0)",
+        "\u{e9}(\u{e9})",
+    ];
+    for own in others {
+        assert!(matches!(plain_colors(own), Cow::Borrowed(_)), "{own}");
+    }
+}
+
+#[test]
+fn new_colours_are_seen_in_a_drawing() {
+    let color = |fill: &str| {
+        let own = format!("<svg width='4' height='4'><path d='M0 0h4v4z' fill='{fill}'/></svg>");
+        let tree = read_svg(own.as_bytes()).unwrap();
+        match tree.root().children() {
+            [Node::Path(path)] => match path.fill().unwrap().paint() {
+                Paint::Color(own) => (own.red, own.green, own.blue),
+                _ => panic!("no colour"),
+            },
+            _ => panic!("no path"),
+        }
+    };
+    assert_eq!(color("oklch(62.8% 0.2577 29.23)"), (255, 0, 0));
+    assert_eq!(color("var(--ink, #0F0)"), (0, 255, 0));
 }

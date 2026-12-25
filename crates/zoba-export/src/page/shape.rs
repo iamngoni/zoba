@@ -319,6 +319,10 @@ impl<'a> Writer<'a, '_> {
         element.inside.push(Inside::Drawing(drawing));
         element.put("aria-hidden", "true");
         element.put("data-icon", format!("{}:{}", own.pack.word(), own.name));
+        // What draws lines says how thick they are, and Zoba reads this again.
+        if (own.weight - 400.0).abs() > 0.5 && paths.line.is_none() {
+            element.put("data-weight", own.weight.to_string());
+        }
         let written = written_fill(part);
         if let Some(color) = self.plain(&node.fills, written) {
             element.style.put("color", color);

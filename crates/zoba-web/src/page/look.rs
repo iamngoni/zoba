@@ -9,6 +9,10 @@
 //! What can be seen on a page.
 
 use base64::{Engine as _, prelude::BASE64_STANDARD as BASE64};
+use image::{
+    ImageFormat, RgbaImage,
+    codecs::png::{CompressionType, FilterType, PngEncoder},
+};
 use serde_json::{Value as Json, json};
 
 use super::{Page, SOON};
@@ -67,6 +71,83 @@ pub(super) fn decoded(text: &str) -> Option<Vec<u8>> {
     BASE64.decode(text).ok()
 }
 
+/// How a picture of an area is taken.
+#[derive(Clone, Copy, Debug)]
+struct Take {
+    /// How much larger or smaller than on the screen it is.
+    scale: f64,
+    /// Whether it matters more how soon it is there than how small its file is.
+    is_fast: bool,
+    /// Whether what sticks to the window is only there once.
+    is_posed: bool,
+}
+
+impl Take {
+    fn of(self, area: &Area) -> Json {
+        json!({
+            "format": "png", "optimizeForSpeed": self.is_fast,
+            "clip": {"x": area.x, "y": area.y, "width": area.w, "height": area.h,
+                     "scale": self.scale},
+        })
+    }
+}
+
+impl Area {
+    /// Whether all of another one is in it.
+    fn holds(&self, other: &Self) -> bool {
+        other.x >= self.x - 0.01
+            && other.y >= self.y - 0.01
+            && other.x + other.w <= self.x + self.w + 0.01
+            && other.y + other.h <= self.y + self.h + 0.01
+    }
+}
+
+/// What is on the screen, as the page tells it.
+fn seen(own: &Json) -> Area {
+    Area {
+        x: side(&own[0]),
+        y: side(&own[1]),
+        w: side(&own[2]),
+        h: side(&own[3]),
+    }
+}
+
+/// As much of what is left as there is room for, in whole pixels, so that the
+/// next part goes on right where this one ends.
+fn whole(room: f64, left: f64, density: f64) -> f64 {
+    if room >= left {
+        left
+    } else {
+        (room * density).floor() / density
+    }
+}
+
+/// Parts of an area as one picture. What none of them shows is see-through.
+fn joined(
+    area: &Area,
+    parts: &[(Area, Vec<u8>)],
+    density: f64,
+    is_fast: bool,
+) -> Option<Vec<u8>> {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "from none to 16,000 pixels"
+    )]
+    let pixels = |own: f64| (own * density).round().max(0.0) as u32;
+    let mut all = RgbaImage::new(pixels(area.w).max(1), pixels(area.h).max(1));
+    for (part, file) in parts {
+        let own = image::load_from_memory_with_format(file, ImageFormat::Png).ok()?;
+        let (x, y) = (pixels(part.x - area.x), pixels(part.y - area.y));
+        image::imageops::replace(&mut all, &own.into_rgba8(), x.into(), y.into());
+    }
+    let mut file = Vec::new();
+    let effort = if is_fast { CompressionType::Fast } else { CompressionType::Default };
+    let writer = PngEncoder::new_with_quality(&mut file, effort, FilterType::Adaptive);
+    all.write_with_encoder(writer).ok()?;
+    Some(file)
+}
+
 impl Page {
     /// Takes a picture.
     ///
@@ -79,6 +160,7 @@ impl Page {
         let area = match part {
             Part::Seen => None,
             Part::All => {
+                self.tool("unfold()")?;
                 let size = self.size()?;
                 Some(Area {
                     w: size.0,
@@ -98,35 +180,116 @@ impl Page {
             }
             Part::Area(area) => Some(area),
         };
-        let mut ask = json!({"format": "png", "optimizeForSpeed": true});
-        if let Some(own) = area {
-            if own.w < 1.0 || own.h < 1.0 {
-                return Err(CantBrowse::Nothing(
-                    "that: it takes no room, so there is nothing to see".to_owned(),
-                ));
-            }
-            let longest = own.w.max(own.h) * screen.density;
-            let scale = (MOST / longest).min(1.0);
-            ask["captureBeyondViewport"] = json!(true);
-            ask["clip"] = json!({"x": own.x, "y": own.y, "width": own.w, "height": own.h,
-                                 "scale": scale});
-        }
-        let taken = self.call_for("Page.captureScreenshot", ask, SOON * 2)?;
-        let file = taken["data"].as_str().and_then(decoded);
-        Ok(Picture {
-            file: file.ok_or(CantBrowse::Gone)?,
-            area: if let Some(area) = area {
-                area
-            } else {
-                let (x, y) = self.scrolled()?;
-                Area {
+        let Some(area) = area else {
+            let file = self.shoot(json!({"format": "png", "optimizeForSpeed": true}))?;
+            let (x, y) = self.scrolled()?;
+            return Ok(Picture {
+                file,
+                area: Area {
                     x,
                     y,
                     w: wide,
                     h: high,
+                },
+            });
+        };
+        if area.w < 1.0 || area.h < 1.0 {
+            return Err(CantBrowse::Nothing(
+                "that: it takes no room, so there is nothing to see".to_owned(),
+            ));
+        }
+        let longest = area.w.max(area.h) * screen.density;
+        let take = Take {
+            scale: (MOST / longest).min(1.0),
+            is_fast: true,
+            is_posed: true,
+        };
+        let file = self.take(area, take)?;
+        Ok(Picture { file, area })
+    }
+
+    fn shoot(&self, ask: Json) -> Result<Vec<u8>, CantBrowse> {
+        let taken = self.call_for("Page.captureScreenshot", ask, SOON * 2)?;
+        let file = taken["data"].as_str().and_then(decoded);
+        file.ok_or(CantBrowse::Gone)
+    }
+
+    /// A picture of an area of the page, one part after the other where it is
+    /// larger than what is seen at once.
+    ///
+    /// Browsers can draw beyond that by themselves. But they tell the page for
+    /// a moment that its window is a single pixel large, and it changes: menus
+    /// close, and drawings start anew.
+    fn take(&self, area: Area, take: Take) -> Result<Vec<u8>, CantBrowse> {
+        let before = seen(&self.tool("seen()")?);
+        if before.holds(&area) {
+            return self.shoot(take.of(&area));
+        }
+        self.tool("pose()")?;
+        let taken = self.parts(area, take);
+        // When it has gone, there is nothing to put back.
+        drop(self.tool("relax()"));
+        drop(self.tool(&format!("go({}, {})", before.x, before.y)));
+        taken
+    }
+
+    fn parts(&self, area: Area, take: Take) -> Result<Vec<u8>, CantBrowse> {
+        let density = self.screen().density * take.scale;
+        let mut parts: Vec<(Area, Vec<u8>)> = Vec::new();
+        // Nothing is before the start of a page.
+        let mut y = area.y.max(0.0);
+        while y < area.y + area.h - 0.01 {
+            let (mut x, mut high) = (area.x.max(0.0), 0.0);
+            while x < area.x + area.w - 0.01 {
+                let seen = seen(&self.tool(&format!("go({x}, {y})"))?);
+                if take.is_posed {
+                    self.tool(&format!("hold({})", parts.is_empty()))?;
                 }
-            },
-        })
+                let part = Area {
+                    x,
+                    y,
+                    w: whole(seen.x + seen.w - x, area.x + area.w - x, density),
+                    h: whole(seen.y + seen.h - y, area.y + area.h - y, density),
+                };
+                // Where the page doesn't go, nothing is to be seen.
+                if x < seen.x - 0.5 || y < seen.y - 0.5 || part.w <= 0.0 || part.h <= 0.0 {
+                    break;
+                }
+                let file = self.shoot(take.of(&part))?;
+                if part == area {
+                    return Ok(file);
+                }
+                parts.push((part, file));
+                (x, high) = (x + part.w, part.h);
+            }
+            if high <= 0.0 {
+                break;
+            }
+            y += high;
+        }
+        joined(&area, &parts, density, take.is_fast).ok_or(CantBrowse::Gone)
+    }
+
+    /// A picture of a part of the whole page in which nothing is behind the
+    /// page itself: what has no ground is see-through. `density` is how many
+    /// pixels a unit gets. Gives a PNG.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the page has gone.
+    pub fn cut(&self, area: Area, density: f64) -> Result<Vec<u8>, CantBrowse> {
+        let ground = "Emulation.setDefaultBackgroundColorOverride";
+        let clear = json!({"color": {"r": 0, "g": 0, "b": 0, "a": 0}});
+        self.call(ground, clear)?;
+        let longest = area.w.max(area.h).max(1.0);
+        let take = Take {
+            scale: density.min(MOST / longest) / self.screen().density,
+            is_fast: false,
+            is_posed: false,
+        };
+        let taken = self.take(area, take);
+        self.tell(ground, json!({}));
+        taken
     }
 
     /// How wide and high the whole page is.
