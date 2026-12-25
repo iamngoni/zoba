@@ -13,7 +13,7 @@ mod look;
 
 use std::{
     fmt,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError, Weak},
     time::{Duration, Instant},
 };
 
@@ -25,8 +25,8 @@ pub use look::{Area, Part, Picture};
 use crate::{
     CantBrowse,
     browser::Running,
-    state::{News, Sight, WORLD, Watcher},
-    wire::Command,
+    state::{News, Reply, Sight, WORLD, Watcher},
+    wire::{Command, Wire},
 };
 
 /// What Zoba does on pages.
@@ -575,7 +575,9 @@ impl Page {
 
     /// Tells somebody whenever the page looks different, goes somewhere or is
     /// gone. They must not wait for the page while they are told. Pictures are
-    /// at most as large as a side of `most`, and have one pixel to a unit.
+    /// at most as large as a side of `most`, and have one pixel to a unit. No
+    /// more than two are on their way: the next one comes when one of them has
+    /// been dropped.
     ///
     /// # Errors
     ///
@@ -585,12 +587,18 @@ impl Page {
         most: u32,
         hears: impl Fn(Change) + Send + Sync + 'static,
     ) -> Result<(), CantBrowse> {
+        let (wire, session) = (
+            Arc::downgrade(&self.0.running.wire),
+            Arc::<str>::from(self.0.session.as_str()),
+        );
         let watcher: Watcher = Arc::new(move |news| {
             hears(match news {
-                News::Frame(picture) => match look::decoded(picture) {
-                    Some(picture) => Change::Looks(picture),
-                    None => return,
-                },
+                News::Frame(picture, answer) => Change::Looks(Frame {
+                    file: look::decoded(picture).unwrap_or_default(),
+                    answer: Some(answer),
+                    wire: Weak::clone(&wire),
+                    session: Arc::clone(&session),
+                }),
                 News::Went => Change::Went,
                 News::Gone => Change::Gone,
             });
@@ -610,11 +618,42 @@ impl Page {
     }
 }
 
+/// A quick picture of a page that somebody watches. The browser goes on
+/// drawing for them when it is dropped.
+pub struct Frame {
+    file: Vec<u8>,
+    answer: Option<Reply>,
+    wire: Weak<Wire>,
+    session: Arc<str>,
+}
+
+impl Frame {
+    /// The picture, as a JPEG file.
+    #[must_use]
+    pub fn file(&self) -> &[u8] {
+        &self.file
+    }
+}
+
+impl fmt::Debug for Frame {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Frame").field(&self.file.len()).finish()
+    }
+}
+
+impl Drop for Frame {
+    fn drop(&mut self) {
+        if let (Some((method, params)), Some(wire)) = (self.answer.take(), self.wire.upgrade()) {
+            wire.tell(&self.session, method, params);
+        }
+    }
+}
+
 /// Something that happened on a page.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Change {
-    /// It looks different: the file of a quick picture.
-    Looks(Vec<u8>),
+    /// It looks different.
+    Looks(Frame),
     /// It shows another address.
     Went,
     /// It is gone for good.

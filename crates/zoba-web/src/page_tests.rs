@@ -539,8 +539,13 @@ fn whoever_watches_a_page_sees_it_change() {
     let Change::Looks(first) = next(|own| matches!(own, Change::Looks(_))) else {
         panic!("a picture")
     };
-    let size = imagesize::blob_size(&first).unwrap();
+    let size = imagesize::blob_size(first.file()).unwrap();
     assert_eq!((size.width, size.height), (400, 300));
+    assert_eq!(
+        format!("{first:?}"),
+        format!("Frame({})", first.file().len())
+    );
+    drop(first);
     own.point(
         Pointed::Pressed(Button::Left, 1),
         (20.0, 10.0),
@@ -553,7 +558,37 @@ fn whoever_watches_a_page_sees_it_change() {
     );
     next(|own| matches!(own, Change::Looks(_)));
     own.run("location.hash = 'x'").unwrap();
-    next(|own| *own == Change::Went);
+    next(|own| matches!(own, Change::Went));
+    own.rest();
+}
+
+#[test]
+fn pictures_only_come_as_fast_as_they_are_used() {
+    let own = open(
+        "<div id=a style='width:50px;height:50px;background:red'></div><script>
+         let at = 0; const turn = () => { a.style.marginLeft = (at++ % 200) + 'px'; requestAnimationFrame(turn) }; turn()</script>",
+    );
+    let (tell, hear) = mpsc::channel();
+    own.watch(400, move |change| drop(tell.send(change)))
+        .unwrap();
+    // As many as are on their way at once come, and then no more.
+    let held = |wait: Duration| {
+        let mut all = Vec::new();
+        while let Ok(change) = hear.recv_timeout(wait) {
+            all.push(change);
+        }
+        all
+    };
+    let first = held(Duration::from_secs(1));
+    assert!((1..=4).contains(&first.len()), "{}", first.len());
+    drop(first);
+    // They go on once those are gone.
+    let start = Instant::now();
+    let mut count = 0;
+    while count < 20 && start.elapsed() < LONG {
+        count += usize::from(hear.recv_timeout(LONG).is_ok());
+    }
+    assert_eq!(count, 20);
     own.rest();
 }
 

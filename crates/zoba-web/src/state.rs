@@ -29,8 +29,9 @@ const LONGEST: usize = 400;
 
 /// Something that happened on a page.
 pub(crate) enum News<'a> {
-    /// It looks different now. This is a picture of it, in base64.
-    Frame(&'a str),
+    /// It looks different now. This is a picture of it, in base64, and what
+    /// the browser needs to hear before it sends the next one.
+    Frame(&'a str, Reply),
     /// It shows another address.
     Went,
     /// It is gone for good.
@@ -158,10 +159,6 @@ impl Seen {
                 let answer = json!({"accept": true, "promptText": params["defaultPrompt"]});
                 return Some(("Page.handleJavaScriptDialog", answer));
             }
-            "Page.screencastFrame" => {
-                let answer = json!({"sessionId": params["sessionId"]});
-                return Some(("Page.screencastFrameAck", answer));
-            }
             "Inspector.targetCrashed" | "Inspector.detached" | OVER => self.is_gone = true,
             _ => {}
         }
@@ -192,7 +189,9 @@ impl Sight {
         } else if now.went != went {
             Some(News::Went)
         } else if method == "Page.screencastFrame" {
-            Some(News::Frame(text(&params["data"])))
+            let answer = json!({"sessionId": params["sessionId"]});
+            let answer = ("Page.screencastFrameAck", answer);
+            Some(News::Frame(text(&params["data"]), answer))
         } else {
             None
         };
@@ -200,8 +199,11 @@ impl Sight {
         self.changed.notify_all();
         let watcher = self.watcher.lock().unwrap_or_else(PoisonError::into_inner);
         let watcher = watcher.clone();
-        if let (Some(news), Some(watcher)) = (news, watcher) {
-            watcher(news);
+        match (news, watcher) {
+            (Some(news), Some(watcher)) => watcher(news),
+            // Nobody has a use for it any more.
+            (Some(News::Frame(_, answer)), None) => return Some(answer),
+            _ => {}
         }
         reply
     }

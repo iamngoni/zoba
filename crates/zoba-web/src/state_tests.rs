@@ -145,7 +145,11 @@ fn whoever_watches_hears_what_happens() {
     let own = Arc::clone(&count);
     let hears = move |news: News<'_>| {
         let worth = match news {
-            News::Frame(picture) => u32::try_from(picture.len()).unwrap(),
+            News::Frame(picture, (method, params)) => {
+                assert_eq!(method, "Page.screencastFrameAck");
+                assert_eq!(params, json!({"sessionId": 5}));
+                u32::try_from(picture.len()).unwrap()
+            }
             News::Went => 100,
             News::Gone => 1_000,
         };
@@ -153,11 +157,8 @@ fn whoever_watches_hears_what_happens() {
     };
     sight.watch(Some(Arc::new(hears)));
     let frame = json!({"data": "abc", "sessionId": 5});
-    let (method, params) = sight.hear("Page.screencastFrame", &frame).unwrap();
-    assert_eq!(
-        (method, params),
-        ("Page.screencastFrameAck", json!({"sessionId": 5}))
-    );
+    // Whoever got it says when the next may come.
+    assert!(sight.hear("Page.screencastFrame", &frame).is_none());
     sight.hear(
         "Page.navigatedWithinDocument",
         &json!({"frameId": "main", "url": "a"}),
@@ -168,7 +169,11 @@ fn whoever_watches_hears_what_happens() {
     sight.hear(OVER, &Json::Null);
     assert_eq!(count.load(Ordering::Relaxed), 1_103);
     sight.watch(None);
-    sight.hear("Page.screencastFrame", &frame);
+    let (method, params) = sight.hear("Page.screencastFrame", &frame).unwrap();
+    assert_eq!(
+        (method, params),
+        ("Page.screencastFrameAck", json!({"sessionId": 5}))
+    );
     assert_eq!(count.load(Ordering::Relaxed), 1_103);
 }
 
