@@ -38,6 +38,20 @@ fn takes_any_css_colour_and_writes_hex() {
 }
 
 #[test]
+fn words_are_only_taken_for_a_colour_when_css_would() {
+    for word in ["B612", "Cafe", "FACE", "fade", "decade", "2026", " bad "] {
+        assert_eq!(Color::guess(word), None, "{word}");
+        assert!(word.parse::<Color>().is_ok(), "{word}, asked for a colour");
+    }
+    for word in ["#B612", "gold", "rgb(1 2 3)", " #fff "] {
+        assert_eq!(Color::guess(word), word.parse().ok(), "{word}");
+        assert!(Color::guess(word).is_some(), "{word}");
+    }
+    assert_eq!(Color::guess("Newsreader"), None);
+    assert_eq!(Color::guess(""), None);
+}
+
+#[test]
 fn measures_contrast_as_wcag_does() {
     assert!((Color::BLACK.contrast(Color::WHITE) - 21.0).abs() < 0.001);
     assert!((Color::WHITE.contrast(Color::WHITE) - 1.0).abs() < 0.001);
@@ -62,6 +76,13 @@ proptest! {
         let color = Color { r, g, b, a };
         prop_assert_eq!(color.to_string().parse::<Color>().unwrap(), color);
         prop_assert_eq!(format!("{color:?}"), color.to_string());
+    }
+
+    #[test]
+    fn hex_is_only_guessed_with_its_sign(digits in "[0-9a-fA-F]{1,9}") {
+        prop_assert_eq!(Color::guess(&digits), None);
+        let signed = format!("#{digits}");
+        prop_assert_eq!(Color::guess(&signed), signed.parse().ok());
     }
 }
 

@@ -1,0 +1,17 @@
+// zoba.dev: Zoba's website, on a Worker of its own. It holds no secrets. The
+// builds it leads to are on GitHub, where the release workflow puts them.
+// www.zoba.dev goes to zoba.dev (src/server.ts).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "zoba-site",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "zoba.dev", "custom_domain": true },
+    { "pattern": "www.zoba.dev", "custom_domain": true }
+  ],
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

@@ -1,0 +1,611 @@
+/*
+ * The typefaces of Zoba's looks, all of them free ones from Google Fonts: the
+ * weights a look uses, with the letters this page needs. A second, tiny one for
+ * each look has only the letters of its name. None is loaded before it is used.
+ */
+@font-face {
+  font-family: "Newsreader";
+  src: url("/fonts/looks/newsreader-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Public Sans";
+  src: url("/fonts/looks/public-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Public Sans";
+  src: url("/fonts/looks/public-sans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Sans";
+  src: url("/fonts/looks/noto-sans-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Sans";
+  src: url("/fonts/looks/noto-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Sans";
+  src: url("/fonts/looks/noto-sans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/looks/atkinson-hyperlegible-next-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("/fonts/looks/atkinson-hyperlegible-next-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Chivo";
+  src: url("/fonts/looks/chivo-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Chivo";
+  src: url("/fonts/looks/chivo-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Chivo Mono";
+  src: url("/fonts/looks/chivo-mono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Frank Ruhl Libre";
+  src: url("/fonts/looks/frank-ruhl-libre-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Source Serif 4";
+  src: url("/fonts/looks/source-serif-4-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Libre Franklin";
+  src: url("/fonts/looks/libre-franklin-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("/fonts/looks/hanken-grotesk-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("/fonts/looks/hanken-grotesk-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bodoni Moda";
+  src: url("/fonts/looks/bodoni-moda-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Jost";
+  src: url("/fonts/looks/jost-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Jost";
+  src: url("/fonts/looks/jost-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Anybody";
+  src: url("/fonts/looks/anybody-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/fonts/looks/instrument-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/fonts/looks/instrument-sans-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/looks/schibsted-grotesk-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/looks/schibsted-grotesk-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("/fonts/looks/schibsted-grotesk-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo Black";
+  src: url("/fonts/looks/archivo-black-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Arimo";
+  src: url("/fonts/looks/arimo-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Arimo";
+  src: url("/fonts/looks/arimo-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Young Serif";
+  src: url("/fonts/looks/young-serif-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nunito Sans";
+  src: url("/fonts/looks/nunito-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nunito Sans";
+  src: url("/fonts/looks/nunito-sans-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Marcellus";
+  src: url("/fonts/looks/marcellus-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Karla";
+  src: url("/fonts/looks/karla-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Karla";
+  src: url("/fonts/looks/karla-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pinyon Script";
+  src: url("/fonts/looks/pinyon-script-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "EB Garamond";
+  src: url("/fonts/looks/eb-garamond-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "EB Garamond";
+  src: url("/fonts/looks/eb-garamond-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Gloock";
+  src: url("/fonts/looks/gloock-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mulish";
+  src: url("/fonts/looks/mulish-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mulish";
+  src: url("/fonts/looks/mulish-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Shrikhand";
+  src: url("/fonts/looks/shrikhand-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Michroma";
+  src: url("/fonts/looks/michroma-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Baloo 2";
+  src: url("/fonts/looks/baloo-2-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nunito";
+  src: url("/fonts/looks/nunito-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nunito";
+  src: url("/fonts/looks/nunito-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Caveat Brush";
+  src: url("/fonts/looks/caveat-brush-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Lexend";
+  src: url("/fonts/looks/lexend-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Lexend";
+  src: url("/fonts/looks/lexend-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Jersey 25";
+  src: url("/fonts/looks/jersey-25-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/fonts/looks/pixelify-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "League Gothic";
+  src: url("/fonts/looks/league-gothic-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Work Sans";
+  src: url("/fonts/looks/work-sans-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Work Sans";
+  src: url("/fonts/looks/work-sans-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Dela Gothic One";
+  src: url("/fonts/looks/dela-gothic-one-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/looks/dm-sans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/looks/dm-sans-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ranchers";
+  src: url("/fonts/looks/ranchers-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cabin";
+  src: url("/fonts/looks/cabin-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cabin";
+  src: url("/fonts/looks/cabin-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Josefin Sans";
+  src: url("/fonts/looks/josefin-sans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hind";
+  src: url("/fonts/looks/hind-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Hind";
+  src: url("/fonts/looks/hind-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/looks/barlow-condensed-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow";
+  src: url("/fonts/looks/barlow-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "B612";
+  src: url("/fonts/looks/b612-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "B612";
+  src: url("/fonts/looks/b612-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "B612 Mono";
+  src: url("/fonts/looks/b612-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Spectral";
+  src: url("/fonts/looks/spectral-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Spectral";
+  src: url("/fonts/looks/spectral-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Martian Mono";
+  src: url("/fonts/looks/martian-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Overpass";
+  src: url("/fonts/looks/overpass-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Overpass";
+  src: url("/fonts/looks/overpass-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Overpass";
+  src: url("/fonts/looks/overpass-700.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Saira Extra Condensed";
+  src: url("/fonts/looks/saira-extra-condensed-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Saira";
+  src: url("/fonts/looks/saira-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Saira";
+  src: url("/fonts/looks/saira-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ledger, the look";
+  src: url("/fonts/names/ledger.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Civic, the look";
+  src: url("/fonts/names/civic.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Clinic, the look";
+  src: url("/fonts/names/clinic.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Workbench, the look";
+  src: url("/fonts/names/workbench.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Nightshift, the look";
+  src: url("/fonts/names/nightshift.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Current, the look";
+  src: url("/fonts/names/current.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Broadsheet, the look";
+  src: url("/fonts/names/broadsheet.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Gallery, the look";
+  src: url("/fonts/names/gallery.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Atelier, the look";
+  src: url("/fonts/names/atelier.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Studio, the look";
+  src: url("/fonts/names/studio.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Signal, the look";
+  src: url("/fonts/names/signal.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Concrete, the look";
+  src: url("/fonts/names/concrete.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Kitchen, the look";
+  src: url("/fonts/names/kitchen.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Orchard, the look";
+  src: url("/fonts/names/orchard.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Harbour, the look";
+  src: url("/fonts/names/harbour.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Keepsake, the look";
+  src: url("/fonts/names/keepsake.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Velvet, the look";
+  src: url("/fonts/names/velvet.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cassette, the look";
+  src: url("/fonts/names/cassette.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Playground, the look";
+  src: url("/fonts/names/playground.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Chalk, the look";
+  src: url("/fonts/names/chalk.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pixel, the look";
+  src: url("/fonts/names/pixel.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Poster, the look";
+  src: url("/fonts/names/poster.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Riso, the look";
+  src: url("/fonts/names/riso.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Signwriter, the look";
+  src: url("/fonts/names/signwriter.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cloth, the look";
+  src: url("/fonts/names/cloth.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Fieldbook, the look";
+  src: url("/fonts/names/fieldbook.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Blueprint, the look";
+  src: url("/fonts/names/blueprint.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Observatory, the look";
+  src: url("/fonts/names/observatory.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Transit, the look";
+  src: url("/fonts/names/transit.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Pitch, the look";
+  src: url("/fonts/names/pitch.woff2") format("woff2");
+  font-display: swap;
+}

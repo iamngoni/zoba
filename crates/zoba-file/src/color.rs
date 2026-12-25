@@ -44,6 +44,15 @@ impl Color {
         a: 0,
     };
 
+    /// The colour that words stand for when they may as well be other words.
+    /// CSS writes hex with a `#`, so `B612` is a typeface and `Cafe` a name.
+    /// Where a colour is asked for, both would do: that is what parsing takes.
+    #[must_use]
+    pub fn guess(words: &str) -> Option<Self> {
+        let is_bare = words.trim().bytes().all(|byte| byte.is_ascii_hexdigit());
+        if is_bare { None } else { words.parse().ok() }
+    }
+
     /// A solid colour.
     #[must_use]
     pub const fn rgb(r: u8, g: u8, b: u8) -> Self {

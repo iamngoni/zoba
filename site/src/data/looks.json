@@ -1,0 +1,152 @@
+[
+ {
+  "name": "ledger",
+  "title": "Ledger",
+  "weight": 500
+ },
+ {
+  "name": "civic",
+  "title": "Civic",
+  "weight": 700
+ },
+ {
+  "name": "clinic",
+  "title": "Clinic",
+  "weight": 600
+ },
+ {
+  "name": "workbench",
+  "title": "Workbench",
+  "weight": 700
+ },
+ {
+  "name": "nightshift",
+  "title": "Nightshift",
+  "weight": 600
+ },
+ {
+  "name": "current",
+  "title": "Current",
+  "weight": 700
+ },
+ {
+  "name": "broadsheet",
+  "title": "Broadsheet",
+  "weight": 700
+ },
+ {
+  "name": "gallery",
+  "title": "Gallery",
+  "weight": 400
+ },
+ {
+  "name": "atelier",
+  "title": "Atelier",
+  "weight": 400
+ },
+ {
+  "name": "studio",
+  "title": "Studio",
+  "weight": 800
+ },
+ {
+  "name": "signal",
+  "title": "Signal",
+  "weight": 700
+ },
+ {
+  "name": "concrete",
+  "title": "Concrete",
+  "weight": 400
+ },
+ {
+  "name": "kitchen",
+  "title": "Kitchen",
+  "weight": 400
+ },
+ {
+  "name": "orchard",
+  "title": "Orchard",
+  "weight": 700
+ },
+ {
+  "name": "harbour",
+  "title": "Harbour",
+  "weight": 400
+ },
+ {
+  "name": "keepsake",
+  "title": "Keepsake",
+  "weight": 400
+ },
+ {
+  "name": "velvet",
+  "title": "Velvet",
+  "weight": 400
+ },
+ {
+  "name": "cassette",
+  "title": "Cassette",
+  "weight": 400
+ },
+ {
+  "name": "playground",
+  "title": "Playground",
+  "weight": 700
+ },
+ {
+  "name": "chalk",
+  "title": "Chalk",
+  "weight": 400
+ },
+ {
+  "name": "pixel",
+  "title": "Pixel",
+  "weight": 400
+ },
+ {
+  "name": "poster",
+  "title": "Poster",
+  "weight": 400
+ },
+ {
+  "name": "riso",
+  "title": "Riso",
+  "weight": 400
+ },
+ {
+  "name": "signwriter",
+  "title": "Signwriter",
+  "weight": 400
+ },
+ {
+  "name": "cloth",
+  "title": "Cloth",
+  "weight": 600
+ },
+ {
+  "name": "fieldbook",
+  "title": "Fieldbook",
+  "weight": 600
+ },
+ {
+  "name": "blueprint",
+  "title": "Blueprint",
+  "weight": 700
+ },
+ {
+  "name": "observatory",
+  "title": "Observatory",
+  "weight": 500
+ },
+ {
+  "name": "transit",
+  "title": "Transit",
+  "weight": 800
+ },
+ {
+  "name": "pitch",
+  "title": "Pitch",
+  "weight": 800
+ }
+]
