@@ -17,7 +17,7 @@ use std::{
 };
 
 use zoba_engine::Places;
-use zoba_linux::Named;
+use zoba_linux::{Named, own_image};
 
 use super::serve;
 
@@ -97,6 +97,9 @@ pub(crate) struct Start {
 
 impl Start {
     pub(crate) fn here() -> io::Result<Self> {
+        if let Some(image) = own_image() {
+            return Ok(Self::of(image));
+        }
         let program = fs::canonicalize(env::current_exe()?)?;
         let path = env::var_os("PATH").unwrap_or_default();
         let folders: Vec<_> = env::split_paths(&path).collect();
@@ -105,6 +108,17 @@ impl Start {
             program,
             screen,
         })
+    }
+
+    /// An `AppImage` is the app, and the command when it is given one's words.
+    /// The folder it opened for this program closes behind it, so what goes on
+    /// after that comes out of the file again.
+    fn of(image: PathBuf) -> Self {
+        Self {
+            app: Some(image.clone()),
+            program: image,
+            screen,
+        }
     }
 
     /// Never starts the app, which knows nothing of another home.

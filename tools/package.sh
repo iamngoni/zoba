@@ -6,7 +6,8 @@
 #  Created by Ngonidzashe Mangudya on 25/12/2026.
 #  Copyright (c) 2026 Codecraft Solutions.
 #
-# Makes what people download: dist/Zoba-<name>-macos-arm64.dmg and SHA256SUMS.
+# Makes what people download for the Mac, for the kind of processor it runs on:
+# dist/Zoba-<name>-macos-<arm64 or x64>.dmg and SHA256SUMS.
 #
 #   tools/package.sh             named after the version in Cargo.toml
 #   tools/package.sh <name>      named otherwise, such as 0.2.0-dev.1a2b3c4
@@ -23,7 +24,16 @@ cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 name=${1:-$version}
 app=target/release/Zoba.app
-dmg="dist/Zoba-$name-macos-arm64.dmg"
+# Intel's is x64, as on the other systems.
+case "$(uname -m)" in
+arm64) processor=arm64 ;;
+x86_64) processor=x64 ;;
+*)
+    echo "package: Zoba isn't made for $(uname -m)" >&2
+    exit 1
+    ;;
+esac
+dmg="dist/Zoba-$name-macos-$processor.dmg"
 
 notarize=0
 if [ -n "${APPLE_API_KEY_PATH:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then

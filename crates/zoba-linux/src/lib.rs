@@ -11,6 +11,8 @@
 
 #![cfg(target_os = "linux")]
 
+mod image;
 mod screen;
 
+pub use image::own_image;
 pub use screen::{Named, NoScreen, Screen};

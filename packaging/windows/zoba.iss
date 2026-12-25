@@ -8,8 +8,9 @@
 ; Zoba's installer for Windows, made with Inno Setup 6. tools/bundle-windows.ps1
 ; runs it:
 ;
-;   ISCC.exe /DAppVersion=0.1.0 /DSource=<folder with the programs>
-;            /DOutput=<folder> /DOutputName=<name without .exe> zoba.iss
+;   ISCC.exe /DAppVersion=0.2.0 /DProcessor=<x64 or arm64>
+;            /DSource=<folder with the programs> /DOutput=<folder>
+;            /DOutputName=<name without .exe> zoba.iss
 ;
 ; It is for the current user only, in %LOCALAPPDATA%\Programs\Zoba, so nobody
 ; has to be an administrator. Designs are in the user's documents and never
@@ -17,7 +18,18 @@
 ; unless the person who takes Zoba off says otherwise.
 
 #ifndef AppVersion
-  #error Say which version it is: /DAppVersion=0.1.0
+  #error Say which version it is: /DAppVersion=0.2.0
+#endif
+#ifndef Processor
+  #error Say what the programs run on: /DProcessor=x64 or /DProcessor=arm64
+#endif
+; What is for x64 also runs on ARM, only slower.
+#if Processor == "x64"
+  #define Allowed "x64compatible"
+#elif Processor == "arm64"
+  #define Allowed "arm64"
+#else
+  #error Zoba is made for x64 and arm64
 #endif
 #ifndef Source
   #error Say where the programs are: /DSource=...
@@ -26,7 +38,7 @@
   #define Output "..\..\dist"
 #endif
 #ifndef OutputName
-  #define OutputName "Zoba-" + AppVersion + "-windows-x64-setup"
+  #define OutputName "Zoba-" + AppVersion + "-windows-" + Processor + "-setup"
 #endif
 ; Windows only knows numbers, so 0.2.0-dev.1a2b3c4 is 0.2.0 to it.
 #define Dash Pos("-", AppVersion)
@@ -52,8 +64,8 @@ DefaultDirName={userpf}\Zoba
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Allowed}
+ArchitecturesInstallIn64BitMode={#Allowed}
 MinVersion=10.0.17763
 SetupIconFile={#SourcePath}\..\..\assets\icon\Zoba.ico
 UninstallDisplayIcon={app}\zoba-app.exe

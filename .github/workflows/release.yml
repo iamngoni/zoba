@@ -5,11 +5,12 @@
 #  Created by Ngonidzashe Mangudya on 25/12/2026.
 #  Copyright (c) 2026 Codecraft Solutions.
 #
-# A `v*` tag builds Zoba, has Apple check it and publishes a GitHub release
-# with the download. Run by hand on main, it only makes the download, which
-# stays with the run for a week. tools/package.sh does the work for the Mac and
-# tools/bundle-linux.sh and tools/bundle-windows.ps1 for the others, here and on
-# any computer of that kind.
+# A `v*` tag builds Zoba for every system, has Apple check the Mac's and
+# publishes a GitHub release with all of the downloads, or with none when one of
+# them fails. What is new in it is the message of the tag. Run by hand on main,
+# it only makes the downloads, which stay with the run for a week.
+# tools/package.sh does the work for the Mac and tools/bundle-linux.sh and
+# tools/bundle-windows.ps1 for the others, here and on any computer of that kind.
 #
 # The certificate and Apple's key are secrets of the `release` environment,
 # which only main and `v*` tags may use. The job that has them can't write to
@@ -37,19 +38,16 @@ defaults:
     shell: bash
 
 jobs:
-  mac:
-    name: Mac
-    runs-on: macos-15
-    timeout-minutes: 90
-    environment: release
+  name:
+    name: Name
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       name: ${{ steps.name.outputs.name }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-          # The notes list what changed since the last tag.
-          fetch-depth: 0
 
       - name: Name
         id: name
@@ -63,6 +61,46 @@ jobs:
             exit 1
           fi
           echo "name=$name" >>"$GITHUB_OUTPUT"
+
+      # A checkout knows where a tag leads, and not always what it says.
+      - name: Notes
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read -r kind sha < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" \
+            --jq '.object | "\(.type) \(.sha)"')
+          if [ "$kind" != tag ]; then
+            echo "::error::$GITHUB_REF_NAME says nothing. Make it with git tag -a, and what is new as its message."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message >notes.md
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.ref_type == 'tag'
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  mac:
+    name: Mac, ${{ matrix.processor }}
+    needs: name
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: arm64
+            runner: macos-15
+          - processor: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    environment: release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       # The version in rust-toolchain.toml.
       - name: Rust
@@ -108,7 +146,7 @@ jobs:
 
       - name: Package
         env:
-          NAME: ${{ steps.name.outputs.name }}
+          NAME: ${{ needs.name.outputs.name }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: tools/package.sh "$NAME"
@@ -121,34 +159,27 @@ jobs:
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: Zoba-${{ steps.name.outputs.name }}-macos-arm64
+          name: Zoba-${{ needs.name.outputs.name }}-macos-${{ matrix.processor }}
           path: dist/*
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
-
-      - name: Notes
-        if: github.ref_type == 'tag'
-        run: |
-          if last=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null); then
-            git log --reverse --no-merges --format='- %s' "$last..$GITHUB_REF_NAME" >notes.md
-          else
-            echo "The first release of Zoba." >notes.md
-          fi
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.ref_type == 'tag'
-        with:
-          name: notes
-          path: notes.md
-          if-no-files-found: error
           retention-days: 7
 
   # In the oldest Ubuntu that is looked after, because what is made there runs on
   # every newer system. It is a container, so it stays when GitHub has no such
   # machines any more.
   linux:
-    name: Linux
-    runs-on: ubuntu-latest
+    name: Linux, ${{ matrix.processor }}
+    needs: name
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: x64
+            runner: ubuntu-latest
+          - processor: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container: ubuntu:22.04
     timeout-minutes: 60
     steps:
@@ -159,7 +190,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends build-essential ca-certificates clang cmake curl git \
             pkg-config libfontconfig-dev libfreetype-dev libssl-dev libwayland-dev libx11-xcb-dev \
-            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev squashfs-tools
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -173,26 +204,31 @@ jobs:
           echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
           "$HOME/.cargo/bin/rustup" toolchain install
 
-      # The same name as the Mac's, which has seen to it that the tag is right.
       - name: Package
-        run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          [ "$GITHUB_REF_TYPE" = tag ] || version="$version-dev.${GITHUB_SHA::7}"
-          tools/bundle-linux.sh "$version" --glibc 2.35 --glibcxx 3.4.30
+        env:
+          NAME: ${{ needs.name.outputs.name }}
+        run: tools/bundle-linux.sh "$NAME" --glibc 2.35 --glibcxx 3.4.30
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: Zoba-linux-x64
-          path: dist/*.tar.gz
+          name: Zoba-${{ needs.name.outputs.name }}-linux-${{ matrix.processor }}
+          path: dist/*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
-  # It stays with the run and isn't published yet: nobody has tried it on a real
-  # Windows computer.
   windows:
-    name: Windows
-    runs-on: windows-2022
+    name: Windows, ${{ matrix.processor }}
+    needs: name
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: x64
+            runner: windows-2022
+          - processor: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - name: Line ends
@@ -207,14 +243,13 @@ jobs:
 
       - name: Package
         shell: powershell
-        run: |
-          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
-          if ($env:GITHUB_REF_TYPE -ne 'tag') { $version += "-dev.$($env:GITHUB_SHA.Substring(0, 7))" }
-          tools/bundle-windows.ps1 -Name $version
+        env:
+          NAME: ${{ needs.name.outputs.name }}
+        run: tools/bundle-windows.ps1 -Name $env:NAME
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: Zoba-windows-x64
+          name: Zoba-${{ needs.name.outputs.name }}-windows-${{ matrix.processor }}
           path: dist/*
           if-no-files-found: error
           compression-level: 0
@@ -223,19 +258,17 @@ jobs:
   publish:
     name: Publish
     if: github.ref_type == 'tag'
-    needs: [mac, linux]
+    needs: [name, mac, linux, windows]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      # A folder for each.
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          name: Zoba-${{ needs.mac.outputs.name }}-macos-arm64
-          path: dist
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
-        with:
-          name: Zoba-linux-x64
-          path: dist
+          pattern: Zoba-*
+          path: parts
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           name: notes
@@ -246,13 +279,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          NAME: ${{ needs.mac.outputs.name }}
+          NAME: ${{ needs.name.outputs.name }}
         run: |
-          # The Mac's says that its download came through whole. The one that is
-          # published has every download in it.
-          (cd dist && sha256sum --check --strict SHA256SUMS && sha256sum -- Zoba-* >SHA256SUMS)
+          # Each says whether it came through whole. What is published has one
+          # list of all of them.
+          mkdir dist
+          for part in parts/*/; do
+            (cd "$part" && sha256sum --check --strict SHA256SUMS)
+            mv "$part"Zoba-* dist/
+          done
+          cd dist
+          for file in macos-{arm64,x64}.dmg linux-{x64,arm64}.{tar.gz,AppImage} windows-{x64,arm64}{.zip,-setup.exe}; do
+            [ -f "Zoba-$NAME-$file" ] || { echo "::error::Zoba-$NAME-$file is missing"; exit 1; }
+          done
+          sha256sum -- Zoba-* >SHA256SUMS
           kind=(--latest)
           case "$NAME" in *-*) kind=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
-            --title "Zoba $NAME" --notes-file notes/notes.md
+          gh release create "$GITHUB_REF_NAME" ./* --draft --verify-tag \
+            --title "Zoba $NAME" --notes-file ../notes/notes.md
           gh release edit "$GITHUB_REF_NAME" --draft=false "${kind[@]}"

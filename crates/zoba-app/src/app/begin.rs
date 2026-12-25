@@ -211,6 +211,12 @@ fn usual_path(home: &FilePath) -> OsString {
 
 /// The `zoba` command that came with this app.
 fn command() -> Option<PathBuf> {
+    // An `AppImage` is both, and what came out of it is somewhere else the next
+    // time.
+    #[cfg(target_os = "linux")]
+    if let Some(image) = zoba_linux::own_image() {
+        return Some(image);
+    }
     let own = real(&env::current_exe().ok()?).ok()?;
     command_beside(&own)
 }

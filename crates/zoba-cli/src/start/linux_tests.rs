@@ -92,6 +92,23 @@ fn without_the_app_one_without_a_window_does_the_work() {
 }
 
 #[test]
+fn an_image_is_the_app_and_the_command() {
+    let kept = tempdir().unwrap();
+    let (image, log) = stand_in(kept.path(), "Zoba.AppImage");
+    let start = Start {
+        screen: || Some(Screen::new()),
+        ..Start::of(image)
+    };
+    let places = Places::in_home(&kept.path().join("home"));
+    start.behind(&places).unwrap();
+    wait_for(&log, "--behind\n");
+    start.open(&["/a/home.zob".into()]).unwrap();
+    wait_for(&log, "/a/home.zob\n");
+    start.without_app().behind(&places).unwrap();
+    wait_for(&log, "serve --idle 10\n");
+}
+
+#[test]
 fn without_a_desktop_there_is_no_window() {
     let kept = tempdir().unwrap();
     let (app, _) = stand_in(kept.path(), APP);

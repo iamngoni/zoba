@@ -1,0 +1,273 @@
+#
+#  Zoba
+#  try.yml
+#
+#  Created by Ngonidzashe Mangudya on 25/12/2026.
+#  Copyright (c) 2026 Codecraft Solutions.
+#
+# Temporary: tests Zoba on systems it has never been on, and uses the finished
+# downloads there. It isn't for main.
+name: Try
+
+on:
+  push:
+    branches: [release-0.2.0]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One can still tell what is wrong while the next is on its way.
+  group: try-${{ github.sha }}
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  lint:
+    name: Lint, ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            runner: ubuntu-24.04
+          - name: windows
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libfontconfig-dev libfreetype-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: lint-${{ matrix.name }}
+          cache-on-failure: true
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --keep-going -- -D warnings
+
+  test:
+    name: Test, ${{ matrix.system.name }}, ${{ matrix.part.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system:
+          - name: linux-x64
+            runner: ubuntu-24.04
+          - name: linux-arm64
+            runner: ubuntu-24.04-arm
+          - name: windows-x64
+            runner: windows-2022
+          - name: windows-arm64
+            runner: windows-11-arm
+          - name: mac-x64
+            runner: macos-15-intel
+        part:
+          - name: base
+            crates: -p zoba-linux -p zoba-windows -p zoba-file -p zoba-doc -p zoba-layout -p zoba-library -p zoba-pen -p zoba-engine
+          - name: draw
+            crates: -p zoba-draw -p zoba-fonts -p zoba-script -p zoba-view -p zoba-export -p zoba-hand -p zoba-image
+          - name: agents
+            crates: -p zoba-mcp -p zoba-cli -p zoba-panel
+          - name: app
+            crates: -p zoba-app
+    runs-on: ${{ matrix.system.runner }}
+    timeout-minutes: 75
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libfontconfig-dev libfreetype-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers libegl1 \
+            libgl1-mesa-dri xvfb xauth dbus fonts-dejavu-core
+          echo "WITHIN=xvfb-run -a dbus-run-session --" >>"$GITHUB_ENV"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: test-${{ matrix.system.name }}-${{ matrix.part.name }}
+          cache-on-failure: true
+      - run: |
+          mkdir -p shots
+          export ZOBA_SHOTS="$PWD/shots"
+          $WITHIN cargo test --no-fail-fast ${{ matrix.part.crates }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: shots-${{ matrix.system.name }}-${{ matrix.part.name }}
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # As in release.yml.
+  pack-linux:
+    name: Pack, linux-${{ matrix.processor }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: x64
+            runner: ubuntu-latest
+          - processor: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04
+    timeout-minutes: 60
+    steps:
+      - env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential ca-certificates clang cmake curl git \
+            pkg-config libfontconfig-dev libfreetype-dev libssl-dev libwayland-dev libx11-xcb-dev \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev squashfs-tools
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: |
+          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: pack-linux-${{ matrix.processor }}
+          cache-on-failure: true
+      - run: tools/bundle-linux.sh 0.2.0-try --glibc 2.35 --glibcxx 3.4.30
+      - run: |
+          ls -l dist target/release/zoba target/release/zoba-app
+          for program in zoba zoba-app; do echo "== $program"; objdump -p target/release/$program | grep NEEDED; done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: dist-linux-${{ matrix.processor }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  drive-linux:
+    name: Drive, linux-${{ matrix.processor }}
+    needs: pack-linux
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: x64
+            runner: ubuntu-24.04
+          - processor: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: dist-linux-${{ matrix.processor }}
+          path: dist
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends xvfb xauth dbus openbox xdotool imagemagick \
+            x11-xserver-utils desktop-file-utils shared-mime-info mesa-vulkan-drivers libegl1 libgl1-mesa-dri \
+            libxkbcommon-x11-0 libfontconfig1 libfreetype6 fonts-dejavu-core fonts-noto-color-emoji
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- .github/try/linux.sh dist tried
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: tried-linux-${{ matrix.processor }}
+          path: tried
+          if-no-files-found: ignore
+          retention-days: 3
+
+  drive-windows:
+    name: Drive, windows-${{ matrix.processor }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: x64
+            runner: windows-2022
+          - processor: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: drive-windows-${{ matrix.processor }}
+          cache-on-failure: true
+      - run: tools/bundle-windows.ps1 -Name 0.2.0-try
+        shell: powershell
+      - run: .github/try/windows.ps1 -Dist "$PWD\dist" -Out "$env:RUNNER_TEMP\tried"
+        shell: pwsh
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: tried-windows-${{ matrix.processor }}
+          path: ${{ runner.temp }}\tried
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: dist-windows-${{ matrix.processor }}
+          path: dist
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 3
+
+  drive-mac:
+    name: Drive, mac-x64
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: drive-mac-x64
+          cache-on-failure: true
+      - run: tools/package.sh 0.2.0-try
+      - run: .github/try/mac.sh dist tried
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: tried-mac-x64
+          path: tried
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: dist-mac-x64
+          path: dist
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 3
