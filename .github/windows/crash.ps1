@@ -6,7 +6,7 @@
 #  Copyright (c) 2026 Codecraft Solutions.
 #
 # Temporary: runs the tests of the app again and again, and says where they crash.
-param([string]$Out, [int]$Minutes = 12)
+param([string]$Out, [int]$Minutes = 14)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 New-Item $Out -ItemType Directory -Force | Out-Null
@@ -25,6 +25,8 @@ $runs = 0; $bad = 0
 while ((Get-Date) -lt $until -and $bad -lt 4) {
     $both = foreach ($at in 1, 2) {
         $asked = '-g', '-G', '-y', "`"$symbols`"", '-cf', "`"$Out\ask.txt`"", "`"$exe`""
+        # At first only what has a graphics card of its own.
+        if ($runs -lt 80) { $asked += 'canvas::surface' }
         Start-Process $cdb $asked -PassThru -NoNewWindow -RedirectStandardOutput "$Out\out-$at.txt" -RedirectStandardError "$Out\err-$at.txt"
     }
     foreach ($one in $both) { $null = $one.Handle; $one.WaitForExit() }

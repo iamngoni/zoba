@@ -8,7 +8,7 @@
 
 //! What tests need from Windows.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use gpui_kit::{
     DevicePixels, Platform as _, PlatformAtlas, PlatformHeadlessRenderer, PlatformTextSystem,
@@ -64,6 +64,13 @@ impl Drop for Hidden {
         // SAFETY: it was made on this thread, and goes once.
         unsafe { DestroyWindow(self.0) }.unwrap();
     }
+}
+
+/// Lets only one test at a time have the processor play a graphics card for
+/// Direct3D 12, which has crashed when several did.
+pub(crate) fn one_by_one() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Draws a window the way GPUI does, and gives a picture of it.

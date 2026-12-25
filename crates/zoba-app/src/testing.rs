@@ -33,7 +33,7 @@ use zoba_view::Studio;
 use crate::board::Board;
 
 #[cfg(windows)]
-pub(crate) use self::system::Hidden;
+pub(crate) use self::system::{Hidden, one_by_one};
 pub(crate) use self::system::{renderer, text_system};
 
 /// Keys as a Mac has them, one after the other, the way this system has them.
