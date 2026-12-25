@@ -247,7 +247,7 @@ fn a_quick_call_overtakes_a_slow_one() {
     let mut claude = Caller::named(&door, "Claude", &office.at(""));
     let slow = "const end = performance.now() + 400; while (performance.now() < end);";
     let slow = if cfg!(debug_assertions) {
-        "let n = 0; while (n < 3e5) n++"
+        "let n = 0; while (n < 3e6) n++"
     } else {
         slow
     };
