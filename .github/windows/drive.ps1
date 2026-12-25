@@ -199,7 +199,7 @@ Step 'import an SVG' {
     $args_ = @{ from = "$work\logo.svg"; file = "$work\poster.zob"; x = 700; y = 200 } | ConvertTo-Json -Compress
     Say 'import' (Told tool import $args_)
 }
-Step 'read' { $said = Told read poster.zob --depth 5; Say 'read' $said; Must ($said -match 'Title') 'the title is missing'; Must ($said -match 'Logo') 'the logo is missing' }
+Step 'read' { $said = Told read poster.zob Poster Logo --depth 5; Say 'read' $said; Must ($said -match 'Title') 'the title is missing'; Must ($said -match 'Logo') 'the logo is missing' }
 Step 'check' { Say 'check' (Told check poster.zob) }
 Step 'screenshot' { Say 'shot' (Told screenshot poster.zob Poster -o "$Out\screenshot.png") }
 Step 'export' { foreach ($kind in 'png', 'svg', 'pdf', 'jpeg', 'webp', 'html') {
@@ -213,7 +213,7 @@ Step 'mcp' {
         @{ jsonrpc = '2.0'; id = 1; method = 'initialize'; params = @{ protocolVersion = '2025-11-25'; capabilities = @{}; clientInfo = @{ name = 'drive'; version = '1' } } },
         @{ jsonrpc = '2.0'; method = 'notifications/initialized' },
         @{ jsonrpc = '2.0'; id = 2; method = 'tools/list' },
-        @{ jsonrpc = '2.0'; id = 3; method = 'tools/call'; params = @{ name = 'read'; arguments = @{ file = "$work\poster.zob"; depth = 5 } } })
+        @{ jsonrpc = '2.0'; id = 3; method = 'tools/call'; params = @{ name = 'read'; arguments = @{ file = "$work\poster.zob"; layers = @("Poster"); depth = 5 } } })
     $how = [Diagnostics.ProcessStartInfo]::new($zoba, 'mcp')
     $how.RedirectStandardInput = $how.RedirectStandardOutput = $true
     $how.StandardOutputEncoding = [Text.Encoding]::UTF8
@@ -256,12 +256,12 @@ Step 'type' {
     foreach ($letter in 'TYPED HERE'.ToCharArray()) { [Desk]::Keys([int]$letter) }
     Shot '07-typed'; [Desk]::Keys(0x1B)
     Start-Sleep 2
-    $said = Told read poster.zob --depth 5; Say 'read-after' $said
+    $said = Told read poster.zob Poster Logo --depth 5; Say 'read-after' $said
     Must ($said -match 'typed here') 'what was typed is not in the design'
 }
 Step 'undo and redo' {
-    [Desk]::Keys($Ctrl, [int][char]'Z'); Start-Sleep 1; Must ((Told read poster.zob --depth 5) -notmatch 'typed here') 'it is still there'
-    [Desk]::Keys($Ctrl, [int][char]'Y'); Start-Sleep 1; Must ((Told read poster.zob --depth 5) -match 'typed here') 'it did not come back'
+    [Desk]::Keys($Ctrl, [int][char]'Z'); Start-Sleep 1; Must ((Told read poster.zob Poster Logo --depth 5) -notmatch 'typed here') 'it is still there'
+    [Desk]::Keys($Ctrl, [int][char]'Y'); Start-Sleep 1; Must ((Told read poster.zob Poster Logo --depth 5) -match 'typed here') 'it did not come back'
 }
 Step 'pan and zoom' {
     [Desk]::Keys(0x1B)
@@ -308,11 +308,18 @@ Step 'close with Alt+F4 and open again from the Start menu' {
     Wait-For 'closing' { $was.HasExited } | Out-Null
     Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Zoba.lnk"
     Wait-For 'the window' { Window } | Out-Null; Start-Sleep 3; Shot '19-again'
-    Must ((Told read poster.zob --depth 5) -match 'typed here') 'something was lost'
+    Must ((Told read poster.zob Poster Logo --depth 5) -match 'typed here') 'something was lost'
 }
 Step 'open a design from Explorer' {
     Told new 'second one.zob' | Out-Null; Start-Process "$work\second one.zob"; Start-Sleep 3; Shot '20-second'
     Must (@(Get-Process zoba-app).Count -eq 1) 'there are two apps'
+}
+Step 'close a tab with Ctrl+W' {
+    $kept = "$env:LOCALAPPDATA\Zoba\settings.json"
+    Must ([IO.File]::ReadAllText($kept) -match 'second one') 'the second design has no tab'
+    [Desk]::Keys($Ctrl, [int][char]'W'); Start-Sleep 1
+    Must ([IO.File]::ReadAllText($kept) -notmatch 'second one') 'its tab is still there'
+    Must ([bool](App)) 'the app is gone'
 }
 Step 'without DirectComposition' {
     $was = App; [Desk]::Keys($Alt, 0x73); Wait-For 'closing' { $was.HasExited } | Out-Null
@@ -324,7 +331,7 @@ Step 'without DirectComposition' {
 Step 'connect' {
     # Claude Code isn't here, so this stands in for it and notes what it is told.
     $stand = "$work\stand in"; New-Item $stand -ItemType Directory -Force | Out-Null
-    Set-Content "$stand\claude.cmd" "@echo off`r`necho %*>>`"$stand\told.txt`"" -Encoding ascii
+    Set-Content "$stand\claude.cmd" "@echo off`r`necho %*>>`"%~dp0told.txt`"" -Encoding ascii
     $env:PATH = "$stand;$env:PATH"
     Say 'connect' (Told connect claude)
     $told = Get-Content "$stand\told.txt" -Raw; Say 'connect-told' $told
