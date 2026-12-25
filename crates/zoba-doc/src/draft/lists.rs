@@ -524,9 +524,9 @@ impl Draft {
                         VarValue::Text(_) => VarValue::Text(zoba_file::TextValue::Var(name.into())),
                     });
                 }
-                match words.parse::<Color>() {
-                    Ok(color) => VarValue::Color(color.into()),
-                    Err(_) => match words
+                match Color::guess(words) {
+                    Some(color) => VarValue::Color(color.into()),
+                    None => match words
                         .strip_suffix("px")
                         .and_then(|number| number.trim().parse().ok())
                         .and_then(Real::new)

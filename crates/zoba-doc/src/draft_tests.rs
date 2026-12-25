@@ -1282,7 +1282,7 @@ fn edits_pages() {
 #[test]
 fn sets_variables_the_short_way() {
     let mut draft = draft(&blank());
-    draft.set_vars(&map(&json!({"$accent": "#2F9E80", "gap": 8, "wide": "120px", "heading": "Fraunces", "on": true, "link": "$accent", "text": {"light": "#17231F", "dark": "#FFFFFF", "about": "Body text"}}))).expect("variables");
+    draft.set_vars(&map(&json!({"$accent": "#2F9E80", "gap": 8, "wide": "120px", "heading": "Fraunces", "cockpit": "B612", "year": "2026", "on": true, "link": "$accent", "text": {"light": "#17231F", "dark": "#FFFFFF", "about": "Body text"}}))).expect("variables");
     let line = |draft: &Draft, name: &str| {
         Json::Object(draft.doc().var(name).expect("a variable").to_json())
     };
@@ -1292,7 +1292,14 @@ fn sets_variables_the_short_way() {
     );
     assert_eq!(line(&draft, "gap")["type"], json!("number"));
     assert_eq!(line(&draft, "wide")["value"], json!(120));
-    assert_eq!(line(&draft, "heading")["type"], json!("text"));
+    for (name, words) in [
+        ("heading", "Fraunces"),
+        ("cockpit", "B612"),
+        ("year", "2026"),
+    ] {
+        assert_eq!(line(&draft, name)["type"], json!("text"), "{name}");
+        assert_eq!(line(&draft, name)["value"], json!(words), "{name}");
+    }
     assert_eq!(line(&draft, "on")["type"], json!("toggle"));
     assert_eq!(
         line(&draft, "link"),

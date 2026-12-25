@@ -52,6 +52,14 @@ fn every_look_gives_a_design_the_same_variables() {
         let doc = dressed(&blank(), look);
         assert_eq!(names(&doc), first, "{}", look.name);
         assert!(doc.vars().iter().all(|var| var.about.is_some()));
+        for var in doc.vars() {
+            let wanted = match var.name.split('-').next() {
+                Some("font") => "text",
+                Some("weight" | "radius" | "border") => "number",
+                _ => "color",
+            };
+            assert_eq!(var.value.type_name(), wanted, "{} {}", look.name, var.name);
+        }
         let [light, dark] = look.tones(None);
         assert_eq!(color(&doc, "ground", Some("light")), light.ground);
         assert_eq!(color(&doc, "ground", Some("dark")), dark.ground);
