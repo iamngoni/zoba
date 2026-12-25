@@ -222,29 +222,21 @@ fn bend(own: &mut Layer, fits: &mut impl Iterator<Item = Fit>) {
     };
     // Drawn layers have no words, so there is one for each that has.
     let Some(fit) = fits.next() else { return };
-    let widen = |own: &mut zoba_doc::Rect, align: Align, to: f64| {
-        let by = to - own.w;
-        own.x -= match align {
-            Align::Center => by / 2.0,
-            Align::End => by,
-            _ => 0.0,
-        };
-        own.w = to;
+    let (size, to) = match fit {
+        Fit::Same => return,
+        Fit::Told => return words.end_lines(),
+        // It is a hair wider than its box, so its box gets as wide.
+        Fit::Loose => (Size::Hug, words.width.max(1.0)),
+        Fit::Wide(to) => (Size::Is, to),
     };
-    match fit {
-        Fit::Same => {}
-        Fit::Loose => {
-            // It is a hair wider than its box, so its box gets as wide.
-            own.w = Size::Hug;
-            let to = words.width.max(1.0);
-            widen(&mut own.rect, words.align, to);
-        }
-        Fit::Wide(to) => {
-            own.w = Size::Is;
-            widen(&mut own.rect, words.align, to);
-        }
-        Fit::Told => words.end_lines(),
-    }
+    let by = to - own.rect.w;
+    own.rect.x -= match words.align {
+        Align::Center => by / 2.0,
+        Align::End => by,
+        _ => 0.0,
+    };
+    own.rect.w = to;
+    Axis::Across.give(own, size);
 }
 
 impl Words {
@@ -353,14 +345,7 @@ fn has_places(own: &Layer, node: &Node) -> bool {
     let wanted = |kid: &Layer, axis: Axis| axis.start(&kid.rect) - axis.start(&own.rect);
     let offs = |axis: Axis| flow.iter().map(move |(kid, node)| off(kid, node, axis));
     let Some(axis) = plan.line().filter(|_| !plan.wraps) else {
-        return AXES.into_iter().all(|axis| {
-            let most: f64 = offs(axis).map(f64::abs).sum();
-            let most = most + off(own, node, axis).abs() + NEAR;
-            let is_near = |(kid, node): &(&Layer, &Node)| {
-                (axis.start(&node.rect) - wanted(kid, axis)).abs() <= most
-            };
-            flow.iter().all(is_near)
-        });
+        return has_cells(plan, &flow, own, node);
     };
     let rest = off(own, node, axis) - offs(axis).sum::<f64>();
     #[expect(clippy::cast_precision_loss, reason = "a number of layers")]
@@ -391,7 +376,7 @@ fn has_places(own: &Layer, node: &Node) -> bool {
             Align::Start | Align::Stretch => (0.0, NEAR),
             Align::Center => (rest / 2.0, NEAR + 0.5),
             Align::End => (rest, NEAR),
-            Align::Baseline => (0.0, NEAR + 1.0 + rest.abs()),
+            Align::Baseline => (0.0, NEAR + 1.0),
         };
         let should = wanted(kid, across) + shift;
         if (across.start(&laid.rect) - should).abs() > near {
@@ -399,6 +384,95 @@ fn has_places(own: &Layer, node: &Node) -> bool {
         }
     }
     true
+}
+
+/// The same for things in the rows of a grid, or in several lines.
+fn has_cells(plan: &Plan, flow: &[(&Layer, &Node)], own: &Layer, node: &Node) -> bool {
+    let rows = bands(flow, Axis::Down);
+    let columns = bands(flow, Axis::Across);
+    let wanted = |kid: &Layer, axis: Axis| axis.start(&kid.rect) - axis.start(&own.rect);
+    let beside = off(own, node, Axis::Across).abs();
+    flow.iter().enumerate().all(|(at, (kid, laid))| {
+        let is_at = |axis: Axis, by: f64, near: f64| {
+            (axis.start(&laid.rect) - wanted(kid, axis) - by).abs() <= NEAR + near
+        };
+        let row = &rows[at];
+        let is_level = match plan.align {
+            Align::Start | Align::Stretch => 0.0,
+            _ => row.grew.abs() + off(kid, laid, Axis::Down).abs(),
+        };
+        // In a line that is one of several, all before it move it along.
+        let line = flow.iter().zip(&rows).filter(|(_, own)| own.nth == row.nth);
+        let along: f64 = line
+            .map(|((kid, laid), _)| off(kid, laid, Axis::Across).abs())
+            .sum();
+        let (by, near) = if plan.wraps {
+            (0.0, along)
+        } else {
+            (columns[at].by, columns[at].grew.abs())
+        };
+        is_at(Axis::Down, row.by, is_level + row.loose)
+            && is_at(Axis::Across, by, near + beside + columns[at].loose)
+    })
+}
+
+/// The row or the column that something is in.
+#[derive(Clone, Copy, Debug, Default)]
+struct Band {
+    nth: usize,
+    /// How far those before it move it, because they came out larger.
+    by: f64,
+    /// How much larger it came out itself.
+    grew: f64,
+    /// How much of that isn't sure, because of what reaches over several.
+    loose: f64,
+}
+
+/// Which rows things are in, or which columns.
+fn bands(flow: &[(&Layer, &Node)], axis: Axis) -> Vec<Band> {
+    let spans = |own: &Layer| match axis {
+        Axis::Across => own.span.0 > 1,
+        Axis::Down => own.span.1 > 1,
+    };
+    let mut order: Vec<usize> = (0..flow.len()).collect();
+    let start = |at: usize| axis.start(&flow[at].0.rect);
+    order.sort_by(|a, b| start(*a).total_cmp(&start(*b)));
+    let mut all = vec![Band::default(); flow.len()];
+    let mut now = Band::default();
+    // Where it ends on the page, and how large it is there and here.
+    let (mut end, mut sizes) = (f64::INFINITY, (0.0_f64, 0.0_f64));
+    let mut inside: Vec<usize> = Vec::new();
+    let mut close = |now: &mut Band, inside: &mut Vec<usize>, sizes: &mut (f64, f64)| {
+        now.grew = sizes.1 - sizes.0;
+        for at in inside.drain(..) {
+            all[at] = *now;
+        }
+        *sizes = (0.0, 0.0);
+        *now = Band {
+            nth: now.nth + 1,
+            by: now.by + now.grew,
+            grew: 0.0,
+            loose: now.loose,
+        };
+    };
+    for at in order {
+        let (own, node) = flow[at];
+        if start(at) >= end - NEAR {
+            close(&mut now, &mut inside, &mut sizes);
+            end = f64::INFINITY;
+        }
+        inside.push(at);
+        if spans(own) {
+            now.loose += off(own, node, axis).abs();
+        } else {
+            let here = axis.end(&own.rect);
+            end = if end.is_finite() { end.max(here) } else { here };
+            sizes.0 = sizes.0.max(axis.size(&own.rect));
+            sizes.1 = sizes.1.max(axis.size(&node.rect));
+        }
+    }
+    close(&mut now, &mut inside, &mut sizes);
+    all
 }
 
 impl Check {
@@ -421,7 +495,9 @@ impl Check {
             }
             let (least, most) = drift(own, node, axis);
             let own_off = off(own, node, axis);
-            if own_off < least - NEAR || own_off > most + NEAR {
+            // One that is as large as it should be is right in any case: some
+            // have a least height.
+            if own_off < least.min(0.0) - NEAR || own_off > most.max(0.0) + NEAR {
                 axis.give(own, Size::Is);
                 self.faults += 1;
             }

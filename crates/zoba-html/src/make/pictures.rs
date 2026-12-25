@@ -25,7 +25,7 @@ use zoba_doc::{Rect, css};
 use zoba_file::{Aspect, Asset, AssetData, Color, JsonMap, has_size};
 use zoba_image::{Drawing, Pixels, data_in, layers_of, lighten, take_in};
 
-use super::{Lens, Maker, icons, is_gone, look::layer, paint, tone::recolor};
+use super::{Lens, Maker, corners::Corners, icons, is_gone, look::layer, paint, tone::recolor};
 use crate::{
     piece::{Piece, What, same},
     read::Reading,
@@ -408,6 +408,36 @@ impl Maker<'_> {
             piece.clips = true;
             return true;
         };
+        let (border, padding) = (style.borders(), style.padding());
+        let is_inside =
+            padding.iter().any(|own| *own >= 0.5) || border.iter().any(|own| *own > 2.0);
+        if is_inside {
+            // It doesn't reach the edges of its box, and only gets one when
+            // there is something to be seen of that.
+            let sides = [0, 1, 2, 3].map(|at| border[at] + padding[at]);
+            let corners = Corners::of(style, &own.rect).inside(sides);
+            let radius = corners.json(&place, lens.scale);
+            let mut inner = layer(own, "rect", "Picture", lens.rect(&place));
+            inner.is_free = false;
+            inner.set("fill", paint);
+            if let Some(radius) = radius {
+                inner.set("radius", radius);
+            }
+            let shows = |key: &str| piece.keys.contains_key(key);
+            if ["fill", "stroke", "effects", "rotate"]
+                .into_iter()
+                .any(shows)
+            {
+                piece.what = What::Holds(vec![inner]);
+            } else {
+                piece.keys.shift_remove("radius");
+                piece.keys.extend(inner.keys);
+                piece.rect = inner.rect;
+                piece.what = What::Layer;
+            }
+            piece.clips = false;
+            return true;
+        }
         let fill = match piece.keys.shift_remove("fill") {
             None => paint,
             Some(Json::Array(mut all)) => {

@@ -175,10 +175,22 @@ impl Axis {
         }
     }
 
+    /// Decides how it gets its size. Limits only count for what may still
+    /// become larger or smaller.
     pub const fn give(self, own: &mut Layer, size: Size) {
         match self {
-            Self::Across => own.w = size,
-            Self::Down => own.h = size,
+            Self::Across => {
+                own.w = size;
+                if !matches!(size, Size::Fill) {
+                    own.most = None;
+                }
+            }
+            Self::Down => {
+                own.h = size;
+                if !matches!(size, Size::Hug) {
+                    own.least = None;
+                }
+            }
         }
     }
 }
@@ -546,10 +558,21 @@ fn plan(kids: Vec<Layer>, frame: &Rect, hint: &Hint) -> (Plan, Vec<Layer>) {
         Flow::Row { .. } => Axis::Across,
         _ => Axis::Down,
     };
+    // Where things go across a line is only told for the line that the browser
+    // made of them.
+    let along = match hint.flow {
+        Flow::Row { .. } | Flow::Grid { .. } => Some(Axis::Across),
+        Flow::Column { .. } => Some(Axis::Down),
+        Flow::Block => None,
+    };
+    let told = |axis: Axis| Hint {
+        align: hint.align.filter(|_| along == Some(axis)),
+        ..hint.clone()
+    };
     for axis in [first, first.other()] {
         let (order, groups) = cut(&kids, axis, axis == first);
         if groups.len() == kids.len() {
-            return line_or_free(sorted(kids, &order), axis, frame, hint);
+            return line_or_free(sorted(kids, &order), axis, frame, &told(axis));
         }
     }
     // Neither one below the other nor beside each other: lines of columns, or
@@ -566,7 +589,7 @@ fn plan(kids: Vec<Layer>, frame: &Rect, hint: &Hint) -> (Plan, Vec<Layer>) {
             parts.push(made(rest));
             rest = left;
         }
-        return line_or_free(parts, axis, frame, hint);
+        return line_or_free(parts, axis, frame, &told(axis));
     }
     (Plan::default(), in_order(kids))
 }
@@ -610,9 +633,13 @@ fn cut(kids: &[Layer], axis: Axis, closely: bool) -> (Vec<usize>, Vec<usize>) {
         let own = &kids[*at].rect;
         let over = if closely && nth > 0 {
             let before = &kids[order[nth - 1]].rect;
-            // Both start and end after the one before, by a good part.
+            // Both start and end after the one before, by a good part, and one
+            // lies over the other. What is beside it is in no line with it.
             let least = axis.size(own).min(axis.size(before)) * 0.4;
-            axis.end(own) > end + least && axis.start(own) > axis.start(before) + least
+            let across = axis.other();
+            let is_over = across.start(own) < across.end(before) - NEAR
+                && across.end(own) > across.start(before) + NEAR;
+            is_over && axis.end(own) > end + least && axis.start(own) > axis.start(before) + least
         } else {
             false
         };
@@ -739,7 +766,7 @@ fn mean(all: &[f64]) -> f64 {
 
 /// How much a length may change to be a whole number. An edge that is half a
 /// unit further away looks different.
-const SLIGHT: f64 = 0.26;
+pub(crate) const SLIGHT: f64 = 0.26;
 
 /// The same for lengths beside letters, which have no clear edges, and which
 /// nobody makes exactly as wide as others do.
@@ -747,7 +774,7 @@ const BESIDE_WORDS: f64 = 0.6;
 
 /// A length as a person would write it, when nobody can see the difference
 /// even after so many of them.
-fn nice(own: f64, times: usize, most: f64) -> f64 {
+pub(crate) fn nice(own: f64, times: usize, most: f64) -> f64 {
     #[expect(clippy::cast_precision_loss, reason = "a number of layers")]
     let times = times.max(1) as f64;
     let whole = own.round();
@@ -807,7 +834,9 @@ fn justified(
         return (Justify::Center, told);
     }
     let is_last = near(after, 0.0) && !near(before, 0.0);
-    if is_last && (is_given || is_large || asked == Some(Justify::End)) {
+    let is_long = axis == Axis::Down && kids.iter().map(lines).sum::<usize>() > LONG;
+    let is_held = (is_given && !is_long) || is_large;
+    if is_last && (is_held || asked == Some(Justify::End)) {
         return (Justify::End, told);
     }
     // What is left at the end of something as large as its content is space
@@ -833,10 +862,12 @@ fn aligned(
     let (first, last) = (other.start(&all) - start, end - other.end(&all));
     let told = other.sides(hint.padding);
     // Space that nothing reaches into counts, unless something does. So does
-    // what is left beside things that fill all the room they are given.
+    // what is left beside things that fill all the room they are given, or in
+    // something that is only as large as what is in it.
     let is_filled = axis == Axis::Down && kids.iter().any(fills);
+    let is_tight = other.side(hint) == Side::Hug && hint.least.is_none();
     let side = |own: f64, told: f64| {
-        if is_filled || own < told - NEAR {
+        if is_filled || is_tight || own < told - NEAR {
             own.max(0.0)
         } else {
             told
@@ -845,13 +876,21 @@ fn aligned(
     let space = (side(first, told.0), side(last, told.1));
     let (from, to) = (start + space.0, end - space.1);
     let place = |kid: &Layer| (other.start(&kid.rect) - from, to - other.end(&kid.rect));
+    let is_long = kids.iter().any(|kid| lines(kid) > LONG);
     let kids: Vec<Layer> = kids
         .into_iter()
         .map(|kid| {
             let (before, after) = place(&kid);
             let is_inside = before > -NEAR && after > -NEAR && before.max(after) > NEAR;
             if axis == Axis::Down && fills(&kid) && is_inside {
-                inset(kid, (from, to))
+                return inset(kid, (from, to));
+            }
+            // What starts lower than the rest and goes on to the end, or on
+            // from there, has space above it.
+            let is_low = before > NEAR && after < NEAR && hint.align.is_none();
+            let is_high = kid.hint.h == Side::Fill || lines(&kid) > LONG;
+            if axis == Axis::Across && is_low && is_high {
+                lowered(kid, before)
             } else {
                 kid
             }
@@ -885,13 +924,15 @@ fn aligned(
     let mut order = [Align::Start, Align::Center, Align::End];
     if let Some(at) = order.iter().position(|own| Some(*own) == hint.align) {
         order[..=at].rotate_right(1);
-    } else if axis == Axis::Across && hint.align.is_none() && kids.len() > 1 {
-        // Things in a row that are as high as each other stand in its middle.
+    } else if axis == Axis::Across && hint.align.is_none() && kids.len() > 1 && !is_long {
+        // Things in a row that are as high as each other stand in its middle,
+        // unless they are there to be read from the top.
         order = [Align::Center, Align::Start, Align::End];
     }
     let mut best = order[0];
     for align in order {
-        let is_closer = count(align) == count(best) && away(align) + NEAR / 2.0 < away(best);
+        let is_as_good = count(align) == count(best) && !is_long;
+        let is_closer = is_as_good && away(align) + NEAR / 2.0 < away(best);
         if count(align) > count(best) || is_closer {
             best = align;
         }
@@ -900,10 +941,10 @@ fn aligned(
         return (best, space, kids);
     }
     // Words of different sizes stand on one line.
-    let is_worded = |kid: &Layer| kid.words.is_some();
-    let words = kids.iter().filter(|kid| is_worded(kid)).count();
-    let is_on_line = hint.align == Some(Align::Baseline) || words == kids.len();
-    if axis == Axis::Across && is_on_line && words > 0 {
+    let lines: Option<Vec<f64>> = kids.iter().map(baseline).collect();
+    let is_even = |own: &Vec<f64>| own.iter().all(|line| (line - own[0]).abs() <= NEAR * 2.5);
+    let is_told = hint.align == Some(Align::Baseline) && kids.iter().any(|kid| kid.words.is_some());
+    if axis == Axis::Across && (is_told || lines.as_ref().is_some_and(is_even)) {
         return (Align::Baseline, space, kids);
     }
     // One that stands elsewhere gets a box with all of the room, and has its
@@ -918,6 +959,80 @@ fn aligned(
         })
         .collect();
     (best, space, kids)
+}
+
+/// From how many lines of text on things go by where they start. Lines are a
+/// little higher or lower than on the page, and that adds up.
+const LONG: usize = 4;
+
+/// How many lines of text there are below each other.
+fn lines(own: &Layer) -> usize {
+    if let Some(words) = &own.words {
+        let texts = words
+            .runs
+            .iter()
+            .filter_map(|run| run.get("text")?.as_str());
+        let ends = texts.map(|own| own.matches('\n').count());
+        return 1 + words.breaks.len() + ends.sum::<usize>();
+    }
+    let Some(plan) = &own.plan else { return 0 };
+    let flow = own.kids.iter().filter(|kid| !kid.is_free);
+    let each: Vec<usize> = flow.map(lines).collect();
+    let most = |own: &[usize]| own.iter().copied().max().unwrap_or(0);
+    match &plan.way {
+        Way::Row if plan.wraps => each.iter().sum(),
+        Way::Row => most(&each),
+        Way::Column => each.iter().sum(),
+        Way::Grid(columns) => each.chunks(columns.len().max(1)).map(most).sum(),
+        Way::Free => 0,
+    }
+}
+
+/// About where the first line of a text stands. Letters reach as far above the
+/// middle of their line in almost any font.
+fn baseline(own: &Layer) -> Option<f64> {
+    let words = own.words.as_ref()?;
+    let number = |key: &str| words.runs.first()?.get(key)?.as_f64();
+    let size = number("size").unwrap_or(16.0);
+    let line = number("lineHeight").unwrap_or(1.2) * size;
+    Some(size.mul_add(0.35, line / 2.0) + own.rect.y)
+}
+
+/// Something in a row with space above it. A box that nobody sees has that
+/// inside.
+fn lowered(mut kid: Layer, by: f64) -> Layer {
+    let top = Rect::new(kid.rect.x, kid.rect.y - by, kid.rect.w, kid.rect.h + by);
+    let is_bare = kid.keys.is_empty() && !kid.clips;
+    if let Some(plan) = &mut kid.plan
+        && is_bare
+        && plan.way != Way::Free
+    {
+        for own in [&mut plan.padding[0], &mut kid.hint.padding[0]] {
+            *own = nice(*own + by, 1, SLIGHT);
+        }
+        kid.rect = top;
+        return kid;
+    }
+    let padding = [nice(by, 1, SLIGHT), 0.0, 0.0, 0.0];
+    Layer {
+        rect: top,
+        paint: kid.paint,
+        plan: Some(Plan {
+            way: Way::Column,
+            padding,
+            ..Plan::default()
+        }),
+        hint: Hint {
+            w: kid.hint.w,
+            h: Side::Fill,
+            grows: kid.hint.grows,
+            most: kid.hint.most,
+            padding,
+            ..Hint::default()
+        },
+        kids: vec![kid],
+        ..Layer::default()
+    }
 }
 
 /// Whether something takes all the width that it is given.
@@ -1066,6 +1181,14 @@ fn grid(
     gap: f64,
 ) -> Option<Plan> {
     if columns.len() < 2 || kids.len() < 2 {
+        return None;
+    }
+    // One line with a column for what is left is a row: what is beside the
+    // words of a page, or at both ends of a bar.
+    let shares = columns
+        .iter()
+        .filter(|own| matches!(own.0, Track::Share(_)));
+    if kids.len() <= columns.len() && shares.count() < 2 {
         return None;
     }
     let left = frame.x + hint.padding[3];

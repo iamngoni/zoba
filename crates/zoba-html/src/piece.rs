@@ -392,7 +392,13 @@ fn joined(mut own: Piece, mut kid: Piece, around: &Flow) -> Piece {
             own.rect.bottom() - kid.rect.bottom(),
             kid.rect.x - own.rect.x,
         ];
+        // What is left below it in a box that isn't as high because of what is
+        // in it is no space that anybody asked for.
+        let told = own.hint.padding;
+        let is_at_top = (around[0] - told[0]).abs() <= NEAR;
+        let is_left = own.hint.h != Side::Hug && is_at_top && around[2] > told[2] + NEAR;
         for (side, room) in around.into_iter().enumerate() {
+            let room = if side == 2 && is_left { told[2] } else { room };
             own.hint.padding[side] = (room + kid.hint.padding[side]).max(0.0);
         }
         own.hint.flow = kid.hint.flow;

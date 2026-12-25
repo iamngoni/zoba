@@ -12,10 +12,12 @@
 //! This is only the first guess, and the one that is best to work with. What
 //! doesn't come out as on the page is put right later.
 
+use std::ops::RangeInclusive;
+
 use zoba_doc::Rect;
 
 use crate::{
-    arrange::{Axis, Layer, Plan, Size, Way},
+    arrange::{self, Axis, Layer, Plan, Size, Way},
     piece::{Align, Justify, Side},
 };
 
@@ -60,14 +62,21 @@ impl Around<'_> {
 /// Decides the sizes of everything in a layer that stands for itself.
 pub(crate) fn size(top: &mut Layer) {
     top.w = Size::Is;
-    let is_full = natural(top, Axis::Down) > top.rect.h - NEAR || top.hint.least.is_some();
-    top.h = if top.hint.h == Side::Hug && is_full && top.plan.is_some() {
-        Size::Hug
-    } else {
-        Size::Is
-    };
-    top.least = top.hint.least.filter(|_| top.h == Size::Hug);
-    inside(top, (true, top.h == Size::Is));
+    // Some things in it only turn out to be as high as they are when the space
+    // below them is theirs.
+    for _ in 0..2 {
+        let is_full = natural(top, Axis::Down) > top.rect.h - NEAR || top.hint.least.is_some();
+        top.h = if top.hint.h == Side::Hug && is_full && top.plan.is_some() {
+            Size::Hug
+        } else {
+            Size::Is
+        };
+        top.least = top.hint.least.filter(|_| top.h == Size::Hug);
+        inside(top, (true, top.h == Size::Is));
+        if top.h == Size::Hug {
+            break;
+        }
+    }
 }
 
 /// Decides the sizes of what is in a layer, and in that.
@@ -98,6 +107,9 @@ pub(crate) fn inside(own: &mut Layer, is_given: (bool, bool)) {
             };
             axis.give(kid, size);
         }
+        if around.plan.align != Align::Stretch || around.line() == Some(Axis::Down) {
+            spaced(kid);
+        }
         kid.most = kid.hint.most.filter(|_| kid.w == Size::Fill);
         kid.least = kid.hint.least.filter(|_| kid.h == Size::Hug);
         let given = |axis: Axis| match axis.given(kid) {
@@ -109,6 +121,33 @@ pub(crate) fn inside(own: &mut Layer, is_given: (bool, bool)) {
         inside(kid, is_given);
     }
     own.plan = Some(plan);
+}
+
+/// How much of what is left below something can be space that belongs to it.
+/// Less than that is because of how letters stand in their lines, and more
+/// because of what is around it.
+const SPARE: RangeInclusive<f64> = 2.0..=64.0;
+
+/// Something that is as high as what is in it has the space below that inside.
+fn spaced(own: &mut Layer) {
+    if own.h != Size::Hug || own.hint.least.is_some() {
+        return;
+    }
+    let flow = own.kids.iter().filter(|kid| !kid.is_free);
+    let end = flow.map(|kid| kid.rect.bottom()).reduce(f64::max);
+    if let (Some(end), Some(plan)) = (end, &mut own.plan) {
+        let is_at_top = match plan.way {
+            Way::Column => plan.justify == Justify::Start,
+            Way::Row => plan.align == Align::Start,
+            Way::Grid(_) => true,
+            Way::Free => false,
+        };
+        let space = own.rect.bottom() - end;
+        let left = space - plan.padding[2];
+        if is_at_top && !plan.wraps && SPARE.contains(&left) {
+            plan.padding[2] = arrange::nice(space, 1, arrange::SLIGHT);
+        }
+    }
 }
 
 /// Whether things beside each other are made as high as the highest of them,
@@ -151,8 +190,10 @@ fn flowing(kid: &Layer, axis: Axis, around: &Around<'_>) -> Size {
         };
     }
     if around.line() == Some(axis) {
-        // Where the others leave no room, it has what was left.
-        let is_squeezed = !can_hug && kid.words.is_some() | kid.plan.is_some();
+        // Where the others leave no room, it has what was left. But nothing is
+        // only as high as that when it says how high it is.
+        let is_held = axis == Axis::Down && told == Side::Is;
+        let is_squeezed = !can_hug && !is_held && kid.words.is_some() | kid.plan.is_some();
         let takes_rest = kid.hint.grows > 0.0 || told == Side::Fill || is_squeezed;
         let is_tight =
             !around.plan.wraps && matches!(around.plan.justify, Justify::Start | Justify::Between);

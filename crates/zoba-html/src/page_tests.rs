@@ -8,7 +8,7 @@
 
 //! Tests for turning whole pages, and parts of them, into layers.
 
-use serde_json::json;
+use serde_json::{Value as Json, json};
 use zoba_web::Site;
 
 use crate::testing::{Opened, SMALL, gallery, kids, open, opened, turned_of, words};
@@ -80,6 +80,21 @@ gallery! {
     turned: 0.012;
     words: 0.034;
     wrap: 0.012;
+}
+
+#[test]
+fn an_article_is_read_from_its_top() {
+    gallery("article", |own| {
+        assert!(own.layers.is_same);
+        // Its lines are a little higher than on the page, all in all by some
+        // units. Nothing beside it, and nothing above it, moves because of that.
+        let hangs = own.all(&|own| own["align"] == "end" || own["justify"] == "end");
+        assert_eq!(hangs, Vec::<&Json>::new());
+        let is_high = |own: &Json| own["h"].as_f64().is_some_and(|own| own > 40.0);
+        assert_eq!(own.all(&is_high), Vec::<&Json>::new());
+        let above = |name: &str| own.at(name)["padding"][0].as_f64();
+        assert_eq!((above("Contents"), above("Look")), (Some(46.0), Some(10.0)));
+    });
 }
 
 /// A page with a card in the middle of something dark.

@@ -79,6 +79,22 @@ fn a_box_in_a_box_gives_its_room_to_the_other() {
 }
 
 #[test]
+fn what_is_left_in_a_box_of_a_given_height_is_no_space_of_its_own() {
+    let leaf = |x: f64| painted([x, 10.0, 20.0, 20.0], vec![]);
+    let own = |h: Side| {
+        let inner = piece([10.0, 10.0, 80.0, 20.0], vec![leaf(10.0), leaf(40.0)]);
+        let mut card = painted([0.0, 0.0, 100.0, 300.0], vec![inner]);
+        card.hint.h = h;
+        card.hint.padding = [10.0; 4];
+        tidy(card, &Flow::Block).unwrap().hint.padding
+    };
+    for h in [Side::Is, Side::Fill] {
+        assert_eq!(own(h), [10.0; 4]);
+    }
+    assert_eq!(own(Side::Hug), [10.0, 10.0, 270.0, 10.0]);
+}
+
+#[test]
 fn a_box_that_hides_nothing_hides_nothing() {
     let clips = |rect: [f64; 4], radius: Json| {
         let mut own = painted(

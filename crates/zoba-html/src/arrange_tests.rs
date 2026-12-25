@@ -263,6 +263,152 @@ fn what_fills_its_room_further_inside_gets_the_space_beside_it() {
     assert_eq!(said(&own), "column 10 [a column [0,16,0,16] [b]]");
 }
 
+/// So many lines of text, all of them as high as this.
+fn text(name: &str, [x, y, w, h]: [f64; 4], count: usize, size: f64) -> Piece {
+    #[expect(clippy::cast_precision_loss, reason = "a few lines")]
+    let high = h / count as f64 / size;
+    let run = serde_json::json!({
+        "text": vec!["Word"; count].join("\n"), "size": size, "lineHeight": high,
+    });
+    Piece {
+        rect: Rect::new(x, y, w, h),
+        what: What::Text(Words {
+            runs: run.as_object().cloned().into_iter().collect(),
+            width: w,
+            ..Words::default()
+        }),
+        about: name.to_owned(),
+        ..Piece::default()
+    }
+}
+
+#[test]
+fn what_is_long_goes_on_from_its_top() {
+    let beside = |hint: Hint, low: Piece| {
+        let kids = vec![own("a", [0.0, 0.0, 40.0, 320.0]), low];
+        said(&arrange(frame([0.0, 0.0, 200.0, 320.0], hint, kids)))
+    };
+    let flex = || given(row(Justify::Start));
+    let long = || text("b", [60.0, 20.0, 140.0, 300.0], 15, 16.0);
+    let is = "row 20 [a column [20,0,0,0] [b]]";
+    assert_eq!(beside(flex(), long()), is);
+    // What nobody sees of it has that space inside.
+    let two = |hint: Hint| {
+        let kids = vec![
+            text("b", [60.0, 20.0, 140.0, 20.0], 1, 16.0),
+            text("c", [60.0, 40.0, 140.0, 280.0], 14, 16.0),
+        ];
+        frame([60.0, 20.0, 140.0, 300.0], hint, kids)
+    };
+    let is = "row 20 [a column [20,0,0,0] [b c]]";
+    assert_eq!(beside(flex(), two(Hint::default())), is);
+    // The browser was told that it stands at the end, and so does this.
+    let told = Hint {
+        align: Some(Align::End),
+        ..flex()
+    };
+    assert_eq!(beside(told, long()), "row 20 +end [a b]");
+    // One line isn't long, and stands at the end when that is where it is.
+    let line = || text("b", [60.0, 300.0, 140.0, 20.0], 1, 16.0);
+    assert_eq!(beside(flex(), line()), "row 20 +end [a b]");
+    // What isn't as high as it is because of its lines goes by its top too,
+    // when it was made as high as the rest.
+    let mut card = own("b", [60.0, 20.0, 140.0, 300.0]);
+    card.hint.h = Side::Fill;
+    let is = "row 20 +center [a column [20,0,0,0] [b]]";
+    assert_eq!(beside(flex(), card), is);
+}
+
+#[test]
+fn a_long_text_at_the_end_of_something_has_space_above_it() {
+    let hint = given(Flow::Block);
+    let one = |own: Piece| {
+        said(&arrange(frame(
+            [0.0, 0.0, 200.0, 400.0],
+            hint.clone(),
+            vec![own],
+        )))
+    };
+    let long = text("a", [0.0, 100.0, 200.0, 300.0], 15, 16.0);
+    assert_eq!(one(long), "column [100,0,0,0] [a]");
+    let line = text("a", [0.0, 380.0, 200.0, 20.0], 1, 16.0);
+    assert_eq!(one(line), "column end [a]");
+}
+
+#[test]
+fn words_are_on_one_line_when_their_letters_are() {
+    let price = |y: f64| {
+        let kids = vec![
+            text("a", [0.0, 0.0, 60.0, 48.0], 1, 40.0),
+            text("b", [68.0, y, 60.0, 18.0], 1, 15.0),
+        ];
+        said(&arrange(frame(
+            [0.0, 0.0, 128.0, 48.0],
+            given(Flow::Block),
+            kids,
+        )))
+    };
+    // Letters of 40 stand 14 below the middle of their line, and those of 15
+    // about 5.
+    assert_eq!(price(23.75), "row 8 +baseline [a b]");
+    assert_eq!(price(6.0), "row 8 [a column [6,0,0,0] [b]]");
+}
+
+#[test]
+fn one_line_of_a_grid_is_a_row() {
+    let grid = |all: Vec<(Track, f64)>| {
+        given(Flow::Grid {
+            columns: all,
+            gap: 20.0,
+        })
+    };
+    let kids = [
+        ("a", [0.0, 0.0, 40.0, 100.0]),
+        ("b", [60.0, 0.0, 140.0, 100.0]),
+    ];
+    let rect = [0.0, 0.0, 200.0, 100.0];
+    let bar = grid(vec![(Track::Is(40.0), 40.0), (Track::Share(1.0), 140.0)]);
+    assert_eq!(plan_of(rect, bar, &kids), "row 20 +center [a b]");
+    // Two that share the room do that in any width.
+    let shared = grid(vec![(Track::Share(1.0), 40.0), (Track::Share(3.5), 140.0)]);
+    assert_eq!(plan_of(rect, shared, &kids), "grid 2 20 [a b]");
+}
+
+#[test]
+fn what_is_told_about_a_line_counts_for_no_other() {
+    // They were put below each other at the end, and are beside each other.
+    let hint = Hint {
+        align: Some(Align::End),
+        ..given(Flow::Column {
+            justify: Justify::Start,
+        })
+    };
+    let kids = [
+        ("a", [0.0, 0.0, 40.0, 40.0]),
+        ("b", [60.0, 0.0, 40.0, 40.0]),
+    ];
+    let all = plan_of([0.0, 0.0, 100.0, 40.0], hint, &kids);
+    assert_eq!(all, "row 20 +center [a b]");
+}
+
+#[test]
+fn what_lies_beside_something_does_not_follow_it() {
+    let kids = [
+        ("a", [0.0, 0.0, 40.0, 100.0]),
+        ("b", [60.0, 50.0, 40.0, 100.0]),
+    ];
+    let all = plan_of([0.0, 0.0, 100.0, 150.0], given(Flow::Block), &kids);
+    assert!(all.starts_with("row 20 "), "{all}");
+    // Faces lie over each other, and go on as they do.
+    let kids = [
+        ("a", [0.0, 0.0, 40.0, 40.0]),
+        ("b", [30.0, 0.0, 40.0, 40.0]),
+        ("c", [60.0, 0.0, 40.0, 40.0]),
+    ];
+    let all = plan_of([0.0, 0.0, 100.0, 40.0], given(row(Justify::Start)), &kids);
+    assert_eq!(all, "row -10 +center [a b c]");
+}
+
 #[test]
 fn turned_things_keep_the_room_they_had() {
     let mut turned = own("b", [48.0, 0.0, 40.0, 20.0]);

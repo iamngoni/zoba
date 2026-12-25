@@ -9,7 +9,7 @@
 //! Tests for the pictures of a page.
 
 use super::*;
-use crate::testing::{gallery, kids};
+use crate::testing::{gallery, kids, turned};
 
 #[test]
 fn a_picture_is_called_what_its_file_is() {
@@ -116,4 +116,24 @@ fn what_only_a_browser_draws_is_a_picture_of_it() {
         let row = own.at("Row");
         assert_eq!(kids(row)[1]["fill"]["paint"], "image");
     });
+}
+
+#[test]
+fn a_picture_with_space_around_it_is_as_large_as_it_was() {
+    let own = turned(
+        "<style>img{display:block;width:40px;height:40px;margin:10px}</style>
+         <img src=/photo.png style='padding:0 6px 0 0'>
+         <img src=/photo.png style='padding:8px;background:#C8562F;border-radius:14px'>
+         <img src=/photo.png style='border:10px solid #2D6BFF'>
+         <img src=/photo.png style='border:1px solid #2D6BFF'>",
+    );
+    let all = own.all(&|own| own["fill"]["paint"] == "image");
+    assert_eq!(all.len(), 4, "{:?}", own.names());
+    // Those in a box fill what its padding or its border leaves. The last one
+    // is under its border, which is so slim that nobody sees it.
+    let sizes: Vec<_> = all.iter().map(|own| json!([own["w"], own["h"]])).collect();
+    let is = json!([[40, 40], ["fill", 40], ["fill", 40], [42, 42]]);
+    assert_eq!(json!(sizes), is);
+    assert_eq!(all[1]["radius"], 6, "{:?}", all[1]);
+    own.is_like("padded", 0.004);
 }

@@ -108,7 +108,7 @@ impl Corners {
     }
 
     /// Those of the room inside of a border, whose sides are as wide as this.
-    fn inside(&self, sides: [f64; 4]) -> Self {
+    pub fn inside(&self, sides: [f64; 4]) -> Self {
         let mut at = 0;
         Self(self.0.map(|own| {
             let across = if matches!(at, 0 | 3) {

@@ -8,6 +8,8 @@
 
 //! Tests for getting layers to come out as they are on the page.
 
+use std::sync::LazyLock;
+
 use proptest::prelude::*;
 use serde_json::json;
 use zoba_doc::Rect;
@@ -16,8 +18,8 @@ use zoba_file::testing::config;
 use super::*;
 use crate::{
     arrange::arrange,
-    piece::{Flow, Hint, Name, Piece, Side, What, tidy},
-    testing::studio,
+    piece::{Flow, Hint, Name, Piece, Side, Track, What, tidy},
+    testing::{near, studio},
 };
 
 /// How far from its place anything ends up. Lines may take a unit away at
@@ -29,6 +31,9 @@ const FARTHEST: f64 = 2.5;
 #[derive(Clone, Debug)]
 enum Own {
     Box(f64, f64),
+    /// So many lines of text, and whether they are higher here than on the
+    /// page, or not as high.
+    Text(usize, bool),
     /// Others one after another.
     Line {
         is_row: bool,
@@ -38,6 +43,15 @@ enum Own {
         is_seen: bool,
         kids: Vec<Own>,
     },
+    /// Others in rows of so many columns, each with the space that it has at
+    /// its left and above it.
+    Grid {
+        count: usize,
+        gap: (f64, f64),
+        padding: [f64; 4],
+        is_seen: bool,
+        kids: Vec<((f64, f64), Own)>,
+    },
     /// Others wherever they are.
     Loose {
         size: (f64, f64),
@@ -46,19 +60,105 @@ enum Own {
     },
 }
 
+/// How much higher or lower a line can come out than it is on the page: lines
+/// are as many whole units high as those of the page almost are.
+const DRIFT: f64 = 0.4;
+
+/// The word that is on each line, as large as in some page.
+fn text(count: usize, is_more: bool) -> Words {
+    let (size, high) = if is_more { (14, 1.625) } else { (16, 1.4) };
+    let text = vec!["Word"; count].join("\n");
+    let mut own = words(&[&text], &[]);
+    own.runs[0].insert("size".to_owned(), json!(size));
+    own.runs[0].insert("lineHeight".to_owned(), json!(high));
+    own
+}
+
+/// How wide such a text comes out.
+fn wide(is_more: bool) -> f64 {
+    static WIDE: LazyLock<[f64; 2]> = LazyLock::new(|| {
+        [false, true].map(|is_more| {
+            let mut own = alone("", None);
+            own.words = Some(text(1, is_more));
+            lines(&own).1
+        })
+    });
+    WIDE[usize::from(is_more)]
+}
+
+/// How wide the columns of a grid are, and how high its rows.
+fn cells(count: usize, kids: &[((f64, f64), Own)]) -> (Vec<f64>, Vec<f64>) {
+    let mut columns = vec![0.0_f64; count];
+    let mut rows = vec![0.0_f64; kids.len().div_ceil(count)];
+    for (nth, ((left, top), own)) in kids.iter().enumerate() {
+        let (w, h) = own.size();
+        let (column, row) = (nth % count, nth / count);
+        columns[column] = columns[column].max(left + w);
+        rows[row] = rows[row].max(top + h);
+    }
+    (columns, rows)
+}
+
+/// Where each of several starts, one after another, and where the last ends.
+fn starts(sizes: &[f64], gap: f64) -> (Vec<f64>, f64) {
+    let mut at = -gap;
+    let all = sizes.iter().map(|own| {
+        let start = at + gap;
+        at = start + own;
+        start
+    });
+    (all.collect(), at)
+}
+
 /// Puts things on a page, and remembers where each is that can be seen.
 struct Pen {
     /// Whether the page tells how it was laid out.
     is_told: bool,
     seen: Vec<Rect>,
+    /// How many lines each text has, and where it is.
+    lines: Vec<(usize, Rect)>,
     paint: i64,
 }
 
 impl Own {
+    /// What is in it.
+    fn kids(&self) -> Vec<&Self> {
+        match self {
+            Self::Box(..) | Self::Text(..) => Vec::new(),
+            Self::Line { kids, .. } => kids.iter().collect(),
+            Self::Grid { kids, .. } | Self::Loose { kids, .. } => {
+                kids.iter().map(|(_, own)| own).collect()
+            }
+        }
+    }
+
+    /// Whether all of it goes on from the top.
+    fn is_from_top(&self) -> bool {
+        let is_other =
+            matches!(self, Self::Line { is_row: true, align, .. } if *align != Align::Start);
+        !is_other && self.kids().into_iter().all(Self::is_from_top)
+    }
+
     fn size(&self) -> (f64, f64) {
         match self {
             Self::Box(w, h) => (*w, *h),
+            Self::Text(count, is_more) => {
+                #[expect(clippy::cast_precision_loss, reason = "a few lines")]
+                let count = *count as f64;
+                (wide(*is_more), count * if *is_more { 22.75 } else { 22.4 })
+            }
             Self::Loose { size, .. } => *size,
+            Self::Grid {
+                count,
+                gap,
+                padding: [top, right, bottom, left],
+                kids,
+                ..
+            } => {
+                let (columns, rows) = cells(*count, kids);
+                let (w, h) = (starts(&columns, gap.1).1, starts(&rows, gap.0).1);
+                (w + left + right, h + top + bottom)
+            }
             Self::Line {
                 is_row,
                 gap,
@@ -95,15 +195,28 @@ impl Pen {
             ..Piece::default()
         };
         let is_seen = match own {
-            Own::Box(..) => true,
-            Own::Line { is_seen, .. } | Own::Loose { is_seen, .. } => *is_seen,
+            Own::Box(..) | Own::Text(..) => true,
+            Own::Line { is_seen, .. } | Own::Grid { is_seen, .. } | Own::Loose { is_seen, .. } => {
+                *is_seen
+            }
         };
         if is_seen {
             piece.name = Name::new(self.seen.len().to_string(), u8::MAX);
-            piece.set("fill", "#2D6BFF");
             self.seen.push(rect);
         }
+        if let Own::Text(count, is_more) = own {
+            piece.what = What::Text(Words {
+                width: rect.w,
+                ..text(*count, *is_more)
+            });
+            self.lines.push((*count, rect));
+            return piece;
+        }
+        if is_seen {
+            piece.set("fill", "#2D6BFF");
+        }
         match own {
+            Own::Text(..) => {}
             Own::Box(..) => {
                 piece.set("type", "rect");
                 piece.what = What::Layer;
@@ -116,6 +229,42 @@ impl Pen {
                 piece.what = What::Holds(kids.collect());
                 piece.hint.w = Side::Is;
                 piece.hint.h = Side::Is;
+            }
+            Own::Grid {
+                count,
+                gap,
+                padding,
+                kids,
+                ..
+            } => {
+                let (columns, rows) = cells(*count, kids);
+                let (across, _) = starts(&columns, gap.1);
+                let (down, _) = starts(&rows, gap.0);
+                let (left, top) = (x + padding[3], y + padding[0]);
+                let kids = kids.iter().enumerate().map(|(nth, (at, own))| {
+                    let place = (across[nth % count] + at.0, down[nth / count] + at.1);
+                    self.put(own, (left + place.0, top + place.1))
+                });
+                piece.what = What::Holds(kids.collect());
+                if self.is_told {
+                    let is_even = columns.iter().all(|own| near(*own, columns[0]));
+                    let track = |own: &f64| {
+                        let track = if is_even {
+                            Track::Share(1.0)
+                        } else {
+                            Track::Is(*own)
+                        };
+                        (track, *own)
+                    };
+                    piece.hint = Hint {
+                        flow: Flow::Grid {
+                            columns: columns.iter().map(track).collect(),
+                            gap: gap.1,
+                        },
+                        padding: *padding,
+                        ..Hint::default()
+                    };
+                }
             }
             Own::Line {
                 is_row,
@@ -173,13 +322,14 @@ impl Pen {
     }
 }
 
-/// Things on a page as layers, and where each of them was. The page itself is
-/// the first of them.
-fn settled(own: &Own, is_told: bool) -> (Layer, Vec<Rect>) {
+/// Things on a page as layers, and what was where. The page itself is the first
+/// of them.
+fn settled(own: &Own, is_told: bool) -> (Layer, Pen) {
     let rect = Rect::new(0.0, 0.0, 1_000.0, 800.0);
     let mut pen = Pen {
         is_told,
         seen: vec![rect],
+        lines: Vec::new(),
         paint: 0,
     };
     let kid = pen.put(own, (20.0, 10.0));
@@ -193,7 +343,7 @@ fn settled(own: &Own, is_told: bool) -> (Layer, Vec<Rect>) {
     let mut layer = arrange(page);
     size::size(&mut layer);
     assert!(settle(&mut layer, studio()), "{layer:#?}");
-    (layer, pen.seen)
+    (layer, pen)
 }
 
 /// Everything that has a name, from the bottom up, where Zoba puts it.
@@ -245,7 +395,10 @@ fn padding() -> impl Strategy<Value = [f64; 4]> {
 
 /// Things on a page. Without `loose` all of them are in rows and columns.
 fn things(is_loose: bool) -> impl Strategy<Value = Own> {
-    let leaf = (length(120), length(60)).prop_map(|(w, h)| Own::Box(w + 3.0, h + 3.0));
+    let leaf = prop_oneof![
+        3 => (length(120), length(60)).prop_map(|(w, h)| Own::Box(w + 3.0, h + 3.0)),
+        1 => (1..40_usize, any::<bool>()).prop_map(|(count, is_more)| Own::Text(count, is_more)),
+    ];
     leaf.prop_recursive(4, 24, 5, move |kid| {
         let align = prop_oneof![Just(Align::Start), Just(Align::Center), Just(Align::End)];
         let kids = proptest::collection::vec(kid.clone(), 1..6);
@@ -265,6 +418,18 @@ fn things(is_loose: bool) -> impl Strategy<Value = Own> {
             is_seen,
             kids,
         });
+        // Most start where their column and their row do.
+        let space = || prop_oneof![4 => Just(0.0), 1 => length(50)];
+        let kids = proptest::collection::vec(((space(), space()), kid.clone()), 2..9);
+        let gap = (length(40), length(40));
+        let grid = (2..5_usize, gap, padding(), any::<bool>(), kids);
+        let grid = grid.prop_map(|(count, gap, padding, is_seen, kids)| Own::Grid {
+            count: count.min(kids.len()),
+            gap,
+            padding,
+            is_seen,
+            kids,
+        });
         let at = (length(200), length(120));
         let kids = proptest::collection::vec((at, kid), 1..6);
         let loose = ((length(300), length(200)), any::<bool>(), kids);
@@ -274,7 +439,7 @@ fn things(is_loose: bool) -> impl Strategy<Value = Own> {
             kids,
         });
         if is_loose {
-            prop_oneof![line, loose].boxed()
+            prop_oneof![line, grid, loose].boxed()
         } else {
             line.boxed()
         }
@@ -288,16 +453,15 @@ fn is_free(own: &Layer) -> bool {
 }
 
 proptest! {
-    #![proptest_config(config(300))]
+    #![proptest_config(config(1_000))]
 
     #[test]
     fn everything_is_where_it_was(own in things(true), is_told in any::<bool>()) {
-        let (layer, seen) = settled(&own, is_told);
+        let (layer, pen) = settled(&own, is_told);
         let placed = placed(&layer);
-        prop_assert_eq!(placed.len(), seen.len(), "all of it is there once");
+        prop_assert_eq!(placed.len(), pen.seen.len(), "all of it is there once");
         for (nth, rect) in &placed {
-            let off = away(rect, &seen[*nth]);
-            prop_assert!(off <= FARTHEST, "{nth} is {off} away: {rect:?}, not {:?}", seen[*nth]);
+            is_near(&own, &pen, *nth, rect).map_err(|why| with(why, &layer))?;
         }
         // What was painted later still lies on top.
         for (at, (above, over)) in placed.iter().enumerate() {
@@ -313,12 +477,47 @@ proptest! {
 
     #[test]
     fn rows_and_columns_stay_what_they_are(own in things(false)) {
-        let (layer, seen) = settled(&own, true);
+        let (layer, pen) = settled(&own, true);
         prop_assert!(!is_free(&layer), "{}", write::json(&layer, None, false));
         for (nth, rect) in &placed(&layer) {
-            prop_assert!(away(rect, &seen[*nth]) <= FARTHEST);
+            is_near(&own, &pen, *nth, rect).map_err(|why| with(why, &layer))?;
         }
     }
+}
+
+/// Why something is wrong, with all the layers that it is about.
+#[expect(clippy::needless_pass_by_value, reason = "it is what `map_err` gives")]
+fn with(why: TestCaseError, layer: &Layer) -> TestCaseError {
+    TestCaseError::fail(format!("{why}\n{}", write::json(layer, None, false)))
+}
+
+/// Whether something is where it was, but for what the lines of text above it
+/// add or take away.
+fn is_near(own: &Own, pen: &Pen, nth: usize, is: &Rect) -> Result<(), TestCaseError> {
+    let was = pen.seen[nth];
+    let lines = |is_it: &dyn Fn(&Rect) -> bool| {
+        let lines = pen.lines.iter().filter(|(_, own)| is_it(own));
+        #[expect(clippy::cast_precision_loss, reason = "a few lines")]
+        let count = lines.map(|(count, _)| *count).sum::<usize>() as f64;
+        count * DRIFT
+    };
+    let above = lines(&|own| own.bottom() <= was.y + 0.01);
+    let beside = lines(&|own| own.bottom() > was.y + 0.01 && own.y < was.bottom());
+    // What stands in the middle beside something goes by that. What goes by
+    // its end moves with everything there is.
+    let (top, bottom) = if own.is_from_top() {
+        (above + beside / 2.0, above + beside)
+    } else {
+        (lines(&|_| true), lines(&|_| true))
+    };
+    let is_text = pen.lines.iter().any(|(_, own)| *own == was);
+    let is_wide = (is.right() - was.right()).abs() <= FARTHEST;
+    let is_there = (is.x - was.x).abs() <= FARTHEST
+        && (is.y - was.y).abs() <= FARTHEST + top
+        && (is.bottom() - was.bottom()).abs() <= FARTHEST + bottom
+        && (is_text || is_wide);
+    prop_assert!(is_there, "{nth} is at {is:?}, not {was:?}");
+    Ok(())
 }
 
 /// Some words that a page has on lines, in a box this wide.
