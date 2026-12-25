@@ -8,7 +8,7 @@
 
 // The 30 looks. Whoever picks one sees the bird book in it, and this whole
 // part of the page as well, with the code Zoba writes for it underneath.
-import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { LANGUAGES, LOOKS, type Language, type Look, loadLook, rulesOf } from "../lib/looks";
 import { LAST, type Piece, shown } from "../lib/replay";
 import { Code, CopyButton } from "./Code";
@@ -57,7 +57,7 @@ export function Looks({ look, wanted, hasFailed, onPick }: LooksProps) {
               {isDark ? "Show it in the light" : "Show it in the dark"}
             </button>
           </About>
-          <Exported look={look} />
+          <Exported look={look} isDark={isDark} />
         </div>
       </div>
     </section>
@@ -79,10 +79,16 @@ interface AboutProps {
 
 function About({ look, missing, children }: AboutProps) {
   return (
-    <div className="looks-about" aria-live="polite">
-      <h3>{look.title}</h3>
+    <div className="looks-about">
+      <div>
+        <h3>{look.title}</h3>
+        {/* It may take a moment until a look is there. */}
+        <p role="status" className="sr-only">
+          The look {look.title} is on.
+        </p>
+      </div>
       {missing ? (
-        <p className="font-bold">
+        <p role="alert" className="font-bold">
           {LOOKS.find((own) => own.name === missing)?.title} didn’t load. When you are online again,{" "}
           <a href={`/?look=${missing}#looks`} className="underline underline-offset-[0.18em]">
             open the page with it
@@ -102,20 +108,28 @@ function About({ look, missing, children }: AboutProps) {
   );
 }
 
-/** Where the values begin in a language's file, which is what people want to see first. */
-const VALUES: Readonly<Record<Language, string>> = {
-  css: "",
-  tailwind: "",
-  swift: "    static let light",
-  dart: "  static const light",
-  rust: "    pub const LIGHT",
+/** Where the values for the light and for the dark begin in a language's file, which is what people want to see first. */
+const VALUES: Readonly<Record<Language, readonly [light: string, dark: string]>> = {
+  css: ["", '[data-mode="dark"]'],
+  tailwind: ["", '[data-mode="dark"]'],
+  swift: ["    static let light", "    static let dark"],
+  dart: ["  static const light", "  static const dark"],
+  rust: ["    pub const LIGHT", "    pub const DARK"],
 };
 
-function Exported({ look }: { readonly look: Look }) {
+function Exported({ look, isDark }: { readonly look: Look; readonly isDark: boolean }) {
   const [language, setLanguage] = useState<Language>("css");
   const tabs = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLPreElement>(null);
   const code = look.code[language];
-  const from = VALUES[language] ? Math.max(0, code.indexOf(VALUES[language])) : 0;
+  const from = Math.max(0, code.indexOf(VALUES[language][isDark ? 1 : 0]));
+
+  // The values that are shown above are the ones to see here.
+  useEffect(() => {
+    const own = page.current;
+    const start = own?.querySelector<HTMLElement>("[data-from]");
+    if (own && start) own.scrollTop = from > 0 ? start.offsetTop - own.offsetTop - 8 : 0;
+  }, [look, language, from]);
 
   const move = (event: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
@@ -149,17 +163,7 @@ function Exported({ look }: { readonly look: Look }) {
         </div>
         <CopyButton text={code} what={`the variables as ${LANGUAGES.find((own) => own.id === language)?.title}`} />
       </div>
-      <pre
-        key={language}
-        ref={(own) => {
-          const start = own?.querySelector<HTMLElement>("[data-from]");
-          if (own && start) own.scrollTop = start.offsetTop - own.offsetTop - 8;
-        }}
-        id="code-of-look"
-        role="tabpanel"
-        aria-labelledby={`code-${language}`}
-        tabIndex={0}
-      >
+      <pre ref={page} id="code-of-look" role="tabpanel" aria-labelledby={`code-${language}`} tabIndex={0}>
         {from > 0 ? <Code code={code.slice(0, from)} /> : null}
         <i data-from="" />
         <Code code={code.slice(from)} />

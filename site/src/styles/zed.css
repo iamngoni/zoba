@@ -162,7 +162,7 @@
     animation-delay: calc(var(--at) * 300ms + 60ms);
   }
   .zed[data-new="true"] .pointer {
-    animation: arrive 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: come 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     animation-delay: calc(1250ms + var(--at) * 180ms);
   }
 }
@@ -185,7 +185,7 @@
     scale: 0;
   }
 }
-@keyframes arrive {
+@keyframes come {
   from {
     opacity: 0;
     translate: var(--from, 60px 90px);

@@ -8,7 +8,7 @@
 
 // Where the newest build is, how to install it, and what there is to know
 // about the file.
-import { Lines } from "../Article";
+import { Terminal } from "../Article";
 import { DownloadButton, DownloadFacts } from "../DownloadButton";
 import { SiteFooter, SiteHeader } from "../SiteChrome";
 import { type Newest, type Release, SOURCE, dayInWords, sizeInWords } from "../../lib/release";
@@ -50,18 +50,16 @@ export function Download() {
           </section>
         </div>
         {newest.is === "out" ? <AboutFile release={newest.release} /> : null}
-        <section aria-labelledby="build-title" className="mt-20 max-w-[46rem]">
-          <h2 id="build-title" className="title-3 text-[1.5rem]">
-            Build it yourself
-          </h2>
-          <p className="mt-2 text-soft">
+        <section aria-labelledby="build-title" className="reading mt-20 max-w-[46rem]">
+          <h2 id="build-title">Build it yourself</h2>
+          <p>
             You need{" "}
             <a href="https://rustup.rs" className="link">
               Rust
             </a>{" "}
             and Xcode’s command line tools. These lines put Zoba into Applications:
           </p>
-          <Lines code={BUILD} what="the lines that build Zoba" />
+          <Terminal code={BUILD} what="the lines that build Zoba" />
         </section>
       </main>
       <SiteFooter />
@@ -99,11 +97,9 @@ function Way({ newest }: { readonly newest: Newest }) {
 function AboutFile({ release }: { readonly release: Release }) {
   const { version, file, page, sha256, size, published } = release;
   return (
-    <section aria-labelledby="file-title" className="mt-20 max-w-[46rem]">
-      <h2 id="file-title" className="title-3 text-[1.5rem]">
-        Version {version}
-      </h2>
-      <p className="mt-2 text-soft">
+    <section aria-labelledby="file-title" className="reading mt-20 max-w-[46rem]">
+      <h2 id="file-title">Version {version}</h2>
+      <p>
         {published ? `It came out on ${dayInWords(published)}. ` : ""}
         <a href={page} className="link">
           What is new in it
@@ -114,11 +110,11 @@ function AboutFile({ release }: { readonly release: Release }) {
         </a>
         , are on GitHub.
       </p>
-      <p className="mt-4 text-soft">
+      <p>
         The file is {file}
         {size ? `, ${sizeInWords(size)}` : ""}. To make sure that it arrived as it was sent, compare its SHA-256 checksum with this one:
       </p>
-      <Lines code={sha256} what="the checksum" />
+      <Terminal code={sha256} what="the checksum" />
     </section>
   );
 }

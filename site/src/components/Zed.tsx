@@ -19,6 +19,7 @@ import {
   type Mender,
   type Point,
   type Shape,
+  TUGGING,
   home,
   line,
   mend,
@@ -27,12 +28,15 @@ import {
   pulled,
   restOf,
   tilt,
+  tug,
 } from "../lib/zed";
 import { Pen } from "./Pen";
 import { Pointer } from "./Pointer";
 
 /** How long the drawing takes to draw itself once, in milliseconds. */
 const DRAWING = 2600;
+/** When Claude pulls its corner a little after that began, which shows once that corners can be pulled. */
+const TUGS_AT = 2300;
 /** How long a corner waits for somebody after it was let go. */
 const PATIENCE = 260;
 /** The same after an arrow key, because another one may follow. */
@@ -120,21 +124,38 @@ function useCorners(shape: Shape) {
   const [isNew, setIsNew] = useState(true);
   const hold = useRef<Hold | null>(null);
   const now = useRef(corners);
+  const isUsed = useRef(false);
   const ways = useRef(new Map<Mender, () => void>());
-
-  useEffect(() => {
-    const done = window.setTimeout(() => setIsNew(false), DRAWING);
-    const own = ways.current;
-    return () => {
-      window.clearTimeout(done);
-      for (const stop of own.values()) stop();
-    };
-  }, []);
 
   const put = (corner: Corner, to: Point) => {
     now.current = { ...now.current, [corner]: to };
     setCorners(now.current);
   };
+
+  useEffect(() => {
+    const done = window.setTimeout(() => setIsNew(false), DRAWING);
+    const own = ways.current;
+    let frame = 0;
+    const shows = window.setTimeout(() => {
+      if (isUsed.current || prefersStill()) return;
+      const start = performance.now();
+      const go = (time: number) => {
+        const to = tug(shape, time - start);
+        put(restOf("Claude"), to);
+        setHands((all) => ({ ...all, Claude: to }));
+        if (time - start < TUGGING) frame = requestAnimationFrame(go);
+      };
+      frame = requestAnimationFrame(go);
+      // Whoever takes one of its corners ends it, and then Claude brings both back.
+      own.set("Claude", () => cancelAnimationFrame(frame));
+    }, TUGS_AT);
+    return () => {
+      window.clearTimeout(done);
+      window.clearTimeout(shows);
+      for (const stop of own.values()) stop();
+    };
+  }, [shape]);
+
   const stop = (who: Mender) => {
     ways.current.get(who)?.();
     ways.current.delete(who);
@@ -150,7 +171,7 @@ function useCorners(shape: Shape) {
       const away = CORNERS.filter((own) => menderOf(own) === who && !isSame(now.current[own], target[own]));
       const next = away[0];
       if (!next) return;
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      if (prefersStill()) {
         for (const own of away) put(own, target[own]);
         return;
       }
@@ -177,6 +198,7 @@ function useCorners(shape: Shape) {
     if (event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     stop(menderOf(corner));
+    isUsed.current = true;
     const by = pulled(shape, corner, now.current[corner]);
     hold.current = { corner, from: { x: event.clientX, y: event.clientY }, by };
     setHeld(corner);
@@ -201,6 +223,7 @@ function useCorners(shape: Shape) {
     const way = ARROWS[event.key];
     if (!way) return;
     event.preventDefault();
+    isUsed.current = true;
     setIsNew(false);
     const by = pulled(shape, corner, now.current[corner]);
     const step = shape.w * NUDGE;
@@ -208,6 +231,10 @@ function useCorners(shape: Shape) {
     call(corner, LONGER);
   };
   return { corners, hands, held, isNew, grab, move, release, nudge };
+}
+
+function prefersStill(): boolean {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 }
 
 function resting(shape: Shape): Hands {

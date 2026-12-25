@@ -8,34 +8,45 @@
 
 // Code to read, with a swatch before every colour in it, and a button that
 // copies it.
-import { Fragment, type ReactNode, memo, useEffect, useRef, useState } from "react";
-import { type Part, parts } from "../lib/code";
+import { type CSSProperties, Fragment, memo, useEffect, useRef, useState } from "react";
+import { parts } from "../lib/code";
 import { Icon } from "./icons";
+
+/** What a long line may go on below after: any comma, or the folders of a path. */
+type After = "comma" | "folder";
+const PLACES: Readonly<Record<After, RegExp>> = { comma: /(?<=,)/, folder: /(?<=[\w.-]\/)(?!\/)/ };
 
 interface CodeProps {
   readonly code: string;
-  /** Lets a long line go on below after any comma. */
-  readonly breaks?: boolean;
+  readonly breaks?: After;
 }
 
 /** Code in colours. */
-export const Code = memo(function Code({ code, breaks = false }: CodeProps) {
+export const Code = memo(function Code({ code, breaks }: CodeProps) {
   let at = 0;
   return (
     <code>
       {parts(code).map((part) => {
         const key = at;
         at += part.text.length;
-        if (part.sort !== "plain") return <Coloured key={key} part={part} />;
-        return breaks ? <Breaking key={key} text={part.text} /> : part.text;
+        const isPlain = part.sort === "plain";
+        // A comma in somebody's words is no such place.
+        const text = breaks && (isPlain || breaks === "folder") ? <Breaking text={part.text} after={breaks} /> : part.text;
+        if (isPlain) return <Fragment key={key}>{text}</Fragment>;
+        return (
+          <span key={key} data-sort={part.sort}>
+            {part.color ? <i className="code-swatch" style={{ background: part.color }} /> : null}
+            {text}
+          </span>
+        );
       })}
     </code>
   );
 });
 
-/** Plain code that may go on below after any comma. Nobody copies these places along. */
-export function Breaking({ text }: { readonly text: string }) {
-  const [first, ...rest] = text.split(/(?<=,)/);
+/** Words with the places where they may go on below. Nobody copies these places along. */
+export function Breaking({ text, after = "comma" }: { readonly text: string; readonly after?: After }) {
+  const [first, ...rest] = text.split(PLACES[after]);
   return (
     <>
       {first}
@@ -50,12 +61,23 @@ export function Breaking({ text }: { readonly text: string }) {
   );
 }
 
-function Coloured({ part }: { readonly part: Part }): ReactNode {
+interface LinesProps {
+  readonly code: string;
+  readonly isColoured?: boolean;
+}
+
+/** Lines for a terminal or a file. One without enough room goes on below and further in, so that everybody sees where the next one starts. */
+export function Lines({ code, isColoured = false }: LinesProps) {
+  const lines = code.split("\n");
   return (
-    <span data-sort={part.sort}>
-      {part.color ? <i className="code-swatch" style={{ background: part.color }} /> : null}
-      {part.text}
-    </span>
+    <pre className="wrapped">
+      {lines.map((line, at) => (
+        <span key={`${at} ${line}`} style={{ "--in": line.search(/\S|$/) } as CSSProperties}>
+          {isColoured ? <Code code={line} breaks="folder" /> : <Breaking text={line} after="folder" />}
+          {at < lines.length - 1 ? "\n" : null}
+        </span>
+      ))}
+    </pre>
   );
 }
 

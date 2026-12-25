@@ -61,4 +61,34 @@ describe("picking a look", () => {
     await arrive("poster", "come");
     expect(result.current.hasFailed).toBe(false);
   });
+
+  it("follows the address when that changes by itself, as with a link or the Back button", async () => {
+    const [arrive, show] = [slowly(), vi.fn(async () => {})];
+    const { result, rerender } = renderHook(({ shown }) => usePicked(shown, show), { initialProps: { shown: "velvet" } });
+    act(() => void result.current.pick("chalk"));
+    await arrive("chalk", "fail");
+    expect(result.current).toMatchObject({ wanted: "chalk", hasFailed: true });
+    rerender({ shown: "current" });
+    expect(result.current).toMatchObject({ wanted: "current", hasFailed: false });
+    // One that was on its way before that comes too late.
+    act(() => void result.current.pick("poster"));
+    rerender({ shown: "velvet" });
+    await arrive("poster", "come");
+    expect(show).not.toHaveBeenCalled();
+    expect(result.current.wanted).toBe("velvet");
+  });
+
+  it("isn't misled by the address of the one before, which may arrive late", async () => {
+    const [arrive, show] = [slowly(), vi.fn(async () => {})];
+    const { result, rerender } = renderHook(({ shown }) => usePicked(shown, show), { initialProps: { shown: "current" } });
+    act(() => void result.current.pick("velvet"));
+    await arrive("velvet", "come");
+    act(() => void result.current.pick("poster"));
+    rerender({ shown: "velvet" });
+    expect(result.current.wanted).toBe("poster");
+    await arrive("poster", "come");
+    rerender({ shown: "poster" });
+    expect(show.mock.calls).toEqual([["velvet"], ["poster"]]);
+    expect(result.current.wanted).toBe("poster");
+  });
 });

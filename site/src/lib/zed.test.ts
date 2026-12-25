@@ -16,6 +16,7 @@ import {
   MENDING,
   type Point,
   TALL,
+  TUGGING,
   WIDE,
   type Words,
   ease,
@@ -27,6 +28,7 @@ import {
   pulled,
   restOf,
   tilt,
+  tug,
 } from "./zed";
 
 const shape = fc.constantFrom(WIDE, TALL);
@@ -126,6 +128,40 @@ describe("bringing a corner back", () => {
   it("is done by whoever's corner it is", () => {
     for (const who of MENDERS) expect(menderOf(restOf(who))).toBe(who);
     expect(CORNERS.map(menderOf)).toEqual(["Claude", "Claude", "Codex", "Codex"]);
+  });
+});
+
+describe("showing that a corner can be pulled", () => {
+  const time = fc.double({ min: -100, max: TUGGING + 100, noNaN: true });
+
+  it("begins and ends at home, and goes nowhere before and after", () => {
+    fc.assert(
+      fc.property(shape, fc.double({ min: 0, max: 5_000, noNaN: true }), (shape, more) => {
+        for (const after of [-more, TUGGING + more]) expect(apart(tug(shape, after), home(shape).turn)).toBeLessThan(1e-9);
+      }),
+    );
+  });
+
+  it("moves into the drawing, far enough to be seen and never out of it", () => {
+    fc.assert(
+      fc.property(shape, time, (shape, after) => {
+        const [from, at] = [home(shape).turn, tug(shape, after)];
+        expect(at.x).toBeLessThanOrEqual(from.x);
+        expect(at.y).toBeGreaterThanOrEqual(from.y);
+        expect(apart(at, from)).toBeLessThan(shape.w * 0.09);
+      }),
+    );
+    for (const own of [WIDE, TALL]) expect(apart(tug(own, TUGGING * 0.45), home(own).turn)).toBeGreaterThan(own.w * 0.08);
+  });
+
+  it("never jumps", () => {
+    fc.assert(
+      fc.property(shape, time, (shape, after) => {
+        // Three times as fast in the middle as on average, and there in 0.38 of the time.
+        const most = (3 * shape.w * 0.09) / (TUGGING * 0.38) + 1e-6;
+        expect(apart(tug(shape, after), tug(shape, after + 1))).toBeLessThanOrEqual(most);
+      }),
+    );
   });
 });
 

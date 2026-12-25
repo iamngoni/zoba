@@ -8,7 +8,7 @@
 
 import { render, screen } from "@testing-library/react";
 import fc from "fast-check";
-import { ASKED, LAST, type Layer, REMARK, find, shown } from "../../lib/replay";
+import { ASKED, LAST, type Layer, REMARK, STEPS, find, shown } from "../../lib/replay";
 import { VARIABLES } from "../../lib/variables";
 import { Left, Right, iconOf, rows } from "./Panels";
 import type { History } from "./useHistory";
@@ -18,6 +18,7 @@ const historyAt = (n: number): History => ({
   n,
   picked: n,
   isGrowing: false,
+  listed: STEPS,
   pick: () => {},
   peek: () => {},
   stay: () => {},

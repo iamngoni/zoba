@@ -15,6 +15,9 @@
 
 :root {
   color-scheme: light dark;
+  /* How high the header is, and how much room the footer needs at most: more where its links go over two lines. */
+  --head: 5.75rem;
+  --foot: 10.5rem;
   --c-page: #ffffff;
   --c-chrome: #ebecef;
   --c-panel: #fafafb;
@@ -44,6 +47,12 @@
   --c-cream: #fff7ea;
   --c-rust: #b93a18;
   --c-ember: linear-gradient(150deg, #f0774a, #d6502c 55%, #a93519);
+}
+
+@media (min-width: 640px) {
+  :root {
+    --foot: 6rem;
+  }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -168,11 +177,41 @@
     letter-spacing: -0.006em;
   }
   .ember {
+    /* Pointers come in from beyond the edge. A phone would make the whole page smaller to show them there. */
+    overflow-x: clip;
     background: var(--c-ember);
     color: var(--c-cream);
   }
-  .ember :focus-visible {
+  :is(.ember, .on-ember) :focus-visible {
     outline-color: var(--c-cream);
+  }
+  /*
+   * What stands over and under a page isn't a part of its content. On the
+   * first page both still lie on the orange, which leaves room for them.
+   */
+  .site-header {
+    height: var(--head);
+  }
+  .site-footer {
+    min-height: var(--foot);
+    padding-block: 1.5rem 1.75rem;
+  }
+  .on-ember {
+    position: relative;
+    z-index: 1;
+    color: var(--c-cream);
+  }
+  .site-header.on-ember {
+    margin-bottom: calc(var(--head) * -1);
+  }
+  .site-footer.on-ember {
+    margin-top: calc(var(--foot) * -1);
+  }
+  .under-header {
+    padding-top: var(--head);
+  }
+  .over-footer {
+    padding-bottom: calc(var(--foot) + clamp(1.5rem, 4vw, 3.5rem));
   }
   .link {
     color: var(--c-link);

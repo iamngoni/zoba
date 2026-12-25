@@ -79,7 +79,7 @@ function Said({ poster, stop }: { readonly poster: Piece; readonly stop: Stop })
       <div className="w-pin" data-who="You" style={{ left: x, top: REMARK.y }}>
         Y
       </div>
-      <div className="w-talk" data-is-asked={isAsked} style={isAsked ? undefined : { left: x + 12, top: REMARK.y + 126, width: 302 }}>
+      <div className="w-talk" data-is-asked={isAsked}>
         <b>{isAsked ? "You" : "Claude"}</b> {isAsked ? REMARK.words : REMARK.answer}
       </div>
     </div>
