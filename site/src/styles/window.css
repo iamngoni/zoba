@@ -1,0 +1,587 @@
+/*
+ * Zoba's window, with the sizes and colours of the real one
+ * (crates/zoba-app/src/look.rs): words of 12.5, rows of 27, sides of 14.
+ *
+ * The page on the canvas is laid out in the design's own units and then made
+ * smaller: --s is how large a unit is, worked out from how wide the canvas is,
+ * so it is right before any script runs. Lines and names over the design
+ * divide by it to stay as thin and as large as they are in the app.
+ */
+.window {
+  --shadow: 0 0 0 1px rgb(20 24 32 / 0.12), 0 2px 6px rgb(20 24 32 / 0.08), 0 22px 44px -20px rgb(20 24 32 / 0.3);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--c-panel);
+  color: var(--c-ink);
+  box-shadow: var(--shadow);
+  font: 12.5px/1.4 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+}
+@media (prefers-color-scheme: dark) {
+  .window {
+    --shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 22px 44px -20px rgb(0 0 0 / 0.7);
+  }
+}
+.w-tabs {
+  display: flex;
+  height: 40px;
+  background: var(--c-chrome);
+  border-bottom: 1px solid var(--c-line);
+}
+.w-lights {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 90px;
+  padding-left: 14px;
+}
+.w-lights i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ec6a5e;
+}
+.w-lights i:nth-child(2) {
+  background: #f4be4f;
+}
+.w-lights i:nth-child(3) {
+  background: #61c554;
+}
+.w-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -1px;
+  padding: 0 17px;
+  background: var(--c-panel);
+  border-inline: 1px solid var(--c-line);
+}
+.w-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hue);
+}
+.w-dot[data-busy="false"] {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--hue);
+}
+[data-who="Claude"] {
+  --hue: var(--c-claude);
+  --on-hue: var(--c-on-agent);
+}
+[data-who="Codex"] {
+  --hue: var(--c-codex);
+  --on-hue: var(--c-on-agent);
+}
+[data-who="You"] {
+  --hue: var(--c-you);
+  --on-hue: var(--c-on-you);
+}
+.w-more {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  color: var(--c-faint);
+}
+.w-tools {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--c-line);
+  color: var(--c-soft);
+}
+.w-tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  margin-right: 2px;
+  border-radius: 7px;
+}
+.w-tool[data-on="true"] {
+  background: var(--c-pick);
+  color: var(--c-on-pick);
+}
+.w-tool[data-name="component"] {
+  color: var(--c-reuse);
+}
+.w-join {
+  display: flex;
+  gap: 17px;
+  margin-left: 8px;
+  padding-left: 11px;
+  border-left: 1px solid var(--c-line);
+  color: var(--c-faint);
+  opacity: 0.75;
+}
+.w-mode {
+  margin-left: auto;
+  padding: 5px 9px;
+  border-radius: 7px;
+  color: var(--c-ink);
+  cursor: pointer;
+}
+.w-mode:hover {
+  background: var(--c-raise);
+}
+.w-export {
+  margin-left: 6px;
+  padding: 5px 12px;
+  border-radius: 7px;
+  background: var(--c-raise);
+  color: var(--c-ink);
+}
+.w-body {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr) 244px;
+}
+.w-side {
+  position: relative;
+  min-width: 0;
+}
+/* The canvas says how high the window is. What doesn't fit beside it scrolls. */
+.w-side-in {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.w-side:first-child {
+  border-right: 1px solid var(--c-line);
+}
+.w-side:last-child {
+  border-left: 1px solid var(--c-line);
+}
+.w-part {
+  padding: 12px 0 10px;
+  border-top: 1px solid var(--c-line);
+}
+.w-part:first-child {
+  border-top: 0;
+}
+.w-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-line) transparent;
+}
+.w-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 14px 6px;
+  font-weight: 600;
+}
+.w-title span {
+  font-weight: 400;
+  color: var(--c-faint);
+}
+.w-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 27px;
+  padding: 0 14px 0 calc(14px + var(--depth, 0) * 16px);
+  text-align: left;
+  white-space: nowrap;
+}
+button.w-row {
+  cursor: pointer;
+}
+button.w-row:hover {
+  background: var(--c-raise);
+}
+button.w-row[aria-pressed="true"] {
+  background: var(--c-row);
+}
+button.w-row:focus-visible {
+  outline-offset: -2px;
+}
+.w-row > svg {
+  flex: none;
+  color: var(--c-faint);
+}
+.w-row[data-reuse="true"] > svg {
+  color: var(--c-reuse);
+}
+.w-row > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-row > :last-child:not(:first-child) {
+  margin-left: auto;
+}
+.w-row > span:first-of-type:last-child {
+  margin-left: 0;
+}
+.w-quiet {
+  color: var(--c-faint);
+}
+.w-swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.35);
+}
+.w-agent {
+  display: grid;
+  grid-template-columns: 7px 1fr auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 7px 14px;
+}
+.w-agent p {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  color: var(--c-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 2px 14px 4px;
+}
+.w-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--c-raise);
+}
+.w-cell[data-wide="true"] {
+  grid-column: 1 / -1;
+}
+.w-cell i {
+  flex: none;
+  font-style: normal;
+  color: var(--c-faint);
+}
+.w-cell b {
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-foot {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 30px;
+  padding: 0 14px;
+  border-top: 1px solid var(--c-line);
+  color: var(--c-soft);
+}
+.w-foot > :last-child {
+  margin-left: auto;
+}
+
+/* The canvas. */
+.w-canvas {
+  --vx: -58;
+  --vy: -78;
+  --vw: 1760;
+  --vh: 1336;
+  position: relative;
+  aspect-ratio: var(--vw) / var(--vh);
+  overflow: hidden;
+  background: var(--c-canvas);
+  container-type: inline-size;
+  cursor: default;
+}
+.w-page {
+  --s: tan(atan2(100cqw, calc(var(--vw) * 1px)));
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  transform: scale(var(--s)) translate(calc(var(--vx) * -1px), calc(var(--vy) * -1px));
+  transform-origin: 0 0;
+}
+.w-piece {
+  position: absolute;
+}
+.w-name {
+  position: absolute;
+  padding-bottom: calc(5px / var(--s));
+  font-size: calc(11.5px / var(--s));
+  line-height: 1.3;
+  white-space: nowrap;
+  color: #6b6f78;
+  translate: 0 -100%;
+}
+.w-name[data-reuse="true"] {
+  color: var(--c-reuse);
+}
+.w-name[data-on="true"] {
+  color: var(--c-pick);
+}
+.w-variants {
+  position: absolute;
+  border: calc(1px / var(--s)) dashed var(--c-reuse);
+  opacity: 0.7;
+}
+/* Where an agent is at work: a line round the screen, and its name. */
+.w-hold {
+  position: absolute;
+  outline: calc(2px / var(--s)) solid var(--hue);
+  outline-offset: calc(1px / var(--s));
+}
+.w-hold span {
+  position: absolute;
+  right: calc(-3px / var(--s));
+  bottom: 100%;
+  margin-bottom: calc(5px / var(--s));
+  padding: calc(1.5px / var(--s)) calc(5px / var(--s));
+  border-radius: calc(4px / var(--s));
+  font-size: calc(11.5px / var(--s));
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--on-hue);
+  background: var(--hue);
+}
+/* What the step changed. */
+.w-touch {
+  position: absolute;
+  outline: calc(1.5px / var(--s)) solid var(--hue);
+  outline-offset: calc(2px / var(--s));
+  border-radius: calc(2px / var(--s));
+}
+/* What is selected, and what the pointer is over. */
+.w-over {
+  position: absolute;
+  outline: calc(1.5px / var(--s)) solid var(--c-pick);
+}
+.w-pick {
+  position: absolute;
+  outline: calc(1.5px / var(--s)) solid var(--hue, var(--c-pick));
+}
+.w-pick i {
+  position: absolute;
+  width: calc(7px / var(--s));
+  height: calc(7px / var(--s));
+  margin: calc(-3.5px / var(--s));
+  border: calc(1.25px / var(--s)) solid var(--hue, var(--c-pick));
+  border-radius: calc(1.5px / var(--s));
+  background: #fff;
+}
+.w-pick span {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-top: calc(8px / var(--s));
+  padding: calc(1px / var(--s)) calc(5px / var(--s));
+  border-radius: calc(4px / var(--s));
+  font-size: calc(11px / var(--s));
+  line-height: 1.45;
+  white-space: nowrap;
+  color: var(--c-on-pick);
+  background: var(--hue, var(--c-pick));
+  translate: -50% 0;
+}
+.w-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: calc(24px / var(--s));
+  height: calc(24px / var(--s));
+  border: calc(2.5px / var(--s)) solid #fff;
+  border-radius: 50% 50% 50% 0;
+  font-size: calc(11.5px / var(--s));
+  font-weight: 700;
+  color: var(--on-hue);
+  background: var(--hue);
+  box-shadow: 0 calc(2px / var(--s)) calc(6px / var(--s)) var(--c-shade);
+  translate: 0 -100%;
+}
+.w-talk {
+  position: absolute;
+  width: calc(190px / var(--s));
+  padding: calc(9px / var(--s)) calc(11px / var(--s)) calc(10px / var(--s));
+  border: calc(1px / var(--s)) solid var(--c-line);
+  border-radius: calc(9px / var(--s));
+  font-size: calc(12px / var(--s));
+  line-height: 1.4;
+  color: var(--c-ink);
+  background: var(--c-panel);
+  box-shadow: 0 calc(8px / var(--s)) calc(26px / var(--s)) var(--c-shade);
+}
+.w-talk b {
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .w-touch {
+    animation: touch 900ms ease-out both;
+  }
+  .w-talk,
+  .w-pin {
+    animation: pop 200ms ease-out both;
+  }
+}
+@keyframes touch {
+  from {
+    outline-offset: calc(16px / var(--s));
+    opacity: 0;
+  }
+  35% {
+    outline-offset: calc(2px / var(--s));
+    opacity: 1;
+  }
+}
+
+/* The line of all steps under the window. */
+.steps {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 18px;
+}
+.steps-play {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--c-pick);
+  color: var(--c-on-pick);
+  cursor: pointer;
+}
+.steps-play:hover {
+  background: color-mix(in oklab, var(--c-pick), var(--c-ink) 14%);
+}
+.steps-line {
+  --thumb: 24px;
+  position: relative;
+  height: 48px;
+}
+.steps-marks {
+  position: absolute;
+  inset: 0 calc(var(--thumb) / 2);
+  pointer-events: none;
+}
+.steps-marks::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--c-line);
+}
+.steps-marks i {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px;
+  border-radius: 50%;
+  background: var(--hue);
+  box-shadow: 0 0 0 3px var(--c-page);
+}
+.steps-marks i[data-past="false"] {
+  background: color-mix(in oklab, var(--hue), var(--c-page) 62%);
+}
+.steps-line input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.steps-line input:focus-visible {
+  outline-offset: 0;
+  border-radius: 10px;
+}
+.steps-line input::-webkit-slider-runnable-track {
+  height: 48px;
+  background: none;
+}
+.steps-line input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: 12px;
+  border: 4px solid var(--c-pick);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 2px 7px var(--c-shade);
+  cursor: grab;
+}
+.steps-line input:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  scale: 1.12;
+}
+.steps-line input::-moz-range-track {
+  background: none;
+}
+.steps-line input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 4px solid var(--c-pick);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 2px 7px var(--c-shade);
+  cursor: grab;
+}
+
+/* With less room, the panels go one after the other. A phone shows the screen that is being drawn. */
+@media (max-width: 1099px) {
+  .w-body {
+    grid-template-columns: 210px minmax(0, 1fr);
+  }
+  .w-side:last-child {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .window {
+    border-radius: 10px;
+  }
+  .w-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .w-side,
+  .w-tools,
+  .w-foot {
+    display: none;
+  }
+  .w-lights {
+    width: 76px;
+  }
+  .w-canvas {
+    --vx: var(--fx);
+    --vy: var(--fy);
+    --vw: 660;
+    --vh: 1010;
+  }
+  .steps {
+    column-gap: 10px;
+  }
+  .steps-marks i {
+    width: 7px;
+    height: 7px;
+    margin: -3.5px;
+    box-shadow: 0 0 0 2px var(--c-page);
+  }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .w-page {
+    transition: transform 520ms cubic-bezier(0.5, 0, 0.2, 1);
+  }
+}

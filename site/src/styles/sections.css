@@ -1,0 +1,729 @@
+/*
+ * The parts of the first page after the window. The looks bring their own
+ * colours, letters and corners (src/lib/looks.ts), so everything in that part
+ * follows variables of a look, and none of the site's.
+ */
+
+/* A screen of the design, made to fit the width there is. */
+.shown {
+  position: relative;
+  aspect-ratio: var(--w) / var(--h);
+  container-type: inline-size;
+}
+.shown-in {
+  /* How large a unit of the design is, as in window.css. */
+  --s: tan(atan2(100cqw, calc(var(--w) * 1px)));
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--w) * 1px);
+  height: calc(var(--h) * 1px);
+  transform: scale(var(--s));
+  transform-origin: 0 0;
+}
+
+/* Code, and the button that copies it. */
+.code-swatch {
+  display: inline-block;
+  width: 0.82em;
+  height: 0.82em;
+  margin-right: 0.4em;
+  border-radius: 0.22em;
+  vertical-align: -0.07em;
+  box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.45);
+}
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* A look changes smoothly, because the browser knows that these are colours. */
+@property --ground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --sunken {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+@property --line {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ccc;
+}
+@property --ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000;
+}
+@property --ink-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #333;
+}
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #333;
+}
+@property --on-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+
+.looks {
+  padding-block: clamp(4.5rem, 9vw, 8rem);
+  background: var(--sunken);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-weight: var(--weight-text);
+  transition:
+    --ground 0.35s,
+    --surface 0.35s,
+    --sunken 0.35s,
+    --line 0.35s,
+    --ink 0.35s,
+    --ink-soft 0.35s,
+    --accent 0.35s,
+    --on-accent 0.35s;
+}
+.looks :focus-visible {
+  outline-color: var(--ink);
+}
+.looks ::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.looks-title {
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 1.4rem + 5.6vw, 5.75rem);
+  font-weight: var(--weight-display);
+  line-height: 1.04;
+}
+.looks-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2.5rem;
+  margin-top: clamp(2rem, 4vw, 3.5rem);
+}
+
+/* The names, each in its own letters. */
+.looks-names {
+  display: grid;
+  grid-auto-columns: max-content;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, 3rem);
+  gap: 0 0.25rem;
+  margin-inline: calc(var(--side) * -1);
+  padding: 4px var(--side);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.looks-names label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-inline: 0.85rem;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.looks-names label:hover {
+  background: color-mix(in oklab, var(--ink) 10%, transparent);
+}
+.looks-names label:has(:checked) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.looks-names label:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.looks-names input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.looks-names span {
+  font-size: 1.375rem;
+  font-size-adjust: 0.5;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.looks-screens {
+  display: grid;
+  gap: 1.5rem;
+  width: min(100%, 24rem);
+  margin-inline: auto;
+}
+.looks-screens .shown + .shown {
+  display: none;
+}
+
+/* What Zoba says about the look. */
+.looks-about {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+  max-width: 34rem;
+}
+.looks-about h3 {
+  font-family: var(--font-display);
+  font-size: 2.125rem;
+  font-weight: var(--weight-display);
+  line-height: 1.15;
+}
+.looks-about p + p {
+  color: var(--ink-soft);
+}
+.looks-about b {
+  font-weight: var(--weight-label);
+  color: var(--ink);
+}
+.looks-mode {
+  justify-self: start;
+  min-height: 2.75rem;
+  margin-top: 0.35rem;
+  padding: 0 1.1rem;
+  border: max(1px, var(--border)) solid var(--ink);
+  border-radius: var(--radius-s);
+  font-family: var(--font-label);
+  font-weight: var(--weight-label);
+  cursor: pointer;
+}
+.looks-mode:hover {
+  background: var(--ink);
+  color: var(--sunken);
+}
+
+/* What Zoba writes for it. */
+.looks-code {
+  min-width: 0;
+  overflow: hidden;
+  border: max(1px, var(--border)) solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+.looks-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-bottom: max(1px, var(--border)) solid var(--line);
+  font-family: var(--font-label);
+  font-weight: var(--weight-label);
+}
+.looks-bar [role="tablist"] {
+  display: flex;
+  padding-left: 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.looks-bar [role="tab"] {
+  min-height: 2.75rem;
+  padding: 0 clamp(0.55rem, 2vw, 0.8rem);
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.looks-bar [role="tab"][aria-selected="true"] {
+  color: var(--accent-ink);
+  box-shadow: inset 0 -3px var(--accent);
+}
+.looks-bar :focus-visible {
+  outline-offset: -3px;
+}
+.looks-code pre {
+  height: 27rem;
+  padding: 1rem 1.2rem 1.5rem;
+  overflow: auto;
+  font: 400 0.8125rem/1.65 var(--font-code);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.looks-code pre:focus-visible {
+  outline-offset: -3px;
+}
+.looks-code [data-sort="comment"] {
+  color: var(--ink-soft);
+}
+.looks-code [data-sort="text"],
+.looks-code [data-sort="number"] {
+  color: var(--second-ink);
+}
+.looks-code [data-sort="word"],
+.looks-code [data-sort="name"] {
+  color: var(--accent-ink);
+}
+
+@media (min-width: 640px) {
+  .looks-screens {
+    grid-template-columns: 1fr 1fr;
+    width: min(100%, 52rem);
+  }
+  .looks-screens .shown + .shown {
+    display: block;
+  }
+  .looks-names {
+    grid-auto-columns: auto;
+    grid-auto-flow: row;
+    grid-template-rows: none;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    grid-auto-rows: 3rem;
+    overflow: visible;
+  }
+}
+@media (min-width: 1100px) {
+  .looks-in {
+    grid-template-columns: 20rem minmax(0, 1fr);
+    gap: 3.5rem 4rem;
+    align-items: stretch;
+  }
+  .looks-names {
+    grid-auto-flow: column;
+    grid-auto-rows: auto;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(15, 1fr);
+    margin-inline: -0.85rem 0;
+    padding: 0;
+  }
+  .looks-screens {
+    gap: 2rem;
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .looks {
+    transition: none;
+  }
+}
+
+/* What an agent sends and gets back. */
+.stops {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4rem;
+  margin-top: clamp(2.5rem, 5vw, 4.5rem);
+}
+.call {
+  margin-top: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--c-line);
+  border-radius: 10px;
+  background: var(--c-panel);
+  font-size: 0.8125rem;
+}
+.call pre {
+  font: 0.8125rem/1.6 var(--font-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.call > pre {
+  padding: 0.2rem 0.9rem 0.9rem;
+}
+.call-head {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem 0.4rem;
+}
+.call-head b {
+  font-weight: 650;
+}
+.call-head span {
+  color: var(--c-soft);
+}
+.call-answer {
+  padding: 0.7rem 0.9rem 0.85rem;
+  border-top: 1px solid var(--c-line);
+  background: var(--c-page);
+}
+.call-answer p {
+  margin-bottom: 0.25rem;
+  color: var(--c-soft);
+}
+:is(.call, .lines, .command) [data-sort="text"] {
+  color: var(--c-words);
+}
+:is(.call, .lines, .command) [data-sort="number"] {
+  color: var(--c-link);
+}
+:is(.call, .lines, .command) [data-sort="name"],
+:is(.call, .lines, .command) [data-sort="word"] {
+  color: var(--c-reuse);
+}
+.tools {
+  display: grid;
+  gap: 1.1rem 3rem;
+  margin-top: 1.5rem;
+}
+.tools > div {
+  display: grid;
+  grid-template-columns: 6.75rem minmax(0, 1fr);
+  align-items: baseline;
+}
+.tools dt {
+  font: 600 0.875rem/1.5 var(--font-code);
+}
+.tools dd {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--c-soft);
+}
+
+/* The lines of a design file, with the row they make. */
+.lines-row {
+  margin-top: 2rem;
+  padding: clamp(2.5rem, 6vw, 4.25rem) clamp(1rem, 3vw, 1.75rem);
+  border-radius: 12px;
+  background: var(--c-canvas);
+  cursor: default;
+}
+.lines-row .shown {
+  background: var(--c-page);
+  outline: 10px solid var(--c-page);
+}
+.lines-row .w-pick span {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 calc(6px / var(--s));
+}
+.lines {
+  overflow: hidden;
+  border: 1px solid var(--c-line);
+  border-radius: 12px;
+  background: var(--c-panel);
+}
+.lines li + li {
+  border-top: 1px solid var(--c-line);
+}
+.lines button {
+  display: block;
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  font: 0.8125rem/1.55 var(--font-code);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+.lines button[aria-pressed="true"] {
+  background: var(--c-row);
+}
+.lines button:focus-visible {
+  outline-offset: -3px;
+}
+.diff {
+  margin-top: 0.9rem;
+  overflow: hidden;
+  border-radius: 12px;
+  font: 0.8125rem/1.55 var(--font-code);
+}
+.diff pre {
+  position: relative;
+  padding: 0.6rem 0.9rem 0.6rem 2.1rem;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff pre::before {
+  content: "+";
+  position: absolute;
+  left: 0.9rem;
+}
+.diff [data-side="before"]::before {
+  content: "−";
+}
+.diff [data-side="before"] {
+  background: color-mix(in oklab, #e5484d 16%, var(--c-page));
+}
+.diff [data-side="after"] {
+  background: color-mix(in oklab, #30a46c 18%, var(--c-page));
+}
+.diff mark {
+  padding: 0.1em 0.2em;
+  margin-inline: -0.2em;
+  border-radius: 4px;
+  font-weight: 700;
+  color: inherit;
+  background: color-mix(in oklab, #e5484d 38%, var(--c-page));
+}
+.diff [data-side="after"] mark {
+  background: color-mix(in oklab, #30a46c 42%, var(--c-page));
+}
+
+/* Commands to copy, a row each. */
+.command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--c-line);
+}
+.commands > :last-child {
+  border-bottom: 1px solid var(--c-line);
+}
+.command b {
+  font-weight: 650;
+}
+.command pre {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding: 0.15rem 0 0.75rem;
+  overflow-x: auto;
+  font: 0.78125rem/1.6 var(--font-code);
+  scrollbar-width: none;
+}
+.command .copy {
+  margin-right: -0.9rem;
+}
+:is(.command, .asks) .copy {
+  border-radius: 9px;
+  color: var(--c-link);
+}
+:is(.command, .asks) .copy:hover {
+  background: var(--c-raise);
+}
+.asks {
+  display: grid;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1.25rem;
+}
+.asks li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0.5rem 0.6rem 1.25rem;
+  border-radius: 14px;
+  background: var(--c-page);
+  box-shadow: 0 0 0 1px var(--c-line);
+}
+
+@media (min-width: 640px) {
+  .tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 768px) {
+  .command {
+    grid-template-columns: 7.25rem minmax(0, 1fr) auto;
+    padding: 0.25rem 0;
+  }
+  .command pre {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0.7rem 0;
+  }
+  .command[data-is-long="true"] {
+    align-items: start;
+  }
+  .command[data-is-long="true"] b {
+    padding-top: 0.65rem;
+  }
+  .asks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .stops {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(2.25rem, 4.6vw, 4rem);
+  }
+}
+@media (min-width: 1100px) {
+  .tools {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Pages to read. */
+.reading {
+  scroll-margin-top: 1.5rem;
+}
+.reading > h2 {
+  font-size: clamp(1.625rem, 1.4rem + 0.9vw, 2.125rem);
+  font-weight: 640;
+  letter-spacing: -0.022em;
+  line-height: 1.15;
+}
+.reading > * + * {
+  margin-top: 1rem;
+}
+.reading > p {
+  max-width: 44rem;
+  color: var(--c-soft);
+}
+.reading > p b {
+  font-weight: 650;
+  color: var(--c-ink);
+}
+.reading > .commands {
+  margin-top: 1.5rem;
+}
+.reading code {
+  font: 0.875em var(--font-code);
+  color: var(--c-ink);
+}
+.key {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0.05em 0.42em 0.1em;
+  border: 1px solid var(--c-line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  font: 550 0.875em/1.45 var(--font-sans);
+  text-align: center;
+  white-space: nowrap;
+  color: var(--c-ink);
+  background: var(--c-panel);
+}
+.terminal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  margin-top: 1rem;
+  max-width: 46rem;
+  border-radius: 12px;
+  background: var(--c-chrome);
+}
+.terminal pre {
+  padding: 0.8rem 0 0.85rem 1.1rem;
+  overflow-x: auto;
+  font: 0.78125rem/1.7 var(--font-code);
+  scrollbar-width: thin;
+  scrollbar-color: var(--c-line) transparent;
+}
+.terminal .copy {
+  border-radius: 12px;
+  color: var(--c-link);
+}
+.find {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 22rem;
+  font-weight: 600;
+}
+.find input {
+  min-height: 2.9rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--c-faint);
+  border-radius: 10px;
+  font-weight: 400;
+  background: var(--c-page);
+}
+.find input::placeholder {
+  color: var(--c-faint);
+}
+.shortcuts {
+  margin-top: 2rem;
+  columns: 19rem 2;
+  column-gap: 3.5rem;
+}
+.shortcuts > div {
+  padding-bottom: 2rem;
+  break-inside: avoid;
+}
+.shortcuts h3 {
+  padding-bottom: 0.4rem;
+  font-weight: 650;
+}
+.shortcuts dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--c-line);
+  break-inside: avoid;
+}
+.shortcuts dt {
+  color: var(--c-soft);
+}
+.shortcuts dd {
+  display: flex;
+  gap: 0.35rem;
+}
+.reached {
+  width: 100%;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-align: left;
+}
+.reached :is(th, td) {
+  padding: 0.8rem 1.5rem 0.8rem 0;
+  vertical-align: top;
+  border-bottom: 1px solid var(--c-line);
+}
+.reached thead th {
+  padding-block: 0.4rem;
+  font-weight: 600;
+}
+.reached tbody th {
+  width: 34%;
+  font-weight: 600;
+}
+.reached td {
+  color: var(--c-soft);
+}
+@media (max-width: 699px) {
+  .reached thead {
+    display: none;
+  }
+  .reached :is(tbody, tr, th, td) {
+    display: block;
+    width: auto;
+  }
+  .reached tr {
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--c-line);
+  }
+  .reached :is(tbody th, td) {
+    padding: 0.15rem 0;
+    border: 0;
+  }
+  .reached td::before {
+    content: attr(data-title) ": ";
+    color: var(--c-ink);
+  }
+}
+
+/* How to install it, in the order it is done. */
+.steps-to {
+  display: grid;
+  gap: 1.6rem;
+  counter-reset: own;
+}
+.steps-to li {
+  position: relative;
+  padding-left: 3.25rem;
+  counter-increment: own;
+}
+.steps-to li::before {
+  content: counter(own);
+  position: absolute;
+  top: -0.15rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 3px solid var(--c-pick);
+  border-radius: 6px;
+  font-weight: 650;
+  background: var(--c-page);
+}

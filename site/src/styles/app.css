@@ -1,0 +1,191 @@
+/*
+ * zoba.dev. The page is made of what Zoba is made of: the orange and the drawn
+ * Z of its icon at both ends, and in between the greys, the blue and the
+ * agents' colours of the app's own window (crates/zoba-app/src/look.rs).
+ * Names of colours start with "c-", because designs and looks shown on the
+ * page bring variables of their own.
+ */
+@import "tailwindcss";
+@import "@fontsource-variable/sn-pro/wght.css";
+@import "./zed.css";
+@import "./window.css";
+@import "./shiri.css";
+@import "./looks.css";
+@import "./sections.css";
+
+:root {
+  color-scheme: light dark;
+  --c-page: #ffffff;
+  --c-chrome: #ebecef;
+  --c-panel: #fafafb;
+  --c-raise: #ecedf0;
+  --c-over: #e2e4e8;
+  --c-line: #dcdee3;
+  --c-ink: #1b1d21;
+  --c-soft: #535862;
+  --c-faint: #6e7480;
+  --c-canvas: #e6e8eb;
+  --c-pick: #2d6bff;
+  --c-on-pick: #ffffff;
+  --c-link: #1c57e0;
+  --c-row: #d5e2ff;
+  --c-reuse: #7340d9;
+  --c-words: #a5431c;
+  --c-shade: rgb(20 24 32 / 0.18);
+
+  --c-claude: #e08a66;
+  --c-codex: #58bd92;
+  --c-you: #3d7bff;
+  --c-on-you: #ffffff;
+  --c-on-agent: #1b1d21;
+
+  /* The icon. */
+  --c-cream: #fff7ea;
+  --c-rust: #b93a18;
+  --c-ember: linear-gradient(150deg, #f0774a, #d6502c 55%, #a93519);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-page: #17181b;
+    --c-chrome: #1b1c1f;
+    --c-panel: #202226;
+    --c-raise: #2a2d32;
+    --c-over: #34383f;
+    --c-line: #31343a;
+    --c-ink: #e6e7ea;
+    --c-soft: #a8acb5;
+    --c-faint: #888d98;
+    --c-canvas: #131417;
+    --c-pick: #5b9bff;
+    --c-on-pick: #0c1420;
+    --c-link: #7fb0ff;
+    --c-row: #28406a;
+    --c-reuse: #b59bff;
+    --c-words: #f0a07c;
+    --c-shade: rgb(0 0 0 / 0.45);
+    --c-ember: linear-gradient(150deg, #d9633a, #b9401f 55%, #8a2912);
+  }
+}
+
+@theme inline {
+  --color-page: var(--c-page);
+  --color-chrome: var(--c-chrome);
+  --color-panel: var(--c-panel);
+  --color-raise: var(--c-raise);
+  --color-over: var(--c-over);
+  --color-line: var(--c-line);
+  --color-ink: var(--c-ink);
+  --color-soft: var(--c-soft);
+  --color-faint: var(--c-faint);
+  --color-canvas: var(--c-canvas);
+  --color-pick: var(--c-pick);
+  --color-on-pick: var(--c-on-pick);
+  --color-link: var(--c-link);
+  --color-cream: var(--c-cream);
+  --color-rust: var(--c-rust);
+  --font-sans: "SN Pro Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-code: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--c-page);
+    color: var(--c-ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    line-height: 1.55;
+    -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+    scroll-padding-top: 2rem;
+  }
+  body {
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  :focus-visible {
+    outline: 2px solid var(--c-pick);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: var(--c-row);
+  }
+}
+
+@layer components {
+  /* The column everything but the window stands in. */
+  .column {
+    width: min(100% - 2 * var(--side), 73.25rem);
+    margin-inline: auto;
+    --side: clamp(1.25rem, 4.5vw, 3rem);
+  }
+  /* The headline's column gets narrower on low screens, so that all of it and the download can be seen at once. */
+  .hero-in {
+    width: min(100% - 2 * var(--side), 73.25rem, max(46rem, (100svh - 21rem) * 2.29));
+    margin-inline: auto;
+    --side: clamp(1.25rem, 4.5vw, 3rem);
+  }
+  .hero-window {
+    width: min(100% - 2 * var(--side), 82rem);
+    margin-inline: auto;
+    --side: clamp(0.75rem, 3vw, 3rem);
+  }
+  .title-1 {
+    font-size: clamp(2.5rem, 1.6rem + 4vw, 4.5rem);
+    font-weight: 640;
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+  .title-2 {
+    font-size: clamp(2rem, 1.35rem + 2.7vw, 3.5rem);
+    font-weight: 630;
+    letter-spacing: -0.03em;
+    line-height: 1.03;
+  }
+  .title-3 {
+    font-size: 1.25rem;
+    font-weight: 650;
+    letter-spacing: -0.012em;
+    line-height: 1.3;
+  }
+  .lead {
+    font-size: clamp(1.125rem, 1.03rem + 0.4vw, 1.375rem);
+    line-height: 1.45;
+    letter-spacing: -0.006em;
+  }
+  .ember {
+    background: var(--c-ember);
+    color: var(--c-cream);
+  }
+  .ember :focus-visible {
+    outline-color: var(--c-cream);
+  }
+  .link {
+    color: var(--c-link);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+  }
+  .link:hover {
+    text-decoration-thickness: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
