@@ -29,6 +29,7 @@ zoba-script.workspace = true
 zoba-view.workspace = true
 
 [dev-dependencies]
+zoba-image = { workspace = true, features = ["testing"] }
 proptest.workspace = true
 skia-safe.workspace = true
 tempfile.workspace = true

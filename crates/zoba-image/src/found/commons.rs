@@ -33,7 +33,8 @@ const AT_ONCE: usize = 50;
 /// How many pictures are enough to choose from.
 const ENOUGH: usize = 16;
 
-/// How many photos that were made for designs are enough.
+/// How many photos that were made for designs and are called what is looked
+/// for are enough.
 const ENOUGH_STOCK: usize = 6;
 
 /// How many ways of asking are worth it.
@@ -85,8 +86,10 @@ fn search(
             Err(_) => break,
         };
         all.extend(others.into_iter().take(AT_ONCE / 5 * 3));
-        let stock = all.iter().filter(|title| is_stock(title)).count();
-        let is_enough = wanted == Wanted::Art || stock >= ENOUGH_STOCK;
+        let stock = all
+            .iter()
+            .filter(|title| is_stock(title) && words.are_about(title));
+        let is_enough = wanted == Wanted::Art || stock.count() >= ENOUGH_STOCK;
         if all.len() >= ENOUGH && is_enough {
             break;
         }
@@ -125,7 +128,7 @@ const OLD: [&str; 12] = [
 
 /// Words in the titles of photos from the news, and of those who made them.
 /// Nobody wants a politician in a design who hasn't asked for one.
-const NEWS: [&str; 34] = [
+const NEWS: [&str; 75] = [
     "president",
     "minister",
     "senator",
@@ -160,7 +163,52 @@ const NEWS: [&str; 34] = [
     "obama",
     "putin",
     "pope",
+    "airman",
+    "ambassadors",
+    "bilateral",
+    "briefing",
+    "chancellor",
+    "clinton",
+    "congressional",
+    "corps",
+    "cpl",
+    "delegation",
+    "deputy",
+    "diplomat",
+    "dvids",
+    "government",
+    "hegseth",
+    "inspector",
+    "kamala",
+    "kremlin",
+    "lammy",
+    "lawmakers",
+    "lt",
+    "macron",
+    "merkel",
+    "merz",
+    "ministry",
+    "modi",
+    "mou",
+    "netanyahu",
+    "nhq",
+    "oval",
+    "parliamentary",
+    "politician",
+    "secwar",
+    "senate",
+    "starmer",
+    "summit",
+    "taskforce",
+    "unveils",
+    "vance",
+    "zelensky",
+    "zelenskyy",
 ];
+
+/// Marks in the titles of photos that were made to record what is where, and
+/// not to look good.
+const RECORDS: [&str; 5] = ["geograph.org", "(OpenBenches", "(HABS", "(HAER", "NRHP"];
 
 /// The first year a text names.
 fn year(text: &str) -> Option<u32> {
@@ -214,6 +262,33 @@ fn is_from_a_book(title: &str) -> bool {
     title.contains("(IA ") || parts.any(is_number)
 }
 
+/// Who made something, without what they have to say about it.
+fn maker(by: &str) -> String {
+    let by = by.strip_prefix("The original uploader was ").unwrap_or(by);
+    let ends = [
+        " (",
+        " at ",
+        ", attribution",
+        " I'd ",
+        " Please ",
+        " http",
+        " - ",
+        " / ",
+        " ;",
+    ];
+    let end = ends.iter().filter_map(|end| by.find(end));
+    // Where somebody is from isn't their name.
+    let home = by.match_indices(" from ").find(|(at, own)| {
+        let next = by[at + own.len()..].chars().next();
+        next.is_some_and(char::is_uppercase)
+    });
+    let end = end.chain(home.map(|(at, _)| at)).filter(|at| *at > 0);
+    let own = by[..end.min().unwrap_or(by.len())].trim();
+    let mut words = own.split(' ').filter(|word| !word.contains('@'));
+    let own = words.by_ref().collect::<Vec<_>>().join(" ");
+    own.trim_end_matches([',', '.', ':', ' ']).to_owned()
+}
+
 fn read(page: &Json, words: &Words, wanted: Wanted) -> Option<Ranked> {
     let (title, about) = (page["title"].as_str()?, &page["imageinfo"][0]);
     let more = |name: &str| text(&about["extmetadata"][name]["value"]);
@@ -239,7 +314,7 @@ fn read(page: &Json, words: &Words, wanted: Wanted) -> Option<Ranked> {
     let side = |name: &str| about[name].as_u64().and_then(|own| own.try_into().ok());
     let name = title.strip_prefix("File:").unwrap_or(title);
     let name = name.rsplit_once('.').map_or(name, |(name, _)| name);
-    let (name, mut by) = (plain(name), plain(&more("Artist")));
+    let (name, mut by) = (plain(name), maker(&plain(&more("Artist"))));
     let mut bonus = match more("Assessments").as_str() {
         own if own.contains("featured") || own.contains("poty") => 6.0,
         own if own.contains("quality") => 4.0,
@@ -247,7 +322,7 @@ fn read(page: &Json, words: &Words, wanted: Wanted) -> Option<Ranked> {
         _ => 0.0,
     };
     if is_stock(title) {
-        bonus += 8.0;
+        bonus += if words.are_about(title) { 12.0 } else { 6.0 };
         // A name is followed by what its owner is called on that site.
         if let Some((name, own)) = by.rsplit_once(' ')
             && own.to_lowercase() == own
@@ -262,10 +337,13 @@ fn read(page: &Json, words: &Words, wanted: Wanted) -> Option<Ranked> {
     if wanted == Wanted::Photo && is_old && !words.has(&OLD) {
         bonus -= 12.0;
     }
+    if RECORDS.iter().any(|mark| title.contains(mark)) {
+        bonus -= 8.0;
+    }
     let said = split(&format!("{name} {by}"));
-    let is_news = |word: &&str| said.iter().any(|own| own == word) && !words.has(&[word]);
-    if NEWS.iter().any(is_news) {
-        bonus -= 15.0;
+    let is_news = NEWS.iter().any(|word| said.iter().any(|own| own == word));
+    if is_news && !words.has(&NEWS) {
+        bonus -= 30.0;
     }
     let found = Found {
         title: name.replace(" (Unsplash)", ""),
@@ -279,6 +357,6 @@ fn read(page: &Json, words: &Words, wanted: Wanted) -> Option<Ranked> {
         small,
         large,
     };
-    let said = format!("{kinds} {}", more("ImageDescription"));
-    Some(Ranked::new(found, &said, words, bonus))
+    let about = plain(&more("ImageDescription"));
+    Some(Ranked::new(found, [&kinds, &about], words, bonus))
 }

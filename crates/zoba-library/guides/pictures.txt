@@ -1,0 +1,81 @@
+title: Pictures
+about: Photographs, art, new pictures, drawings and icons: which one to take, how to ask for it, how to crop and treat it, and whom to name
+also: images, photos, photography, illustration, icons, generate, stock
+words: photo, photos, photograph, photography, picture, image, illustration, icons, icon set, artwork, painting, gallery, cut-out, background removal, mascot, product shot, hero image, moodboard
+with: composition
+---
+A picture has to show something that words can't. If it only fills a space, leave the space empty, or put there what the page is about: the timetable, the map, the price list, the piece of the app itself.
+
+## Which kind
+
+| | Take it for | Don't take it for |
+|---|---|---|
+| `photo` | places, food, work, materials, weather, people nobody knows | this shop, this product, this team: ask the user for theirs |
+| `art` | a mood, history, covers, posters. Paintings carry large type well | things that must look like today |
+| `new` | what exists nowhere: a scene with exactly these things, a product that isn't made yet, a set in one style | real people, places the user knows, proof of anything |
+| `drawing` | ideas, empty states, explanations, a mascot | what a photograph shows better |
+| `icons` | a set of your own when the icon packs haven't got it | ordinary signs. `{type: "icon", icon: "truck"}` is there at once |
+
+A mix of all of them looks like a drawer. One kind leads, and at most one other helps.
+
+## Asking for one
+
+A wish can stand wherever a colour can. A quiet stand-in holds the place, and the picture comes by itself: a photo in seconds, something new in a minute or two. Go on meanwhile, and look with `screenshot` at the end.
+
+```js
+page = insert({ type: "frame", name: "Bakery", w: 1200, layout: "column", fill: "#F4EFE6" });
+insert(page, [
+  { type: "frame", name: "Opening", w: "fill", h: 620, layout: "column", justify: "end", padding: 64,
+    fill: [{ photo: "bread on a dark table" }, { paint: "linear", angle: 180, stops: [["#1A120B00", 0.35], ["#1A120BD9", 1]] }],
+    children: [{ type: "text", name: "Title", text: "Out of the oven at five", size: 88, weight: 700, lineHeight: 1, w: 620, fill: "#FFF6E9" }] },
+  { type: "frame", name: "What we bake", w: "fill", layout: "row", gap: 24, padding: 64, children: [
+    { type: "rect", name: "Rolls", w: "fill", h: 320, radius: 6, fill: { photo: "bread rolls" } },
+    { type: "rect", name: "Flour", w: "fill", h: 320, radius: 6, fill: { photo: "flour hands dough" } },
+    { type: "rect", name: "Oven", w: "fill", h: 320, radius: 6, fill: { photo: "bakery oven" } },
+  ] },
+]);
+```
+
+- **Photos: two to four plain words** for what can be seen: "market stall tomatoes", not "vibrant community commerce". A place's name helps: "Harare street". Where the first one isn't right, look at all of them: the tool `image` with `photo` and no `layers` shows them with numbers, and `{photo: "…", pick: 7}` takes that one.
+- **New: write what a photographer would be told.** Who or what, doing what, where. The light and where it comes from. The angle and the distance. Colours by name. Where the empty part is that the words will stand on. "A blue enamel mug on wet slate, early light from the left, seen from slightly above, plain dark wall in the right half." Say what it is made with: a photograph, a woodcut, clay.
+- **One, not five.** What is new is made on the user's own plan. Think first, ask once, then change what is there: `image("Mug", {change: "the mug is white, everything else stays"})`.
+- **Drawings and icons** come in the design's colours when it has variables such as `ink`, `accent` and `surface`, and follow them in dark mode. Other colours: `colors: ["#17231F", "$accent"]`. Ask for a whole set of icons in one go, so that they match.
+
+```js
+row = insert({ type: "frame", name: "Icons", layout: "row", gap: 32, padding: 24 });
+insert(row, ["Mill", "Sack", "Loaf"].map((name) => ({ type: "rect", name, w: 48, h: 48 })));
+image(["Mill", "Sack", "Loaf"], { icons: ["a windmill", "a sack of flour", "a loaf of bread"], style: "solid shapes, soft corners, one small gap for detail" });
+```
+
+## Several that belong together
+
+The same light, the same distance, the same height of the horizon, and one treatment over all of them. If the photographs come from ten people, the treatment does the work: all in the page's two colours (`zoba:duotone`), all in black and white, all cut out on one flat colour. For new ones, repeat the sentence about light, angle and material word for word.
+
+## Crops
+
+- Go closer. Most photographs are better with a third cut away: `crop: [0.2, 0.1, 0.9, 0.8]`.
+- Eyes sit in the upper third and look into the page. A face is never cut at the chin, hands never at the fingers.
+- What is wide on a desk is high on a phone. Give both their own crop.
+- Words need a calm place. If there is none, choose another picture before you darken this one.
+
+## Cut-outs
+
+Without its background, a thing can stand on a colour, cast a shadow, or cover a part of a letter. `{cut: true}` works for the picture a layer shows, `{photo: "red mug", cut: true}` in one go. Things with a clear edge come out well. Hair, glass and smoke don't. `holes: true` clears what is seen through a handle.
+
+```js
+stage = insert({ type: "frame", name: "Stage", w: 900, h: 600, clip: true, fill: "#E8482B" });
+insert(stage, [
+  { type: "text", name: "Word", text: "MUG", font: "Archivo Black", size: 380, x: 24, y: 90, fill: "#FFE3C2" },
+  { type: "rect", name: "Mug", x: 330, y: 150, w: 380, h: 420, fill: { photo: "enamel mug", cut: true, fit: "contain" },
+    effects: [{ effect: "shadow", y: 30, blur: 50, color: "#0006" }] },
+]);
+```
+
+`{background: "a wet stone floor in the rain"}` puts something else behind the thing, and `{trace: true}` turns a picture into shapes: a scanned sketch, a logo that only exists as a PNG, a photograph as a poster in a few colours.
+
+## Honesty
+
+- A new picture isn't proof. Never show an invented face as a customer, an invented room as the hotel's, or an invented plate as the menu's. Say in your report which pictures are made up, and where the user's own should go.
+- No pictures of real people doing what they didn't do, and no famous ones to sell something.
+- Every photo keeps who made it. `assets()` gives a `credit` for each, and where `needed` is true the maker has to be named near the picture or at the end of the page: "Photo: Ana Moyo, CC BY 4.0".
+- `check` lists stand-ins whose picture never came. Ask again with other words, or take the place out.

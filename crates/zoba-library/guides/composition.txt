@@ -2,7 +2,7 @@ title: Composition
 about: Making one picture of words and images: where the eye goes, using the edges, letters in front of and behind things
 also: layout-ideas, hero, art-direction
 words: hero, cover, key visual, title screen, opening, campaign, composition
-with: type
+with: type, pictures
 ---
 An opening is one picture, not a picture with words beside it. Decide where the eye lands, where it goes next, and what it leaves with.
 

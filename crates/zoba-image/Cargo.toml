@@ -9,12 +9,17 @@ rust-version.workspace = true
 [lints]
 workspace = true
 
+[features]
+# A web that has only what tests put there, for the crates above this one.
+testing = []
+
 [dependencies]
 base64.workspace = true
 imagesize.workspace = true
 objc2.workspace = true
 objc2-core-video.workspace = true
 objc2-foundation.workspace = true
+objc2-natural-language.workspace = true
 objc2-vision.workspace = true
 rayon.workspace = true
 resvg.workspace = true

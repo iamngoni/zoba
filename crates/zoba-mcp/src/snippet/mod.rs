@@ -12,6 +12,7 @@ mod host;
 mod pictures;
 mod ready;
 mod sizes;
+mod wishes;
 
 use std::{collections::VecDeque, time::Duration};
 
@@ -20,6 +21,7 @@ use zoba_script::{Job, Limits, Ran, Sandbox, ScriptError};
 
 pub(crate) use host::{Hands, Work, edited, mime_of, read_picture, text_of};
 pub(crate) use ready::{color, look, ready};
+pub(crate) use wishes::Errand;
 
 use crate::args::Answer;
 

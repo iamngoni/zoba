@@ -21,6 +21,7 @@ use zoba_file::Path;
 use crate::{
     args::{Answer, Args, short},
     camera::Camera,
+    easel::stand_ins,
 };
 
 /// Files an agent asked for.
@@ -104,6 +105,12 @@ impl Asked {
             let words = "The pictures in assets/ are only written when `to` says where";
             done.notes.push(words.to_owned());
         }
+        let laid = layers.iter().filter_map(|path| view.holder(path));
+        let mut missing: Vec<_> = laid.flat_map(|top| stand_ins(&top.node)).collect();
+        missing.dedup();
+        done.notes.extend(missing.iter().map(|id| {
+            format!("`{id}` is only a stand-in, whose picture isn't there. `check` says more")
+        }));
         Ok(done)
     }
 }

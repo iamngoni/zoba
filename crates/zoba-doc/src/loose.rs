@@ -420,6 +420,8 @@ impl Reader<'_> {
                     Some(_) => return Err(Expected::new("\"free\"", json)),
                 }
             }
+            // Pen's sign that somebody is still at work on something.
+            "placeholder" if json.is_boolean() => {}
             "visible" | "enabled" => {
                 let shown = json
                     .as_bool()

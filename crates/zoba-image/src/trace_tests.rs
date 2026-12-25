@@ -300,6 +300,23 @@ fn a_sheet_comes_apart_in_its_cells() {
     );
 }
 
+#[test]
+fn colors_come_from_those_that_were_asked_for() {
+    let picture = drawn((60, 40), Color::WHITE, |canvas| {
+        canvas.draw_rect(
+            Rect::from_wh(30.0, 40.0),
+            &paint(Color::from_rgb(196, 90, 50)),
+        );
+    });
+    let care = Care::default();
+    let asked = [[200, 86, 47, 255], [23, 35, 31, 255]];
+    let traced = trace(&picture, care).dyed(&asked);
+    let colors: Vec<_> = traced.shapes.iter().map(|shape| shape.color).collect();
+    // White is nothing like either, so it stays.
+    assert_eq!(colors, [[255; 4], [200, 86, 47, 255]]);
+    assert_eq!(trace(&picture, care).dyed(&[]), trace(&picture, care));
+}
+
 fn color() -> impl Strategy<Value = Color> {
     let all = [INK, LEAF, SKY, Color::RED, Color::from_rgb(240, 160, 20)];
     prop::sample::select(all.to_vec())

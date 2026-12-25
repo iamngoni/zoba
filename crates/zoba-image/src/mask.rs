@@ -10,18 +10,18 @@
 
 use std::slice;
 
-use objc2::{AllocAnyThread as _, rc::Retained, runtime::AnyClass};
+use objc2::{rc::Retained, runtime::AnyClass};
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow,
     CVPixelBufferGetHeight, CVPixelBufferGetPixelFormatType, CVPixelBufferGetWidth,
     CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
     kCVPixelFormatType_OneComponent32Float, kCVReturnSuccess,
 };
-use objc2_foundation::{NSArray, NSData, NSDictionary, NSError};
-use objc2_vision::{VNGenerateForegroundInstanceMaskRequest, VNImageRequestHandler, VNRequest};
+use objc2_foundation::NSError;
+use objc2_vision::VNGenerateForegroundInstanceMaskRequest;
 use zoba_draw::Format;
 
-use crate::pixels::Pixels;
+use crate::{pixels::Pixels, vision::Vision};
 
 /// Why there is no mask.
 #[derive(Debug, PartialEq, Eq)]
@@ -42,17 +42,10 @@ pub(crate) fn mask(picture: &Pixels) -> Result<Vec<f32>, CantMask> {
     let file = picture
         .file(Format::Png)
         .map_err(|error| CantMask::Failed(error.to_string()))?;
-    let handler = VNImageRequestHandler::initWithData_options(
-        VNImageRequestHandler::alloc(),
-        &NSData::with_bytes(&file),
-        &NSDictionary::new(),
-    );
+    let vision = Vision::of(&file);
     // SAFETY: the class is there, and it is made without any arguments.
     let request = unsafe { VNGenerateForegroundInstanceMaskRequest::new() };
-    let one: &VNRequest = &request;
-    handler
-        .performRequests_error(&NSArray::from_slice(&[one]))
-        .map_err(failed)?;
+    vision.ask(&request).map_err(failed)?;
     // SAFETY: the request was made and has been performed.
     let results = unsafe { request.results() };
     let seen = results
@@ -64,7 +57,7 @@ pub(crate) fn mask(picture: &Pixels) -> Result<Vec<f32>, CantMask> {
         if all.count() == 0 {
             return Err(CantMask::Nothing);
         }
-        seen.generateScaledMaskForImageForInstances_fromRequestHandler_error(&all, &handler)
+        seen.generateScaledMaskForImageForInstances_fromRequestHandler_error(&all, vision.handler())
     };
     let buffer = buffer.map_err(failed)?;
     let mask = read(&buffer, picture)

@@ -6,7 +6,8 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! What everybody works at: the open designs, and what they look like.
+//! What everybody works at: the open designs, what they look like, and the
+//! pictures that are made for them.
 
 use std::{
     fmt,
@@ -18,6 +19,8 @@ use zoba_draw::Look;
 use zoba_engine::{Design, Engine, Event, Listening};
 use zoba_view::{Studio, Views};
 
+use crate::{Easel, Supplies};
+
 /// The open designs with how they look, for the window and for agents.
 /// Clones are the same desk.
 #[derive(Clone)]
@@ -28,6 +31,7 @@ struct Shared {
     studio: Studio,
     /// What each open design looks like, once somebody has looked.
     views: Mutex<Vec<(Design, Arc<Views>)>>,
+    easel: Easel,
     listening: Mutex<Option<Listening>>,
 }
 
@@ -41,16 +45,32 @@ impl Desk {
     /// A desk for the designs an engine looks after.
     #[must_use]
     pub fn new(engine: Engine, studio: Studio) -> Self {
+        Self::with(engine, studio, Supplies::default())
+    }
+
+    /// The same, with something else to make pictures with.
+    #[must_use]
+    pub fn with(engine: Engine, studio: Studio, supplies: Supplies) -> Self {
         let shared = Arc::new(Shared {
             engine,
             studio,
             views: Mutex::default(),
+            easel: Easel::new(supplies),
             listening: Mutex::default(),
         });
         let weak: Weak<Shared> = Arc::downgrade(&shared);
         let listening = shared.engine.listen(move |event| {
-            if let (Event::Closed(design), Some(shared)) = (event, weak.upgrade()) {
-                lock(&shared.views).retain(|(own, _)| own != design);
+            let Some(shared) = weak.upgrade() else {
+                return;
+            };
+            match event {
+                Event::Closed(design) => {
+                    lock(&shared.views).retain(|(own, _)| own != design);
+                }
+                Event::Changed { design, .. } => {
+                    shared.easel.look_again(&Self(Arc::clone(&shared)), design);
+                }
+                _ => {}
             }
         });
         *lock(&shared.listening) = Some(listening);
@@ -67,6 +87,12 @@ impl Desk {
     #[must_use]
     pub fn studio(&self) -> &Studio {
         &self.0.studio
+    }
+
+    /// Where pictures are made.
+    #[must_use]
+    pub fn easel(&self) -> &Easel {
+        &self.0.easel
     }
 
     /// What an open design looks like, from version to version.

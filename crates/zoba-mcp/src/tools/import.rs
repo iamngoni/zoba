@@ -165,7 +165,8 @@ fn pictures(
     let work =
         [("code", code), ("what", what)].map(|(key, own)| (key.to_owned(), Json::String(own)));
     let mut reply = Reply::text(format!("In {}:", design.path().display()));
-    let made = edit::run(agent, &design, &mut Args::new(work.into_iter().collect()))?;
+    let work = &mut Args::new(work.into_iter().collect());
+    let made = edit::carry_out(agent, &design, work)?.reply;
     reply.is_error = made.is_error;
     if made.is_error {
         return Ok(made);

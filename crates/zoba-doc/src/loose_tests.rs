@@ -202,7 +202,7 @@ impl PipePlain for Json {
 fn understands_pen() {
     means(
         &Kind::Frame,
-        &json!({"width": "fill_container", "height": "fit_content(240)", "layout": "vertical", "justifyContent": "space_between", "reusable": true, "slot": ["a", "b"], "enabled": true}),
+        &json!({"width": "fill_container", "height": "fit_content(240)", "layout": "vertical", "justifyContent": "space_between", "reusable": true, "slot": ["a", "b"], "enabled": true, "placeholder": true}),
         &json!({"w": "fill", "h": "hug", "layout": "column", "justify": "between", "component": true, "slot": true, "hidden": false}),
     );
     means(

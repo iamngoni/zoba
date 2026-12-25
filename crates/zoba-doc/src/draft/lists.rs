@@ -1110,6 +1110,14 @@ impl Draft {
         Ok((id, count))
     }
 
+    /// Takes an asset away that nothing uses. Says whether it is gone.
+    pub fn drop_asset(&mut self, id: &AssetId) -> bool {
+        if self.doc.references().assets.contains(id) {
+            return false;
+        }
+        self.doc.assets.remove(id).is_some()
+    }
+
     /// An asset's ID changes with its content, so one that isn't there may
     /// have a newer version.
     pub(crate) fn no_asset(&self, id: &AssetId) -> EditError {

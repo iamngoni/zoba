@@ -19,6 +19,7 @@ use crate::{
     Agent, Reply,
     args::{Answer, Args},
     camera::Camera,
+    easel::lost,
 };
 
 /// The most mistakes that are listed of each kind.
@@ -105,7 +106,23 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
         }
     }
     let mut reply = Reply::default();
-    if found.is_empty() && elsewhere.iter().all(|(_, own)| own.is_empty()) {
+    let easel = agent.desk().easel();
+    let is_meant = |path: &Path| {
+        doc.top_of(path.first())
+            .is_some_and(|top| tops.contains(&top))
+    };
+    let lost = lost(design, easel).into_iter();
+    let lost: Vec<_> = lost
+        .filter(|own| is_all || own.places.iter().any(is_meant))
+        .collect();
+    reply.list(
+        "Only stand-ins, whose pictures never came. Ask for them again, or for others:",
+        lost.iter().map(|own| &own.words),
+    );
+    let coming = easel.under_way(design).into_iter();
+    reply.list("Still on their way:", coming.map(|(_, title)| title));
+    let is_fine = found.is_empty() && lost.is_empty();
+    if is_fine && elsewhere.iter().all(|(_, own)| own.is_empty()) {
         let themes: Vec<_> = elsewhere.iter().map(|(name, _)| name.as_str()).collect();
         let themes = if themes.is_empty() {
             String::new()

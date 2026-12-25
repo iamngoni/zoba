@@ -42,6 +42,9 @@ use crate::{
 /// How long somebody who comes in may take to say who they are.
 const TO_SAY_HELLO: Duration = Duration::from_secs(10);
 
+/// How often to look whether pictures are still being made.
+const TO_LOOK: Duration = Duration::from_millis(500);
+
 /// How long calls get to finish when the door closes.
 const TO_FINISH: Duration = Duration::from_secs(15);
 
@@ -134,9 +137,15 @@ impl Door {
         let mut people = lock(&self.inside.people);
         while !people.is_to_stop {
             let is_empty = people.lines.is_empty() && people.calls == 0;
-            let left = idle
-                .filter(|_| is_empty)
-                .map(|idle| idle.saturating_sub(people.left.elapsed()));
+            // Pictures that are being made still have to land.
+            let is_busy = is_empty && self.inside.desk.easel().is_busy();
+            if is_busy {
+                people.left = Instant::now();
+            }
+            let left = idle.filter(|_| is_empty).map(|idle| {
+                let left = idle.saturating_sub(people.left.elapsed());
+                if is_busy { left.max(TO_LOOK) } else { left }
+            });
             people = match left {
                 Some(Duration::ZERO) => return,
                 Some(left) => {
@@ -201,6 +210,9 @@ impl Drop for Door {
         for line in people.lines.values() {
             let _ = line.shutdown(std::net::Shutdown::Both);
         }
+        drop(people);
+        // Nobody is there any more to wait for pictures.
+        self.inside.desk.easel().stop();
     }
 }
 

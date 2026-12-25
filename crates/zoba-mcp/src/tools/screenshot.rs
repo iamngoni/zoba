@@ -8,14 +8,19 @@
 
 //! Shows an agent what a design looks like.
 
+use std::time::Duration;
+
 use zoba_engine::Design;
 
-use super::{Run, Tool, layers, page_in_sight, version};
+use super::{Run, Tool, page_in_sight, scene::Scene};
 use crate::{
     Agent, Reply,
     args::{Answer, Args},
     camera::{Ask, Camera},
 };
+
+/// How long photos and the like get to arrive.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 pub(super) const TOOL: Tool = Tool {
     name: "screenshot",
@@ -47,17 +52,17 @@ it, such as {\"mode\": \"dark\"}.",
 };
 
 fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
-    let doc = version(design, args)?;
-    let layers = layers(&doc, args)?;
+    let scene = Scene::read(agent, design, args, (true, PATIENCE))?;
     let ask = Ask::read(args)?;
     let views = agent.desk().views(design);
     let camera = Camera {
         views: &views,
-        doc: &doc,
+        doc: &scene.doc,
         around: &agent.desk().surroundings(design),
-        page: page_in_sight(design, &doc),
+        page: page_in_sight(design, &scene.doc),
     };
     let mut reply = Reply::default();
-    camera.take(&layers, &ask, &mut reply)?;
+    camera.take(&scene.layers, &ask, &mut reply)?;
+    scene.tell(&mut reply);
     Ok(reply)
 }

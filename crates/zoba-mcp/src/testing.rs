@@ -8,50 +8,142 @@
 
 //! What tests here share.
 
-use std::{fs, path::PathBuf, sync::LazyLock};
+use std::{
+    env, fs,
+    os::unix::fs::PermissionsExt as _,
+    path::PathBuf,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 use serde_json::{Value as Json, json};
 use skia_safe::{
-    AlphaType, Color as Ink, ColorSpace, ColorType, Data, ImageInfo, image::CachingHint,
+    AlphaType, Color as Ink, ColorSpace, ColorType, Data, ImageInfo, Paint, image::CachingHint,
     images::deferred_from_encoded_data, surfaces,
 };
 use tempfile::TempDir;
-use zoba_doc::{
-    Document,
-    testing::{design, map},
-};
+pub(crate) use zoba_doc::testing::map;
+use zoba_doc::{Document, testing::design};
 use zoba_draw::{Format, Stock, encode};
 use zoba_engine::{Author, Clock, Design, Engine, Places};
+use zoba_file::{AssetId, Color};
+use zoba_image::{Painter, Shelf, Ways};
 use zoba_view::Studio;
 
-use crate::{Agent, Desk, Part, Reply};
+use crate::{Agent, Desk, Part, Reply, Supplies};
 
 /// One studio for all tests, because each has a thread for every core.
-static STUDIO: LazyLock<Studio> = LazyLock::new(|| Studio::with(Stock::default()).unwrap());
+pub(crate) static STUDIO: LazyLock<Studio> =
+    LazyLock::new(|| Studio::with(Stock::default()).unwrap());
 
 /// The design that tests work on when they don't say which.
 pub(crate) const HOME: &str = "home.zob";
+
+/// Longer than any picture of a test takes.
+const LONG: Duration = Duration::from_secs(30);
 
 /// A desk with a project folder, which has nothing to do with the computer the
 /// tests run on. It is gone when the test ends.
 pub(crate) struct Office {
     pub desk: Desk,
     pub folder: PathBuf,
+    /// All there is of the web.
+    pub web: Arc<Shelf>,
     _kept: TempDir,
 }
 
 impl Office {
     pub fn new() -> Self {
+        Self::with(Shelf::default(), &[])
+    }
+
+    /// One with a web, and with painters who always make the same.
+    pub fn with(web: Shelf, painters: &[(Painter, Vec<u8>)]) -> Self {
         let kept = TempDir::new().unwrap();
         let folder = fs::canonicalize(kept.path()).unwrap();
         fs::create_dir(folder.join("project")).unwrap();
         let places = Places::in_home(&folder.join("home"));
         let engine = Engine::start(places, Clock::stopped_at(1_800_000_000)).unwrap();
+        let home = folder.join("painters");
+        fs::create_dir(&home).unwrap();
+        for (painter, makes) in painters {
+            // What it is asked for is written down, and it waits when it is
+            // told to.
+            let start = "asked=\"$*$(cat)\"\nprintf '%s\\n====\\n' \"$asked\" >> \"$HOME/asked\"\n\
+                         while [ -e \"$HOME/wait\" ]; do sleep 0.02; done\n\
+                         [ -e \"$HOME/broken\" ] && { echo 'No more today' >&2; exit 1; }";
+            let (name, does) = match painter {
+                Painter::Codex => (
+                    "codex",
+                    "own=\"$CODEX_HOME/generated_images/t-$$\"; mkdir -p \"$own\"\n\
+                     cp \"$HOME/codex.png\" \"$own/a.png\"\n\
+                     echo \"{\\\"type\\\":\\\"thread.started\\\",\\\"thread_id\\\":\\\"t-$$\\\"}\"",
+                ),
+                Painter::Antigravity => (
+                    "agy",
+                    "own=\"$HOME/.gemini/antigravity-cli/brain/8-$$\"; mkdir -p \"$own\"\n\
+                     cp \"$HOME/agy.png\" \"$own/a_1.png\"\n\
+                     echo \"{\\\"conversation_id\\\": \\\"8-$$\\\"}\"",
+                ),
+            };
+            let program = home.join(name);
+            fs::write(&program, format!("#!/bin/sh\n{start}\n{does}\n")).unwrap();
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+            fs::write(home.join(format!("{name}.png")), makes).unwrap();
+        }
+        let path = env::join_paths([home.clone(), "/bin".into(), "/usr/bin".into()]).unwrap();
+        let web = Arc::new(web);
+        let ways = move || Ways {
+            path: path.clone(),
+            codex: home.join("codex home"),
+            home: home.clone(),
+        };
+        let supplies = Supplies {
+            net: web.clone(),
+            near: web.clone(),
+            ways: Box::new(ways),
+        };
         Self {
-            desk: Desk::new(engine, STUDIO.clone()),
+            desk: Desk::with(engine, STUDIO.clone(), supplies),
             folder,
+            web,
             _kept: kept,
         }
+    }
+
+    /// Has painters wait with what they make, or go on.
+    pub fn hold(&self, is_held: bool) {
+        self.mark("wait", is_held);
+    }
+
+    /// Has painters fail, or paint again.
+    pub fn exhaust(&self, is_exhausted: bool) {
+        self.mark("broken", is_exhausted);
+    }
+
+    fn mark(&self, name: &str, is_set: bool) {
+        let path = self.folder.join("painters").join(name);
+        if is_set {
+            fs::write(path, "").unwrap();
+        } else {
+            fs::remove_file(path).unwrap();
+        }
+    }
+
+    /// What painters were asked for, one after the other.
+    pub fn asked(&self) -> Vec<String> {
+        let all = fs::read_to_string(self.folder.join("painters/asked")).unwrap_or_default();
+        let all = all.split("\n====\n").filter(|own| !own.is_empty());
+        all.map(ToOwned::to_owned).collect()
+    }
+
+    /// Waits until no picture of a design is being made any more.
+    pub fn land(&self, design: &Design) {
+        let easel = self.desk.easel();
+        let coming = easel.under_way(design).into_iter();
+        let coming: Vec<AssetId> = coming.map(|(id, _)| id).collect();
+        easel.wait(design, &coming, false, LONG);
+        assert_eq!(easel.under_way(design), []);
     }
 
     /// Where a file in the project is.
@@ -68,6 +160,15 @@ impl Office {
         self.keep(name, &design(layers))
     }
 
+    /// A design with a screen, which is the same one every time.
+    pub fn any(&self) -> Design {
+        let path = self.at("any.zob");
+        match self.desk.engine().open(&path, &Author::User) {
+            Ok(design) => design,
+            Err(_) => self.add("any.zob", &[screen()]),
+        }
+    }
+
     pub fn keep(&self, name: &str, doc: &Document) -> Design {
         let engine = self.desk.engine();
         engine.add(&self.at(name), doc, &Author::User).unwrap()
@@ -76,6 +177,7 @@ impl Office {
 
 impl Drop for Office {
     fn drop(&mut self) {
+        self.desk.easel().stop();
         drop(self.desk.engine().shut_down());
     }
 }
@@ -84,6 +186,18 @@ impl Drop for Office {
 /// at it yet.
 pub(crate) fn office(layers: &[Json]) -> (Office, Design, Agent) {
     let office = Office::new();
+    let design = office.add(HOME, layers);
+    let agent = office.agent("Claude");
+    (office, design, agent)
+}
+
+/// The same with a web and with painters.
+pub(crate) fn workshop(
+    layers: &[Json],
+    web: Shelf,
+    painters: &[(Painter, Vec<u8>)],
+) -> (Office, Design, Agent) {
+    let office = Office::with(web, painters);
     let design = office.add(HOME, layers);
     let agent = office.agent("Claude");
     (office, design, agent)
@@ -166,8 +280,24 @@ pub(crate) fn button() -> [Json; 2] {
 
 /// A picture as a file, in one colour.
 pub(crate) fn png(w: i32, h: i32) -> Vec<u8> {
-    let mut surface = surfaces::raster_n32_premul((w, h)).unwrap();
-    surface.canvas().clear(Ink::from_rgb(47, 158, 128));
+    drawn((w, h), "#2F9E80", &[])
+}
+
+/// A picture as a file, with circles on a ground: where each one is, how large
+/// it is and its colour.
+pub(crate) fn drawn(size: (i32, i32), ground: &str, dots: &[(f32, f32, f32, &str)]) -> Vec<u8> {
+    let ink = |name: &str| {
+        let color: Color = name.parse().unwrap();
+        Ink::from_argb(color.a, color.r, color.g, color.b)
+    };
+    let mut surface = surfaces::raster_n32_premul(size).unwrap();
+    let canvas = surface.canvas();
+    canvas.clear(ink(ground));
+    for (x, y, radius, color) in dots {
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true).set_color(ink(color));
+        canvas.draw_circle((*x, *y), *radius, &paint);
+    }
     encode(&surface.image_snapshot(), Format::Png).unwrap()
 }
 

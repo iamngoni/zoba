@@ -79,11 +79,17 @@ fn read(work: &Json, words: &Words) -> Option<Ranked> {
             .as_str()
             .unwrap_or_default(),
     );
+    let title = plain(work["title"].as_str()?);
     let made = plain(work["creation_date"].as_str().unwrap_or_default());
-    let parts = [by, made].into_iter().filter(|own| !own.is_empty());
+    // Of many old things nobody knows who made them.
+    let (title, by) = match (made.as_str(), by.as_str()) {
+        ("", _) => (title, by),
+        (_, "") => (format!("{title}, {made}"), by),
+        _ => (title, format!("{by}, {made}")),
+    };
     let found = Found {
-        title: plain(work["title"].as_str()?),
-        by: parts.collect::<Vec<_>>().join(", "),
+        title,
+        by,
         licence: "CC0".to_owned(),
         terms: "https://creativecommons.org/publicdomain/zero/1.0/".to_owned(),
         needs_credit: false,
@@ -93,6 +99,7 @@ fn read(work: &Json, words: &Words) -> Option<Ranked> {
         small,
         large: Large::One(address),
     };
-    let more = ["type", "tombstone", "description"].map(|name| text(&work[name]));
-    Some(Ranked::new(found, &more.join(" "), words, bonus))
+    let more = ["tombstone", "description"].map(|name| text(&work[name]));
+    let kind = text(&work["type"]);
+    Some(Ranked::new(found, [&kind, &more.join(" ")], words, bonus))
 }

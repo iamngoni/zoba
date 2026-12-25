@@ -6,7 +6,10 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
+use skia_safe::{Color, Rect};
+
 use super::*;
+use crate::testing::{drawn, paint};
 
 /// A bitmap of one colour, which is simple enough to write by hand.
 fn bitmap(w: u32, h: u32) -> Vec<u8> {
@@ -76,4 +79,43 @@ fn what_is_no_picture_is_refused() {
         let refused = take_in(bytes.to_vec());
         assert!(matches!(refused, Err(CantTake::Unknown)), "{refused:?}");
     }
+}
+
+/// A picture with so much in it that it takes a lot of room.
+fn busy(w: usize, h: usize, solid: u8) -> Vec<u8> {
+    let mut dice = fastrand::Rng::with_seed(7);
+    let mut picture = Pixels::clear(w, h);
+    for pixel in picture.data.as_chunks_mut::<4>().0 {
+        *pixel = [dice.u8(..), dice.u8(..), dice.u8(..), solid];
+    }
+    picture.file(Format::Png).unwrap()
+}
+
+#[test]
+fn a_picture_has_no_more_in_it_than_its_place_needs() {
+    let own = busy(600, 400, 255);
+    assert!(own.len() > HEAVY);
+    let light = lighten(own.clone(), 600);
+    assert!(light.len() < own.len() / 2);
+    assert_eq!(sides(&light), (600, 400));
+    assert_eq!(sides(&lighten(own.clone(), 300)), (300, 200));
+    // A little too large is good enough.
+    assert_eq!(sides(&lighten(own, 510)), (600, 400));
+    let glass = lighten(busy(600, 400, 128), 600);
+    assert_eq!(imagesize::image_type(&glass).unwrap(), ImageType::Webp);
+    assert!(Pixels::read(&glass).unwrap().is_see_through());
+}
+
+#[test]
+fn what_is_light_already_stays_as_it_is() {
+    let picture = drawn((400, 300), Color::WHITE, |canvas| {
+        canvas.draw_rect(Rect::from_wh(200.0, 100.0), &paint(Color::RED));
+    });
+    let own = picture.file(Format::Png).unwrap();
+    assert_eq!(lighten(own.clone(), 400), own);
+    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>".to_vec();
+    assert_eq!(lighten(svg.clone(), 10), svg);
+    // It starts like a JPEG, and that is all there is to it.
+    let broken = [&[0xFF, 0xD8, 0xFF, 0xE0][..], &vec![0; 600_000]].concat();
+    assert_eq!(lighten(broken.clone(), 4_000), broken);
 }

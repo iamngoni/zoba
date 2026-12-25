@@ -56,6 +56,46 @@
   const isDrawing = (value) => typeof value === "string" && /<svg[\s>]/.test(value);
   const svg = (source, keys = {}) => host("svg", isObject(source) ? key(source, "svg") : source, keys);
 
+  // Has a layer show a picture that is found or made. The picture comes later
+  // by itself.
+  const image = (...given) => {
+    // Without a layer there is only what the picture is.
+    const isAlone = given.length === 1 && isObject(given[0]) && given[0].id === undefined;
+    const [targets, wish] = isAlone ? [null, given[0]] : given;
+    if (!isObject(wish)) {
+      throw new Error(`image takes a layer and what it is to show, as in image("Hero", {photo: "bread on a table"}), not ${shown(wish)}`);
+    }
+    const own = targets === null || targets === undefined ? [] : keys(targets, "image");
+    const made = host("image", own, wish);
+    return Array.isArray(targets) ? made : made[0];
+  };
+
+  // What Pen calls these.
+  const generate = (kind, ...given) => {
+    const [first, second] = given;
+    switch (kind) {
+      case "ai":
+        return image(first, { new: second });
+      case "stock":
+        return image(first, { photo: second });
+      case "svg":
+        return image(first, { drawing: second });
+      case "icons":
+        return image(
+          first.map((one) => one.nodeId ?? one.id ?? one.layer),
+          { icons: first.map((one) => one.subject ?? one.name), ...(second && { style: second }) },
+        );
+      case "vectorize-image":
+        return image(first, { trace: second ?? true });
+      case "remove-background":
+        return image({ cut: first });
+      case "replace-background":
+        return image({ background: second, of: first });
+      default:
+        throw new Error(`Generate makes "ai", "stock", "svg", "icons", "vectorize-image", "remove-background" and "replace-background", not ${shown(kind)}`);
+    }
+  };
+
   // An SVG can stand wherever a layer goes.
   const drawn = (layer) => {
     if (isDrawing(layer)) return svg(layer);
@@ -281,7 +321,7 @@
     pages, currentPage, selection, addPage, copyPage, movePage, removePage,
     variables, setVariables, renameVariable, axes, setAxes, useStyle,
     detach, scale, wrap, unwrap, align, spaceOut, emptySpace, screenshot, exportTo,
-    assets, readAsset, writeAsset, editAsset, addPicture, picture, svg,
+    assets, readAsset, writeAsset, editAsset, addPicture, picture, svg, image,
     libraries, useLibrary, removeLibrary, renameDesign,
     // The names that agents know from Pen.
     Insert: insert,
@@ -300,6 +340,7 @@
     ReadAsset: readAsset,
     WriteAsset: writeAsset,
     EditAsset: editAsset,
+    Generate: generate,
     Get: (...given) => (given.some((value) => typeof value === "function") ? walk(...given) : get(...given)),
     FindEmptySpace: (...given) => {
       const found = emptySpace(...given);

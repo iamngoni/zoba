@@ -17,7 +17,7 @@ use std::{
 use imbl::OrdMap;
 use zoba_file::{
     Asset, AssetId, Axis, Bind, Comment, File, Header, Id, JsonMap, Key, Kind, Layer, Library,
-    Name, Page, PageLines, Path, Ref, Refs, TextValue, Theme, Value, Var, VariantAxes,
+    Name, Page, PageLines, PaintKind, Path, Ref, Refs, TextValue, Theme, Value, Var, VariantAxes,
 };
 
 use crate::{expand::expand, names::titled};
@@ -753,6 +753,32 @@ impl Document {
         };
         let all = self.layers.values().filter(follows);
         all.map(|layer| layer.id).collect()
+    }
+
+    /// The layers that are filled with a picture, and the parts of components
+    /// in use that are.
+    #[must_use]
+    pub fn filled_with(&self, picture: &AssetId) -> Vec<Path> {
+        let shows = |fill: Option<&Value>| {
+            let Some(Value::Paints(paints)) = fill else {
+                return false;
+            };
+            paints.0.iter().any(
+                |paint| matches!(&paint.kind, PaintKind::Image { asset, .. } if asset == picture),
+            )
+        };
+        let mut found = Vec::new();
+        for layer in self.layers.values() {
+            if shows(layer.get(Key::Fill)) {
+                found.push(layer.id.into());
+            }
+            if let Some(Value::Overrides(parts)) = layer.get(Key::Override) {
+                let parts = parts.0.iter();
+                let parts = parts.filter(|(_, own)| shows(own.get(Key::Fill)));
+                found.extend(parts.map(|(part, _)| Path::from(layer.id).join_all(part)));
+            }
+        }
+        found
     }
 
     /// Everything the layers, pages and variables refer to.

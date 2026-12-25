@@ -8,7 +8,9 @@
 
 //! What somebody looks for, in the words that say it.
 
-use std::fs;
+use std::{collections::HashMap, mem};
+
+use crate::sense::{Class, Sense, Sign, alike, pair};
 
 /// Words that say nothing about a picture.
 const EMPTY: [&str; 34] = [
@@ -63,72 +65,86 @@ const FITS: f64 = 0.55;
 /// The same for a whole sentence, which no picture says all of.
 const FITS_LONG: f64 = 0.4;
 
+/// How many words are read.
+const MOST: usize = 12;
+
+/// How many ways of asking are worth trying.
+const WAYS: usize = 5;
+
 /// What is looked for.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub(super) struct Words<'a> {
     /// All words that say something.
     pub(super) all: Vec<&'a str>,
+    /// The same as the Mac knows them.
+    plain: Vec<String>,
     /// The word each part of the sentence is about. The first one is what the
     /// picture shows.
     heads: Vec<&'a str>,
     /// How many words the first part has.
     first: usize,
-    /// The words that aren't in a dictionary, such as the names of places.
-    /// They say most about what is meant.
+    /// Whether the last two words of the first part only mean something
+    /// together, such as "living room".
+    is_pair: bool,
+    /// Names, and words so rare that they say most about what is meant.
     names: Vec<&'a str>,
 }
 
-/// The dictionary every Mac has.
-const DICTIONARY: &str = "/usr/share/dict/words";
-
-/// Words that aren't in it, because it is old, and still say little.
-const COMMON: [&str; 14] = [
-    "laptop",
-    "smartphone",
-    "phone",
-    "app",
-    "website",
-    "online",
-    "tv",
-    "laptops",
-    "startup",
-    "coworking",
-    "takeaway",
-    "minimalist",
-    "cosy",
-    "selfie",
-];
+/// What somebody has said about a picture.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Said<'a> {
+    pub(super) title: &'a str,
+    /// Single words for it, and the names of what it belongs to.
+    pub(super) kinds: &'a str,
+    /// Whole sentences, which mention a lot that hardly matters.
+    pub(super) about: &'a str,
+}
 
 impl<'a> Words<'a> {
     /// Reads what somebody wrote. There is nothing to look for when it says
     /// nothing.
     pub(super) fn of(text: &'a str) -> Option<Self> {
-        let mut parts: Vec<Vec<&str>> = vec![Vec::new()];
+        // Each word, and whether it starts something new.
+        let mut all: Vec<(bool, &str)> = Vec::new();
         for part in text.split([',', ';', ':', '.', '(', ')', '–', '—', '\n']) {
-            parts.push(Vec::new());
+            let mut starts = true;
             let words = part.split(|own: char| !own.is_alphanumeric() && own != '\'' && own != '-');
             for word in words.map(|word| word.trim_matches(['-', '\''])) {
                 let lower = word.to_lowercase();
                 if BETWEEN.contains(&&*lower) {
-                    parts.push(Vec::new());
-                } else if !word.is_empty()
-                    && !EMPTY.contains(&&*lower)
-                    && let Some(part) = parts.last_mut()
-                {
-                    part.push(word);
+                    starts = true;
+                } else if !word.is_empty() && !EMPTY.contains(&&*lower) {
+                    all.push((mem::take(&mut starts), word));
                 }
             }
         }
-        parts.retain(|part| !part.is_empty());
-        let first = parts.first()?.len();
-        let heads = parts.iter().filter_map(|part| head(part)).take(4).collect();
-        let all: Vec<_> = parts.concat().into_iter().take(12).collect();
-        let names = names(&all, &fs::read_to_string(DICTIONARY).unwrap_or_default());
+        all.truncate(MOST);
+        let words: Vec<&str> = all.iter().map(|(_, word)| *word).collect();
+        let sense = Sense::new();
+        let classes = sense.classes(text, &words);
+        let plain = words.iter().map(|word| {
+            let own = sense.plain(word);
+            own.unwrap_or_else(|| word.to_lowercase())
+        });
+        let plain: Vec<String> = plain.collect();
+        let mut parts: Vec<Vec<(&str, Class)>> = Vec::new();
+        for ((starts, word), class) in all.iter().zip(&classes) {
+            match parts.last_mut() {
+                Some(part) if !starts && !is_deed(part) => part.push((word, *class)),
+                _ => parts.push(vec![(word, *class)]),
+            }
+        }
+        let first = parts.first()?;
+        let main = &plain[first.len().saturating_sub(2)..first.len()];
+        let names = words.iter().zip(&classes);
+        let names = names.filter(|(_, class)| **class == Class::Name);
         Some(Self {
-            first: first.min(all.len()),
-            all,
-            heads,
-            names,
+            first: first.len(),
+            is_pair: matches!(main, [one, two] if pair(one, two).is_some()),
+            heads: parts.iter().filter_map(|part| head(part)).take(4).collect(),
+            names: names.map(|(word, _)| *word).collect(),
+            all: words,
+            plain,
         })
     }
 
@@ -141,23 +157,24 @@ impl<'a> Words<'a> {
     /// Ways to ask for it, for places that only find what has every word. The
     /// one that says most comes first.
     pub(super) fn ways(&self) -> Vec<Vec<&'a str>> {
-        let head = self.heads[0];
         let first = &self.all[..self.first];
+        let (head, others) = (self.heads[0], &self.heads[1..]);
+        // What it is, and what is said about that right before it.
+        let main = &first[first.len().saturating_sub(2)..];
         let mut ways = Vec::new();
-        // Nothing has all the words of a long sentence.
-        if self.all.len() <= 4 {
+        // Hardly anything has all the words of a longer sentence.
+        if self.all.len() <= 3 || (others.is_empty() && self.all.len() == 4) {
             ways.push(self.all.clone());
         }
-        if first.len() >= 2 {
-            ways.push(first[first.len() - 2..].to_vec());
+        if let Some(other) = others.first() {
+            if self.is_pair {
+                ways.push([main, &[*other]].concat());
+            } else {
+                ways.push(vec![head, other]);
+            }
         }
-        // Of a sentence, what it is about says more than any two words.
-        if self.is_long() {
-            ways.push(vec![head]);
-        }
-        for other in &self.heads[1..] {
-            ways.push(vec![head, other]);
-        }
+        ways.push(main.to_vec());
+        ways.extend(others.iter().skip(1).map(|other| vec![head, other]));
         if first.len() >= 3 {
             ways.push(vec![first[0], first[first.len() - 1]]);
             ways.push(first[..2].to_vec());
@@ -174,48 +191,71 @@ impl<'a> Words<'a> {
         }
         let mut known: Vec<Vec<&str>> = Vec::new();
         for way in ways {
-            if !known.contains(&way) {
+            let is_same = |known: &Vec<&str>| {
+                known.len() == way.len() && known.iter().all(|word| way.contains(word))
+            };
+            if !known.iter().any(is_same) {
                 known.push(way);
             }
         }
-        known.truncate(5);
+        known.truncate(WAYS);
         known
     }
 
-    /// The one way for a place that can only be asked once.
+    /// The one way for a place that can only be asked a few times a day.
     pub(super) fn short(&self) -> Vec<&'a str> {
         let mut ways = self.ways();
-        ways.swap_remove(0)
+        let short = ways.iter().position(|way| way.len() <= 2);
+        ways.swap_remove(short.unwrap_or(0))
     }
 
-    /// How much of it something is about, from 0 to 1. What a title says
-    /// counts for more than what is said elsewhere.
-    pub(super) fn fit(&self, title: &str, about: &str) -> f64 {
-        let (title, about) = (split(title), split(about));
-        // What a sentence is about counts for as much as half of the rest.
+    /// How much a word matters. What it is about counts for as much as half of
+    /// the rest, and a name for even more.
+    fn weight(&self, word: &str) -> f64 {
         #[expect(clippy::cast_precision_loss, reason = "a few words")]
         let main = (self.all.len() as f64 / 2.0).max(1.0);
-        let main = if self.is_long() { main } else { 1.0 };
+        match word {
+            word if self.names.contains(&word) => main.max(3.0),
+            word if word == self.heads[0] => main,
+            _ => 1.0,
+        }
+    }
+
+    /// How much of it something is about, from 0 to 1.
+    pub(super) fn fit(&self, said: Said) -> f64 {
+        let words = |text| split(text).into_iter().map(alike).collect::<Vec<_>>();
+        let [title, kinds, about] = [said.title, said.kinds, said.about].map(words);
         let (mut sum, mut whole) = (0.0, 0.0);
         for word in &self.all {
-            let weight = match *word {
-                word if self.names.contains(&word) => main.max(3.0),
-                word if word == self.heads[0] => main,
-                _ => 1.0,
-            };
-            let parts = split(word);
+            let weight = self.weight(word);
+            let parts = words(word);
             let is_in = |all: &[String]| {
                 let mut parts = parts.iter();
                 parts.all(|part| all.iter().any(|own| is_like(own, part)))
             };
             whole += weight;
-            if is_in(&title) {
-                sum += weight;
-            } else if is_in(&about) {
-                sum += weight * 0.8;
-            }
+            sum += weight
+                * if is_in(&title) {
+                    1.0
+                } else if is_in(&kinds) {
+                    0.9
+                } else if !is_in(&about) {
+                    0.0
+                } else if *word == self.heads[0] {
+                    // It would be odd if only the small print said so.
+                    0.5
+                } else {
+                    0.7
+                };
         }
         sum / whole
+    }
+
+    /// Whether a title names what this is about.
+    pub(super) fn are_about(&self, title: &str) -> bool {
+        let head = alike(self.heads[0].to_lowercase());
+        let mut title = split(title).into_iter().map(alike);
+        title.any(|own| is_like(&own, &head))
     }
 
     /// Whether something with such a fit is what was meant.
@@ -226,45 +266,95 @@ impl<'a> Words<'a> {
     const fn is_long(&self) -> bool {
         self.all.len() > 4
     }
+
+    /// What a Mac would see in a picture of it.
+    pub(super) fn signs(&self) -> Signs {
+        let sense = Sense::new();
+        let count = self.all.len();
+        let both = |at: usize| {
+            let other = self.plain.get(at + 1).filter(|_| at + 1 != self.first)?;
+            pair(&self.plain[at], other)
+        };
+        let all = (0..count).map(|at| {
+            let word = self.all[at];
+            let pair = both(at).or_else(|| both(at.checked_sub(1)?));
+            let signs = match pair {
+                Some(own) => vec![(own, 1.0)],
+                None if self.names.contains(&word) => Vec::new(),
+                None => sense.signs(&self.plain[at]),
+            };
+            Sought {
+                weight: self.weight(word),
+                is_main: word == self.heads[0],
+                signs,
+            }
+        });
+        Signs(all.filter(|own| !own.signs.is_empty()).collect())
+    }
+}
+
+/// What a Mac would see in a picture of what is looked for.
+#[derive(Debug, Default)]
+pub(super) struct Signs(Vec<Sought>);
+
+/// One word of it.
+#[derive(Debug)]
+struct Sought {
+    weight: f64,
+    is_main: bool,
+    /// Each of them would do.
+    signs: Vec<Sign>,
+}
+
+impl Signs {
+    /// How much of it the Mac has seen in a picture, from 0 to 1.
+    pub(super) fn seen(&self, things: &HashMap<String, f32>) -> f64 {
+        let (mut sum, mut whole) = (0.0, 0.0);
+        for own in &self.0 {
+            whole += own.weight;
+            sum += own.weight * f64::from(own.seen(things));
+        }
+        if whole > 0.0 { sum / whole } else { 0.0 }
+    }
+
+    /// Whether there is no trace of what it is about, though the Mac knows what
+    /// that looks like.
+    pub(super) fn is_missing(&self, things: &HashMap<String, f32>) -> bool {
+        let main = self.0.iter().find(|own| own.is_main);
+        main.is_some_and(|own| own.seen(things) <= 0.0)
+    }
+}
+
+impl Sought {
+    fn seen(&self, things: &HashMap<String, f32>) -> f32 {
+        let seen = self.signs.iter().filter_map(|(name, close)| {
+            // It is careful, and what it is only a little sure of is there as
+            // well most of the time.
+            Some(close * things.get(*name)?.sqrt())
+        });
+        seen.fold(0.0, f32::max)
+    }
+}
+
+/// Whether a word says what somebody is doing.
+fn is_doing((word, class): (&str, Class)) -> bool {
+    word.len() > 5 && word.ends_with("ing") && !matches!(class, Class::Noun | Class::Name)
+}
+
+/// Whether the last word says what the one before it is doing. What comes after
+/// that is something else.
+fn is_deed(part: &[(&str, Class)]) -> bool {
+    match part {
+        [.., (_, Class::Noun | Class::Name), last] => is_doing(*last),
+        _ => false,
+    }
 }
 
 /// The word that says what a few words are about: the last one, except for what
 /// it is doing.
-fn head<'a>(part: &[&'a str]) -> Option<&'a str> {
-    let is_doing = |word: &&&str| word.len() > 5 && word.ends_with("ing");
-    let named = part.iter().rev().find(|word| !is_doing(word));
-    named.or(part.last()).copied()
-}
-
-/// Those that a dictionary, which has a word in each line, doesn't know.
-fn names<'a>(words: &[&'a str], dictionary: &str) -> Vec<&'a str> {
-    if dictionary.is_empty() {
-        return Vec::new();
-    }
-    let plain = |word: &str| word.trim_end_matches("'s").to_lowercase();
-    let mut unknown: Vec<(&str, String)> = words.iter().map(|word| (*word, plain(word))).collect();
-    unknown.retain(|(_, own)| {
-        own.chars().all(char::is_alphabetic) && own.len() > 2 && !COMMON.contains(&&**own)
-    });
-    for known in dictionary.lines() {
-        // Endings such as those of "shelves" and "laughing" are none of its.
-        let start = known.trim_end_matches(['e', 'y', 'f']);
-        unknown.retain(|(_, own)| {
-            let rest = own.strip_prefix(start).filter(|_| known.len() > 2);
-            !rest.is_some_and(is_ending)
-        });
-    }
-    unknown.into_iter().map(|(word, _)| word).collect()
-}
-
-/// Whether it is what a word ends with when there are several, or when
-/// something is done.
-fn is_ending(rest: &str) -> bool {
-    const ENDINGS: [&str; 14] = [
-        "", "s", "es", "ies", "ves", "ing", "ed", "er", "ers", "est", "ly", "e", "y", "f",
-    ];
-    let doubled = rest.get(1..).filter(|rest| rest.len() > 1);
-    ENDINGS.contains(&rest) || doubled.is_some_and(|rest| ENDINGS[5..].contains(&rest))
+fn head<'a>(part: &[(&'a str, Class)]) -> Option<&'a str> {
+    let named = part.iter().rev().find(|own| !is_doing(**own));
+    named.or(part.last()).map(|(word, _)| *word)
 }
 
 /// The words of a text, in small letters.

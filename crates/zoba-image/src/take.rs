@@ -10,7 +10,8 @@
 //!
 //! A design keeps its pictures in its file, so they are kept as they are
 //! unless nothing here can draw them, or they are far larger than anybody
-//! will see. The Mac's own `sips` does that work.
+//! will see. The Mac's own `sips` does that work. Those that Zoba chooses or
+//! has made are as light as their place allows.
 
 use std::{
     fs, io,
@@ -20,6 +21,9 @@ use std::{
 
 use imagesize::ImageType;
 use thiserror::Error;
+use zoba_draw::Format;
+
+use crate::Pixels;
 
 /// How many pixels the longest side can have. A window on a large screen has
 /// about as many.
@@ -73,6 +77,46 @@ pub fn take_in(bytes: Vec<u8>) -> Result<Vec<u8>, CantTake> {
     fs::write(&from, &bytes)?;
     let to = kept.path().join(format!("out.{}", ending.unwrap_or("png")));
     work(&from, &to, ending.is_none(), is_large)
+}
+
+/// How many bytes a picture can have before it is worth writing it again.
+const HEAVY: usize = 500_000;
+
+/// The same picture with no more in it than its place needs: `side` is how
+/// many pixels its longest side needs. A picture that can't be lighter stays
+/// as it is.
+#[must_use]
+pub fn lighten(file: Vec<u8>, side: usize) -> Vec<u8> {
+    let known = imagesize::image_type(&file);
+    if !matches!(
+        known,
+        Ok(ImageType::Png | ImageType::Jpeg | ImageType::Webp)
+    ) {
+        return file;
+    }
+    let longest = imagesize::blob_size(&file).map_or(0, |own| own.width.max(own.height));
+    // A little too large isn't worth the loss.
+    let is_large = longest > side + side / 5;
+    if !is_large && file.len() <= HEAVY {
+        return file;
+    }
+    let Ok(picture) = Pixels::read(&file) else {
+        return file;
+    };
+    let picture = if is_large {
+        picture.within(side)
+    } else {
+        picture
+    };
+    let format = if picture.is_see_through() {
+        Format::Webp(90)
+    } else {
+        Format::Jpeg(84)
+    };
+    match picture.file(format) {
+        Ok(light) if light.len() < file.len() / 4 * 3 => light,
+        _ => file,
+    }
 }
 
 fn work(from: &Path, to: &PathBuf, is_other: bool, is_large: bool) -> Result<Vec<u8>, CantTake> {

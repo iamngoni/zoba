@@ -76,8 +76,14 @@ fn titles(found: &[Found]) -> Vec<&str> {
     found.iter().map(|own| own.title.as_str()).collect()
 }
 
+fn looked_for(shelf: &Shelf, wanted: Wanted, words: &str) -> Vec<Found> {
+    let words = Words::of(words).unwrap();
+    let found = search(shelf, wanted, &words).unwrap().unwrap();
+    found.into_iter().map(|(_, own)| own).collect()
+}
+
 fn photos(shelf: &Shelf, words: &str) -> Vec<Found> {
-    find(shelf, Wanted::Photo, words, None, 12).unwrap()
+    looked_for(shelf, Wanted::Photo, words)
 }
 
 #[test]
@@ -149,7 +155,7 @@ fn photos_show_the_world_and_nothing_else() {
     assert_eq!(titles(&photos(&shelf(&all), "bread")), ["Good bread"]);
     // For art it is the other way round, and the museum comes first.
     let museum = shelf(&all).with("clevelandart", "{\"data\": []}");
-    let art = find(&museum, Wanted::Art, "bread", None, 12).unwrap();
+    let art = looked_for(&museum, Wanted::Art, "bread");
     let mut art = titles(&art);
     art.sort_unstable();
     assert_eq!(
@@ -176,7 +182,10 @@ fn the_best_photo_comes_first() {
             made: "circa 1955",
             ..own("Bread table long ago")
         },
-        own("President at a bread table"),
+        Photo {
+            by: "The Government",
+            ..own("President at a bread table")
+        },
         Photo {
             more: json!({"Assessments": {"value": "featured"}}),
             ..own("Bread table featured")
@@ -216,25 +225,11 @@ fn the_best_photo_comes_first() {
 }
 
 #[test]
-fn the_shape_of_the_place_counts() {
-    let all = [
-        Photo {
-            title: "Bread standing",
-            size: (2_000, 3_000),
-            ..PHOTO
-        },
-        Photo {
-            title: "Bread lying",
-            ..PHOTO
-        },
-    ];
-    let first = |shape| {
-        let found = find(&shelf(&all), Wanted::Photo, "bread", shape, 1).unwrap();
-        found[0].title.clone()
-    };
-    assert_eq!(first(None), "Bread standing");
-    assert_eq!(first(Some((1_440.0, 700.0))), "Bread lying");
-    assert_eq!(first(Some((390.0, 844.0))), "Bread standing");
+fn a_picture_fills_some_places_better() {
+    let own = &photos(&shelf(&[PHOTO]), "bread")[0];
+    assert!(own.misfit((1_500.0, 1_000.0)) < 1e-9);
+    assert!(own.misfit((390.0, 844.0)) > own.misfit((1_440.0, 700.0)));
+    assert!(own.misfit((0.0, 10.0)) <= 1.0);
 }
 
 #[test]
@@ -254,6 +249,45 @@ fn a_series_doesnt_take_all_places() {
             "Bread"
         ]
     );
+}
+
+#[test]
+fn a_maker_is_named_and_nothing_else() {
+    for (said, name) in [
+        ("Ana & Bo", "Ana & Bo"),
+        ("Ana ( talk )", "Ana"),
+        ("Bo from Taichung, Taiwan", "Bo"),
+        ("Maker from scratch", "Maker from scratch"),
+        ("The original uploader was Bo at English Wikipedia .", "Bo"),
+        ("Bo, attribution: Bo (source: Wikipedia).", "Bo"),
+        (
+            "Bo (Bo) I'd like a mail (bo@example.com) if you want to…",
+            "Bo",
+        ),
+        ("Bo bo@example.com", "Bo"),
+        ("(anonymous)", "(anonymous)"),
+        ("", ""),
+    ] {
+        let all = [Photo { by: said, ..PHOTO }];
+        assert_eq!(photos(&shelf(&all), "bread")[0].by, name, "{said}");
+    }
+}
+
+#[test]
+fn records_and_the_news_come_last() {
+    let own = |title, by| Photo { title, by, ..PHOTO };
+    let all = [
+        own("Bread at a summit", "A"),
+        own("Bread - geograph.org.uk - 7133865", "B"),
+        own("Bread at the White House", "U.S. Government"),
+        own("Bread", "C"),
+    ];
+    let found = photos(&shelf(&all), "bread");
+    assert_eq!(found[0].title, "Bread");
+    assert_eq!(found[1].title, "Bread - geograph.org.uk - 7133865");
+    // Whoever wants a summit gets one.
+    let found = photos(&shelf(&all), "bread summit");
+    assert_eq!(found[0].title, "Bread at a summit");
 }
 
 #[test]
@@ -281,13 +315,15 @@ fn commons_is_asked_as_little_as_possible() {
         "bread tt",
     ];
     let kinds = "Fresh food";
+    // Everybody has one.
     let all = NAMES.map(|title| Photo {
         title,
+        by: title.get(6..8).unwrap(),
         kinds,
         ..PHOTO
     });
     let full = shelf(&all);
-    assert_eq!(photos(&full, "fresh bread").len(), 12);
+    assert_eq!(photos(&full, "fresh bread").len(), 20);
     assert_eq!(
         (full.count("rest.php"), full.count("api.php")),
         (1, 1),
@@ -301,8 +337,8 @@ fn commons_is_asked_as_little_as_possible() {
     assert_eq!(few.count("openverse"), 1);
     let asked = few.asked.lock().unwrap();
     assert!(asked[0].contains("q=warm%20bread%20tables%20boost-templates"));
-    assert!(asked[1].contains("q=warm%20bread%20boost-templates"));
-    assert!(asked[2].contains("q=bread%20tables%20boost-templates"));
+    assert!(asked[1].contains("q=bread%20tables%20boost-templates"));
+    assert!(asked[2].contains("q=warm%20bread%20boost-templates"));
 }
 
 #[test]
@@ -323,7 +359,7 @@ fn openverse_helps_out() {
         .without("commons.wikimedia.org", 429)
         .with("openverse", answer.to_string())
         .with("staticflickr", "picture");
-    assert_eq!(titles(&photos(&shelf, "bread table")), ["Bread"]);
+    assert_eq!(titles(&photos(&shelf, "bread table"))[0], "Bread");
     let found = photos(&shelf, "bread");
     assert_eq!(titles(&found), ["Bread", "Bread two", "Bread three"]);
     assert_eq!(
@@ -355,7 +391,7 @@ fn the_museum_gives_its_art_away() {
         {"title": "Without a picture", "images": {"web": null, "print": null}},
     ]});
     let shelf = Shelf::default().with("clevelandart", answer.to_string());
-    let found = find(&shelf, Wanted::Art, "blue waves", None, 3).unwrap();
+    let found = looked_for(&shelf, Wanted::Art, "blue waves");
     assert_eq!(
         titles(&found),
         ["In the Waves", "Waves, small", "Waves on a dish"]
@@ -372,7 +408,7 @@ fn the_museum_gives_its_art_away() {
 #[test]
 fn it_says_why_there_is_nothing() {
     let why = |shelf: &Shelf, words: &str| {
-        let wrong = find(shelf, Wanted::Photo, words, None, 12).unwrap_err();
+        let wrong = find(shelf, Wanted::Photo, words, 12).unwrap_err();
         wrong.to_string()
     };
     let empty = shelf(&[]);
@@ -386,6 +422,51 @@ fn it_says_why_there_is_nothing() {
     assert_eq!(why(&gone, "bread"), "https:// answered with 503");
     let odd = Shelf::default().with("https://", "<html>");
     assert!(why(&odd, "bread").starts_with("nothing was found"));
+    // Its small version isn't there.
+    assert_eq!(
+        why(&shelf(&[PHOTO]), "bread"),
+        "what was found for \"bread\" can't be fetched just now"
+    );
+}
+
+fn found(title: &str, by: &str, small: &str) -> Found {
+    Found {
+        title: title.to_owned(),
+        by: by.to_owned(),
+        licence: String::new(),
+        terms: String::new(),
+        needs_credit: false,
+        page: String::new(),
+        place: "Commons",
+        size: (1, 1),
+        small: small.to_owned(),
+        large: Large::One(String::new()),
+    }
+}
+
+fn seen(shelf: &Shelf, all: &[Found], wanted: Wanted) -> Vec<Seen> {
+    let all = (0..).map(f64::from).zip(all.iter().cloned());
+    see(shelf, all.collect(), wanted, &Words::of("zorgle").unwrap())
+}
+
+#[test]
+fn nobody_takes_all_places() {
+    let shelf = (0..6).fold(Shelf::default(), |shelf, at| {
+        shelf.with(&format!("p{at}"), picture(at))
+    });
+    let names = |makers: [&str; 6]| {
+        let all = (0..6).zip(makers);
+        let all: Vec<_> = all
+            .map(|(at, by)| found(&at.to_string(), by, &format!("p{at}")))
+            .collect();
+        let seen = seen(&shelf, &all, Wanted::Art);
+        let names = seen.iter().map(|own| own.found.title.as_str());
+        names.collect::<String>()
+    };
+    // What the same person made comes a little later each time.
+    assert_eq!(names(["a", "a", "a", "b", "c", "d"]), "031452");
+    // Nobody knows whether these are.
+    assert_eq!(names([""; 6]), "012345");
 }
 
 /// A small picture of one of a few things.
@@ -400,18 +481,6 @@ fn picture(kind: u8) -> Vec<u8> {
 
 #[test]
 fn pictures_are_looked_at_before_they_are_shown() {
-    let found = |title: &str, small: &str| Found {
-        title: title.to_owned(),
-        by: String::new(),
-        licence: String::new(),
-        terms: String::new(),
-        needs_credit: false,
-        page: String::new(),
-        place: "Commons",
-        size: (1, 1),
-        small: small.to_owned(),
-        large: Large::One(String::new()),
-    };
     let shelf = Shelf::default()
         .with("one", picture(0))
         .with("two", picture(1))
@@ -419,18 +488,18 @@ fn pictures_are_looked_at_before_they_are_shown() {
         .with("odd", "not a picture")
         .without("gone", 404);
     let all = vec![
-        found("a", "one"),
-        found("b", "odd"),
-        found("c", "again"),
-        found("d", "gone"),
-        found("e", "two"),
+        found("a", "", "one"),
+        found("b", "", "odd"),
+        found("c", "", "again"),
+        found("d", "", "gone"),
+        found("e", "", "two"),
     ];
-    let art = see(&shelf, all.clone(), Wanted::Art);
+    let art = seen(&shelf, &all, Wanted::Art);
     let names: Vec<_> = art.iter().map(|own| own.found.title.as_str()).collect();
     assert_eq!(names, ["a", "e"]);
     assert!(art.iter().all(|own| own.score.is_none()));
     assert_eq!(art[0].small, picture(0));
-    let photos = see(&shelf, all, Wanted::Photo);
+    let photos = seen(&shelf, &all, Wanted::Photo);
     assert_eq!(photos.len(), 2);
 }
 

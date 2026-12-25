@@ -2,7 +2,7 @@ title: Posters, prints and social pictures
 about: One picture that has to work in a second: sizes, order, small print, series, and what a printer needs
 also: print, flyer, social, social-media, banner, cover, thumbnail, invitation, card
 words: poster, flyer, leaflet, banner, social media, instagram, facebook post, story, thumbnail, album cover, book cover, business card, invitation, postcard, certificate, brochure, billboard, packaging, label, sticker, t-shirt, whatsapp status, og image, menu card
-with: composition, type
+with: composition, type, pictures
 ---
 ## Sizes
 

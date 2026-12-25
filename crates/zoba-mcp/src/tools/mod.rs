@@ -16,8 +16,10 @@ mod export;
 mod files;
 mod guide;
 mod history;
+mod image;
 mod import;
 mod read;
+mod scene;
 mod screenshot;
 mod selection;
 mod style;
@@ -76,6 +78,7 @@ impl Tool {
         edit::TOOL,
         screenshot::TOOL,
         check::TOOL,
+        image::TOOL,
         asset::TOOL,
         comments::TOOL,
         history::TOOL,
@@ -84,10 +87,11 @@ impl Tool {
     ];
 }
 
-/// The design, or an earlier version of it when that is what is asked for.
-fn version(design: &Design, args: &mut Args) -> Answer<Document> {
+/// The design, or an earlier version of it when that is what is asked for, and
+/// which of these it is.
+fn version(design: &Design, args: &mut Args) -> Answer<(Document, bool)> {
     let Some(revision) = args.count(&["version", "revision"])? else {
-        return Ok(design.now().doc);
+        return Ok((design.now().doc, false));
     };
     let revision = u64::try_from(revision).unwrap_or(u64::MAX);
     let mut doc = design
@@ -95,7 +99,7 @@ fn version(design: &Design, args: &mut Args) -> Answer<Document> {
         .map_err(|error| error.to_string())?;
     // Libraries have no versions here.
     doc.link(design.now().doc.linked().clone().into());
-    Ok(doc)
+    Ok((doc, true))
 }
 
 /// The layers or pages a tool is asked about.

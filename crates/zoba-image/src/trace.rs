@@ -241,6 +241,24 @@ impl Traced {
         })
     }
 
+    /// The same with its colours taken from `colors`, as far as it has close
+    /// ones. Whoever paints with a colour never gets it quite right.
+    #[must_use]
+    pub fn dyed(mut self, colors: &[[u8; 4]]) -> Self {
+        const CLOSE: f32 = 0.11;
+        let tones: Vec<Tone> = colors.iter().map(|color| Tone::of(*color)).collect();
+        for shape in &mut self.shapes {
+            let own = Tone::of(shape.color);
+            let near = tones.iter().zip(colors);
+            let near = near.map(|(tone, color)| (own.away(*tone), color));
+            let near = near.min_by(|one, other| one.0.total_cmp(&other.0));
+            if let Some((_, color)) = near.filter(|(away, _)| *away < CLOSE) {
+                shape.color = *color;
+            }
+        }
+        self
+    }
+
     /// What is in each cell of a sheet with so many of them across and down,
     /// without the room around it. The cells go from left to right and from
     /// top to bottom. Lines between them belong to none.

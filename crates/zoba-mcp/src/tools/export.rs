@@ -8,10 +8,12 @@
 
 //! Lets an agent write layers as files.
 
+use std::time::Duration;
+
 use zoba_engine::Design;
 use zoba_export::weight;
 
-use super::{Run, Tool, layers, page_in_sight, version};
+use super::{Run, Tool, page_in_sight, scene::Scene};
 use crate::{
     Agent, Reply,
     args::{Answer, Args},
@@ -23,6 +25,10 @@ use crate::{
 /// The most letters of code that go in a reply, which leaves room for what
 /// there is to know about them.
 const MOST: usize = reply::MOST - 4_000;
+
+/// How long pictures that are being made get to arrive. Files are for good, so
+/// it is worth waiting.
+const PATIENCE: Duration = Duration::from_secs(40);
 
 pub(super) const TOOL: Tool = Tool {
     name: "export",
@@ -57,8 +63,7 @@ to read what a layer would be in code.",
 };
 
 fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
-    let doc = version(design, args)?;
-    let layers = layers(&doc, args)?;
+    let Scene { doc, layers, .. } = Scene::read(agent, design, args, (false, PATIENCE))?;
     let asked = Asked::read(args, |path| agent.place(path))?;
     let views = agent.desk().views(design);
     let camera = Camera {

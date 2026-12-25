@@ -132,6 +132,11 @@ impl Args {
         }
     }
 
+    /// Takes everything that is left.
+    pub fn rest(&mut self) -> JsonMap {
+        std::mem::take(&mut self.map)
+    }
+
     /// What nobody asked for.
     pub fn left(&self) -> Vec<&str> {
         self.map.keys().map(String::as_str).collect()

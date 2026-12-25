@@ -8,7 +8,10 @@
 
 //! Looks for photos or art on the web and puts what it finds side by side.
 //!
-//! `find photo|art <out.png> <w>x<h> "words"…`
+//! `find photo|art <out.png> "words"…`
+//!
+//! With a folder in `KEEP`, whatever the web answers stays there, so that
+//! looking again asks nobody.
 #![expect(
     clippy::print_stdout,
     clippy::unwrap_used,
@@ -17,13 +20,36 @@
     reason = "a tool for whoever works on this"
 )]
 
-use std::{env, fs, time::Instant};
+use std::{env, fs, path::PathBuf, time::Instant};
 
 use skia_safe::{Color, Paint, Rect, surfaces};
 use zoba_draw::Format;
-use zoba_image::{Pixels, Reach, Wanted, Web, find, see};
+use zoba_file::Id;
+use zoba_image::{CantFetch, Net, Pixels, Reach, Wanted, Web, find};
 
 const ACROSS: usize = 6;
+
+/// The web, with what it answered so far.
+#[derive(Debug)]
+struct Kept {
+    web: Web,
+    folder: Option<PathBuf>,
+}
+
+impl Net for Kept {
+    fn get(&self, address: &str, most: u64) -> Result<Vec<u8>, CantFetch> {
+        let place = Id::from_hash(address).to_string();
+        let path = self.folder.as_ref().map(|folder| folder.join(place));
+        if let Some(known) = path.as_ref().and_then(|path| fs::read(path).ok()) {
+            return Ok(known);
+        }
+        let answer = self.web.get(address, most)?;
+        if let Some(path) = path {
+            fs::write(path, &answer).unwrap();
+        }
+        Ok(answer)
+    }
+}
 
 fn main() {
     let mut args = env::args().skip(1);
@@ -32,29 +58,28 @@ fn main() {
         _ => Wanted::Photo,
     };
     let out = args.next().expect("a picture to write");
-    let shape = args.next().expect("a shape such as 3x2");
-    let (w, h) = shape.split_once('x').unwrap();
-    let shape = (w.parse().unwrap(), h.parse().unwrap());
     let all: Vec<String> = args.collect();
-    let net = Web::new(Reach::Public);
+    let folder = env::var_os("KEEP").map(PathBuf::from);
+    if let Some(folder) = &folder {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let net = Kept {
+        web: Web::new(Reach::Public),
+        folder,
+    };
     let rows = i32::try_from(all.len()).unwrap() * 2;
     let mut sheet = surfaces::raster_n32_premul((6 * 210, rows * 160)).unwrap();
     sheet.canvas().clear(Color::WHITE);
     for (at, words) in all.iter().enumerate() {
         let start = Instant::now();
-        let found = match find(&net, wanted, words, Some(shape), 24) {
-            Ok(found) => found,
+        let seen = match find(&net, wanted, words, 24) {
+            Ok(seen) => seen,
             Err(why) => {
                 println!("{words}: {why}");
                 continue;
             }
         };
-        let (count, found_in) = (found.len(), start.elapsed());
-        let seen = see(&net, found, wanted);
-        println!(
-            "{words}: {count} in {found_in:?}, seen in {:?}",
-            start.elapsed()
-        );
+        println!("{words}: {} in {:?}", seen.len(), start.elapsed());
         for (number, own) in seen.iter().take(12).enumerate() {
             let (found, score) = (&own.found, own.score.unwrap_or_default());
             let (w, h) = found.size;

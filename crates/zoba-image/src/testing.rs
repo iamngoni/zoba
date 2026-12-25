@@ -8,15 +8,10 @@
 
 //! Draws the pictures tests work with.
 
-use std::sync::Mutex;
-
 use skia_safe::{Canvas, Color, Paint, Path, surfaces, utils::parse_path};
 
-use crate::{
-    net::{CantFetch, Net},
-    pixels::Pixels,
-    trace::Traced,
-};
+pub(crate) use crate::shelf::Shelf;
+use crate::{pixels::Pixels, trace::Traced};
 
 /// A picture of some size on a ground of some colour.
 pub(crate) fn drawn(
@@ -100,45 +95,4 @@ pub(crate) fn redrawn(traced: &Traced, ground: Color) -> Pixels {
 pub(crate) fn apart(a: [u8; 4], b: [u8; 4]) -> u8 {
     let parts = a.iter().zip(b);
     parts.map(|(a, b)| a.abs_diff(b)).max().unwrap()
-}
-
-/// A web that only has what a test puts there.
-#[derive(Debug, Default)]
-pub(crate) struct Shelf {
-    /// What there is at the addresses with some words in them, the first one
-    /// that fits. A number is what a site answers instead.
-    pub(crate) has: Vec<(String, Result<Vec<u8>, u16>)>,
-    /// The addresses that were asked for.
-    pub(crate) asked: Mutex<Vec<String>>,
-}
-
-impl Shelf {
-    pub(crate) fn with(mut self, words: &str, answer: impl Into<Vec<u8>>) -> Self {
-        self.has.push((words.to_owned(), Ok(answer.into())));
-        self
-    }
-
-    pub(crate) fn without(mut self, words: &str, status: u16) -> Self {
-        self.has.push((words.to_owned(), Err(status)));
-        self
-    }
-
-    /// How often something with these words was asked for.
-    pub(crate) fn count(&self, words: &str) -> usize {
-        let asked = self.asked.lock().unwrap();
-        asked.iter().filter(|own| own.contains(words)).count()
-    }
-}
-
-impl Net for Shelf {
-    fn get(&self, address: &str, most: u64) -> Result<Vec<u8>, CantFetch> {
-        self.asked.lock().unwrap().push(address.to_owned());
-        let has = self.has.iter().find(|(words, _)| address.contains(words));
-        match has {
-            Some((_, Ok(own))) if own.len() as u64 <= most => Ok(own.clone()),
-            Some((words, Ok(_))) => Err(CantFetch::TooLarge(words.clone(), most >> 20)),
-            Some((words, Err(status))) => Err(CantFetch::Refused(words.clone(), *status)),
-            None => Err(CantFetch::Refused(address.to_owned(), 404)),
-        }
-    }
 }

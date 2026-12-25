@@ -156,9 +156,12 @@ fn stock(draft: &mut Draft, json: &mut Json) -> Answer<()> {
 
 impl Hands<'_> {
     /// The next layer a function was called with, with all it needs from the
-    /// library.
-    pub(super) fn stocked(&mut self, given: &mut Given) -> Answer<JsonMap> {
-        let mut json = Json::Object(given.map()?);
+    /// library and stand-ins for the pictures it wants. `is_new` is whether it
+    /// is a whole layer, and not what changes about one.
+    pub(super) fn stocked(&mut self, given: &mut Given, is_new: bool) -> Answer<JsonMap> {
+        let mut layer = given.map()?;
+        self.stand_in(&mut layer, is_new)?;
+        let mut json = Json::Object(layer);
         stock(&mut self.draft, &mut json)?;
         match json {
             Json::Object(map) => Ok(map),

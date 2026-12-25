@@ -262,6 +262,10 @@ fn people_see_agents_by_names_they_know() {
 fn what_agents_read_first_is_not_cut_off() {
     // Older ones show this many letters.
     assert!(ABOUT.trim().chars().count() <= 2_048);
+    for tool in Tool::ALL {
+        let letters = tool.about.trim().chars().count();
+        assert!(letters <= 4_096, "{} takes {letters} letters", tool.name);
+    }
     let names: HashSet<_> = Tool::ALL.iter().map(|tool| tool.name).collect();
     assert_eq!(names.len(), Tool::ALL.len());
     // Every tool it speaks of is there.
@@ -271,6 +275,5 @@ fn what_agents_read_first_is_not_cut_off() {
     for tool in Tool::ALL {
         let takes: Json = serde_json::from_str(tool.takes).unwrap();
         assert!(takes["properties"].is_object(), "{}", tool.name);
-        assert!(tool.about.chars().count() < 16_384, "{}", tool.name);
     }
 }

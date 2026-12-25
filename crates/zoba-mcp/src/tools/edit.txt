@@ -1,4 +1,4 @@
-Reads and changes a design with JavaScript. All of a snippet's changes are made together, as one step for undo, and none are when it fails. The answer has what it printed and returned, the IDs of what it made, and anything that looks wrong now.
+Reads and changes a design with JavaScript. A snippet is one step for undo, and changes nothing when it fails. The answer has what it printed and returned, the IDs of what it made, and anything that looks wrong now.
 
 A target is a layer's ID, its name when only one layer has it, "useId/partId" or "Bill/Label" for a part of a component that is used, or a layer that find gave. Most functions take a list of targets too.
 
@@ -14,8 +14,9 @@ wrap(targets, frame?) → id, puts a frame around layers where they are · unwra
 emptySpace({w, h, near?, side?, gap?}) → {x, y} · screenshot(targets, {size: "detail"}) · exportTo(targets, "png", "folder/")
 writeAsset("dots.js", text) → id · readAsset(id) · editAsset(id, [{find, replace}]) → id · addPicture(path) → id
 svg("logo.svg" or "<svg…>", {w: 120}) → a layer to insert, made of shapes · picture("a.jpg", {w: 400}) → a layer that shows it
+fill: {photo: "bread on a table"} finds a photo, {new: "…"} has one made, and {drawing: "a bicycle", w: 320} is a layer of shapes. They come by themselves a little later · image(target, {cut: true} or {change: "…"}) changes one
 useLibrary("kit", "../kit.zob"), then of: "kit:Button"
-print(…) shows values. When nothing is printed, so does the last line, such as find("Total"). A global without const, such as ids = {}, is still there in the next snippet.
+print(…) shows values, and without it so does the last line, such as find("Total"). A global without const, such as ids = {}, is still there in the next snippet.
 
 More with examples is in the guides "drawing" and "format".
 

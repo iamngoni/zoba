@@ -21,7 +21,11 @@ use zoba_file::{Asset, AssetData, AssetId, Id, JsonMap, Path, relative};
 use zoba_script::Host;
 use zoba_view::{Axis, LineUp, Room, Side, Views};
 
-use super::{ready::ready, sizes::Sized};
+use super::{
+    ready::ready,
+    sizes::Sized,
+    wishes::{Errand, Wished},
+};
 use crate::{
     Agent, Reply,
     args::{Answer, Args, short},
@@ -49,6 +53,8 @@ pub(crate) struct Hands<'a> {
     pub(super) sized: Vec<Sized>,
     /// Assets the snippet changed, and what each is called since.
     changed: Vec<(AssetId, AssetId)>,
+    /// The pictures it wants that aren't there yet.
+    pub(super) wishes: Vec<Wished>,
     shown: Reply,
     exports: Done,
 }
@@ -64,6 +70,8 @@ pub(crate) struct Work {
     pub shown: Reply,
     /// The files it wants written.
     pub exports: Done,
+    /// The pictures it wants made.
+    pub errands: Vec<Errand>,
 }
 
 pub(super) fn said(error: EditError) -> String {
@@ -161,6 +169,7 @@ impl<'a> Hands<'a> {
             homeless: Vec::new(),
             sized: Vec::new(),
             changed: Vec::new(),
+            wishes: Vec::new(),
             shown: Reply::default(),
             exports: Done::default(),
         }
@@ -171,6 +180,7 @@ impl<'a> Hands<'a> {
         self.settle()?;
         self.check_sizes();
         self.draft.review();
+        let errands = self.errands();
         let warnings = self.draft.warnings().to_vec();
         let (doc, delta) = self.draft.finish();
         Ok(Work {
@@ -179,6 +189,7 @@ impl<'a> Hands<'a> {
             warnings,
             shown: self.shown,
             exports: self.exports,
+            errands,
         })
     }
 
@@ -292,7 +303,7 @@ impl<'a> Hands<'a> {
             Some(wanted) => self.find(&wanted)?,
             None => self.page().into(),
         };
-        let layer = self.stocked(&mut given)?;
+        let layer = self.stocked(&mut given, true)?;
         let at = self.at(&given.any())?;
         self.refuse_known(&layer)?;
         self.refuse_ids(&layer)?;
@@ -316,7 +327,7 @@ impl<'a> Hands<'a> {
 
     fn update(&mut self, mut given: Given) -> Answer<Json> {
         let path = self.find(&given.text("the layer to change")?)?;
-        let mut keys = self.stocked(&mut given)?;
+        let mut keys = self.stocked(&mut given, false)?;
         self.keep_inputs(&path, &mut keys);
         // A layer that was read and changed can be given back whole.
         keys.shift_remove("id");
@@ -335,7 +346,7 @@ impl<'a> Hands<'a> {
 
     fn replace(&mut self, mut given: Given) -> Answer<Json> {
         let path = self.find(&given.text("the layer to replace")?)?;
-        let layer = self.stocked(&mut given)?;
+        let layer = self.stocked(&mut given, true)?;
         self.refuse_ids(&layer)?;
         let studio = self.agent.desk().studio();
         let mut outline = |data: &str| studio.outline(data);
@@ -386,7 +397,7 @@ impl<'a> Hands<'a> {
     fn copy(&mut self, mut given: Given) -> Answer<Json> {
         let from = self.find(&given.text("the layer to copy")?)?;
         let wanted = given.maybe_text();
-        let changes = self.stocked(&mut given)?;
+        let changes = self.stocked(&mut given, false)?;
         let at = given.any();
         let doc = self.draft.doc();
         if let Some(page) = doc.page(from.first()) {
@@ -644,7 +655,7 @@ impl<'a> Hands<'a> {
         Json::Object(axes.collect())
     }
 
-    fn paths(&self, json: &Json) -> Answer<Vec<Path>> {
+    pub(super) fn paths(&self, json: &Json) -> Answer<Vec<Path>> {
         let all = json.as_array().into_iter().flatten();
         all.filter_map(Json::as_str)
             .map(|wanted| self.find(wanted))
@@ -653,7 +664,7 @@ impl<'a> Hands<'a> {
 
     fn wrap(&mut self, mut given: Given) -> Answer<Json> {
         let paths = self.paths(&given.any())?;
-        let layer = self.stocked(&mut given)?;
+        let layer = self.stocked(&mut given, false)?;
         self.refuse_ids(&layer)?;
         self.settle()?;
         let new = self
@@ -823,12 +834,19 @@ impl<'a> Hands<'a> {
                 map["w"] = json!(w);
                 map["h"] = json!(h);
             }
+            // Who made it, or what it stands in for.
+            for name in ["credit", "wish"] {
+                let own = asset.extra.as_ref().and_then(|extra| extra.get(name));
+                if let Some(own) = own {
+                    map[name] = own.clone();
+                }
+            }
             map
         });
         assets.collect()
     }
 
-    fn asset(&self, id: &str) -> Answer<Arc<Asset>> {
+    pub(super) fn asset(&self, id: &str) -> Answer<Arc<Asset>> {
         let doc = self.draft.doc();
         let mut wanted = id.parse::<AssetId>().ok();
         // Its ID comes from what is in it, so the one it had before an edit
@@ -837,6 +855,12 @@ impl<'a> Hands<'a> {
             if wanted.as_ref() == Some(old) && doc.asset(old).is_none() {
                 wanted = Some(new.clone());
             }
+        }
+        // The same goes for one that stood in for a picture.
+        if let Some(id) = &wanted
+            && doc.asset(id).is_none()
+        {
+            wanted = self.agent.desk().easel().became(id);
         }
         let found = wanted.and_then(|id| doc.asset(&id).cloned());
         found.ok_or_else(|| {
@@ -1102,6 +1126,7 @@ impl Host for Hands<'_> {
             }
             "svg" => self.svg(given),
             "picture" => self.picture(given),
+            "image" => self.image(given),
             "useStyle" => self.use_style(given),
             "useLibrary" => self.use_library(given),
             "removeLibrary" => {

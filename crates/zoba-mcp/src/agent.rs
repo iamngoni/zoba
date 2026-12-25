@@ -192,6 +192,8 @@ impl Agent {
         let news = design.look(self.author());
         let news = news.map_or_else(Vec::new, |news| told(&news));
         reply.list("Changed by others since you last looked:", news);
+        let landed = self.desk.easel().news(self.author(), design);
+        reply.list("What became of pictures you wanted:", landed);
         let notices = design.notices();
         reply.list("About the file:", notices);
         reply.list("Not right with the file:", design.troubles());

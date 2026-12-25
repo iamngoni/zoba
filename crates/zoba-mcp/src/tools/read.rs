@@ -58,7 +58,7 @@ something out from many layers, use `walk` in `edit` instead of reading them all
 };
 
 fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
-    let doc = super::version(design, args)?;
+    let (doc, _) = super::version(design, args)?;
     let paths = layers(&doc, args)?;
     let found = args.take_whole(&["find", "query", "search"]);
     let show = Show {

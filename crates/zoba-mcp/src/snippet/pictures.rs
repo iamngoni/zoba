@@ -14,7 +14,10 @@ use serde_json::{Value as Json, json};
 use zoba_file::{Asset, AssetData, AssetId, JsonMap, Key, Layer, PaintKind, Value};
 
 use super::host::{Given, Hands, read_picture, said};
-use crate::args::{Answer, short};
+use crate::{
+    args::{Answer, short},
+    easel::is_address,
+};
 
 /// An SVG, and what to call it when it doesn't say.
 struct Source {
@@ -84,13 +87,47 @@ fn room(keys: &mut JsonMap, who: &str) -> Answer<(Option<f64>, Option<f64>)> {
     Ok((side(["w", "width"])?, side(["h", "height"])?))
 }
 
+/// A layer for something that has to be fetched first. Nobody knows how large
+/// that is.
+fn from_the_web(
+    wish: &Json,
+    (w, h): (Option<f64>, Option<f64>),
+    usual: (f64, f64),
+    keys: JsonMap,
+) -> Json {
+    let ratio = usual.0 / usual.1;
+    let (w, h) = match (w, h) {
+        (Some(w), Some(h)) => (w, h),
+        (Some(w), None) => (w, w / ratio),
+        (None, Some(h)) => (h * ratio, h),
+        (None, None) => usual,
+    };
+    let mut layer = JsonMap::from_iter([
+        ("type".to_owned(), json!("rect")),
+        ("name".to_owned(), json!("Picture")),
+        ("w".to_owned(), json!(w)),
+        ("h".to_owned(), json!(h)),
+        ("fill".to_owned(), wish.clone()),
+    ]);
+    layer.extend(keys);
+    Json::Object(layer)
+}
+
 impl Hands<'_> {
     /// A picture as a layer that can be put in: a rectangle that shows it.
     pub(super) fn picture(&mut self, mut given: Given) -> Answer<Json> {
         let from = given.text("a picture: a file, or an asset,")?;
         let mut keys = given.map()?;
         let room = room(&mut keys, "picture")?;
-        let known = from.parse::<AssetId>().ok();
+        if is_address(&from) {
+            return Ok(from_the_web(
+                &json!({"of": from}),
+                room,
+                (400.0, 300.0),
+                keys,
+            ));
+        }
+        let known = self.known(&from);
         let asset = match known.and_then(|id| self.draft.doc().asset(&id)) {
             Some(asset) => (**asset).clone(),
             None => read_picture(&self.agent.place(&from))?,
@@ -119,7 +156,16 @@ impl Hands<'_> {
     pub(super) fn svg(&mut self, mut given: Given) -> Answer<Json> {
         let from = given.text("an SVG: its text, a file, an asset or a layer that shows it,")?;
         let mut keys = given.map()?;
-        let room = match room(&mut keys, "svg")? {
+        let room = room(&mut keys, "svg")?;
+        if is_address(&from) {
+            return Ok(from_the_web(
+                &json!({"trace": from}),
+                room,
+                (300.0, 300.0),
+                keys,
+            ));
+        }
+        let room = match room {
             (None, None) => None,
             (w, h) => Some((w.unwrap_or(f64::INFINITY), h.unwrap_or(f64::INFINITY))),
         };
@@ -143,8 +189,7 @@ impl Hands<'_> {
             });
         }
         let doc = self.draft.doc();
-        let known = from.parse::<AssetId>().ok();
-        if let Some(asset) = known.and_then(|id| doc.asset(&id)) {
+        if let Some(asset) = self.known(from).and_then(|id| doc.asset(&id)) {
             return Source::of(asset);
         }
         if !from.contains(['.', '/'])

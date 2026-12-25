@@ -466,7 +466,7 @@ impl State {
             group
                 .zip(self.groups.get(by.key()))
                 .is_some_and(|(group, (before, revision))| {
-                    group == before && last.and_then(|step| step.last()) == Some(revision)
+                    group == before && last.and_then(|step| step.made.last()) == Some(revision)
                 });
         if more { Turn::More } else { Turn::New }
     }
@@ -602,7 +602,7 @@ impl State {
     pub fn next_steps(&self, by: &Author) -> [Option<Arc<str>>; 2] {
         let steps = self.steps.whose(by.key());
         [&steps.undo, &steps.redo].map(|steps| {
-            let revision = *steps.last()?.first()?;
+            let revision = *steps.last()?.made.first()?;
             Some(Arc::clone(&self.note(revision)?.what))
         })
     }
@@ -639,7 +639,7 @@ impl State {
                     Way::Undo => Turn::Undo(count),
                     Way::Redo => Turn::Redo(count),
                 };
-                let what = step.first().and_then(|first| self.note(*first));
+                let what = step.made.first().and_then(|first| self.note(*first));
                 let what = what.map_or_else(|| "a change".into(), |note| Arc::clone(&note.what));
                 // When it has no effect any more, the one before it is next.
                 if let Some(made) = self.make(by, what, turn, doc, now) {
@@ -667,7 +667,7 @@ impl State {
         };
         let mut doc = self.now.doc.clone();
         let mut kept = Vec::new();
-        for revision in step.iter().rev() {
+        for revision in step.made.iter().rev() {
             let recent = self
                 .recent
                 .iter()

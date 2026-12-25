@@ -45,7 +45,7 @@ pub(super) fn photos(net: &dyn Net, words: &Words) -> Result<Vec<Ranked>, CantFe
         };
         let tags = own["tags"].as_array().into_iter().flatten();
         let tags: Vec<_> = tags.filter_map(|tag| tag["name"].as_str()).collect();
-        Some(Ranked::new(found, &tags.join(" "), words, 0.0))
+        Some(Ranked::new(found, [&tags.join(" "), ""], words, 0.0))
     });
     Ok(found.collect())
 }

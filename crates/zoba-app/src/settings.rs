@@ -18,34 +18,10 @@ use std::{
 use gpui_kit::{App, Global, Task};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value as Json;
+use zoba_image::Painter;
 use zoba_panel::export::Choice;
 
 use crate::look::Wanted;
-
-/// Which program makes new pictures.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Painter {
-    /// Codex, with the user's own account.
-    #[default]
-    Codex,
-    /// Antigravity.
-    Antigravity,
-}
-
-impl Painter {
-    /// All of them.
-    pub const ALL: [Self; 2] = [Self::Codex, Self::Antigravity];
-
-    /// What it is called.
-    #[must_use]
-    pub const fn title(self) -> &'static str {
-        match self {
-            Self::Codex => "Codex",
-            Self::Antigravity => "Antigravity",
-        }
-    }
-}
 
 /// Everything that is kept.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

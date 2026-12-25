@@ -25,11 +25,11 @@ use std::{
 use serde_json::{Value as Json, json};
 use thiserror::Error;
 
-use self::words::Words;
+use self::words::{Said, Words};
 use crate::{
     Pixels,
+    look::look,
     net::{CantFetch, Net},
-    score::score,
     take::take_in,
 };
 
@@ -51,11 +51,36 @@ const ENOUGH: usize = 8;
 /// How many small pictures are fetched at once.
 const SMALL_AT_ONCE: usize = 8;
 
+/// How many pictures are looked at, to show the best of them.
+const LOOKED_AT: usize = 40;
+
 /// How many places the most beautiful picture there can be moves up.
 const BEAUTY: f64 = 16.0;
 
+/// How many places a picture moves up in which everything that was looked for
+/// can be seen.
+const SHOWN: f64 = 24.0;
+
+/// How many places it goes down when there is no trace of what matters most.
+const MISSING: f64 = 12.0;
+
+/// The same when it is called that. The Mac doesn't know every loaf.
+const OVERLOOKED: f64 = 3.0;
+
+/// How many places a photo goes down that is only there to show something.
+const PLAIN: f64 = 8.0;
+
+/// How many places something goes down that has nothing to do with what is
+/// looked for.
+const APART: f64 = 30.0;
+
+/// How many places a picture goes down for each better one by the same person,
+/// and at most.
+const SAME_HAND: f64 = 3.0;
+const SAME_HANDS: f64 = 12.0;
+
 /// What is looked for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Wanted {
     /// Photos.
     Photo,
@@ -69,6 +94,9 @@ pub enum CantFind {
     /// There is nothing like it.
     #[error("nothing was found for \"{0}\". Try fewer or plainer words, such as \"bread table\"")]
     Nothing(String),
+    /// There is something, but none of it can be looked at.
+    #[error("what was found for \"{0}\" can't be fetched just now")]
+    Unseen(String),
     /// Nobody could be asked.
     #[error(transparent)]
     Fetch(#[from] CantFetch),
@@ -157,6 +185,18 @@ impl Found {
         }
     }
 
+    /// How badly it fills something of this shape, from 0 to 1.
+    #[must_use]
+    pub fn misfit(&self, (w, h): (f64, f64)) -> f64 {
+        let (own_w, own_h) = self.size;
+        let ratio = (w / h) / (f64::from(own_w.max(1)) / f64::from(own_h.max(1)));
+        if ratio.is_finite() && ratio > 0.0 {
+            ratio.ln().abs().min(2.0) / 2.0
+        } else {
+            0.0
+        }
+    }
+
     /// Who is to be named beside it, as people write that.
     #[must_use]
     pub fn credit(&self) -> String {
@@ -191,43 +231,56 @@ pub struct Seen {
 }
 
 /// Looks at small versions of pictures that were found. Those that can't be
-/// seen and those that are there twice are left out, and beautiful photos move
-/// up.
-#[must_use]
-pub fn see(net: &dyn Net, found: Vec<Found>, wanted: Wanted) -> Vec<Seen> {
-    let waiting = Mutex::new(found.into_iter().enumerate());
+/// seen and those that are there twice are left out. What shows most of what is
+/// looked for moves up, and so do beautiful photos.
+fn see(net: &dyn Net, found: Vec<(f64, Found)>, wanted: Wanted, words: &Words) -> Vec<Seen> {
+    let signs = words.signs();
+    let waiting = Mutex::new(found.into_iter());
     let next = || {
         let mut waiting = waiting.lock().unwrap_or_else(PoisonError::into_inner);
         waiting.next()
     };
-    let look = || {
+    let see = || {
         let mut seen = Vec::new();
-        while let Some((at, found)) = next() {
+        while let Some((mut place, found)) = next() {
             let small = found.small(net).ok().and_then(|own| take_in(own).ok());
             let Some(small) = small else { continue };
             let Some(glance) = glance(&small) else {
                 continue;
             };
-            let score = (wanted == Wanted::Photo).then(|| score(&small)).flatten();
-            #[expect(clippy::cast_precision_loss, reason = "a place in a short list")]
-            let place = at as f64 - f64::from(score.unwrap_or(0.0)) * BEAUTY;
-            seen.push((
-                place,
-                glance,
-                Seen {
-                    found,
-                    small,
-                    score,
-                },
-            ));
+            let look = look(&small);
+            // A painting isn't more beautiful for looking like a good photo.
+            let score = look.score.filter(|_| wanted == Wanted::Photo);
+            place -= signs.seen(&look.things) * SHOWN;
+            place -= f64::from(score.unwrap_or(0.0)) * BEAUTY;
+            if signs.is_missing(&look.things) {
+                let is_called_that = words.are_about(&found.title);
+                place += if is_called_that { OVERLOOKED } else { MISSING };
+            }
+            if score.is_some() && look.is_plain {
+                place += PLAIN;
+            }
+            let seen_one = Seen {
+                found,
+                small,
+                score,
+            };
+            seen.push((place, glance, seen_one));
         }
         seen
     };
     let mut all: Vec<_> = thread::scope(|scope| {
-        let looking: Vec<_> = (0..SMALL_AT_ONCE).map(|_| scope.spawn(look)).collect();
+        let looking: Vec<_> = (0..SMALL_AT_ONCE).map(|_| scope.spawn(see)).collect();
         let seen = looking.into_iter().filter_map(|own| own.join().ok());
         seen.flatten().collect()
     });
+    all.sort_by(|one, other| one.0.total_cmp(&other.0));
+    let mut hands: HashMap<String, f64> = HashMap::new();
+    for (place, _, own) in all.iter_mut().filter(|own| !own.2.found.by.is_empty()) {
+        let before = hands.entry(own.found.by.clone()).or_default();
+        *place += before.min(SAME_HANDS);
+        *before += SAME_HAND;
+    }
     all.sort_by(|one, other| one.0.total_cmp(&other.0));
     let mut glances: Vec<Glance> = Vec::new();
     all.retain(|(_, own, _)| {
@@ -257,9 +310,9 @@ fn is_same(one: &Glance, other: &Glance) -> bool {
     apart < 3 * one.as_flattened().len()
 }
 
-/// Finds pictures for some words. The ones that fit best come first: what the
-/// words are about, then how good they are and how well they fill something of
-/// this shape.
+/// Finds pictures for some words, and looks at them. The ones that fit best
+/// come first: what the words are about, what can be seen in them, and how good
+/// they are.
 ///
 /// # Errors
 ///
@@ -268,10 +321,26 @@ pub fn find(
     net: &dyn Net,
     wanted: Wanted,
     words: &str,
-    shape: Option<(f64, f64)>,
     most: usize,
-) -> Result<Vec<Found>, CantFind> {
-    let own = Words::of(words).ok_or_else(|| CantFind::Nothing(words.to_owned()))?;
+) -> Result<Vec<Seen>, CantFind> {
+    let nothing = || CantFind::Nothing(words.to_owned());
+    let own = Words::of(words).ok_or_else(nothing)?;
+    let found = search(net, wanted, &own)?.ok_or_else(nothing)?;
+    let mut seen = see(net, found, wanted, &own);
+    seen.truncate(most);
+    if seen.is_empty() {
+        return Err(CantFind::Unseen(words.to_owned()));
+    }
+    Ok(seen)
+}
+
+/// Pictures that are said to be about some words, the best first, and the
+/// place that each of them has.
+fn search(
+    net: &dyn Net,
+    wanted: Wanted,
+    words: &Words,
+) -> Result<Option<Vec<(f64, Found)>>, CantFetch> {
     let places: [Ask; 2] = match wanted {
         Wanted::Photo => [commons::photos, openverse::photos],
         Wanted::Art => [cleveland::art, commons::art],
@@ -279,22 +348,23 @@ pub fn find(
     let mut wrong = None;
     let mut all: Vec<Ranked> = Vec::new();
     for ask in places {
-        match ask(net, &own) {
+        match ask(net, words) {
             Ok(more) => all.extend(more),
             Err(error) => wrong = Some(error),
         }
         // The second place is only asked when the first one hasn't got enough.
-        let fits = all.iter().filter(|one| own.is_met_by(one.fit));
-        if fits.count() >= most.min(ENOUGH) {
+        let fits = all.iter();
+        let fits = fits.filter(|one| one.bonus >= 0.0 && words.is_met_by(one.fit));
+        if fits.count() >= ENOUGH {
             break;
         }
     }
-    let mut found = best(all, shape);
-    found.truncate(most);
+    let mut found = best(all);
+    found.truncate(LOOKED_AT);
     match (found.is_empty(), wrong) {
-        (true, Some(error)) => Err(error.into()),
-        (true, None) => Err(CantFind::Nothing(words.to_owned())),
-        _ => Ok(found),
+        (true, Some(error)) => Err(error),
+        (true, None) => Ok(None),
+        _ => Ok(Some(found)),
     }
 }
 
@@ -311,32 +381,32 @@ struct Ranked {
 }
 
 impl Ranked {
-    /// `about` is what else is said about it.
-    fn new(found: Found, about: &str, words: &Words, bonus: f64) -> Self {
-        let fit = words.fit(&found.title, about);
+    /// `kinds` are single words for it, and `about` is what else is said.
+    fn new(found: Found, [kinds, about]: [&str; 2], words: &Words, bonus: f64) -> Self {
+        let title = &found.title;
+        let fit = words.fit(Said {
+            title,
+            kinds,
+            about,
+        });
         Self { found, fit, bonus }
     }
 }
 
 /// Puts the best ones first, and only keeps a few of what is nearly the same.
-fn best(mut all: Vec<Ranked>, shape: Option<(f64, f64)>) -> Vec<Found> {
+fn best(mut all: Vec<Ranked>) -> Vec<(f64, Found)> {
     let mut known = HashSet::new();
     all.retain(|own| is_decent(&own.found.title) && known.insert(own.found.page.clone()));
     // What only shares a word is better than nothing, and worse than anything.
     let most = all.iter().map(|own| own.fit).fold(0.0, f64::max);
-    all.retain(|own| own.fit >= most * 0.6);
+    all.retain(|own| own.fit > most / 2.0);
     let mut all: Vec<(f64, Found)> = all
         .into_iter()
         .enumerate()
         .map(|(at, own)| {
             #[expect(clippy::cast_precision_loss, reason = "a place in a short list")]
-            let mut place = at as f64 / 2.0 + (1.0 - own.fit) * 30.0 - own.bonus;
-            let (w, h) = own.found.size;
-            if let Some(shape) = shape {
-                let ratio = (shape.0 / shape.1) / (f64::from(w.max(1)) / f64::from(h.max(1)));
-                place += ratio.ln().abs().min(2.0) * 6.0;
-            }
-            if w.max(h) < 1_200 {
+            let mut place = at as f64 / 4.0 + (1.0 - own.fit) * APART - own.bonus;
+            if own.found.size.0.max(own.found.size.1) < 1_200 {
                 place += 6.0;
             }
             (place, own.found)
@@ -351,7 +421,7 @@ fn best(mut all: Vec<Ranked>, shape: Option<(f64, f64)>) -> Vec<Found> {
         *count += 1;
         *count <= ALIKE
     });
-    all.into_iter().map(|(_, own)| own).collect()
+    all
 }
 
 /// Whether a title or the names of categories say that something can be shown

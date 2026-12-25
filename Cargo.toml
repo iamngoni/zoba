@@ -67,10 +67,19 @@ objc2-core-graphics = "0.3"
 objc2-core-video = "0.3"
 objc2-foundation = "0.3"
 objc2-metal = "0.3"
+objc2-natural-language = { version = "0.3", default-features = false, features = [
+  "std",
+  "NLEmbedding",
+  "NLLanguage",
+  "NLTagScheme",
+  "NLTagger",
+  "NLTokenizer",
+] }
 objc2-quartz-core = "0.3"
-# Cuts out what a photo shows.
+# Cuts out what a photo shows, and says what that is.
 objc2-vision = { version = "0.3", default-features = false, features = [
   "VNCalculateImageAestheticsScoresRequest",
+  "VNClassifyImageRequest",
   "VNGenerateForegroundInstanceMaskRequest",
   "VNObservation",
   "VNRequest",

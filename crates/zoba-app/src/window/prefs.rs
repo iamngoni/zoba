@@ -13,12 +13,13 @@ use gpui_kit::{
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
+use zoba_image::Painter;
 
 use super::Shell;
 use crate::{
     connect::Connect,
     look::{self, FIELD, Look, Wanted},
-    settings::{self, Painter},
+    settings,
     ui::{
         floats::{Floating, Leave, Place},
         known, press,

@@ -1875,6 +1875,43 @@ fn comments_and_assets() {
 }
 
 #[test]
+fn a_picture_is_found_wherever_it_fills_something() {
+    let doc = design(&[
+        json!({"id": "card0001", "type": "frame", "component": true, "children": [
+            {"id": "ph0t0001", "type": "rect", "name": "Photo", "w": 10, "h": 10,
+             "fill": ["#EEEEEE", {"paint": "image", "asset": "sea-1"}]},
+        ]}),
+        json!({"id": "use00001", "type": "use", "of": "card0001",
+               "override": {"ph0t0001": {"fill": {"paint": "image", "asset": "sky-1"}}}}),
+        json!({"id": "plain001", "type": "rect", "w": 10, "h": 10, "fill": "#FFFFFF"}),
+    ]);
+    let filled = |asset: &str| doc.filled_with(&asset.parse().expect("an ID"));
+    assert_eq!(filled("sea-1"), [path("ph0t0001")]);
+    assert_eq!(filled("sky-1"), [path("use00001/ph0t0001")]);
+    assert_eq!(filled("sun-1"), []);
+}
+
+#[test]
+fn only_what_nothing_uses_is_dropped() {
+    let mut draft = draft(&boxes());
+    let dots = draft.add_asset(Asset::text("dots.js", "text/javascript", "// dots"));
+    draft
+        .insert_json(
+            &PAGE.parse().expect("a page"),
+            At::End,
+            &json!({"id": "scr1pt01", "type": "script", "asset": dots.as_str(), "w": 9, "h": 9}),
+        )
+        .expect("a script");
+    assert!(!draft.drop_asset(&dots));
+    draft
+        .remove(&path("scr1pt01"), Users::Refuse)
+        .expect("gone");
+    assert!(draft.drop_asset(&dots));
+    assert!(draft.doc().asset(&dots).is_none());
+    assert!(!draft.drop_asset(&dots), "it is gone already");
+}
+
+#[test]
 fn looks_over_what_changed() {
     let mut draft = draft(&boxes());
     draft
