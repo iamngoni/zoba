@@ -104,9 +104,18 @@ fn picks<T: Copy + PartialEq + 'static>(
 }
 
 fn part(title: &'static str, about: impl Into<SharedString>, look: &'static Look) -> gpui_kit::Div {
+    let title = div().font_weight(FontWeight::MEDIUM).child(title);
+    headed(title, about, look)
+}
+
+fn headed(
+    head: impl IntoElement,
+    about: impl Into<SharedString>,
+    look: &'static Look,
+) -> gpui_kit::Div {
     div().flex().flex_col().gap(px(7.0)).child(
         div()
-            .child(div().font_weight(FontWeight::MEDIUM).child(title))
+            .child(head)
             .child(div().text_color(look.mute).child(about.into())),
     )
 }
@@ -119,14 +128,17 @@ fn draw_updates(look: &'static Look, cx: &gpui_kit::App) -> gpui_kit::Div {
         updates::decide(when, cx);
         window.refresh();
     });
-    let check = press::button("updates/check", "Check now", cx)
+    let check = press::word("updates/check", "Check now", cx)
+        .text_color(look.link)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(CheckForUpdates), cx));
-    let row = div().flex().gap(px(8.0));
+    let head = div()
+        .flex()
+        .justify_between()
+        .child(div().font_weight(FontWeight::MEDIUM).child("Updates"))
+        .child(check);
     // One that somebody built never looks by itself.
-    let row = row.when(!updates::is_own_build(cx), |own| {
-        own.child(div().flex_1().child(whens))
-    });
-    part("Updates", update::line(cx), look).child(row.child(check))
+    let whens = (!updates::is_own_build(cx)).then_some(whens);
+    headed(head, update::line(cx), look).children(whens)
 }
 
 impl Render for Prefs {

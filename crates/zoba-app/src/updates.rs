@@ -259,7 +259,7 @@ pub fn decide(when: When, cx: &mut App) {
     tick(cx);
 }
 
-/// Somebody sees what is known. Nobody has to tell them again.
+/// Somebody has seen what is known. Nobody has to tell them again.
 pub fn seen(cx: &mut App) {
     if let Known::ByHand(version, _) = known(cx) {
         settings::change(cx, |kept| kept.updates.told = Some(version.to_string()));

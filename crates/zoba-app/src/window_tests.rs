@@ -162,6 +162,17 @@ fn what_goes_wrong_is_said_for_a_moment() {
     shot.cx.advance_clock(READ);
     shot.settle();
     assert_eq!(message(&mut shot), None);
+    // Something to do about it takes longer to decide.
+    shot.with(|shell, _, cx| {
+        let offer = Offer::new("Undo", |_, _| {});
+        shell.update(cx, |shell, cx| shell.say_with("Gone.".into(), offer, cx));
+    });
+    shot.cx.advance_clock(READ);
+    shot.settle();
+    assert_eq!(message(&mut shot).as_deref(), Some("Gone."));
+    shot.cx.advance_clock(DECIDE.saturating_sub(READ));
+    shot.settle();
+    assert_eq!(message(&mut shot), None);
 }
 
 #[test]

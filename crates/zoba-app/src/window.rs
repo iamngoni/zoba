@@ -64,6 +64,8 @@ const LEFT: f32 = 252.0;
 const RIGHT: f32 = 276.0;
 /// How long a message stays.
 const READ: Duration = Duration::from_secs(6);
+/// How long when there is something to do about it.
+const DECIDE: Duration = Duration::from_secs(12);
 
 /// How the canvas of a window is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -461,13 +463,13 @@ impl Shell {
     /// Says something for a moment.
     pub fn say(&mut self, words: impl Into<SharedString>, is_bad: bool, cx: &mut Context<Self>) {
         self.tell(words.into(), is_bad, None, cx);
-        self.stop_saying(cx);
+        self.stop_saying(READ, cx);
     }
 
     /// The same, with something to do about it.
     fn say_with(&mut self, words: String, offer: Offer, cx: &mut Context<Self>) {
         self.tell(words.into(), false, Some(offer), cx);
-        self.stop_saying(cx);
+        self.stop_saying(DECIDE, cx);
     }
 
     /// Says something until there is something else to say.
@@ -495,10 +497,10 @@ impl Shell {
     }
 
     /// What is said goes after a while.
-    fn stop_saying(&mut self, cx: &mut Context<Self>) {
+    fn stop_saying(&mut self, after: Duration, cx: &mut Context<Self>) {
         let number = self.said;
         let gone = cx.spawn(async move |shell, cx| {
-            cx.background_executor().timer(READ).await;
+            cx.background_executor().timer(after).await;
             let done = shell.update(cx, |shell: &mut Self, cx| {
                 let is_it = |own: &Message| own.number == number;
                 if shell.message.as_ref().is_some_and(is_it) {
@@ -723,7 +725,7 @@ impl Shell {
                     .children(message.offer.as_ref().map(|offer| {
                         let does = Rc::clone(&offer.does);
                         press::word("message/offer", offer.title, cx)
-                            .text_color(look.pick)
+                            .text_color(look.link)
                             .on_click(move |_, window, cx| does(window, cx))
                     })),
             );

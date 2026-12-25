@@ -14,7 +14,7 @@ use crate::{
     look::Wanted,
     shots::{Shot, asked, dueo},
     testing::Room,
-    updates::{Kept, When, begin},
+    updates::{Kept, begin},
 };
 
 /// A window, and a place that publishes newer ones.
@@ -115,7 +115,9 @@ fn one_that_somebody_has_to_get_is_told_of_once() {
          Applications folder."
     );
     assert!(shot.has("update/get"));
-    assert!(!shot.has("update/sign"));
+    // The sign stays as long as the card hangs under it.
+    assert!(shot.has("update/sign"));
+    assert_eq!(kept(&mut shot).told, None);
     shot.press("escape");
     assert!(!shot.has("update/sign"));
     assert_eq!(kept(&mut shot).told.as_deref(), Some("90.0.0"));
@@ -134,14 +136,39 @@ fn the_settings_say_when_zoba_looks() {
     assert_eq!(kept(&mut shot).when, When::Asked);
     stage.publish("90.0.0", "the new one");
     shot.click("updates/check");
+    // The answer takes the place of the settings.
     assert_eq!(shot.label("update/title"), "Zoba 90.0.0 is ready");
+    assert!(!shot.has("updates/check"));
     shot.press("escape");
+    assert!(!shot.has("update/title") && !shot.has("updates/check"));
     let said = shot.with(|_, _, cx| line(cx));
-    assert_eq!(said, format!("This is Zoba {own}. Zoba 90.0.0 is ready."));
+    let known = format!("This is Zoba {own}. Zoba 90.0.0 is ready.");
+    let when = "Zoba looks for a newer one when you ask it to.";
+    assert_eq!(said, format!("{known} {when}"));
+    shot.with(|_, _, cx| updates::decide(When::ByItself, cx));
+    let said = shot.with(|_, _, cx| line(cx));
+    let when = "Zoba looks once a day, and a newer one goes in when you quit.";
+    assert_eq!(said, format!("{known} {when}"));
     // One that somebody built has nothing to choose.
     look(&mut shot, stage.stuck(Stuck::OwnBuild));
+    shot.press("cmd-,");
     assert!(!shot.has("updates/By itself"));
     assert!(shot.has("updates/check"));
+}
+
+#[test]
+fn nobody_has_to_wait_beside_one_that_arrives() {
+    let mut shot = Shot::blind();
+    let stage = stage(&mut shot);
+    look(&mut shot, stage.updates());
+    let next = Version::read("90.0.0").unwrap();
+    shot.with(|shell, window, cx| {
+        updates::pretend(Known::Arriving(next, 45), cx);
+        shell.update(cx, |shell, cx| shell.open_update(Place::Middle, window, cx));
+    });
+    assert_eq!(shot.label("update/share"), "45%");
+    shot.click("update/on");
+    assert!(!shot.has("update/title"));
 }
 
 #[test]

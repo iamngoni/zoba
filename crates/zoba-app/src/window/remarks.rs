@@ -132,6 +132,8 @@ impl Shell {
             open.board
                 .update(cx, |board, cx| board.with(cx, |hand| hand.attend(None)));
         }
+        // What only stands there as long as something is open goes with it.
+        cx.notify();
     }
 }
 

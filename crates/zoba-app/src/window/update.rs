@@ -25,7 +25,7 @@ use crate::{
         floats::{Floating, Leave, Place},
         known, press,
     },
-    updates::{self, Known, Updater},
+    updates::{self, Known, Updater, When},
 };
 
 /// Where somebody gets Zoba.
@@ -43,7 +43,11 @@ pub(super) struct Card {
 
 impl EventEmitter<Leave> for Card {}
 
-impl Floating for Card {}
+impl Floating for Card {
+    fn going(&mut self, cx: &mut Context<Self>) {
+        updates::seen(cx);
+    }
+}
 
 impl Focusable for Card {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -96,21 +100,27 @@ fn said(why: &str) -> String {
     }
 }
 
-/// The same on one line, for the settings.
+/// The same for the settings, and when Zoba looks.
 pub(super) fn line(cx: &App) -> String {
     let own = Version::OWN;
-    let known = updates::known(cx);
-    match &known {
-        Known::Nothing if updates::is_own_build(cx) => {
-            format!("This is Zoba {own}, built from its source code. It looks when you ask it to.")
+    let is_own = updates::is_own_build(cx);
+    let known = match updates::known(cx) {
+        Known::Nothing if is_own => {
+            format!("This is Zoba {own}, built from its source code.")
         }
         Known::Nothing => format!("This is Zoba {own}."),
         Known::Newest => format!("This is Zoba {own}, the newest."),
         Known::Unknown(why) | Known::Failed(_, why) => {
-            format!("This is Zoba {own}. {}", said(why))
+            format!("This is Zoba {own}. {}", said(&why))
         }
-        other => format!("This is Zoba {own}. {}.", words(other).0),
-    }
+        other => format!("This is Zoba {own}. {}.", words(&other).0),
+    };
+    let when = if is_own || settings::of(cx).updates.when == When::Asked {
+        "Zoba looks for a newer one when you ask it to."
+    } else {
+        "Zoba looks once a day, and a newer one goes in when you quit."
+    };
+    format!("{known} {when}")
 }
 
 impl Shell {
@@ -118,18 +128,17 @@ impl Shell {
     pub fn check_for_updates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         updates::ask(cx);
         if !self.floats.read(cx).has(CARD) {
+            // The settings, when it was asked there.
+            self.floats
+                .update(cx, |floats, cx| floats.close_all(window, cx));
             self.open_update(Place::Middle, window, cx);
         }
     }
 
     fn open_update(&self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
-        updates::seen(cx);
         let view = cx.new(|cx| Card {
             focus: cx.focus_handle(),
-            _watch: cx.observe_global::<Updater>(|_, cx| {
-                updates::seen(cx);
-                cx.notify();
-            }),
+            _watch: cx.observe_global::<Updater>(|_, cx| cx.notify()),
         });
         self.floats.update(cx, |floats, cx| {
             floats.show(CARD, place, &view, window, cx);
@@ -194,7 +203,11 @@ impl Shell {
 
 impl Card {
     /// What somebody can do now, the most likely last.
-    fn draw_buttons(known: &Known, look: &'static Look, cx: &App) -> Option<AnyElement> {
+    fn draw_buttons(
+        known: &Known,
+        look: &'static Look,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let about = match known {
             Known::Newest => Some(Version::OWN),
             Known::Arriving(version, _) | Known::Ready(version) | Known::ByHand(version, _) => {
@@ -204,7 +217,7 @@ impl Card {
         };
         let news = about.map(|version| {
             press::word("update/news", "What's new", cx)
-                .text_color(look.pick)
+                .text_color(look.link)
                 .on_click(move |_, _, cx| cx.open_url(&notes(version)))
         });
         let does = match known {
@@ -212,8 +225,14 @@ impl Card {
                 press::main("update/restart", "Restart now", cx)
                     .on_click(|_, _, cx| updates::restart(cx)),
             ),
+            Known::Arriving(..) => Some(
+                press::button("update/on", "Keep working", cx)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Leave))),
+            ),
+            // Most have something else to do first, and hear above what.
             Known::ByHand(..) => Some(
-                press::main("update/get", "Get it", cx).on_click(|_, _, cx| cx.open_url(DOWNLOAD)),
+                press::button("update/get", "Download page", cx)
+                    .on_click(|_, _, cx| cx.open_url(DOWNLOAD)),
             ),
             Known::Unknown(_) | Known::Failed(..) => Some(
                 press::button("update/again", "Try again", cx)
@@ -244,7 +263,7 @@ fn draw_share(share: u8, look: &'static Look) -> AnyElement {
         .h(px(4.0))
         .mt(px(4.0))
         .rounded_full()
-        .bg(look.raise)
+        .bg(look.line)
         .child(
             div()
                 .h_full()

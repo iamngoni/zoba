@@ -54,6 +54,10 @@ fn every_word_can_be_read_on_what_is_behind_it() {
                 look.is_dark
             );
         }
+        for behind in [look.panel, look.raise] {
+            let contrast = solid(look.link).contrast(solid(behind));
+            assert!(contrast >= 4.5, "{contrast:.2} (dark: {})", look.is_dark);
+        }
         let title = look.inks().title.contrast(look.canvas);
         assert!(title >= 4.0, "titles on the canvas: {title:.2}");
     }

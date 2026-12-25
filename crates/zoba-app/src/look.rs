@@ -60,6 +60,8 @@ pub struct Look {
     pub pick: Hsla,
     /// Words on that.
     pub on_pick: Hsla,
+    /// Words that lead somewhere.
+    pub link: Hsla,
     /// Behind a selected row.
     pub row: Hsla,
     /// Behind a row that belongs to what is selected.
@@ -100,6 +102,7 @@ impl Look {
             canvas: Color::rgb(0xE6, 0xE8, 0xEB),
             pick: ink(0x2D, 0x6B, 0xFF),
             on_pick: ink(0xFF, 0xFF, 0xFF),
+            link: ink(0x1F, 0x5B, 0xE8),
             row: ink(0xD5, 0xE2, 0xFF),
             near_row: ink(0xEC, 0xF2, 0xFF),
             reuse: ink(0x73, 0x40, 0xD9),
@@ -125,6 +128,7 @@ impl Look {
             canvas: Color::rgb(0x13, 0x14, 0x17),
             pick: ink(0x5B, 0x9B, 0xFF),
             on_pick: ink(0x0C, 0x14, 0x20),
+            link: ink(0x5B, 0x9B, 0xFF),
             row: ink(0x28, 0x40, 0x6A),
             near_row: ink(0x24, 0x2C, 0x3C),
             reuse: ink(0xB5, 0x9B, 0xFF),

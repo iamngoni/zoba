@@ -165,7 +165,7 @@ impl Connect {
                 };
                 press::word(SharedString::from(format!("connect/{name}")), words, cx)
                     .aria_label(format!("{words}: {}", agent.title))
-                    .text_color(look.pick)
+                    .text_color(look.link)
                     .on_click(cx.listener(move |own, _, _, cx| own.connect(name, cx)))
                     .into_any_element()
             }
@@ -227,7 +227,7 @@ impl Render for Connect {
                 ))
                 .child(
                     press::word("connect/other", "Copy settings", cx)
-                        .text_color(look.pick)
+                        .text_color(look.link)
                         .on_click(cx.listener(|own, _, _, cx| own.copy_settings(cx))),
                 );
         div()
