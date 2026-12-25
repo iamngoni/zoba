@@ -51,17 +51,34 @@ jobs:
           New-Item -ItemType Directory -Force out | Out-Null
           function Shot($n) { $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($i); $g.CopyFromScreen($b.X,$b.Y,0,0,$i.Size); $i.Save("$PWD\out\$n.png") }
           (New-Object -ComObject Shell.Application).MinimizeAll()
-          $p = Start-Process target\debug\spike.exe -PassThru -RedirectStandardOutput out\log.txt -RedirectStandardError out\err.txt
-          Start-Sleep 12; Shot 1-start
-          $p.Refresh(); $h=$p.MainWindowHandle
-          [U]::MoveWindow($h,20,20,960,680,$true); Shot 2-resizing; Start-Sleep 3; Shot 3-resized
-          [U]::ShowWindow($h,6); Start-Sleep 2; Shot 4-minimised; [U]::ShowWindow($h,9); Start-Sleep 2; Shot 5-restored
-          [U]::ShowWindow($h,3); Start-Sleep 3; Shot 6-maximised
-          if (!$p.HasExited) { $p.Kill() } else { "exit $($p.ExitCode)" }
-          Get-Content out\log.txt; Get-Content out\err.txt | Select-Object -First 40
+          foreach ($m in 'plain','wait','nowait') {
+            $env:MODE = $m
+            $p = Start-Process target\debug\spike.exe -PassThru -RedirectStandardOutput out\$m.txt -RedirectStandardError out\$m-err.txt
+            Start-Sleep 6
+            $p.Refresh(); $h=$p.MainWindowHandle
+            [U]::MoveWindow($h,20,20,960,680,$true); Start-Sleep 3; Shot $m-resized
+            [U]::ShowWindow($h,6); Start-Sleep 2; [U]::ShowWindow($h,9); Start-Sleep 2; Shot $m-restored
+            [U]::ShowWindow($h,3); Start-Sleep 3; Shot $m-maximised
+            if (!$p.HasExited) { $p.Kill() } else { "exit $($p.ExitCode)" }
+          }
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
           name: spike
           path: spike/out
           retention-days: 3
+
+  own:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: own
+          cache-on-failure: true
+      - run: cargo test -p zoba-windows

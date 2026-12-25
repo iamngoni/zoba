@@ -5,6 +5,9 @@ use std::{thread, time::{Duration, Instant}};
 use windows::{Win32::{Foundation::{HWND, RECT}, Graphics::{Direct3D::D3D_FEATURE_LEVEL_11_0, Direct3D12::*, Dxgi::{*, Common::*}}}, core::Interface};
 
 struct V;
+static AT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+fn at(n: u32) { AT.store(n, std::sync::atomic::Ordering::SeqCst); }
 static SIZE: std::sync::Mutex<(i32, i32)> = std::sync::Mutex::new((800, 500));
 impl Render for V {
     fn render(&mut self, window: &mut gpui_kit::Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -41,9 +44,15 @@ fn draw(hwnd: isize) -> windows::core::Result<()> { unsafe {
     factory.MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES)?;
     let context = d3d::BackendContext { adapter, device: device.clone(), queue: queue.clone(), memory_allocator: None, protected_context: gpu::Protected::No };
     let mut skia = gpu::direct_contexts::make_d3d(&context, None).expect("skia on d3d12");
+    let mode = std::env::var("MODE").unwrap_or_default();
+    let wait = if mode == "wait" || mode == "nowait" { chain.SetMaximumFrameLatency(1)?; Some(chain.GetFrameLatencyWaitableObject()) } else { None };
+    thread::spawn(|| { let start = Instant::now(); loop { thread::sleep(Duration::from_millis(500)); println!("  {:?}: at step {} of frame {}", start.elapsed(), AT.load(std::sync::atomic::Ordering::SeqCst), N.load(std::sync::atomic::Ordering::SeqCst)); } });
     let mut size = (0, 0);
     let began = Instant::now(); let mut n = 0u32;
     while began.elapsed() < Duration::from_secs(90) {
+        at(1); N.store(n, std::sync::atomic::Ordering::SeqCst);
+        if let Some(wait) = wait { let w = windows::Win32::System::Threading::WaitForSingleObject(wait, 200); if w.0 != 0 { println!("waited in vain {w:?}"); } }
+        at(2);
         let mut r = RECT::default(); GetClientRect(hwnd.0, &mut r);
         let told = *SIZE.lock().unwrap();
         if n % 30 == 0 && told != (r.right, r.bottom) { println!("windows says {r:?}, gpui {told:?}"); }
@@ -54,6 +63,7 @@ fn draw(hwnd: isize) -> windows::core::Result<()> { unsafe {
             println!("resize {now:?}: {:?}", chain.ResizeBuffers(3, now.0 as u32, now.1 as u32, DXGI_FORMAT_B8G8R8A8_UNORM, flags));
             size = now;
         }
+        at(3);
         let buffer: ID3D12Resource = chain.GetBuffer(chain.GetCurrentBackBufferIndex())?;
         let info = d3d::TextureResourceInfo { format: DXGI_FORMAT_B8G8R8A8_UNORM, level_count: 1, sample_quality_pattern: 0, ..d3d::TextureResourceInfo::from_resource(buffer) };
         let target = gpu::backend_render_targets::make_d3d(size, &info);
@@ -71,12 +81,17 @@ fn draw(hwnd: isize) -> windows::core::Result<()> { unsafe {
         let blur = skia_safe::image_filters::blur((12., 12.), None, None, None).unwrap();
         c.save_layer(&skia_safe::canvas::SaveLayerRec::default().backdrop(&blur).bounds(&skia_safe::Rect::from_xywh(400., 280., 200., 80.)));
         c.restore();
+        at(4);
         skia.flush_surface_with_access(&mut surface, BackendSurfaceAccess::Present, &gpu::FlushInfo::default()).ok();
+        at(5);
         skia.submit(None);
+        at(6);
         drop(surface); drop(target);
-        let hr = chain.Present(1, DXGI_PRESENT(0));
+        at(7);
+        let hr = if mode == "nowait" { chain.Present(1, DXGI_PRESENT_DO_NOT_WAIT) } else { chain.Present(1, DXGI_PRESENT(0)) };
+        at(8);
         n += 1;
-        if n % 60 == 1 { println!("frame {n} {hr:?} {:?} removed {:?}", start.elapsed(), device.GetDeviceRemovedReason()); }
+        if n % 200 == 1 || (hr.0 != 0 && n % 20 == 0) { println!("frame {n} {hr:?} {:?} removed {:?}", start.elapsed(), device.GetDeviceRemovedReason()); }
     }
     Ok(())
 } }
