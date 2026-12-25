@@ -1,0 +1,174 @@
+#
+#  Zoba
+#  release.yml
+#
+#  Created by Ngonidzashe Mangudya on 25/12/2026.
+#  Copyright (c) 2026 Codecraft Solutions.
+#
+# A `v*` tag builds Zoba, has Apple check it and publishes a GitHub release
+# with the download. Run by hand on main, it only makes the download, which
+# stays with the run for a week. tools/package.sh does the work, here and on
+# any Mac.
+#
+# The certificate and Apple's key are secrets of the `release` environment,
+# which only main and `v*` tags may use. The job that has them can't write to
+# the repository, and the one that can runs no code from it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: macos-15
+    timeout-minutes: 90
+    environment: release
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          # The notes list what changed since the last tag.
+          fetch-depth: 0
+
+      - name: Name
+        id: name
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          name=$version
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            name="$version-dev.${GITHUB_SHA::7}"
+          elif [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but Cargo.toml says $version. Change the version there first."
+            exit 1
+          fi
+          echo "name=$name" >>"$GITHUB_OUTPUT"
+
+      # The version in rust-toolchain.toml.
+      - name: Rust
+        run: rustup toolchain install
+
+      - name: Certificate
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          for secret in MACOS_CERT_P12_BASE64 MACOS_CERT_PASSWORD APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            [ -n "${!secret}" ] || { echo "::error::The release environment has no secret $secret"; exit 1; }
+          done
+
+          # A keychain of its own, with nothing but the certificate.
+          umask 077
+          keychain="$RUNNER_TEMP/zoba-signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<<"$MACOS_CERT_P12_BASE64" >"$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" \
+            -f pkcs12 -t agg -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+
+          identity=$(security find-identity -v -p codesigning "$keychain" |
+            awk '/"Developer ID Application: / { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "::error::MACOS_CERT_P12_BASE64 has no valid Developer ID Application certificate with its key"
+            exit 1
+          fi
+          base64 --decode <<<"$APPLE_API_KEY_P8_BASE64" >"$RUNNER_TEMP/apple-key.p8"
+          {
+            echo "ZOBA_SIGN_IDENTITY=$identity"
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple-key.p8"
+          } >>"$GITHUB_ENV"
+
+      - name: Package
+        env:
+          NAME: ${{ steps.name.outputs.name }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: tools/package.sh "$NAME"
+
+      - name: Forget the keys
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/zoba-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/apple-key.p8"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Zoba-${{ steps.name.outputs.name }}-macos-arm64
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Notes
+        if: github.ref_type == 'tag'
+        run: |
+          if last=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null); then
+            git log --reverse --no-merges --format='- %s' "$last..$GITHUB_REF_NAME" >notes.md
+          else
+            echo "The first release of Zoba." >notes.md
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.ref_type == 'tag'
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: Zoba-${{ needs.mac.outputs.name }}-macos-arm64
+          path: dist
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: notes
+          path: notes
+
+      # A draft until every file is there, so nobody sees half a release.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NAME: ${{ needs.mac.outputs.name }}
+        run: |
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          kind=(--latest)
+          case "$NAME" in *-*) kind=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --title "Zoba $NAME" --notes-file notes/notes.md
+          gh release edit "$GITHUB_REF_NAME" --draft=false "${kind[@]}"
