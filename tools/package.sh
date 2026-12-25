@@ -1,0 +1,97 @@
+#!/bin/bash
+#
+#  Zoba
+#  package.sh
+#
+#  Created by Ngonidzashe Mangudya on 25/12/2026.
+#  Copyright (c) 2026 Codecraft Solutions.
+#
+# Makes what people download: dist/Zoba-<name>-macos-arm64.dmg and SHA256SUMS.
+#
+#   tools/package.sh             named after the version in Cargo.toml
+#   tools/package.sh <name>      named otherwise, such as 0.2.0-dev.1a2b3c4
+#
+# ZOBA_SIGN_IDENTITY signs it for other Macs. With these three as well, Apple
+# checks it, and it opens anywhere without a warning:
+#
+#   APPLE_API_KEY_PATH    the .p8 file of an App Store Connect API key
+#   APPLE_API_KEY_ID      its ID
+#   APPLE_API_ISSUER      its issuer
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+name=${1:-$version}
+app=target/release/Zoba.app
+dmg="dist/Zoba-$name-macos-arm64.dmg"
+
+notarize=0
+if [ -n "${APPLE_API_KEY_PATH:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then
+    if [ -z "${ZOBA_SIGN_IDENTITY:-}" ]; then
+        echo "package: Apple only checks what is signed. Set ZOBA_SIGN_IDENTITY too." >&2
+        exit 1
+    fi
+    notarize=1
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# Runs a command up to five times, waiting longer each time. Apple's ticket
+# service drops connections, and hdiutil finds new volumes busy.
+again() {
+    local try
+    for try in 1 2 3 4 5; do
+        "$@" && return 0
+        [ "$try" = 5 ] || sleep $((try * 10))
+    done
+    return 1
+}
+
+# Has Apple check a file, and fails with Apple's reasons when it says no.
+submit() {
+    local answer id status
+    answer=$(xcrun notarytool submit "$1" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" \
+        --issuer "$APPLE_API_ISSUER" --wait --timeout 30m --output-format json) || true
+    status=$(plutil -extract status raw -o - - <<<"$answer" 2>/dev/null) || status=
+    [ "$status" != Accepted ] || return 0
+    echo "package: Apple didn't accept $1: ${answer:-no answer}" >&2
+    if id=$(plutil -extract id raw -o - - <<<"$answer" 2>/dev/null); then
+        xcrun notarytool log "$id" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER" >&2 || true
+    fi
+    return 1
+}
+
+tools/bundle.sh
+
+if [ "$notarize" = 1 ]; then
+    ditto -c -k --keepParent "$app" "$work/Zoba.zip"
+    submit "$work/Zoba.zip"
+    again xcrun stapler staple "$app"
+    spctl --assess --type execute -vv "$app"
+fi
+codesign --verify --deep --strict "$app"
+
+# The signed command has to start, and be the version it is sold as.
+said=$("$app/Contents/Resources/bin/zoba" --version)
+if [ "$said" != "zoba $version" ]; then
+    echo "package: the command says \"$said\", and Cargo.toml $version" >&2
+    exit 1
+fi
+
+rm -rf dist
+mkdir -p dist "$work/dmg"
+ditto "$app" "$work/dmg/Zoba.app"
+ln -s /Applications "$work/dmg/Applications"
+again hdiutil create -quiet -volname Zoba -srcfolder "$work/dmg" -fs HFS+ -format UDZO -ov "$dmg"
+if [ -n "${ZOBA_SIGN_IDENTITY:-}" ]; then
+    codesign --force --timestamp --sign "$ZOBA_SIGN_IDENTITY" "$dmg"
+fi
+if [ "$notarize" = 1 ]; then
+    submit "$dmg"
+    again xcrun stapler staple "$dmg"
+fi
+
+(cd dist && shasum -a 256 -- *.dmg >SHA256SUMS && cat SHA256SUMS)
+echo "$dmg"

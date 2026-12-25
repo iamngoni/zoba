@@ -34,6 +34,7 @@ Nothing below `zoba-app` may depend on GPUI.
 
 `tools/bundle.sh` makes `Zoba.app` (`--debug`, `--install`), and `tools/icon.sh` its icon from
 `assets/icon/zoba.zob`.
+`tools/package.sh` makes the download, and `.github/workflows/release.yml` publishes it for a `v*` tag.
 
 ## Rules
 

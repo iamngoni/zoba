@@ -19,6 +19,26 @@ cargo install --path crates/zoba-cli   # the `zoba` command
 
 Zoba needs macOS on Apple silicon and the Rust version in `rust-toolchain.toml`.
 
+## Release
+
+Set the version in `Cargo.toml`, run `cargo check` so `Cargo.lock` has it too, commit, and push a tag with the same version:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+The Release workflow builds Zoba, signs it, has Apple check it and publishes the DMG. Run by hand from the Actions tab, it only makes the DMG. `tools/package.sh` makes the same one on your own Mac.
+
+It needs a Mac with Rust and the GitHub CLI as a self-hosted runner, and these repository secrets:
+
+| Secret | What it is |
+|---|---|
+| `MACOS_CERT_P12_BASE64` | The Developer ID Application certificate with its key, exported as `.p12`, in base64 |
+| `MACOS_CERT_PASSWORD` | The password of that `.p12` |
+| `APPLE_API_KEY_P8_BASE64` | An App Store Connect API key, in base64 |
+| `APPLE_API_KEY_ID` | The ID of that key |
+| `APPLE_API_ISSUER` | Its issuer |
+
 ## Agents
 
 `zoba connect` tells Claude Code, Codex, Antigravity, Amp and Gemini CLI about Zoba, whichever are installed. For another agent that speaks MCP, have it start `zoba mcp`.
