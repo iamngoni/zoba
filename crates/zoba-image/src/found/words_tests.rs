@@ -169,6 +169,7 @@ fn a_picture_fits_when_its_title_says_so() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn the_mac_sees_whether_it_is_there() {
     let things = |all: &[(&str, f32)]| -> HashMap<String, f32> {
         all.iter()
@@ -238,4 +239,11 @@ proptest! {
         prop_assert!(own.fit(kinds) >= own.fit(about));
         prop_assert!(own.fit(about) >= some);
     }
+}
+
+#[test]
+#[cfg(not(target_os = "macos"))]
+fn nothing_is_missing_where_nobody_looks() {
+    let signs = of("modern living room with plants").signs();
+    assert!(!signs.is_missing(&HashMap::new()));
 }

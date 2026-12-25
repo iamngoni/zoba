@@ -530,8 +530,8 @@ fn text_stays_text() {
     // Letters that each have a place of their own.
     let single = words("<text x='10 17.6 23.7' y='30'>One</text>");
     assert_eq!(single["text"], "One");
-    let first = words("<text x='10' y='30' font-family='No such font, Georgia, serif'>One</text>");
-    assert_eq!(first["font"], "Georgia");
+    let first = words("<text x='10' y='30' font-family='No such font, Courier New, serif'>One</text>");
+    assert_eq!(first["font"], "Courier New");
     let none = words("<text x='10' y='30' font-family='No such font'>One</text>");
     assert_eq!(none["font"], "No such font");
     let own = words("<text x='10' y='30' font-family='-apple-system, Roboto'>One</text>");
