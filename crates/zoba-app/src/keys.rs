@@ -62,6 +62,8 @@ actions!(
         FindLayer,
         /// Opens the settings.
         Settings,
+        /// Looks for a newer version of Zoba.
+        CheckForUpdates,
         /// A new design.
         NewDesign,
         /// A design that is there.
@@ -503,6 +505,7 @@ pub fn menus() -> Vec<Bar> {
 fn about_zoba() -> Vec<MenuItem> {
     let mut all = vec![
         MenuItem::action("Settings…", Settings),
+        MenuItem::action("Check for updates…", CheckForUpdates),
         MenuItem::separator(),
     ];
     if cfg!(target_os = "macos") {

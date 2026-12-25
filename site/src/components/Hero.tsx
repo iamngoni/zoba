@@ -9,14 +9,14 @@
 // The start of the first page: the headline on its Z, what Zoba is, the
 // download, and the window, whose upper part still lies on the orange. The
 // header lies on it too, over the room this leaves at the top.
-import type { Newest } from "../lib/release";
 import { CREDITS } from "../lib/replay";
+import type { Visit } from "../lib/useVisit";
 import { TALL, WIDE } from "../lib/zed";
 import { DownloadButton, DownloadFacts } from "./DownloadButton";
 import { Zed } from "./Zed";
 import { ZobaWindow } from "./window/ZobaWindow";
 
-export function Hero({ newest }: { readonly newest: Newest }) {
+export function Hero({ newest, system }: Visit) {
   return (
     <>
       <div className="ember under-header pb-[clamp(9rem,17vw,16rem)]">
@@ -26,13 +26,13 @@ export function Hero({ newest }: { readonly newest: Newest }) {
           <Zed shape={TALL} className="mt-4 sm:hidden" />
           <div className="mt-9 grid items-start gap-x-14 gap-y-7 sm:mt-11 md:grid-cols-[minmax(0,1fr)_auto]">
             <p className="lead max-w-[35rem] font-medium">
-              Zoba is a design app for the Mac. You, Claude and Codex draw in the same file at the same time, and every change keeps the
-              name of who made it.
+              Zoba is a design app for Mac, Windows and Linux. You, Claude and Codex draw in the same file at the same time, and every
+              change keeps the name of who made it.
             </p>
             <div className="max-w-[23rem]">
-              <DownloadButton newest={newest} on="ember" />
+              <DownloadButton newest={newest} system={system} on="ember" />
               <p className="mt-3 text-[0.9375rem] leading-snug">
-                <DownloadFacts newest={newest} />
+                <DownloadFacts newest={newest} system={system} />
               </p>
             </div>
           </div>

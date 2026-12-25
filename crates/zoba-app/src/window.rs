@@ -22,6 +22,7 @@ mod prefs;
 mod remarks;
 mod tabs;
 mod tools;
+mod update;
 mod ways;
 
 use std::{collections::HashMap, rc::Rc, sync::Arc, time::Duration};
@@ -54,6 +55,7 @@ use crate::{
         floats::{self, Floats, Place, open_menu},
         frame, known, press,
     },
+    updates::Updater,
 };
 
 /// How wide the panel on the left is.
@@ -103,12 +105,13 @@ impl Offer {
     }
 }
 
-/// Where the buttons of the strip are that open something.
+/// Where the buttons of the strips are that open something.
 #[derive(Debug, Default)]
 struct Strip {
     icons: Spot,
     parts: Spot,
     export: Spot,
+    update: Spot,
 }
 
 /// A design's board, and what is heard of it.
@@ -205,6 +208,7 @@ impl Shell {
             }),
             cx.observe_window_bounds(window, |_, window, cx| Self::keep_place(window, cx)),
             cx.observe_global::<Wearing>(|_, cx| cx.notify()),
+            cx.observe_global::<Updater>(|_, cx| cx.notify()),
         ];
         // The shortcuts need somebody who has the keyboard.
         let focus = cx.focus_handle();

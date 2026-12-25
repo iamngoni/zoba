@@ -9,12 +9,16 @@
 // How to use Zoba, from the download to a design that several work on.
 import { Link } from "@tanstack/react-router";
 import { Article, Key, type Part, Terminal } from "../Article";
-import { Commands } from "../Connect";
+import { Commands, Elsewhere } from "../Connect";
 import { Shortcuts } from "../Shortcuts";
+import { INSIDE } from "../../lib/connect";
 import { SOURCE } from "../../lib/release";
 
 const LINK = `sudo mkdir -p /usr/local/bin
-sudo ln -s /Applications/Zoba.app/Contents/Resources/bin/zoba /usr/local/bin/zoba`;
+sudo ln -s ${INSIDE} /usr/local/bin/zoba`;
+
+const UNPACK = `tar -xzf Zoba-*-linux-x64.tar.gz
+Zoba-*-linux-x64/install.sh`;
 
 const MERGE = `git config --global merge.zob.name "Zoba designs"
 git config --global merge.zob.driver "zoba merge %O %A %B"
@@ -30,17 +34,24 @@ const PARTS: readonly Part[] = [
           <Link to="/download" className="link">
             Download
           </Link>{" "}
-          the disk image, open it, and drag Zoba to Applications. The first time you open it, macOS asks whether you want to open something
-          that came from the web.
+          the file for your computer. With the app comes a command called <code>zoba</code>, which does everything the agents’ tools do.{" "}
+          <code>zoba help</code> lists it all.
         </p>
         <p>
-          There is a command called <code>zoba</code> inside the app, which does everything the agents’ tools do. To use it in a terminal,
-          link it once:
+          <b>On a Mac,</b> open the disk image and drag Zoba to Applications. The first time you open it, macOS asks whether you want to open
+          something that came from the web. The command is inside the app. To use it in a terminal, link it once:
         </p>
         <Terminal code={LINK} what="the lines that link the command" />
         <p>
-          <code>zoba help</code> lists what it can do.
+          <b>On Windows,</b> open the installer. It isn’t signed yet, so Windows may say that it protected your PC: press More info, and then
+          Run anyway. The command works in every terminal you open after that.
         </p>
+        <p>
+          <b>On Linux,</b> the AppImage is the app and the command in one file. Put it where it can stay, and allow it to run with{" "}
+          <code>chmod +x</code>. Opened, it is the app; with words after it, such as <code>connect</code>, it is the command. The tarball puts
+          both into your home folder, and Zoba among your apps:
+        </p>
+        <Terminal code={UNPACK} what="the lines that install Zoba on Linux" />
       </>
     ),
   },
@@ -50,11 +61,13 @@ const PARTS: readonly Part[] = [
     body: (
       <>
         <p>
-          The start screen lists the agents on your Mac, each with a button that says Connect. In a terminal, one of these lines does the
-          same.
+          The start screen lists the agents on your computer, each with a button that says Connect. In a terminal, one of these lines does
+          the same.
         </p>
         <Commands />
-        <p>An agent that is already running knows about Zoba once you start it again.</p>
+        <p>
+          <Elsewhere /> An agent that is already running knows about Zoba once you start it again.
+        </p>
       </>
     ),
   },
@@ -113,8 +126,9 @@ const PARTS: readonly Part[] = [
           to one, open it as a copy, or take back only that change.
         </p>
         <p>
-          When iCloud Drive is on, designs are also copied to the folder Zoba Backups in it, every ten minutes at most. The last 30 copies
-          stay, and one a day for 90 days.
+          Designs are also copied to a folder called Zoba Backups, every ten minutes at most. The last 30 copies stay, and one a day for 90
+          days. On a Mac the folder is in iCloud Drive, when that is on. On Windows it is in OneDrive. Without OneDrive, and on Linux, the
+          copies stay among Zoba’s own files, in <code>%LOCALAPPDATA%\Zoba\Backups</code> or <code>~/.local/share/zoba/Backups</code>.
         </p>
         <p>
           Git compares designs line by line as they are. To have it merge them layer by layer, link the command as shown above and run these
@@ -143,6 +157,26 @@ const PARTS: readonly Part[] = [
       </>
     ),
   },
+  {
+    id: "updates",
+    title: "New versions",
+    body: (
+      <>
+        <p>
+          Once a day Zoba looks for a newer version, and fetches it in the background. When it is there, “Update ready” appears at the top of
+          the window. Press it to see what is new and to restart, or go on working: it goes in when you quit.
+        </p>
+        <p>
+          “Check for updates…” in Zoba’s menu looks right away, and so does <code>zoba update</code> in a terminal. In the settings you can
+          have Zoba look only when you ask.
+        </p>
+        <p>
+          Zoba takes nothing that isn’t signed by us, and tries a new version before that takes the place of the old one. If something goes
+          wrong on the way, you keep the version you have. Your designs aren’t touched.
+        </p>
+      </>
+    ),
+  },
   { id: "shortcuts", title: "Shortcuts", body: <Shortcuts /> },
   {
     id: "trouble",
@@ -155,10 +189,14 @@ const PARTS: readonly Part[] = [
         </p>
         <p>
           <b>Words have the wrong typeface.</b> Zoba fetches a typeface from Google Fonts the first time a design asks for it, so it needs
-          the internet once. Typefaces that are installed on your Mac work without it.
+          the internet once. Typefaces that are installed on your computer work without it.
         </p>
         <p>
-          <b>A design isn’t what it was.</b> Open its history. If the file itself is gone, look in Zoba Backups in iCloud Drive.
+          <b>A design isn’t what it was.</b> Open its history. If the file itself is gone, look among{" "}
+          <a href="#files" className="link">
+            its copies
+          </a>
+          .
         </p>
         <p>
           <b>Anything else.</b>{" "}

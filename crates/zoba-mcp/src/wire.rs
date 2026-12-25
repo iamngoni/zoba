@@ -62,6 +62,9 @@ pub(crate) struct Welcome {
     /// Whether there is a window that opens what was handed over.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub opened: bool,
+    /// Whether it has a window at all.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub window: bool,
 }
 
 /// Asks for a tool to be used.
@@ -133,6 +136,15 @@ impl From<Reply> for Answer {
             is_error: reply.is_error,
         }
     }
+}
+
+/// Whether another Zoba is older than this one, by which release it is.
+pub(crate) fn is_older(release: &str) -> bool {
+    let numbers = |release: &str| -> Vec<u32> {
+        let parts = release.split('.');
+        parts.map(|part| part.parse().unwrap_or(0)).collect()
+    };
+    numbers(release) < numbers(RELEASE)
 }
 
 /// Says one thing.

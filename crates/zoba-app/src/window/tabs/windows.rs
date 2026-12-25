@@ -95,7 +95,7 @@ fn fill(menu: PopupMenu, items: Vec<gpui_kit::MenuItem>) -> PopupMenu {
 
 /// What comes after the last one.
 #[expect(clippy::unnecessary_wraps, reason = "other systems have nothing here")]
-pub(super) fn after(window: &Window, cx: &App) -> Option<AnyElement> {
+pub(super) fn after(sign: Option<AnyElement>, window: &Window, cx: &App) -> Option<AnyElement> {
     let look = Look::of(cx);
     let (middle, title) = if window.is_maximized() {
         ("copy", "Restore")
@@ -134,6 +134,7 @@ pub(super) fn after(window: &Window, cx: &App) -> Option<AnyElement> {
                 .h_full()
                 .window_control_area(WindowControlArea::Drag),
         )
+        .children(sign)
         .child(button(
             "minimize",
             "minus",

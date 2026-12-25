@@ -6,13 +6,17 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { setVisit } from "../test/router";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import fc from "fast-check";
+import { SYSTEMS, keyOn } from "../lib/system";
 import { Shortcuts, called, matching, wordsOf } from "./Shortcuts";
 
 const all = matching("");
 const words = all.flatMap((group) => [group.title, ...group.keys.flatMap(([does, keys]) => [...does.split(" "), ...keys])]);
 const count = (groups: ReturnType<typeof matching>) => groups.flatMap((group) => group.keys).length;
+
+beforeEach(() => setVisit({ newest: { is: "none" }, system: "mac" }));
 
 describe("finding a shortcut", () => {
   it("finds those that have all of the words, and no others", () => {
@@ -82,6 +86,29 @@ describe("finding a shortcut", () => {
     expect(keys("ctrl a")).toEqual([]);
   });
 
+  it("finds them by the keys of Windows and Linux there, and not by a Mac's", () => {
+    const does = (search: string) => matching(search, "windows").flatMap((group) => group.keys.map(([own]) => own));
+    for (const group of all) {
+      for (const [name, keys] of group.keys) {
+        for (const key of keys.map((own) => keyOn("windows", own))) {
+          for (const search of [key, key.toLowerCase(), key.replaceAll(/(?<=\w)\+/g, " ")]) expect([search, does(search)]).toEqual([search, expect.arrayContaining([name])]);
+        }
+      }
+    }
+    expect(does("ctrl k")).toEqual(does("control k"));
+    expect(does("ctrl k")).toContain("Find anything");
+    expect(does("ctrl k")).not.toContain("Find a layer");
+    for (const sign of ["⌘", "⌥", "cmd k"]) expect(does(sign)).toEqual([]);
+    expect(matching("comment", "linux")).toEqual(matching("comment", "windows"));
+  });
+
+  it("says each part of a key as people do", () => {
+    expect(called("⇧⌘K")).toEqual(["⇧⌘k", "shift", "cmd", "command", "k"]);
+    expect(called("Ctrl+Shift+K")).toEqual(["ctrl+shift+k", "ctrl", "control", "shift", "shift", "k", "k"]);
+    expect(called("Del")).toEqual(["del", "del", "delete"]);
+    expect(called("Ctrl+=")).toEqual(expect.arrayContaining(["ctrl", "+", "plus"]));
+  });
+
   it("doesn't mind the case, or spaces", () => {
     expect(matching("  PEN  ")).toEqual(matching("pen"));
     expect(matching("⇧⌘E")[0]?.keys[0]?.[0]).toBe("Export");
@@ -91,6 +118,21 @@ describe("finding a shortcut", () => {
     expect(count(all)).toBeGreaterThan(60);
     const keys = all.find((group) => group.title === "Tools")?.keys.flatMap(([, own]) => own) ?? [];
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it.each([...SYSTEMS, null])("prints them as %s has them", (system) => {
+    setVisit({ newest: { is: "none" }, system });
+    render(<Shortcuts />);
+    const row = screen.getByText("Export").parentElement as HTMLElement;
+    const isMac = system === "mac" || system === null;
+    expect(within(row).getByText(isMac ? "⇧⌘E" : "Ctrl+Shift+E")).toBeInTheDocument();
+    const field = screen.getByRole("searchbox", { name: "Find a shortcut" });
+    expect(field).toHaveAttribute("placeholder", `align, zoom, ${isMac ? "cmd" : "ctrl"} k`);
+    fireEvent.change(field, { target: { value: isMac ? "cmd shift e" : "ctrl shift e" } });
+    expect(screen.getByText("Export")).toBeInTheDocument();
+    expect(screen.queryByText("Rectangle")).toBeNull();
+    fireEvent.change(field, { target: { value: "teapot" } });
+    expect(screen.getByRole("status")).toHaveTextContent(`the list that opens with ${isMac ? "⌘K" : "Ctrl+K"},`);
   });
 
   it("shows what it finds while somebody writes", () => {

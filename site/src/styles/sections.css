@@ -665,6 +665,9 @@
   border-radius: 12px;
   background: var(--c-chrome);
 }
+.terminal[data-is-wide] {
+  max-width: 56rem;
+}
 .terminal pre {
   padding: 0.8rem 0 0.85rem 1.1rem;
   font: 0.78125rem/1.7 var(--font-code);
@@ -763,18 +766,78 @@
   }
 }
 
-/* How to install it, in the order it is done. */
+/* What there is for each system. Side by side, their parts start at the same height. */
+.homes {
+  display: grid;
+  gap: 3.75rem clamp(2rem, 4.5vw, 4rem);
+  margin-top: clamp(3.25rem, 6vw, 5rem);
+}
+.homes > section {
+  scroll-margin-top: 1.5rem;
+}
+.files {
+  margin-top: 0.75rem;
+}
+.files a {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-height: 3rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--c-line);
+  font-weight: 550;
+}
+.files li:last-child a {
+  border-bottom: 1px solid var(--c-line);
+}
+.files a > :first-child {
+  flex: 1;
+}
+.files a > svg {
+  flex: none;
+  color: var(--c-pick);
+}
+@media (hover: hover) {
+  .files a:hover > :first-child {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+}
+.needs {
+  margin-top: 1rem;
+  color: var(--c-soft);
+}
+@media (min-width: 900px) {
+  .homes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .homes > section {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+}
+
+/* How to install it, in the order it is done, or one way or the other. */
 .steps-to {
   display: grid;
+  align-content: start;
   gap: 1.6rem;
+  margin-top: 1.75rem;
   counter-reset: own;
 }
-.steps-to li {
+ol.steps-to li {
   position: relative;
   padding-left: 3.25rem;
   counter-increment: own;
 }
-.steps-to li::before {
+.steps-to code {
+  font: 0.875em var(--font-code);
+  color: var(--c-ink);
+  white-space: nowrap;
+}
+ol.steps-to li::before {
   content: counter(own);
   position: absolute;
   top: -0.15rem;

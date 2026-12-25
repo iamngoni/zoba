@@ -5,8 +5,9 @@
 #  Created by Ngonidzashe Mangudya on 25/12/2026.
 #  Copyright (c) 2026 Codecraft Solutions.
 #
-# Makes what people download for Windows: in dist, a zip with the programs, an
-# installer that needs no administrator, and SHA256SUMS.
+# Makes what people download for Windows, for the kind of processor it runs on:
+# in dist, a zip with the programs, an installer that needs no administrator, and
+# SHA256SUMS.
 #
 #   tools/bundle-windows.ps1                 named after the version in Cargo.toml
 #   tools/bundle-windows.ps1 -Name <name>    named otherwise, such as 0.2.0-dev.1a2b3c4
@@ -62,22 +63,40 @@ function Get-Inno {
     return $compiler
 }
 
-# The parts of Visual C++ that not every Windows has. Microsoft lets everybody
-# bring them along.
+# The parts of Visual C++ that the programs in a folder need, and that not every
+# Windows has. Microsoft lets everybody bring them along.
 function Copy-Runtime([string]$To) {
     $where = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     $studio = & $where -latest -products * -property installationPath
-    $folders = Get-ChildItem (Join-Path $studio 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT') -Directory
+    $folders = Get-ChildItem (Join-Path $studio "VC\Redist\MSVC\*\$processor\Microsoft.VC*.CRT") -Directory
     $newest = $folders | Sort-Object { [version]$_.Parent.Parent.Name } | Select-Object -Last 1
     if (-not $newest) { throw "bundle: Visual Studio has no runtime to bring along" }
-    foreach ($part in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
-        Copy-Item (Join-Path $newest.FullName $part) $To
+    # Rust's own, which rust-toolchain.toml asks for.
+    $reader = Join-Path (& rustc --print sysroot) "lib\rustlib\$system\bin\llvm-objdump.exe"
+    $new = @(Get-ChildItem $To -Filter *.exe)
+    while ($new) {
+        $said = $new | ForEach-Object { & $reader -p $_.FullName }
+        $names = $said | Select-String 'DLL Name: (\S+)' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+        # These need others in turn.
+        $new = @($names | Sort-Object -Unique | ForEach-Object {
+            $part = Join-Path $newest.FullName $_
+            if ((Test-Path $part) -and -not (Test-Path (Join-Path $To $_))) { Copy-Item $part $To -PassThru }
+        })
     }
+    if (-not (Test-Path (Join-Path $To 'vcruntime140.dll'))) { throw "bundle: the runtime wasn't found" }
 }
 
 $found = Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1
 $version = $found.Matches[0].Groups[1].Value
 if (-not $Name) { $Name = $version }
+
+# What Rust builds for here.
+$system = (& rustc -vV | Select-String '^host: (\S+)').Matches[0].Groups[1].Value
+$processor = switch -Wildcard ($system) {
+    'x86_64-*' { 'x64' }
+    'aarch64-*' { 'arm64' }
+    default { throw "bundle: Zoba isn't made for $system" }
+}
 
 $build = @('build', '--locked', '-p', 'zoba-app', '-p', 'zoba-cli')
 $profileFolder = 'debug'
@@ -99,15 +118,16 @@ New-Item $folder -ItemType Directory -Force | Out-Null
 Copy-Item "target\$profileFolder\zoba-app.exe", "target\$profileFolder\zoba.exe", LICENSE* $folder
 Copy-Runtime $folder
 
-$zip = "dist\Zoba-$Name-windows-x64.zip"
+$zip = "dist\Zoba-$Name-windows-$processor.zip"
 Compress-Archive -Path $folder -DestinationPath $zip -CompressionLevel Optimal
 if (-not $NoInstaller) {
     Invoke-Program (Get-Inno) @(
         '/Qp',
         "/DAppVersion=$Name",
+        "/DProcessor=$processor",
         "/DSource=$folder",
         "/DOutput=$(Join-Path $root 'dist')",
-        "/DOutputName=Zoba-$Name-windows-x64-setup",
+        "/DOutputName=Zoba-$Name-windows-$processor-setup",
         'packaging\windows\zoba.iss'
     )
 }

@@ -33,6 +33,7 @@ use crate::{
     connect::Ways,
     keys, look, settings,
     ui::swatch::Swatches,
+    updates,
     window::{Drawn, files::paths_of},
 };
 
@@ -123,10 +124,12 @@ pub fn run() -> ExitCode {
                 #[cfg(target_os = "linux")]
                 crate::sampler::ask();
                 start(&desk, Some(door), Drawn::Live, (tell, told), cx);
+                updates::start(&desk, cx);
                 if !is_behind {
                     cx.activate(true);
                 }
                 open(!is_behind, given.files, cx);
+                updates::greet(!is_behind, cx);
             }
             Err(why) => {
                 sorry(&why, is_behind);
@@ -211,6 +214,12 @@ fn usual_path(home: &FilePath) -> OsString {
 
 /// The `zoba` command that came with this app.
 fn command() -> Option<PathBuf> {
+    // An `AppImage` is both, and what came out of it is somewhere else the next
+    // time.
+    #[cfg(target_os = "linux")]
+    if let Some(image) = zoba_linux::own_image() {
+        return Some(image);
+    }
     let own = real(&env::current_exe().ok()?).ok()?;
     command_beside(&own)
 }

@@ -27,6 +27,7 @@ zoba-hand.workspace = true
 zoba-image.workspace = true
 zoba-mcp.workspace = true
 zoba-panel.workspace = true
+zoba-update.workspace = true
 zoba-view.workspace = true
 
 [dev-dependencies]
@@ -34,6 +35,7 @@ gpui-kit = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 tempfile.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
+zoba-update = { workspace = true, features = ["testing"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true

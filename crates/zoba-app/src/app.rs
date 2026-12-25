@@ -33,10 +33,10 @@ pub use self::begin::run;
 use crate::{
     connect::Ways,
     keys::{
-        HideOthers, HideZoba, Import, NewDesign, OpenDesign, Quit, Settings as OpenSettings,
-        ShowAllApps,
+        CheckForUpdates, HideOthers, HideZoba, Import, NewDesign, OpenDesign, Quit,
+        Settings as OpenSettings, ShowAllApps,
     },
-    look, settings,
+    look, settings, updates,
     window::{Drawn, Shell},
 };
 
@@ -140,6 +140,7 @@ pub fn start(
                 if is_open(cx) {
                     with_window(cx, |shell, _, cx| shell.tick(cx));
                 }
+                updates::tick(cx);
             });
         }
     })
@@ -205,7 +206,8 @@ fn hear_actions(cx: &mut App) {
         .on_action(|_: &NewDesign, cx| later(cx, Shell::new_design))
         .on_action(|_: &OpenDesign, cx| later(cx, Shell::choose_files))
         .on_action(|_: &Import, cx| later(cx, Shell::choose_files))
-        .on_action(|_: &OpenSettings, cx| later(cx, Shell::open_settings));
+        .on_action(|_: &OpenSettings, cx| later(cx, Shell::open_settings))
+        .on_action(|_: &CheckForUpdates, cx| later(cx, Shell::check_for_updates));
 }
 
 /// Does something in the window once whatever goes on now is over.
@@ -357,7 +359,8 @@ pub(crate) fn leave_window(cx: &mut App) {
     }
 }
 
-/// Saves everything before Zoba goes. Agents are shown out first.
+/// Saves everything before Zoba goes. Agents are shown out first, and a newer
+/// Zoba comes in last.
 fn leave(cx: &mut App) {
     if is_open(cx) {
         with_window(cx, |shell, _, cx| shell.leave(cx));
@@ -368,6 +371,7 @@ fn leave(cx: &mut App) {
     // What can't be written now is in the history, and is there the next
     // time.
     drop(zoba.desk.engine().shut_down());
+    updates::leave(cx);
 }
 
 /// Tells about every font that arrives.

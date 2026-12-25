@@ -65,6 +65,11 @@ fn others(own: &Path) -> String {
 /// The path to this program that stays right when Zoba is updated: a link to
 /// it that is found by its name, if there is one.
 fn own_path(folders: &[PathBuf]) -> io::Result<PathBuf> {
+    // What came out of an `AppImage` is somewhere else the next time.
+    #[cfg(target_os = "linux")]
+    if let Some(image) = zoba_linux::own_image() {
+        return Ok(image);
+    }
     let own = env::current_exe()?;
     let is_same = |path: &PathBuf| {
         path.canonicalize()

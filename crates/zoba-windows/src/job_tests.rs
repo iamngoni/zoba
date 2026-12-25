@@ -19,11 +19,11 @@ use std::{
 
 use super::*;
 
-/// Waits until something is so.
+/// Waits until something is so. `PowerShell` can take very long to start.
 fn until(is_so: impl Fn() -> bool) {
     let since = Instant::now();
     while !is_so() {
-        assert!(since.elapsed() < Duration::from_secs(30), "it never was");
+        assert!(since.elapsed() < Duration::from_secs(150), "it never was");
         thread::sleep(Duration::from_millis(20));
     }
 }

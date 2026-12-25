@@ -6,7 +6,9 @@
 #  Created by Ngonidzashe Mangudya on 25/12/2026.
 #  Copyright (c) 2026 Codecraft Solutions.
 #
-# Makes what people download: dist/Zoba-<name>-macos-arm64.dmg and SHA256SUMS.
+# Makes what people download for the Mac, for the kind of processor it runs on:
+# dist/Zoba-<name>-macos-<arm64 or x64>.dmg, the same as a .tar.xz, which is what
+# a Zoba fetches that is there already, and SHA256SUMS.
 #
 #   tools/package.sh             named after the version in Cargo.toml
 #   tools/package.sh <name>      named otherwise, such as 0.2.0-dev.1a2b3c4
@@ -23,7 +25,17 @@ cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 name=${1:-$version}
 app=target/release/Zoba.app
-dmg="dist/Zoba-$name-macos-arm64.dmg"
+# Intel's is x64, as on the other systems.
+case "$(uname -m)" in
+arm64) processor=arm64 ;;
+x86_64) processor=x64 ;;
+*)
+    echo "package: Zoba isn't made for $(uname -m)" >&2
+    exit 1
+    ;;
+esac
+dmg="dist/Zoba-$name-macos-$processor.dmg"
+archive="dist/Zoba-$name-macos-$processor.tar.xz"
 
 notarize=0
 if [ -n "${APPLE_API_KEY_PATH:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; then
@@ -93,5 +105,15 @@ if [ "$notarize" = 1 ]; then
     again xcrun stapler staple "$dmg"
 fi
 
-(cd dist && shasum -a 256 -- *.dmg >SHA256SUMS && cat SHA256SUMS)
+# Zoba finds the app at the top of it. What macOS notes beside files stays out,
+# because it isn't signed.
+tar --no-mac-metadata --no-xattrs -cJf "$archive" -C "$(dirname "$app")" Zoba.app
+
+# What comes out of it has to be as whole as what went in.
+mkdir "$work/again"
+tar -xJf "$archive" -C "$work/again"
+codesign --verify --deep --strict "$work/again/Zoba.app"
+[ "$notarize" = 0 ] || xcrun stapler validate -q "$work/again/Zoba.app"
+
+(cd dist && shasum -a 256 -- Zoba-* >SHA256SUMS && cat SHA256SUMS)
 echo "$dmg"

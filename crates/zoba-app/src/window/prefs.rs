@@ -11,19 +11,22 @@
 use gpui_kit::{
     AnyElement, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    prelude::FluentBuilder as _, px,
 };
 use zoba_image::Painter;
 
-use super::Shell;
+use super::{Shell, update};
 use crate::{
     connect::Connect,
+    keys::CheckForUpdates,
     look::{self, FIELD, Look, Wanted},
     settings,
     ui::{
         floats::{Floating, Leave, Place},
         known, press,
     },
+    updates::{self, Updater, When},
 };
 
 /// How wide it is.
@@ -33,6 +36,7 @@ const WIDE: f32 = 460.0;
 pub(super) struct Prefs {
     connect: Entity<Connect>,
     focus: FocusHandle,
+    _watch: Subscription,
 }
 
 impl EventEmitter<Leave> for Prefs {}
@@ -52,6 +56,7 @@ impl Shell {
         let view = cx.new(|cx| Prefs {
             connect,
             focus: cx.focus_handle(),
+            _watch: cx.observe_global::<Updater>(|_, cx| cx.notify()),
         });
         self.floats.update(cx, |floats, cx| {
             floats.show("settings", Place::Middle, &view, window, cx);
@@ -98,12 +103,30 @@ fn picks<T: Copy + PartialEq + 'static>(
         .into_any_element()
 }
 
-fn part(title: &'static str, about: &'static str, look: &'static Look) -> gpui_kit::Div {
+fn part(title: &'static str, about: impl Into<SharedString>, look: &'static Look) -> gpui_kit::Div {
     div().flex().flex_col().gap(px(7.0)).child(
         div()
             .child(div().font_weight(FontWeight::MEDIUM).child(title))
-            .child(div().text_color(look.mute).child(about)),
+            .child(div().text_color(look.mute).child(about.into())),
     )
+}
+
+/// What is about newer versions of Zoba.
+fn draw_updates(look: &'static Look, cx: &gpui_kit::App) -> gpui_kit::Div {
+    let now = settings::of(cx).updates.when;
+    let whens = When::ALL.map(|own| (own, own.title()));
+    let whens = picks("updates", &whens, now, look, |when, window, cx| {
+        updates::decide(when, cx);
+        window.refresh();
+    });
+    let check = press::button("updates/check", "Check now", cx)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(CheckForUpdates), cx));
+    let row = div().flex().gap(px(8.0));
+    // One that somebody built never looks by itself.
+    let row = row.when(!updates::is_own_build(cx), |own| {
+        own.child(div().flex_1().child(whens))
+    });
+    part("Updates", update::line(cx), look).child(row.child(check))
 }
 
 impl Render for Prefs {
@@ -176,5 +199,6 @@ impl Render for Prefs {
                         .child(self.connect.clone()),
                 )
             })
+            .child(draw_updates(look, cx))
     }
 }

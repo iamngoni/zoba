@@ -8,8 +8,12 @@
 
 // What pages ask the server for.
 import { createServerFn } from "@tanstack/react-start";
-import type { Newest } from "../lib/release";
+import { getRequestHeader } from "@tanstack/react-start/server";
+import { systemOf } from "../lib/system";
+import type { Visit } from "../lib/useVisit";
 import { newest } from "./newest";
 
-/** The newest build, or that there is none yet. */
-export const getNewest = createServerFn({ method: "GET" }).handler((): Promise<Newest> => newest());
+/** The newest build, and the system it is wanted for. Browsers say which one they run on with everything they ask for. */
+export const getVisit = createServerFn({ method: "GET" }).handler(
+  async (): Promise<Visit> => ({ newest: await newest(), system: systemOf(getRequestHeader("user-agent") ?? "") }),
+);

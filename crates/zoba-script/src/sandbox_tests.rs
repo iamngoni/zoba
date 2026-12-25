@@ -190,10 +190,18 @@ fn calls_do_not_go_on_for_ever() {
 
 #[test]
 fn what_is_returned_can_be_too_deep() {
-    assert_eq!(
-        error("let a = []; for (let n = 0; n < 1e5; n++) a = [a]; return a").kind,
-        ScriptErrorKind::Threw
-    );
+    for deep in ["200", "1e5"] {
+        let source = format!("let a = []; for (let n = 0; n < {deep}; n++) a = [a]; return a");
+        let error = error(&source);
+        assert_eq!(error.kind, ScriptErrorKind::Threw, "{deep}: {error}");
+    }
+}
+
+#[test]
+fn half_a_letter_cannot_be_returned() {
+    let half = error("return '😀'.slice(0, 1)");
+    assert_eq!(half.kind, ScriptErrorKind::Threw);
+    assert!(half.message.contains("can't be taken over"), "{half}");
 }
 
 #[test]

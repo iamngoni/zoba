@@ -9,7 +9,7 @@
 // What the server sends has to be what the browser makes of it, whatever the
 // visitor's computer is set to. Otherwise React throws the page away and draws
 // it a second time.
-import { setNewest } from "../test/router";
+import { setVisit } from "../test/router";
 import { act } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { hydrateRoot } from "react-dom/client";
@@ -36,13 +36,13 @@ function onServer(part: ReactElement): string {
 
 describe("a page from the server", () => {
   it.each<[string, ReactElement]>([
-    ["the headline and the window", <Hero key="hero" newest={{ is: "none" }} />],
+    ["the headline and the window", <Hero key="hero" newest={{ is: "none" }} system="windows" />],
     ["the agents", <Agents key="agents" />],
     ["the looks", <Looks key="looks" look={look} wanted={USUAL} hasFailed={false} onPick={() => {}} />],
     ["the file", <InFile key="file" />],
     ["the help page", <Help key="help" />],
   ])("becomes %s without a second drawing", async (_, part) => {
-    setNewest({ is: "none" });
+    setVisit({ newest: { is: "none" }, system: "windows" });
     const sent = onServer(part);
     prefers({ dark: true });
     const complain = vi.spyOn(console, "error").mockImplementation(() => {});

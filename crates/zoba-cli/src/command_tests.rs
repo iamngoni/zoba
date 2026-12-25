@@ -25,6 +25,11 @@ fn commands_make_sense_to_the_library_that_reads_them() {
 #[test]
 fn agents_and_people_type_different_things() {
     assert!(matches!(typed("mcp"), Command::Mcp));
+    assert!(matches!(typed("update"), Command::Update { check: false }));
+    assert!(matches!(
+        typed("update --check"),
+        Command::Update { check: true }
+    ));
     assert!(matches!(
         typed("serve --idle 5"),
         Command::Serve { idle: Some(5) }

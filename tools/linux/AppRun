@@ -1,0 +1,25 @@
+#!/bin/sh
+#
+#  Zoba
+#  AppRun
+#
+#  Created by Ngonidzashe Mangudya on 25/12/2026.
+#  Copyright (c) 2026 Codecraft Solutions.
+#
+# What the AppImage runs: the app, or the `zoba` command when it is given one's
+# words.
+#
+#   Zoba.AppImage                 opens the window
+#   Zoba.AppImage /a/home.zob     opens a design in it
+#   Zoba.AppImage connect         does what `zoba connect` does
+own=$(dirname "$(readlink -f "$0")")
+case "${1:-}" in
+# Desktops give whole paths, and no command has a / in it.
+'' | --behind | */* | *.zob | *.pen) program=zoba-app ;;
+*) program=zoba ;;
+esac
+# Nearly every desktop has what reads keyboards, and its own suits it best.
+if [ "$program" = zoba-app ] && ldd "$own/usr/bin/zoba-app" 2>/dev/null | grep -q 'libx.* => not found'; then
+    export LD_LIBRARY_PATH="$own/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+exec "$own/usr/bin/$program" "$@"

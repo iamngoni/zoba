@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui_kit::{GraphicalEnvironment, WindowBackgroundAppearance, WindowingRequest};
+use gpui_kit::{App, GraphicalEnvironment, WindowBackgroundAppearance, WindowingRequest};
 use notify_rust::Notification;
 use zoba_linux::{Named, NoScreen, Screen};
 
@@ -88,6 +88,11 @@ pub(super) fn usual_folders(home: &Path) -> Vec<PathBuf> {
 /// Where the `zoba` command can be that came with an app in this folder.
 pub(super) fn commands_beside(folder: &Path) -> Vec<PathBuf> {
     vec![folder.join("zoba")]
+}
+
+/// Whether there is time for something before Zoba ends.
+pub(crate) const fn has_a_moment(_: &mut App) -> bool {
+    true
 }
 
 #[cfg(test)]

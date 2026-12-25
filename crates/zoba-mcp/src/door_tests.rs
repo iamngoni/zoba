@@ -181,12 +181,14 @@ fn it_waits_until_nobody_needs_it() {
 fn a_window_that_opens_asks_the_one_without_to_stop() {
     let office = Office::new();
     let places = office.desk.engine().places();
-    assert!(!Door::ask_to_stop(places).unwrap(), "there is none");
+    assert_eq!(Door::ask_to_stop(places).unwrap(), None);
     let door = Door::open(&office.desk, places).unwrap();
-    assert!(Door::ask_to_stop(places).unwrap());
+    assert_eq!(Door::ask_to_stop(places).unwrap(), Some(Asked::Stops));
     door.wait(None);
     // It isn't an agent, so nobody saw it.
     assert_eq!(office.desk.engine().agents(), []);
+    door.open_with(|_| panic!("nobody handed anything over"));
+    assert_eq!(Door::ask_to_stop(places).unwrap(), Some(Asked::Stays));
 }
 
 #[test]

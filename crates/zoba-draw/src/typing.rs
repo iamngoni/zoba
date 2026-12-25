@@ -246,13 +246,7 @@ impl SetText {
             let mut add = |left: f32, right: f32| {
                 let left = f64::from(left + shift.x);
                 let right = left.max(f64::from(right + shift.x));
-                let last = boxes.last_mut().filter(|last| {
-                    (last.y - top).abs() < 0.01 && (last.right() - left).abs() < 0.01
-                });
-                match last {
-                    Some(last) => last.w = right - last.x,
-                    None => boxes.push(Rect::new(left, top, right - left, height)),
-                }
+                join(&mut boxes, Rect::new(left, top, right - left, height));
             };
             let clusters = self.clusters(at, &text);
             for cluster in &clusters {
@@ -279,6 +273,23 @@ impl SetText {
             }
         }
         boxes
+    }
+}
+
+/// Adds a box. One that touches the last on its line, or lies over it, becomes
+/// one with it: some emoji are made of parts that stand close to each other.
+fn join(boxes: &mut Vec<Rect>, own: Rect) {
+    let last = boxes.last_mut().filter(|last| {
+        let is_level = (last.y - own.y).abs() < 0.01;
+        is_level && own.x < last.right() + 0.01 && own.right() > last.x - 0.01
+    });
+    match last {
+        Some(last) => {
+            let right = own.right().max(last.right());
+            last.x = last.x.min(own.x);
+            last.w = right - last.x;
+        }
+        None => boxes.push(own),
     }
 }
 

@@ -7,7 +7,9 @@
 //
 
 // How agents get to know Zoba, and what to ask them for first.
-import { AGENTS, ASKS, BY_HAND, CONNECT } from "../lib/connect";
+import { ASKS, INSIDE, agentsOn, byHandOn, connectOn } from "../lib/connect";
+import { isLikeMac } from "../lib/system";
+import { useVisit } from "../lib/useVisit";
 import { CopyButton, Lines } from "./Code";
 
 const ALL = "All agents";
@@ -25,18 +27,39 @@ function Command({ name, command }: { readonly name: string; readonly command: s
 
 /** The commands for all agents, which the help page shows too. */
 export function Commands() {
+  const { system } = useVisit();
+  const byHand = byHandOn(system);
   return (
     <ul className="commands">
-      <Command name={ALL} command={CONNECT} />
-      {AGENTS.map(([name, command]) => (
+      <Command name={ALL} command={connectOn(system)} />
+      {agentsOn(system).map(([name, command]) => (
         <Command key={name} name={name} command={command} />
       ))}
       <li className="command" data-is-long="true">
         <b>Any other</b>
-        <Lines code={BY_HAND} isColoured />
-        <CopyButton text={BY_HAND} what="the settings for any other agent" />
+        <Lines code={byHand} isColoured />
+        <CopyButton text={byHand} what="the settings for any other agent" />
       </li>
     </ul>
+  );
+}
+
+/** What is different about the commands on the other systems. */
+export function Elsewhere() {
+  const { system } = useVisit();
+  return isLikeMac(system) ? (
+    <>
+      On Windows and Linux the command is just <code>zoba</code>, and <code>zoba connect</code> tells all of them.
+    </>
+  ) : (
+    <>
+      {system === "linux" ? (
+        <>
+          The AppImage is the command as well: write where it is instead of <code>zoba</code>.{" "}
+        </>
+      ) : null}
+      On a Mac the command is inside the app: <code>{INSIDE}</code>.
+    </>
   );
 }
 
@@ -49,13 +72,15 @@ export function Connect() {
             Connect the agents you have
           </h2>
           <p className="lead max-w-[42rem] text-soft">
-            Open Zoba, and it lists the agents it finds on your Mac. Press Connect next to one, and that is all. If you would rather do it in
+            Open Zoba, and it lists the agents it finds on your computer. Press Connect next to one, and that is all. If you would rather do it in
             a terminal, these commands do the same.
           </p>
         </div>
         <div className="mt-10 lg:mt-14">
           <Commands />
-          <p className="mt-5 text-soft">An agent that is already running knows about Zoba once you start it again.</p>
+          <p className="reading mt-5 max-w-[46rem] text-soft">
+            <Elsewhere /> An agent that is already running knows about Zoba once you start it again.
+          </p>
         </div>
         <h3 className="title-3 mt-14">Then ask for something</h3>
         <ul className="asks">

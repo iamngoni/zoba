@@ -110,11 +110,12 @@ pub(super) fn before(floats: &Entity<Floats>, cx: &App) -> Option<AnyElement> {
 
 /// What comes after the last one.
 #[expect(clippy::unnecessary_wraps, reason = "other systems have nothing here")]
-pub(super) fn after(_: &Window, _: &App) -> Option<AnyElement> {
+pub(super) fn after(sign: Option<AnyElement>, _: &Window, _: &App) -> Option<AnyElement> {
     let own = div().flex().flex_1().items_center().justify_end();
     let grip = div().flex_none().w(px(GRIP));
     Some(
         own.child(grip)
+            .children(sign)
             .child(Buttons { is_left: false })
             .into_any_element(),
     )

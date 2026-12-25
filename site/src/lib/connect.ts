@@ -8,26 +8,34 @@
 
 // How agents are told about Zoba, as Zoba itself does it
 // (crates/zoba-mcp/src/connect.rs).
+import { type System, isLikeMac } from "./system";
 
-const ZOBA = "/Applications/Zoba.app/Contents/Resources/bin/zoba";
+/** Where the `zoba` command is on a Mac: inside the app. */
+export const INSIDE = "/Applications/Zoba.app/Contents/Resources/bin/zoba";
 
-/** The command that tells all agents on a Mac at once. */
-export const CONNECT = `${ZOBA} connect`;
+/** The command as a terminal finds it. On Windows and Linux, installing Zoba puts it where terminals look. */
+export const zobaOn = (system: System | null): string => (isLikeMac(system) ? INSIDE : "zoba");
+
+/** The command that tells all agents on a computer at once. */
+export const connectOn = (system: System | null): string => `${zobaOn(system)} connect`;
 
 /** The agents Zoba knows, each with a command that tells it. */
-export const AGENTS: readonly (readonly [name: string, command: string])[] = [
-  ["Claude Code", `claude mcp add --scope user zoba -- ${ZOBA} mcp`],
-  ["Codex", `codex mcp add zoba -- ${ZOBA} mcp`],
-  ["Antigravity", `agy mcp add zoba -- ${ZOBA} mcp`],
-  ["Amp", `amp mcp add zoba -- ${ZOBA} mcp`],
-  ["Gemini CLI", `gemini mcp add --scope user zoba ${ZOBA} mcp`],
-];
+export function agentsOn(system: System | null): readonly (readonly [name: string, command: string])[] {
+  const zoba = zobaOn(system);
+  return [
+    ["Claude Code", `claude mcp add --scope user zoba -- ${zoba} mcp`],
+    ["Codex", `codex mcp add zoba -- ${zoba} mcp`],
+    ["Antigravity", `agy mcp add zoba -- ${zoba} mcp`],
+    ["Amp", `amp mcp add zoba -- ${zoba} mcp`],
+    ["Gemini CLI", `gemini mcp add --scope user zoba ${zoba} mcp`],
+  ];
+}
 
 /** The settings any other program that speaks MCP takes. */
-export const BY_HAND = `{
+export const byHandOn = (system: System | null): string => `{
   "mcpServers": {
     "zoba": {
-      "command": "${ZOBA}",
+      "command": "${zobaOn(system)}",
       "args": ["mcp"]
     }
   }

@@ -13,12 +13,12 @@ import { type ReactNode, useEffect } from "react";
 import { SiteFooter, SiteHeader } from "../components/SiteChrome";
 import { ABOUT, SITE } from "../lib/site";
 import { toStart } from "../lib/start";
-import { getNewest } from "../server/fns";
+import { getVisit } from "../server/fns";
 import css from "../styles/app.css?url";
 
 export const Route = createRootRoute({
-  // Every page may need to know which build is the newest. It is asked for once a visit.
-  loader: () => getNewest(),
+  // Every page may need to know which build is the newest, and for which system. It is asked for once a visit.
+  loader: () => getVisit(),
   staleTime: Number.POSITIVE_INFINITY,
   head: () => ({
     meta: [

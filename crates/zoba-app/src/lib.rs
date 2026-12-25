@@ -35,5 +35,6 @@ mod shots;
 mod testing;
 pub mod thread;
 pub mod ui;
+pub mod updates;
 pub mod variables;
 pub mod window;

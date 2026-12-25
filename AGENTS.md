@@ -22,28 +22,53 @@ Change the note in the same piece of work when a decision changes.
 | `zoba-export` | Layers as pictures, web pages and CSS, and variables as code | view |
 | `zoba-pen` | `.pen` import | doc |
 | `zoba-web` | Web layers, and pages turned into layers | doc |
+| `zoba-html` | How a browser would lay out a page, tried out on its own. Nothing uses it | doc, draw, fonts, image |
 | `zoba-image` | Pictures from elsewhere: taken in, made, found, traced, cut out | doc |
 | `zoba-library` | Guides, styles, kits, shaders, scripts | doc |
 | `zoba-engine` | Open files, queues, journal, history, backups | all above |
-| `zoba-linux` | What Zoba asks of Linux itself: which screen a window can open on | nothing of ours |
+| `zoba-linux` | What Zoba asks of Linux itself: which screen a window can open on, and which AppImage it runs from | nothing of ours |
+| `zoba-update` | Newer versions: finds them, checks who signed them, and has them take the place of this one | nothing of ours |
 | `zoba-hand` | What a mouse, keys and menus do to a design | view |
 | `zoba-panel` | What the panels show, and what an answer in them changes | hand, engine, export |
 | `zoba-mcp` | The tools and agent sessions | engine, export |
 | `zoba-app` | The GPUI window | everything |
-| `zoba-cli` | The `zoba` command | engine, mcp |
+| `zoba-cli` | The `zoba` command | engine, mcp, update |
 
 Nothing below `zoba-app` may depend on GPUI.
 
 `tools/bundle.sh` makes `Zoba.app` (`--debug`, `--install`), and `tools/icon.sh` its icon from
 `assets/icon/zoba.zob`.
 `tools/bundle-windows.ps1` makes the zip and the installer for Windows (`packaging/windows`).
-`tools/bundle-linux.sh` makes the download for Linux, with what is in `tools/linux`.
-`tools/package.sh` makes the download, and `.github/workflows/release.yml` publishes it for a `v*` tag.
+`tools/bundle-linux.sh` makes the tarball and the AppImage for Linux, with what is in `tools/linux`.
+`tools/package.sh` makes the disk image for the Mac, and the archive that updates come in.
+`.github/workflows/release.yml` makes all of it for x64 and arm64, signs the list of it, and publishes it
+for a `v*` tag, whose message says what is new.
+
+Only what the pipeline builds looks for newer versions by itself (`ZOBA_RELEASED`). `cargo run` and
+`tools/bundle.sh` make a Zoba that looks when somebody asks, and never replaces itself.
 
 `site/` is zoba.dev: TanStack Start on a Cloudflare Worker, in strict TypeScript. In it, `npm run dev`,
 `npm run typecheck`, `npm run coverage` (at least 95%) and `npm run deploy`. Its download button asks
 GitHub which release is the newest. `site/src/lib/facts.test.ts` holds what the site says about tools,
 looks, guides and `connect` against the crates, so a change there often needs a line on the site too.
+
+## What installed Zobas rely on
+
+A Zoba updates itself with the code it had when it was released. Whatever that goes by can't change any
+more, or those people stay on the version they have:
+
+- The addresses `github.com/iamngoni/zoba/releases/latest/download/SHA256SUMS`, the same with `.sig`, and
+  `…/releases/download/v<version>/<file>`. So the newest version is the release that GitHub calls the latest.
+- The names `Zoba-<version>-macos-<p>.tar.xz`, `-linux-<p>.tar.gz`, `-linux-<p>.AppImage`,
+  `-windows-<p>-setup.exe` and `-windows-<p>.zip`, with `x64` or `arm64` for `<p>`, and a version of three numbers.
+- `SHA256SUMS` as `sha256sum` writes it, with the files of one version, and `SHA256SUMS.sig`: Ed25519 over
+  every byte of it, in Base64. `crates/zoba-update/keys/releases.pem` is the public half of that key. It can hold
+  several, so a new key goes into a release first, and only the one after that is signed with it.
+- What is where in them: `Zoba.app`; `Zoba-<version>-linux-<p>/bin/zoba` and `install.sh`, which goes by
+  `ZOBA_PREFIX`; `Zoba\zoba.exe`. The installer finds the folder it used before, and knows Inno Setup's switches
+  `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS /LOG=`.
+- `zoba --version`, which says `zoba <version>`. A new version that says anything else isn't taken.
+- On a Mac, the identity that signs the app. macOS lets nobody else change it.
 
 ## Rules
 

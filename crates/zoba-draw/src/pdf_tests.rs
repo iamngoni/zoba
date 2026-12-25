@@ -180,6 +180,7 @@ mod read_back {
             (90, 15),
             (2, 37),
             (20, 50),
+            (50, 50),
             (80, 50),
             (98, 63),
             (20, 82),
@@ -187,6 +188,29 @@ mod read_back {
             (65, 74),
             (75, 85),
         ];
+        compare(&[], &layers, &places);
+    }
+
+    #[test]
+    fn a_fade_in_something_that_is_see_through_or_masked_looks_like_the_design() {
+        let fade = "linear-gradient(90deg, #FF0000, #FF000000)";
+        let row = |y: i32| json!({"type": "rect", "y": y, "w": 100, "h": 20, "fill": fade});
+        let layers = [
+            json!({"type": "frame", "w": 100, "h": 20, "opacity": 0.5, "children": [row(0)]}),
+            json!({"type": "frame", "y": 25, "w": 100, "h": 20, "blend": "multiply",
+                "children": [row(0)]}),
+            json!({"type": "frame", "y": 50, "w": 100, "h": 20, "children": [
+                {"type": "rect", "mask": true, "w": 100, "h": 20, "fill": "#00000080"}, row(0),
+            ]}),
+            json!({"type": "frame", "y": 75, "w": 100, "h": 20, "opacity": 0.5, "children": [
+                {"type": "rect", "mask": true, "w": 100, "h": 20, "fill": fade}, row(0),
+            ]}),
+        ];
+        let rows = [10, 35, 60, 85];
+        let places: Vec<_> = rows
+            .iter()
+            .flat_map(|y| [10, 40, 70].map(|x| (x, *y)))
+            .collect();
         compare(&[], &layers, &places);
     }
 

@@ -28,17 +28,19 @@ tempfile.workspace = true
 zoba-doc = { workspace = true, features = ["testing"] }
 zoba-file = { workspace = true, features = ["testing"] }
 
+# These are the parts that a finished Skia can be had with, for each system and
+# both kinds of processor, so nobody has to build one. Zoba itself uses neither
+# Skia's SVG nor OpenGL.
 [target.'cfg(target_os = "macos")'.dependencies]
-skia-safe = { workspace = true, features = ["metal", "webp"] }
+skia-safe = { workspace = true, features = ["metal", "svg", "webp"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-skia-safe = { workspace = true, features = ["vulkan", "webp"] }
+skia-safe = { workspace = true, features = ["svg", "vulkan", "webp"] }
 
-# These are the parts that a finished Skia can be had with, so nobody has to
-# build one. WebP isn't in there and comes from elsewhere.
+# WebP isn't in any of these, and comes from elsewhere.
 [target.'cfg(windows)'.dependencies]
 image-webp.workspace = true
-skia-safe = { workspace = true, features = ["d3d", "gl", "vulkan"] }
+skia-safe = { workspace = true, features = ["d3d", "gl"] }
 webp.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]

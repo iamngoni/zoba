@@ -51,6 +51,15 @@ fn whoever_leaves_says_nothing_more() {
 }
 
 #[test]
+fn releases_are_compared_by_their_numbers() {
+    assert!(is_older("0.0.9"));
+    assert!(!is_older(RELEASE));
+    assert!(!is_older("99.0.0"));
+    // Nobody releases this, and nothing breaks.
+    assert!(is_older("dev"));
+}
+
+#[test]
 fn a_newer_zoba_may_say_more() {
     let hello =
         r#"{"zoba": 1, "release": "9.0", "name": "Claude", "folder": null, "mood": "good"}"#;

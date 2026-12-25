@@ -125,7 +125,7 @@ fn same() -> Welcome {
     Welcome {
         zoba: VERSION,
         release: RELEASE.to_owned(),
-        opened: false,
+        ..Welcome::default()
     }
 }
 
@@ -265,6 +265,19 @@ fn an_agent_hears_once_that_another_version_is_open() {
 }
 
 #[test]
+fn an_agent_goes_on_as_before_when_zoba_updated_itself() {
+    let office = Office::new();
+    let newer = Welcome {
+        release: "99.0.0".to_owned(),
+        ..same()
+    };
+    pretend(&office, &newer, |line, _, call| {
+        say(line, &done(call.id)).unwrap();
+    });
+    assert_eq!(words(&read(&alone(&office)).unwrap()), "done");
+}
+
+#[test]
 fn it_says_why_there_is_no_zoba() {
     let office = Office::new();
     let relay = alone(&office);
@@ -274,14 +287,30 @@ fn it_says_why_there_is_no_zoba() {
     let error = read(&idle).unwrap_err();
     assert!(matches!(error, Unheard::NeverCame), "{error}");
     assert!(format!("{idle:?}").starts_with("Relay"));
-    let newer = Welcome {
-        zoba: VERSION + 1,
-        release: "9.0.0".to_owned(),
-        opened: false,
-    };
-    pretend(&office, &newer, |_, _, _| {});
-    let error = read(&relay).unwrap_err().to_string();
-    assert!(error.contains("version 9.0.0"), "{error}");
+}
+
+#[test]
+fn it_says_which_side_is_too_old() {
+    for (release, wanted) in [
+        (
+            "0.0.1",
+            "the Zoba that is open is version 0.0.1, which can't",
+        ),
+        (
+            "99.0.0",
+            "Zoba was updated to version 99.0.0, and your side",
+        ),
+    ] {
+        let office = Office::new();
+        let other = Welcome {
+            zoba: VERSION + 1,
+            release: release.to_owned(),
+            ..Welcome::default()
+        };
+        pretend(&office, &other, |_, _, _| {});
+        let error = read(&alone(&office)).unwrap_err().to_string();
+        assert!(error.starts_with(wanted), "{error}");
+    }
 }
 
 #[test]

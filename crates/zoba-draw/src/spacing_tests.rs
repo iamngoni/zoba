@@ -11,15 +11,19 @@
 #![allow(clippy::unwrap_used, reason = "tests may be blunt")]
 
 use proptest::prelude::*;
+#[cfg(target_os = "macos")]
 use zoba_doc::{TextStyle, Words};
 use zoba_file::testing::config;
 
 use super::*;
+#[cfg(target_os = "macos")]
 use crate::{Fonts, TextCache, Typesetter};
 
-/// How wide macOS itself draws some words in its fonts, as a multiple of their
-/// size.
+/// Some words, and how wide macOS itself draws them in its fonts, as a multiple
+/// of their size.
+#[cfg(target_os = "macos")]
 const WORDS: &str = "Home cooking from Harare";
+#[cfg(target_os = "macos")]
 const MAC: [(&str, f32, f64); 12] = [
     ("system-ui", 9.0, 13.1406),
     ("system-ui", 12.0, 12.6953),
@@ -58,6 +62,8 @@ fn table(sizes: &[f32], spaces: &[i16]) -> Vec<u8> {
     own
 }
 
+// Nobody else has these fonts.
+#[cfg(target_os = "macos")]
 #[test]
 fn words_in_the_macs_fonts_are_as_wide_as_the_mac_draws_them() {
     let mut setter = Typesetter::new(Fonts::default(), TextCache::default());

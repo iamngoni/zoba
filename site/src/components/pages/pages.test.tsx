@@ -6,11 +6,12 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-import { setNewest } from "../../test/router";
+import { setVisit } from "../../test/router";
 import { render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { AGENTS, ASKS, BY_HAND, CONNECT } from "../../lib/connect";
-import { type Newest, type Release, SOURCE, parseSums } from "../../lib/release";
+import { ASKS, agentsOn, byHandOn, connectOn } from "../../lib/connect";
+import { FILES, type Newest, type Release, SOURCE, parseSums, sizeInWords, usualOf } from "../../lib/release";
+import { SYSTEMS } from "../../lib/system";
 import { prefers } from "../../test/browser";
 import { Agents } from "../Agents";
 import { Closing } from "../Closing";
@@ -23,9 +24,11 @@ import { Download } from "./Download";
 import { Help } from "./Help";
 import { Privacy } from "./Privacy";
 
+const sumOf = (at: number) => `${at}f`.repeat(32);
+const known = parseSums(FILES.map(([, , end], at) => `${sumOf(at)}  Zoba-0.2.0-${end}`).join("\n")) as Release;
 const release: Release = {
-  ...(parseSums(`${"0f".repeat(32)}  Zoba-0.1.0-macos-arm64.dmg`) as Release),
-  size: 48_213_004,
+  ...known,
+  downloads: known.downloads.map((own, at) => ({ ...own, size: 48_213_004 + at * 1_000_000 })),
   published: "2026-12-27",
 };
 const OUT: Newest = { is: "out", release };
@@ -33,23 +36,23 @@ const NONE: Newest = { is: "none" };
 
 beforeEach(() => {
   prefers({});
-  setNewest(NONE);
+  setVisit({ newest: NONE, system: "mac" });
 });
 
 const hrefs = () => screen.getAllByRole("link").map((own) => own.getAttribute("href") ?? "");
 
 describe("the first page", () => {
   const parts: readonly (readonly [string, ReactElement])[] = [
-    ["hero", <Hero key="hero" newest={NONE} />],
+    ["hero", <Hero key="hero" newest={NONE} system="mac" />],
     ["agents", <Agents key="agents" />],
     ["safe", <Safe key="safe" />],
     ["connect", <Connect key="connect" />],
     ["questions", <Questions key="questions" />],
-    ["closing", <Closing key="closing" newest={OUT} />],
+    ["closing", <Closing key="closing" newest={OUT} system="mac" />],
   ];
 
   it("says its headline once, to everybody", () => {
-    render(<Hero newest={NONE} />);
+    render(<Hero newest={NONE} system="mac" />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Draw with your agents");
   });
 
@@ -75,7 +78,7 @@ describe("the first page", () => {
   });
 
   it("names whoever took the photos, each with the licence", () => {
-    render(<Hero newest={NONE} />);
+    render(<Hero newest={NONE} system="mac" />);
     const credits = screen.getByText(/The agents found the photos/);
     expect(within(credits).getAllByRole("link")).toHaveLength(10);
     expect(credits).toHaveTextContent("by DickDaniels, CC BY-SA 3.0. The cut-outs have the same licences.");
@@ -97,19 +100,36 @@ describe("the first page", () => {
   });
 
   it("offers the build at its end too", () => {
-    render(<Closing newest={OUT} />);
-    expect(screen.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", release.url);
+    render(<Closing newest={OUT} system="windows" />);
+    expect(screen.getByRole("link", { name: "Download for Windows" })).toHaveAttribute("href", usualOf(release, "windows")?.url);
   });
 
-  it("has a command for each agent, and one for all", () => {
+  it.each([...SYSTEMS, null])("has a command for each agent, and one for all, as %s needs them", (system) => {
+    setVisit({ newest: NONE, system });
     render(<Connect />);
-    for (const [name, command] of [...AGENTS, ["all agents", CONNECT]]) {
+    for (const [name, command] of [...agentsOn(system), ["all agents", connectOn(system)]]) {
       const copy = screen.getByRole("button", { name: `Copy the command for ${name}` });
       expect(copy.closest("li")?.querySelector("pre")?.textContent).toBe(command);
     }
     const byHand = screen.getByRole("button", { name: "Copy the settings for any other agent" });
-    expect(byHand.closest("li")?.querySelector("pre")?.textContent).toBe(BY_HAND);
-    expect(screen.getByText(/An agent that is already running/)).toBeInTheDocument();
+    expect(byHand.closest("li")?.querySelector("pre")?.textContent).toBe(byHandOn(system));
+    const isMac = system === "mac" || system === null;
+    const other = isMac ? "On Windows and Linux the command is just zoba" : "On a Mac the command is inside the app: /Applications/";
+    const about = screen.getByText(/An agent that is already running/);
+    expect(about).toHaveTextContent(other);
+    expect(/The AppImage is the command as well/.test(about.textContent)).toBe(system === "linux");
+  });
+
+  it("takes back a change with the keys that somebody has", () => {
+    for (const [system, key] of [
+      ["mac", "⌘Z"],
+      ["linux", "Ctrl+Z"],
+    ] as const) {
+      setVisit({ newest: NONE, system });
+      const { unmount } = render(<Safe />);
+      expect(screen.getByText(/takes back your own last change/)).toHaveTextContent(new RegExp(`^${key.replace("+", "\\+")} takes`));
+      unmount();
+    }
   });
 
   it("has a name of its own for every button that copies something", () => {
@@ -134,24 +154,49 @@ describe("the first page", () => {
 });
 
 describe("the download page", () => {
-  it("has the button and all about the file once there is a build", () => {
-    setNewest(OUT);
+  const NAMES = { mac: "Mac", windows: "Windows", linux: "Linux" } as const;
+
+  it.each(SYSTEMS)("has the button for %s, and every file of every system", (system) => {
+    setVisit({ newest: OUT, system });
     render(<Download />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Download Zoba");
-    expect(screen.getByRole("link", { name: "Download for Mac" })).toHaveAttribute("href", release.url);
-    const about = screen.getByRole("region", { name: "Version 0.1.0" });
-    expect(about).toHaveTextContent("It came out on 27 December 2026.");
-    expect(about).toHaveTextContent("Zoba-0.1.0-macos-arm64.dmg, 48 MB");
-    expect(within(about).getByText(release.sha256)).toBeInTheDocument();
-    expect(within(about).getByRole("link", { name: "What is new in it" })).toHaveAttribute("href", release.page);
+    expect(screen.getByRole("link", { name: `Download for ${NAMES[system]}` })).toHaveAttribute("href", usualOf(release, system)?.url);
+    for (const own of SYSTEMS) {
+      const files = release.downloads.filter((file) => file.system === own);
+      const [list, steps] = within(screen.getByRole("region", { name: NAMES[own] })).getAllByRole("list");
+      const links = within(list as HTMLElement).getAllByRole("link");
+      expect(links.map((link) => link.getAttribute("href"))).toEqual(files.map((file) => file.url));
+      expect(links.map((link) => link.textContent)).toEqual(files.map(({ title, size }) => `${title} ${sizeInWords(size ?? 0)}`));
+      // On Linux it is one or the other, elsewhere one after the other.
+      expect(steps?.tagName).toBe(own === "linux" ? "UL" : "OL");
+      expect(within(steps as HTMLElement).getAllByRole("heading", { level: 3 })).toHaveLength(2);
+    }
   });
 
-  it("says less about a file it knows less about", () => {
-    setNewest({ is: "out", release: { ...release, size: null, published: null } });
+  it("tells all about the build", () => {
+    setVisit({ newest: OUT, system: "mac" });
     render(<Download />);
-    const about = screen.getByRole("region", { name: "Version 0.1.0" });
-    expect(about).not.toHaveTextContent("It came out");
-    expect(about).toHaveTextContent("The file is Zoba-0.1.0-macos-arm64.dmg. To make sure");
+    const about = screen.getByRole("region", { name: "Version 0.2.0" });
+    expect(about).toHaveTextContent("It came out on 27 December 2026.");
+    expect(within(about).getByRole("link", { name: "What is new in it" })).toHaveAttribute("href", release.page);
+    const sums = FILES.map(([, , end], at) => `${sumOf(at)}  Zoba-0.2.0-${end}`).join("\n");
+    expect(about.querySelector("pre")?.textContent).toBe(sums);
+  });
+
+  it("says less about files it knows less about, and leaves out a system without any", () => {
+    setVisit({ newest: { is: "out", release: { ...known, downloads: known.downloads.filter((own) => own.system !== "linux") } }, system: "mac" });
+    render(<Download />);
+    expect(screen.getByRole("region", { name: "Version 0.2.0" })).not.toHaveTextContent("It came out");
+    expect(screen.getByRole("link", { name: "For Intel" })).toHaveAttribute("href", known.downloads[1]?.url);
+    expect(screen.queryByRole("region", { name: "Linux" })).toBeNull();
+  });
+
+  it("shows somebody on a phone what there is", () => {
+    setVisit({ newest: OUT, system: null });
+    render(<Download />);
+    expect(screen.getByText(/Zoba runs on computers\. Pick yours below/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Download for/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Installer for ARM/ })).toBeInTheDocument();
   });
 
   it("says that there is none yet, and how to have Zoba anyway", () => {
@@ -163,7 +208,7 @@ describe("the download page", () => {
   });
 
   it("leads to GitHub when it can't be reached from here", () => {
-    setNewest({ is: "unknown" });
+    setVisit({ newest: { is: "unknown" }, system: "mac" });
     render(<Download />);
     expect(screen.getByRole("link", { name: "Download from GitHub" })).toHaveAttribute("href", `${SOURCE}/releases`);
     expect(screen.getByText(/can’t reach GitHub at the moment/)).toBeInTheDocument();
@@ -172,7 +217,7 @@ describe("the download page", () => {
 
 describe("the pages to read", () => {
   it.each([
-    ["help", <Help key="help" />, 8],
+    ["help", <Help key="help" />, 9],
     ["privacy", <Privacy key="privacy" />, 4],
   ])("lists the parts of the %s page, and each link leads to one", (_, page, count) => {
     render(page);
@@ -192,6 +237,7 @@ describe("the pages to read", () => {
   });
 
   it("only leads to places it means to", () => {
+    setVisit({ newest: OUT, system: "mac" });
     render(
       <>
         <Help />
@@ -200,6 +246,14 @@ describe("the pages to read", () => {
         <Questions />
       </>,
     );
-    for (const href of hrefs()) expect(href).toMatch(/^(#[a-z-]+|\/(help|privacy|download)?|https:\/\/(github\.com\/iamngoni\/zoba|rustup\.rs)(\/.*)?)$/);
+    const meant = /^(#[a-z-]+|\/(help|privacy|download)?|https:\/\/(github\.com\/iamngoni\/zoba|rustup\.rs)([/#].*)?)$/;
+    for (const href of hrefs()) expect(href).toMatch(meant);
+  });
+
+  it("leads to a part of the readme that is there", () => {
+    render(<Download />);
+    expect(hrefs()).toContain(`${SOURCE}#contributing`);
+    const [readme] = Object.values(import.meta.glob<string>("../../../../README.md", { query: "?raw", import: "default", eager: true }));
+    expect(readme).toMatch(/^## Contributing$/m);
   });
 });

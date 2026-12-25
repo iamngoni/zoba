@@ -115,6 +115,9 @@ impl Shell {
         .on_action(cx.listener(|shell, _: &keys::Settings, window, cx| {
             shell.open_settings(window, cx);
         }))
+        .on_action(cx.listener(|shell, _: &keys::CheckForUpdates, window, cx| {
+            shell.check_for_updates(window, cx);
+        }))
         .on_action(cx.listener(|shell, _: &keys::Variables, window, cx| {
             shell.open_variables(window, cx);
         }))
