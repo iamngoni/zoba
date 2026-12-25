@@ -14,6 +14,13 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSAlert, NSApplication};
 use objc2_foundation::NSString;
 
+/// Whether a Zoba that is started twice hands its files to the first. The Mac
+/// sees to that itself.
+pub(super) const HANDS_OVER: bool = false;
+
+/// Lets the Zoba that is running come to the front.
+pub(super) const fn make_way() {}
+
 /// How far from the side the tabs start, after the three buttons of the Mac.
 pub(crate) const BEFORE_TABS: f32 = 90.0;
 

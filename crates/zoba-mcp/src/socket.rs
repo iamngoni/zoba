@@ -13,7 +13,7 @@
 #[cfg_attr(windows, path = "socket/windows.rs")]
 mod system;
 
-pub(crate) use self::system::{Listener, Stream, open, way_in};
+pub(crate) use self::system::{Listener, Stream, clear, open, way_in};
 
 /// A number for some bytes, the same in every Zoba there will be.
 fn short(bytes: &[u8]) -> u64 {

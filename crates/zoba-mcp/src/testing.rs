@@ -10,8 +10,7 @@
 
 use std::{
     env, fs,
-    os::unix::fs::PermissionsExt as _,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, LazyLock},
     time::Duration,
 };
@@ -42,6 +41,28 @@ pub(crate) const HOME: &str = "home.zob";
 /// Longer than any picture of a test takes.
 const LONG: Duration = Duration::from_secs(30);
 
+/// Puts a program in a folder.
+#[cfg(unix)]
+fn put(folder: &Path, name: &str, script: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = folder.join(name);
+    fs::write(&path, script).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(windows)]
+fn put(folder: &Path, name: &str, script: &str) {
+    zoba_windows::testing::program(folder, name, script);
+}
+
+/// Where the programs are that scripts need.
+fn others() -> Vec<PathBuf> {
+    if cfg!(windows) {
+        return env::split_paths(&env::var_os("PATH").unwrap()).collect();
+    }
+    vec!["/bin".into(), "/usr/bin".into()]
+}
+
 /// A desk with a project folder, which has nothing to do with the computer the
 /// tests run on. It is gone when the test ends.
 pub(crate) struct Office {
@@ -60,7 +81,7 @@ impl Office {
     /// One with a web, and with painters who always make the same.
     pub fn with(web: Shelf, painters: &[(Painter, Vec<u8>)]) -> Self {
         let kept = TempDir::new().unwrap();
-        let folder = fs::canonicalize(kept.path()).unwrap();
+        let folder = zoba_engine::real(kept.path()).unwrap();
         fs::create_dir(folder.join("project")).unwrap();
         let places = Places::in_home(&folder.join("home"));
         let engine = Engine::start(places, Clock::stopped_at(1_800_000_000)).unwrap();
@@ -86,12 +107,10 @@ impl Office {
                      echo \"{\\\"conversation_id\\\": \\\"8-$$\\\"}\"",
                 ),
             };
-            let program = home.join(name);
-            fs::write(&program, format!("#!/bin/sh\n{start}\n{does}\n")).unwrap();
-            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+            put(&home, name, &format!("#!/bin/sh\n{start}\n{does}\n"));
             fs::write(home.join(format!("{name}.png")), makes).unwrap();
         }
-        let path = env::join_paths([home.clone(), "/bin".into(), "/usr/bin".into()]).unwrap();
+        let path = env::join_paths([home.clone()].into_iter().chain(others())).unwrap();
         let web = Arc::new(web);
         let ways = move || Ways {
             path: path.clone(),
@@ -149,6 +168,21 @@ impl Office {
     /// Where a file in the project is.
     pub fn at(&self, name: &str) -> PathBuf {
         self.folder.join("project").join(name)
+    }
+
+    /// What was said, with paths from this folder on and the same on every
+    /// system.
+    pub fn plain(&self, folder: &Path, text: &str) -> String {
+        let own = folder.display().to_string();
+        let mut parts = text.split(&own);
+        let mut said = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            let end = part.find([' ', '"', '\n', '`']).unwrap_or(part.len());
+            let (path, rest) = part.split_at(end);
+            said.push_str(&path.replace(std::path::MAIN_SEPARATOR, "/"));
+            said.push_str(rest);
+        }
+        said
     }
 
     pub fn agent(&self, name: &str) -> Agent {

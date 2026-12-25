@@ -30,6 +30,14 @@ pub(crate) fn open(path: &Path) -> io::Result<Listener> {
     Ok(listener)
 }
 
+/// Takes away a socket that was left there, if there is one.
+pub(crate) fn clear(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 /// Where the socket is that agents come in through, for the Zoba that keeps
 /// its things in this folder.
 pub(crate) fn way_in(data: &Path) -> io::Result<PathBuf> {

@@ -10,6 +10,12 @@
 
 use std::path::{Path, PathBuf};
 
+/// Whether a Zoba that is started twice hands its files to the first.
+pub(super) const HANDS_OVER: bool = true;
+
+/// Lets the Zoba that is running come to the front.
+pub(super) const fn make_way() {}
+
 /// How far from the side the tabs start.
 pub(crate) const BEFORE_TABS: f32 = 12.0;
 

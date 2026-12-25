@@ -6,75 +6,50 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! What stands for a socket on Windows. Zoba can't let agents in there yet.
+//! The pipe agents come in through on Windows.
 
 use std::{
-    io::{self, Read, Write},
-    net::Shutdown,
+    io,
     path::{Path, PathBuf},
-    time::Duration,
 };
+
+use zoba_windows::pipe::{self, Line};
+
+use super::short;
+
+pub(crate) use zoba_windows::pipe::Line as Stream;
 
 /// Waits for agents' sides.
 #[derive(Debug)]
-pub(crate) struct Listener(());
-
-/// One side of a connection.
-#[derive(Debug)]
-pub(crate) struct Stream(());
-
-fn not_yet<T>() -> io::Result<T> {
-    let why = "agents can't reach Zoba on Windows yet";
-    Err(io::Error::new(io::ErrorKind::Unsupported, why))
-}
+pub(crate) struct Listener(pipe::Listener);
 
 impl Listener {
-    pub(crate) fn accept(&self) -> io::Result<(Stream, ())> {
-        not_yet()
+    pub(crate) fn accept(&self) -> io::Result<(Line, ())> {
+        Ok((self.0.accept()?, ()))
     }
 }
 
-impl Stream {
-    pub(crate) fn connect(_: impl AsRef<Path>) -> io::Result<Self> {
-        not_yet()
-    }
-
-    pub(crate) fn try_clone(&self) -> io::Result<Self> {
-        not_yet()
-    }
-
-    pub(crate) fn set_read_timeout(&self, _: Option<Duration>) -> io::Result<()> {
-        not_yet()
-    }
-
-    pub(crate) fn shutdown(&self, _: Shutdown) -> io::Result<()> {
-        not_yet()
-    }
+/// Opens a pipe that only this user can come through. Nothing may be there.
+pub(crate) fn open(path: &Path) -> io::Result<Listener> {
+    pipe::Listener::bind(path).map(Listener)
 }
 
-impl Read for Stream {
-    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
-        not_yet()
-    }
+/// There is nothing to take away: a pipe is gone with whoever made it.
+#[expect(clippy::unnecessary_wraps, reason = "a socket may be in the way")]
+pub(crate) const fn clear(_: &Path) -> io::Result<()> {
+    Ok(())
 }
 
-impl Write for Stream {
-    fn write(&mut self, _: &[u8]) -> io::Result<usize> {
-        not_yet()
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        not_yet()
-    }
-}
-
-/// Opens a way in that only this user can come through.
-pub(crate) fn open(_: &Path) -> io::Result<Listener> {
-    not_yet()
-}
-
-/// Where agents come in, for the Zoba that keeps its things in this folder.
-#[expect(clippy::unnecessary_wraps, reason = "there may be none elsewhere")]
+/// Where the pipe is that agents come in through, for the Zoba that keeps its
+/// things in this folder. Pipes have a place of their own, so the folder only
+/// says what this one is called.
 pub(crate) fn way_in(data: &Path) -> io::Result<PathBuf> {
-    Ok(data.join("agents.sock"))
+    // However it is written, it is the same folder.
+    let own = zoba_windows::plain(&data.canonicalize()?);
+    let name = own.to_string_lossy().to_lowercase();
+    Ok(pipe::named(short(name.as_bytes())))
 }
+
+#[cfg(test)]
+#[path = "windows_tests.rs"]
+mod tests;

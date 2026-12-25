@@ -9,17 +9,29 @@
 //! Tests for telling agents about Zoba, with programs that only look like
 //! agents.
 
-use std::{ffi::OsString, os::unix::fs::PermissionsExt as _, time::Duration};
+use std::time::Duration;
 
 use tempfile::tempdir;
 
 use super::*;
 
 /// Puts a program in a folder.
+#[cfg(unix)]
 fn program(folder: &Path, name: &str, script: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
     let path = folder.join(name);
     fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(windows)]
+fn program(folder: &Path, name: &str, script: &str) {
+    zoba_windows::testing::program(folder, name, &format!("#!/bin/sh\n{script}\n"));
+}
+
+/// How a script names a file.
+fn in_script(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
 }
 
 fn test(name: &'static str) -> Known {
@@ -39,7 +51,11 @@ fn an_agent_is_told_what_to_start() {
     let own = Path::new("/bin/zoba");
     let path = std::env::join_paths([folder, Path::new("/bin"), Path::new("/usr/bin")]).unwrap();
     let log = folder.join("log");
-    program(folder, "good", &format!("echo \"$@\" > {}", log.display()));
+    program(
+        folder,
+        "good",
+        &format!("echo \"$@\" > {}", in_script(&log)),
+    );
     assert_eq!(test("good").add(own, &path).unwrap(), None);
     let told = fs::read_to_string(&log).unwrap();
     assert_eq!(told, "mcp add zoba -- /bin/zoba mcp\n");
@@ -86,6 +102,7 @@ fn others_can_be_connected_by_hand() {
     assert_eq!(Known::named("nobody"), None);
 }
 
+#[cfg(unix)]
 #[test]
 fn a_shell_says_where_programs_are() {
     let kept = tempdir().unwrap();
@@ -97,11 +114,19 @@ fn a_shell_says_where_programs_are() {
     // Whatever else it says.
     let greets = "echo Good morning; PATH=/opt/agents:/bin; eval \"$2\"; echo Bye";
     let found = ask("greets", greets);
-    assert_eq!(found, Some(OsString::from("/opt/agents:/bin")));
+    assert_eq!(found, Some(std::ffi::OsString::from("/opt/agents:/bin")));
     assert_eq!(ask("dumb", "echo /bin"), None);
     assert_eq!(ask("slow", "exec sleep 20"), None);
     assert_eq!(
         path_of_shell(OsStr::new("/no/such/shell"), Duration::ZERO),
         None
     );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_says_where_programs_are() {
+    let path = path_of_shell(&usual_shell(), Duration::ZERO).unwrap();
+    let folders: Vec<_> = std::env::split_paths(&path).collect();
+    assert!(find("where", &folders).is_some(), "{folders:?}");
 }
