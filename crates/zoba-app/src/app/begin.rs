@@ -129,9 +129,7 @@ pub fn run() -> ExitCode {
                     cx.activate(true);
                 }
                 open(!is_behind, given.files, cx);
-                if !is_behind {
-                    updates::greet(cx);
-                }
+                updates::greet(!is_behind, cx);
             }
             Err(why) => {
                 sorry(&why, is_behind);

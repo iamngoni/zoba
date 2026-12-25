@@ -434,20 +434,24 @@ pub fn leave(cx: &mut App) {
     }
 }
 
-/// Says so when this Zoba is newer than the one that ran here before.
-pub fn greet(cx: &mut App) {
-    if is_newer_than_before(cx) {
+/// Says so when this Zoba is newer than the one that ran here before. Where nobody
+/// sees the window, they hear of it the next time.
+pub fn greet(is_seen: bool, cx: &mut App) {
+    if is_newer_than_before(is_seen, cx) {
         with_window(cx, |shell, _, cx| shell.say_what_is_new(cx));
     }
 }
 
-/// Whether that is so, which is only said once.
-pub(crate) fn is_newer_than_before(cx: &mut App) -> bool {
+/// Whether there is something to say, which is only so once.
+pub(crate) fn is_newer_than_before(is_seen: bool, cx: &mut App) -> bool {
     let own = Version::OWN;
     let before = settings::of(cx).updates.ran;
-    settings::change(cx, |kept| kept.updates.ran = Some(own.to_string()));
     let before = before.as_deref().and_then(Version::read);
-    before.is_some_and(|before| before < own)
+    let is_newer = before.is_some_and(|before| before < own);
+    if is_seen || !is_newer {
+        settings::change(cx, |kept| kept.updates.ran = Some(own.to_string()));
+    }
+    is_seen && is_newer
 }
 
 /// Has everybody believe something, for pictures of it.

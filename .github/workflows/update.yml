@@ -1,0 +1,165 @@
+#
+#  Zoba
+#  update.yml
+#
+#  Created by Ngonidzashe Mangudya on 25/12/2026.
+#  Copyright (c) 2026 Codecraft Solutions.
+#
+# Temporary: builds Zoba twice, publishes the newer one on the machine itself,
+# and has the older one update itself in every way there is. It isn't for main.
+name: Update
+
+on:
+  push:
+    branches: [release-0.2.0]
+    paths:
+      - ".github/workflows/update.yml"
+      - ".github/try/common.*"
+      - ".github/try/two.sh"
+      - ".github/try/update-*"
+      - "crates/zoba-update/**"
+      - "crates/zoba-app/src/updates.rs"
+      - "crates/zoba-cli/src/update.rs"
+      - "tools/bundle*"
+      - "tools/package.sh"
+      - "packaging/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-${{ github.sha }}
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    name: Update, linux-${{ matrix.processor }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: x64
+            runner: ubuntu-24.04
+          - processor: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends libfontconfig-dev libfreetype-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev squashfs-tools \
+            xvfb xauth dbus openbox xdotool imagemagick x11-xserver-utils desktop-file-utils shared-mime-info \
+            mesa-vulkan-drivers libegl1 libgl1-mesa-dri fonts-dejavu-core fonts-liberation fonts-noto-color-emoji
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: update-linux-${{ matrix.processor }}
+          cache-on-failure: true
+      - run: .github/try/two.sh trial
+      - run: xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- .github/try/update-linux.sh trial tried
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: updated-linux-${{ matrix.processor }}
+          path: tried
+          if-no-files-found: ignore
+          retention-days: 3
+
+  windows:
+    name: Update, windows-${{ matrix.processor }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: x64
+            runner: windows-2022
+          - processor: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: update-windows-${{ matrix.processor }}
+          cache-on-failure: true
+      - run: .github/try/two.sh trial
+      - run: .github/try/update-windows.ps1 -Trial "$PWD\trial" -Out "$env:RUNNER_TEMP\tried"
+        shell: pwsh
+        timeout-minutes: 20
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: updated-windows-${{ matrix.processor }}
+          path: ${{ runner.temp }}\tried
+          if-no-files-found: ignore
+          retention-days: 3
+
+  mac:
+    name: Update, mac-${{ matrix.processor }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - processor: arm64
+            runner: macos-15
+          - processor: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 140
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      # Two Zobas have to be from the same hand. This one is made up, and only
+      # this machine trusts it.
+      - name: Certificate
+        run: |
+          cd "$RUNNER_TEMP"
+          printf '%s\n' '[req]' 'distinguished_name = dn' 'x509_extensions = own' 'prompt = no' \
+            '[dn]' 'CN = Zoba Trial' '[own]' 'basicConstraints = critical,CA:false' \
+            'keyUsage = critical,digitalSignature' 'extendedKeyUsage = critical,codeSigning' >cert.conf
+          /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 30 -config cert.conf -keyout key.pem -out cert.pem
+          /usr/bin/openssl pkcs12 -export -inkey key.pem -in cert.pem -out cert.p12 -passout pass:trial
+          keychain="$RUNNER_TEMP/trial.keychain-db"
+          security create-keychain -p trial "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p trial "$keychain"
+          security import cert.p12 -k "$keychain" -P trial -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k trial "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          sudo security authorizationdb write com.apple.trust-settings.admin allow
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain cert.pem
+          security find-identity -v -p codesigning
+          echo "ZOBA_SIGN_IDENTITY=Zoba Trial" >>"$GITHUB_ENV"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          shared-key: update-mac-${{ matrix.processor }}
+          cache-on-failure: true
+      - run: .github/try/two.sh trial
+      - run: .github/try/update-mac.sh trial tried
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: updated-mac-${{ matrix.processor }}
+          path: tried
+          if-no-files-found: ignore
+          retention-days: 3

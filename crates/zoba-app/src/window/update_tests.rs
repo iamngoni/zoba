@@ -192,8 +192,15 @@ fn zoba_says_once_that_it_is_a_newer_one(cx: &mut TestAppContext) {
         cx.update(|_, cx| {
             settings::change(cx, |kept| kept.updates.ran = before.map(str::to_owned));
         });
-        assert_eq!(cx.update(|_, cx| updates::is_newer_than_before(cx)), says);
-        assert!(!cx.update(|_, cx| updates::is_newer_than_before(cx)));
+        // Nobody sees it at first.
+        let has_news = |is_seen| {
+            move |_: &mut Window, cx: &mut App| updates::is_newer_than_before(is_seen, cx)
+        };
+        assert!(!cx.update(has_news(false)));
+        assert_eq!(cx.update(has_news(true)), says);
+        assert!(!cx.update(has_news(true)));
+        let ran = cx.update(|_, cx| settings::of(cx).updates.ran);
+        assert_eq!(ran.as_ref(), Some(&own));
     }
     cx.update(|_, cx| shell.update(cx, Shell::say_what_is_new));
     cx.run_until_parked();

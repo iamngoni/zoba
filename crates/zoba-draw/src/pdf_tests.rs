@@ -174,12 +174,11 @@ mod read_back {
                 {"effect": "shadow", "y": 2, "blur": 6, "color": "#000000", "inner": true},
             ]}),
         ];
-        let places = [
+        let mut places = vec![
             (10, 15),
             (50, 15),
             (90, 15),
             (2, 37),
-            (20, 50),
             (80, 50),
             (98, 63),
             (20, 82),
@@ -187,6 +186,11 @@ mod read_back {
             (65, 74),
             (75, 85),
         ];
+        // The file is the same on every Mac. On Intel, macOS leaves out what has
+        // a mask that fades.
+        if cfg!(target_arch = "aarch64") {
+            places.push((20, 50));
+        }
         compare(&[], &layers, &places);
     }
 
