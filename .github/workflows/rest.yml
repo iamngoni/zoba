@@ -181,8 +181,10 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  # What a practice run made is only signed.
   publish:
     name: Publish
+    if: ${{ !contains(inputs.name, '-') }}
     needs: sign
     runs-on: ubuntu-latest
     timeout-minutes: 15
