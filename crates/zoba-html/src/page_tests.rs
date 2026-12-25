@@ -11,7 +11,10 @@
 use serde_json::{Value as Json, json};
 use zoba_web::Site;
 
-use crate::testing::{Opened, SMALL, gallery, kids, open, opened, turned_of, words};
+use super::layers_in;
+use crate::testing::{
+    Opened, PATIENCE, SMALL, gallery, kids, open, opened, studio, turned, turned_of, words,
+};
 
 /// Checks that pages look as they did once they are layers, with the most of
 /// each that may be clearly different. That is the edges of letters, which
@@ -61,6 +64,7 @@ gallery! {
     inline: 0.016;
     layouts: 0.013;
     letters: 0.035;
+    links: 0.02;
     masks: 0.004;
     moving: 0.155;
     nested: 0.021;
@@ -131,9 +135,41 @@ fn something_on_a_page_comes_alone() {
         "{}",
         card.apart()
     );
-    // It is found by its words too.
-    let again = turned_of(&own.page, Some("With two lines")).unwrap();
-    assert_eq!(words(&kids(&again.layers.layer)[0]), "With two lines");
+    // What doesn't mean anything on the page isn't there.
+    for what in ["With two lines", "#card >", "!"] {
+        let why = turned_of(&own.page, Some(what)).err().unwrap().to_string();
+        assert!(why.contains(what), "{why}");
+    }
+}
+
+#[test]
+fn something_on_a_page_is_gone_to_first() {
+    // It only shows itself once somebody is there, and goes away again.
+    let own = opened(
+        "<div style='height:2000px'></div>
+         <article id=card style='opacity:0;padding:16px;background:#C8562F'>Here</article>
+         <div style='height:2000px'></div><p id=end>No</p>
+         <script>const watch = (what, then) => new IntersectionObserver(([one]) => then(one.isIntersecting)).observe(what);
+         watch(card, (isSeen) => card.style.opacity = isSeen ? 1 : 0);
+         watch(end, (isSeen) => { if (isSeen) end.textContent = 'Yes' })</script>",
+    );
+    let card = turned_of(&own.page, Some("#card")).unwrap();
+    assert_eq!(card.layers.layer["fill"], "#C8562F");
+    assert_eq!(card.layers.layer["opacity"], Json::Null);
+    let end = own.page.run("end.textContent").unwrap();
+    assert_eq!(end, "No", "nobody went further than that");
+}
+
+#[test]
+fn what_scripts_keep_moving_is_where_it_is_seen() {
+    // Turned things are read as if they weren't, whatever a script says.
+    let own = turned(
+        "<i id=own style='display:block;width:80px;height:40px;margin:60px;background:#2d6bff'></i>
+         <script>const turn = () => { own.style.transform = 'translate(40px,20px) rotate(20deg)'; requestAnimationFrame(turn) };
+         turn()</script>",
+    );
+    own.is_like("moved", 0.001);
+    assert_eq!(own.all(&|own| own["rotate"] == 20).len(), 1);
 }
 
 #[test]
@@ -155,6 +191,46 @@ fn something_without_a_ground_gets_the_one_behind_it() {
     assert_eq!((picture.own.width, picture.own.height), (120, 80));
     assert_eq!(kids(&picture.layers.layer)[0]["fill"]["paint"], "image");
     assert_eq!(picture.layers.assets.len(), 1);
+}
+
+/// What a piece of HTML becomes, in a body as wide as what is in it.
+fn piece(html: &str) -> Json {
+    let own = opened(&format!("<style>body{{width:max-content}}</style>{html}"));
+    let layers = layers_in(&own.page, PATIENCE, studio()).unwrap();
+    assert!(layers.is_same, "{html}");
+    layers.layer
+}
+
+#[test]
+fn a_piece_of_html_has_no_page_around_it() {
+    let card = piece(
+        "<div style='width:200px;padding:16px;border-radius:12px;background:#eee'>\
+         <h3 style='margin:0'>Rent</h3><p style='margin:8px 0 0'>Due on Friday</p></div>",
+    );
+    assert_eq!(
+        (&card["w"], &card["fill"]),
+        (&json!(232), &json!("#EEEEEE"))
+    );
+    assert_eq!(card["layout"], "column");
+    let texts: Vec<_> = kids(&card).iter().map(words).collect();
+    assert_eq!(texts, ["Rent", "Due on Friday"]);
+    // Nothing is behind it that it doesn't bring along itself.
+    let row = piece("<div style='display:flex;gap:10px'><b>One</b><b>Two</b></div>");
+    assert_eq!((&row["layout"], &row["gap"]), (&json!("row"), &json!(10)));
+    assert!(row.get("fill").is_none(), "{row}");
+    let two = piece("<p style='margin:0'>First</p><p style='margin:12px 0 0'>Second</p>");
+    assert_eq!(
+        (&two["layout"], &two["gap"]),
+        (&json!("column"), &json!(12))
+    );
+    let text = piece("Only words");
+    assert_eq!((&text["type"], text.get("fill")), (&json!("frame"), None));
+    assert_eq!(words(&kids(&text)[0]), "Only words");
+    let nothing = opened("<p style='visibility:hidden'>No</p>");
+    let why = layers_in(&nothing.page, PATIENCE, studio())
+        .unwrap_err()
+        .to_string();
+    assert_eq!(why, "The HTML shows nothing that could become a layer");
 }
 
 #[test]

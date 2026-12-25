@@ -741,6 +741,35 @@ fn a_layout_that_puts_things_elsewhere_gives_way_to_places() {
 }
 
 #[test]
+fn a_grid_is_only_off_by_the_most_in_each_row() {
+    // Lines that come out a little higher than on the page make their row
+    // higher, however many of them it has.
+    let mut kids = vec![alone("Word", None); 8];
+    let grid = |kids: Vec<Layer>| {
+        let mut own = Layer::default();
+        own.plan = Some(Plan {
+            way: Way::Grid(vec![Track::Share(1.0); 4]),
+            ..Plan::default()
+        });
+        (own.w, own.h) = (Size::Is, Size::Hug);
+        own.rect = Rect::new(0.0, 0.0, 400.0, 36.0);
+        own.kids = kids;
+        own
+    };
+    let views = Views::new(studio());
+    let laid = |own: &Layer| laid(&write::json(own, None, false), &views, PATIENCE).unwrap();
+    let node = laid(&grid(kids.clone()));
+    for (own, node) in kids.iter_mut().zip(&node.node.children) {
+        own.rect = Rect {
+            h: node.rect.h - 0.4,
+            ..node.rect
+        };
+    }
+    let (least, most) = drift(&grid(kids), &node.node, Axis::Down);
+    assert!(near(least, 0.0) && near(most, 0.8), "{least} to {most}");
+}
+
+#[test]
 fn what_cant_be_laid_out_is_told() {
     let mut own = alone("Words", None);
     own.keys.insert("rotate".to_owned(), json!("not a number"));

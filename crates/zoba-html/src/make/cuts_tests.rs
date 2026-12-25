@@ -117,7 +117,7 @@ fn clips_and_masks_become_layers() {
     gallery("masks", |own| {
         // Without two that are gone.
         let all = kids(&own.layers.layer);
-        assert_eq!(all.len(), 20);
+        assert_eq!(all.len(), 22);
         let inside = |at: usize| &kids(&all[at])[0];
         assert_eq!((&inside(0)["x"], &inside(0)["w"]), (&json!(20), &json!(70)));
         assert_eq!(inside(1)["radius"], json!([20, 4, 20, 4]));

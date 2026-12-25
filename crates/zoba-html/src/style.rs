@@ -14,7 +14,7 @@ use zoba_doc::css;
 use zoba_file::Color;
 
 /// The styles that are asked for, in order.
-pub(crate) const NAMES: [&str; 113] = [
+pub(crate) const NAMES: [&str; 114] = [
     "-webkit-line-clamp",
     "-webkit-text-fill-color",
     "-webkit-text-stroke-color",
@@ -37,6 +37,7 @@ pub(crate) const NAMES: [&str; 113] = [
     "border-bottom-right-radius",
     "border-bottom-style",
     "border-bottom-width",
+    "border-image-outset",
     "border-image-source",
     "border-left-color",
     "border-left-style",

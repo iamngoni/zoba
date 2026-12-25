@@ -24,6 +24,7 @@ zoba-file.workspace = true
 zoba-mcp.workspace = true
 zoba-update.workspace = true
 zoba-view.workspace = true
+zoba-web.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 signal-hook.workspace = true

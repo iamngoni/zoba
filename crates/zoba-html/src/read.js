@@ -415,6 +415,7 @@ globalThis.zobaRead = (() => {
     if (!root) return null;
     scrollTo({ left: 0, top: 0, behavior: "instant" });
     document.activeElement?.blur?.();
+    undo.push(zoba.recall());
     const roots = [document];
     for (const own of document.querySelectorAll("*")) if (own.shadowRoot) roots.push(own.shadowRoot);
     await still(roots);
@@ -444,16 +445,18 @@ globalThis.zobaRead = (() => {
     await walk(root, false);
     // Only now, so that nothing had to be laid out anew in between.
     const rules = new Map();
+    const straight = Object.entries(STRAIGHT).map(([key, value]) => `${key}:${value}!important`).join(";");
     marked.forEach((own, at) => {
       own.setAttribute(MARK, at);
       const { way, added = {} } = extras[at];
-      if (Array.isArray(way)) restyle(own, STRAIGHT);
-      for (const [name, one] of Object.entries(added)) {
-        if (!Array.isArray(one.way)) continue;
-        const styles = Object.entries(STRAIGHT).map(([key, value]) => `${key}:${value}!important`);
-        const holder = own.getRootNode();
-        rules.set(holder, `${rules.get(holder) ?? ""}${mark(at)}${name}{${styles.join(";")}}`);
+      const turned = Object.entries(added).filter(([, one]) => Array.isArray(one.way)).map(([name]) => name);
+      if (Array.isArray(way)) {
+        restyle(own, STRAIGHT);
+        // A script that goes on moving it writes over its own styles only.
+        turned.push("");
       }
+      const holder = own.getRootNode();
+      for (const name of turned) rules.set(holder, `${rules.get(holder) ?? ""}${mark(at)}${name}{${straight}}`);
     });
     for (const [holder, css] of rules) addStyle(holder, css);
     // Of words that go on in the next column, a browser only tells where they
@@ -479,6 +482,20 @@ globalThis.zobaRead = (() => {
       .map((name) => `${name}:none!important;`)
       .concat("border-color:transparent!important;opacity:1!important")
       .join(""),
+  };
+
+  // Whether all of an element can be seen where the page is.
+  const isInSight = (own) => {
+    const { left, top, right, bottom } = own.getBoundingClientRect();
+    const isIn = (x, y, w, h) => left > x - 1 && top > y - 1 && right < x + w + 1 && bottom < y + h + 1;
+    if (!isIn(0, 0, innerWidth, innerHeight)) return false;
+    for (let one = around(own); one; one = around(one)) {
+      const { overflowX, overflowY } = getComputedStyle(one);
+      if (overflowX === "visible" && overflowY === "visible") continue;
+      const { x, y, width, height } = one.getBoundingClientRect();
+      if (one !== document.documentElement && one !== document.body && !isIn(x, y, width, height)) return false;
+    }
+    return true;
   };
 
   // Hides everything but one element, or but what styles add to it: all of it,
@@ -511,7 +528,10 @@ globalThis.zobaRead = (() => {
     ];
     lasting = sheets.length;
     for (const root of roots) addStyle(root, css.join(""));
-    own.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    // In the middle, because some of it only draws itself once somebody has
+    // got to it. What is seen from the top is as it is there, though, and may
+    // go elsewhere when the page moves.
+    if (!isInSight(own)) own.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     const now = where();
     return added ? [place[0] + now[0] - before[0], place[1] + now[1] - before[1], place[2], place[3]] : now;
   };

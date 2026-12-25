@@ -36,6 +36,8 @@ use crate::{
 const HOME: &str = "ZOBA_HOME";
 
 fn main() -> ExitCode {
+    // It may have been started to become the browser that reads web pages.
+    zoba_web::stand_in();
     match run(Cli::parse().command) {
         Ok(code) => code,
         Err(why) => {

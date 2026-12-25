@@ -8,29 +8,27 @@
 
 //! A page that is open.
 
-mod hand;
 mod look;
 
 use std::{
     fmt,
-    sync::{Arc, Mutex, PoisonError},
+    sync::Arc,
     time::{Duration, Instant},
 };
 
 use serde_json::{Value as Json, json};
 
-pub use hand::{Button, Found, Pointed};
 pub use look::{Area, Part, Picture};
 
 use crate::{
     CantBrowse,
     browser::Running,
-    state::{News, Sight, WORLD, Watcher},
+    state::{Sight, WORLD},
     wire::Command,
 };
 
 /// What Zoba does on pages.
-const TOOLS: &str = include_str!("page/tools.js");
+const TOOLS: &str = concat!(include_str!("page/tools.js"), include_str!("page/walk.js"));
 
 /// How long most commands may take.
 pub(crate) const SOON: Duration = Duration::from_secs(20);
@@ -42,15 +40,32 @@ const QUIET: Duration = Duration::from_millis(2_500);
 /// Many put themselves together only once they have loaded.
 const CALM: Duration = Duration::from_millis(300);
 
-/// Commands that are about the browser and all of its pages.
-const FOR_ALL: [&str; 6] = [
-    "Browser.",
-    "Target.",
-    "SystemInfo.",
-    "Tethering.",
-    "Extensions.",
-    "PWA.",
-];
+/// How long a page may look the same before it counts as standing still.
+const STILL: Duration = Duration::from_millis(80);
+
+/// How long to look at something that moves. What goes on for longer mostly
+/// does so for ever.
+const MOVING: Duration = Duration::from_millis(1_500);
+
+/// The same right after something that has gone on for longer.
+const STILL_MOVING: Duration = Duration::from_millis(400);
+
+/// How long to look in any case, however little time there is left.
+const LOOKING: Duration = Duration::from_millis(120);
+
+/// How long all the pictures of a page may take that weren't asked for before
+/// somebody got there. It only takes so long while they are coming.
+const PICTURES: Duration = Duration::from_secs(12);
+
+/// How long something may take to come back to the top of a page that went
+/// along with whoever scrolled.
+const BACK: Duration = Duration::from_secs(3);
+
+/// How long the way down a page may take. Much draws itself then.
+const WAY: Duration = Duration::from_secs(10);
+
+/// How far down a page to go. Some never end.
+const FAR: f64 = 60_000.0;
 
 /// The screen a page is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,7 +112,7 @@ struct Inner {
     target: String,
     session: String,
     sight: Arc<Sight>,
-    screen: Mutex<Screen>,
+    screen: Screen,
 }
 
 impl fmt::Debug for Page {
@@ -150,7 +165,7 @@ impl Page {
             target,
             session: session.clone(),
             sight: Arc::clone(&sight),
-            screen: Mutex::new(screen),
+            screen,
         }));
         let (wire, own) = (Arc::downgrade(&running.wire), session.clone());
         running.wire.listen(
@@ -179,11 +194,10 @@ impl Page {
                 json!({"source": TOOLS, "worldName": WORLD}),
             ),
             ("Runtime.enable", json!({})),
-            ("Log.enable", json!({})),
         ] {
             page.call(method, params)?;
         }
-        page.show_on(screen)?;
+        page.show()?;
         Ok(page)
     }
 
@@ -212,22 +226,9 @@ impl Page {
     ///
     /// # Errors
     ///
-    /// Says why the browser won't, or that it is about more than this page.
+    /// Says why the browser won't.
     pub fn command(&self, method: &str, params: Json) -> Result<Json, CantBrowse> {
-        if FOR_ALL.iter().any(|domain| method.starts_with(domain)) {
-            return Err(CantBrowse::Refused {
-                method: method.to_owned(),
-                why: "it is about the whole browser, which others use too".to_owned(),
-            });
-        }
-        let went = self.0.sight.now().went;
-        let answer = self.call_for(method, params, Duration::from_secs(60))?;
-        // One that goes somewhere is done when the page is there.
-        if method == "Page.navigate" || method == "Page.reload" {
-            let is_there = |seen: &crate::state::Seen| seen.went > went && seen.is_loaded;
-            self.0.sight.wait(SOON, is_there);
-        }
-        Ok(answer)
+        self.call_for(method, params, Duration::from_secs(60))
     }
 
     /// Whether it can't be used any more.
@@ -242,39 +243,15 @@ impl Page {
         self.0.sight.now().address.clone()
     }
 
-    /// Whether it is still getting what it needs.
-    #[must_use]
-    pub fn is_loading(&self) -> bool {
-        !self.0.sight.now().is_loaded
-    }
-
-    /// The errors it had since somebody last asked.
-    #[must_use]
-    pub fn troubles(&self) -> Vec<String> {
-        self.0.sight.now().troubles.drain(..).collect()
-    }
-
-    /// What it asked in boxes that stop everything, since somebody last asked.
-    /// All of them were answered with yes.
-    #[must_use]
-    pub fn questions(&self) -> Vec<String> {
-        self.0.sight.now().questions.drain(..).collect()
-    }
-
     /// The screen it is on.
     #[must_use]
     pub fn screen(&self) -> Screen {
-        let screen = self.0.screen.lock();
-        *screen.unwrap_or_else(PoisonError::into_inner)
+        self.0.screen
     }
 
-    /// Puts it on another screen.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the page has gone.
-    pub fn show_on(&self, screen: Screen) -> Result<(), CantBrowse> {
-        let was = self.screen();
+    /// Puts it on its screen.
+    fn show(&self) -> Result<(), CantBrowse> {
+        let screen = self.screen();
         let (w, h) = (screen.w.clamp(1, 10_000), screen.h.clamp(1, 10_000));
         self.call(
             "Emulation.setDeviceMetricsOverride",
@@ -315,10 +292,10 @@ impl Page {
                 "model": "", "mobile": screen.is_touched,
             }}),
         )?;
-        if screen.is_touched || was.is_touched {
+        if screen.is_touched {
             self.call(
                 "Emulation.setTouchEmulationEnabled",
-                json!({"enabled": screen.is_touched, "maxTouchPoints": 5}),
+                json!({"enabled": true, "maxTouchPoints": 5}),
             )?;
         }
         let scheme = if screen.is_dark { "dark" } else { "light" };
@@ -326,7 +303,6 @@ impl Page {
             "Emulation.setEmulatedMedia",
             json!({"features": [{"name": "prefers-color-scheme", "value": scheme}]}),
         )?;
-        *self.0.screen.lock().unwrap_or_else(PoisonError::into_inner) = screen;
         Ok(())
     }
 
@@ -381,7 +357,7 @@ impl Page {
         }
         let status = self.tool("status()").unwrap_or_default();
         Ok(Arrival {
-            is_loaded: is_loaded && !self.is_loading(),
+            is_loaded: is_loaded && self.0.sight.now().is_loaded,
             status: status
                 .as_u64()
                 .and_then(|own| own.try_into().ok())
@@ -400,70 +376,79 @@ impl Page {
             .map(drop)
     }
 
-    /// Goes down the whole page once and back, so that what only comes when
-    /// somebody gets there is there.
+    /// Waits until nothing moves any more of what can be seen, but no longer
+    /// than `most`. Says whether it stands still.
     ///
     /// # Errors
     ///
     /// Fails when the page has gone.
-    pub fn unroll(&self, most: Duration) -> Result<(), CantBrowse> {
-        let script = format!("unroll({})", most.as_millis());
-        self.tool_for(&script, most + SOON).map(drop)
+    pub fn still(&self, most: Duration) -> Result<bool, CantBrowse> {
+        // The browser sends a picture whenever something looks different. How
+        // it looks doesn't matter here, so they are as small as can be.
+        let small = json!({"format": "jpeg", "quality": 1, "maxWidth": 16, "maxHeight": 16});
+        self.call("Page.startScreencast", small)?;
+        let is_still = self.0.sight.rest(STILL, most);
+        self.tell("Page.stopScreencast", json!({}));
+        Ok(is_still)
     }
 
-    /// Waits for something that the page does next: to go somewhere, or to
-    /// stand still for a moment.
-    pub(crate) fn follow(&self, went: u64) {
-        // Links and forms take a moment until they go somewhere.
-        let has_gone = |seen: &crate::state::Seen| seen.went != went;
-        if self.0.sight.wait(Duration::from_millis(250), has_gone) {
-            drop(self.arrive(Instant::now() + SOON));
-        } else {
-            drop(self.settle(Duration::from_millis(500)));
+    /// Goes down the whole page and back, or only to the part of it that a CSS
+    /// selector means, so that what only comes when somebody gets there is
+    /// there, and what draws itself then is done. Where much moves or pictures
+    /// are slow to come that takes `most`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the page has gone.
+    pub fn unroll(&self, what: Option<&str>, most: Duration) -> Result<(), CantBrowse> {
+        let (end, until) = (Instant::now() + most, Instant::now() + WAY.min(most / 2));
+        let left = || until.saturating_duration_since(Instant::now());
+        // As much of some time as there is.
+        let up_to = |own: Duration| {
+            let left = end.saturating_duration_since(Instant::now());
+            own.min(left).max(LOOKING).as_millis()
+        };
+        let mut before = None;
+        // Some of it waits for somebody to come again before it shows itself.
+        for _ in 0..2 {
+            let way = self.tool(&format!("way({})", json!(what)))?;
+            let side = |name: &str| way[name].as_f64().unwrap_or(0.0);
+            let count = way["count"].as_u64();
+            if before.is_some_and(|before| before == count || left().is_zero()) {
+                break;
+            }
+            before = Some(count);
+            let (mut at, mut to, mut moves) = (side("from"), side("to").min(FAR), false);
+            loop {
+                // Some of it has to be seen as a whole. Without much time that
+                // matters less than to get to all of it.
+                let next = |share: f64| (side("seen") * share).max(200.0);
+                let stops = |share: f64| (to - at - side("seen")).max(0.0) / next(share) + 1.0;
+                let is_short = left().as_secs_f64() < stops(0.4) * 2.0 * LOOKING.as_secs_f64();
+                let share = if is_short { 0.8 } else { 0.4 };
+                // What one stop doesn't need is for the others.
+                let fair = left().div_f64(stops(share)) * 3;
+                let now = self.tool(&format!("step({at})"))?;
+                to = now.as_f64().unwrap_or(to).min(FAR);
+                let most = fair.clamp(LOOKING, MOVING);
+                self.tool(&format!("rest({})", most.as_millis()))?;
+                moves = !self.still(most.min(if moves { STILL_MOVING } else { MOVING }))?;
+                self.tool("keep()")?;
+                if at + side("seen") >= to {
+                    break;
+                }
+                at += next(share);
+            }
+            self.tool(&format!("step({})", side("at")))?;
+            // What was seen may have asked for more.
+            let most = up_to(PICTURES);
+            self.tool(&format!("settle({most}, {}, true)", CALM.as_millis()))?;
         }
-    }
-
-    /// Loads it again.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the page has gone.
-    pub fn reload(&self) -> Result<Arrival, CantBrowse> {
-        let went = self.0.sight.now().went;
-        self.call("Page.reload", json!({}))?;
-        self.0.sight.wait(SOON, |seen| seen.went != went);
-        self.arrive(Instant::now() + SOON)
-    }
-
-    /// Goes back to where it was before, or forward again. Whether there was
-    /// anything.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the page has gone.
-    pub fn turn(&self, is_back: bool) -> Result<bool, CantBrowse> {
-        let all = self.call("Page.getNavigationHistory", json!({}))?;
-        let now = all["currentIndex"].as_i64().unwrap_or(0);
-        let next = now + if is_back { -1 } else { 1 };
-        let entry = usize::try_from(next).ok().map(|at| &all["entries"][at]);
-        // The empty page everything starts with is nowhere to go back to.
-        let entry = entry.filter(|own| !own["id"].is_null() && own["url"] != "about:blank");
-        let Some(entry) = entry else { return Ok(false) };
-        let went = self.0.sight.now().went;
-        self.call(
-            "Page.navigateToHistoryEntry",
-            json!({"entryId": entry["id"]}),
-        )?;
-        self.0.sight.wait(SOON, |seen| seen.went != went);
-        self.arrive(Instant::now() + SOON)?;
-        Ok(true)
-    }
-
-    /// What the page calls itself.
-    #[must_use]
-    pub fn title(&self) -> String {
-        let title = self.run("document.title").unwrap_or_default();
-        title.as_str().unwrap_or_default().trim().to_owned()
+        // What goes along with whoever scrolls comes back to the top as well.
+        self.tool(&format!("rest({})", up_to(BACK)))?;
+        self.still(MOVING)?;
+        self.tool(&format!("films({})", up_to(QUIET)))?;
+        Ok(())
     }
 
     /// Runs JavaScript on the page, as it does itself, and gives what comes of
@@ -572,53 +557,6 @@ impl Page {
         self.0.sight.now().world = Some(world);
         Ok(world)
     }
-
-    /// Tells somebody whenever the page looks different, goes somewhere or is
-    /// gone. They must not wait for the page while they are told. Pictures are
-    /// at most as large as a side of `most`, and have one pixel to a unit.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the page has gone.
-    pub fn watch(
-        &self,
-        most: u32,
-        hears: impl Fn(Change) + Send + Sync + 'static,
-    ) -> Result<(), CantBrowse> {
-        let watcher: Watcher = Arc::new(move |news| {
-            hears(match news {
-                News::Frame(picture) => match look::decoded(picture) {
-                    Some(picture) => Change::Looks(picture),
-                    None => return,
-                },
-                News::Went => Change::Went,
-                News::Gone => Change::Gone,
-            });
-        });
-        self.0.sight.watch(Some(watcher));
-        self.call(
-            "Page.startScreencast",
-            json!({"format": "jpeg", "quality": 80, "maxWidth": most, "maxHeight": most}),
-        )?;
-        Ok(())
-    }
-
-    /// Stops telling.
-    pub fn rest(&self) {
-        self.0.sight.watch(None);
-        self.tell("Page.stopScreencast", json!({}));
-    }
-}
-
-/// Something that happened on a page.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Change {
-    /// It looks different: the file of a quick picture.
-    Looks(Vec<u8>),
-    /// It shows another address.
-    Went,
-    /// It is gone for good.
-    Gone,
 }
 
 /// What came of a script.

@@ -23,6 +23,18 @@ use std::{
 
 use crate::Browser;
 
+/// Programs that show pages call this first of all. Tests have no `main` of
+/// their own, and without it every one of them puts an icon in the Dock.
+#[cfg(target_os = "macos")]
+#[used]
+#[unsafe(link_section = "__DATA,__mod_init_func")]
+static FIRST: extern "C" fn() = {
+    extern "C" fn first() {
+        crate::stand_in();
+    }
+    first
+};
+
 /// A browser that several tests use at once. It ends after the last of them.
 #[derive(Debug)]
 pub struct Lent {

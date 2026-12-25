@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// How long a page may take to be there.
-const PATIENCE: Duration = Duration::from_secs(20);
+pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
 
 /// What a small page is shown on.
 pub(crate) const SMALL: Screen = Screen {
@@ -210,7 +210,7 @@ pub(crate) fn turned(inside: &str) -> Turned {
 
 /// Turns an open page into layers, or something on it.
 pub(crate) fn turned_of(page: &Page, what: Option<&str>) -> Result<Turned, CantRead> {
-    let layers = layers_of(page, what, studio())?;
+    let layers = layers_of(page, what, PATIENCE, studio())?;
     let seen = page.picture(what.map_or(Part::All, Part::Of))?;
     let seen = Pixels::read(&seen.file).unwrap();
     let own = drawn(&layers);

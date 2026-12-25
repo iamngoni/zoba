@@ -53,7 +53,7 @@ pub(crate) struct Ground {
 
 impl Ground {
     /// Adds a picture that only covers a part of the box.
-    fn put(&mut self, own: &Element, paint: Json, rect: Rect) {
+    pub(super) fn put(&mut self, own: &Element, paint: Json, rect: Rect) {
         let mut part = layer(own, "rect", "Background", rect);
         // Later ones lie on top, and borders over all of them.
         let count = i64::try_from(self.parts.len()).unwrap_or(0);
@@ -491,14 +491,18 @@ impl Maker<'_> {
             return;
         };
         if covers {
-            // A thin border makes no difference one can see, but to stripes.
+            // One larger than the box only shows a part of itself there. A thin
+            // border makes no difference one can see, but to stripes.
+            let place = Rect::new(area.x + at.0, area.y + at.1, size.0, size.1);
             let is_plain = paint["stops"].as_array().is_none_or(|own| own.len() < 6);
             let near = if is_plain { 4.0 } else { 0.01 };
-            let is_same = picture.is_some() || (area.w - own.rect.w).abs() < near;
+            let sides = |own: &Rect| [own.x, own.y, own.right(), own.bottom()];
+            let mut both = sides(&place).into_iter().zip(sides(&own.rect));
+            let is_same = picture.is_some() || both.all(|(a, b)| (a - b).abs() < near);
             let paint = if is_same {
                 paint
             } else {
-                refit(paint, &shares(&area, &own.rect))
+                refit(paint, &shares(&place, &own.rect))
             };
             if sheet.clip == "text" {
                 ground.letters.push(paint);

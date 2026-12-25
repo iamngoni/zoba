@@ -8,7 +8,7 @@
 
 //! Turns a page, or a part of it, into layers.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value as Json, json};
 use zoba_doc::Rect;
@@ -26,8 +26,10 @@ use crate::{
     size, write,
 };
 
-/// How long pictures may take that only come when somebody scrolls to them.
-const PATIENCE: Duration = Duration::from_secs(8);
+/// How long going down a page may take, and at most how much of all the time
+/// there is. Pictures only come when somebody gets to them, and much draws
+/// itself then.
+const GOING: (Duration, f64) = (Duration::from_secs(24), 0.5);
 
 /// What a page comes to in a design.
 #[derive(Clone, Debug)]
@@ -48,28 +50,61 @@ pub struct Layers {
     pub address: String,
 }
 
-/// Turns a page into layers, or only `what` is asked for: words on it, or a
-/// CSS selector. The page is as it was afterwards.
+/// Turns a page into layers, or only the part of it that a CSS selector means.
+/// The page is as it was afterwards. This takes about `most` where much moves
+/// or is slow to come, and leaves something out rather than to take longer.
 ///
 /// # Errors
 ///
 /// Says so when the browser can't, when there is no such thing on the page,
 /// or when nothing of it can be seen.
-pub fn layers_of(page: &Page, what: Option<&str>, studio: &Studio) -> Result<Layers, CantRead> {
-    if what.is_none() {
-        page.unroll(PATIENCE)?;
-    }
-    let reading = Reading::begin(page, what)?;
+pub fn layers_of(
+    page: &Page,
+    what: Option<&str>,
+    most: Duration,
+    studio: &Studio,
+) -> Result<Layers, CantRead> {
+    turned(page, what, (false, most), studio)
+}
+
+/// Turns what is in the body of a page into layers, without a page around it
+/// or behind it. This is for HTML that is a piece of something larger.
+///
+/// # Errors
+///
+/// Says so when the browser can't, or when nothing of it can be seen.
+pub fn layers_in(page: &Page, most: Duration, studio: &Studio) -> Result<Layers, CantRead> {
+    turned(page, Some("body"), (true, most), studio)
+}
+
+fn turned(
+    page: &Page,
+    what: Option<&str>,
+    (is_bare, most): (bool, Duration),
+    studio: &Studio,
+) -> Result<Layers, CantRead> {
+    let until = Instant::now() + most;
+    page.unroll(what, GOING.0.min(most.mul_f64(GOING.1)))?;
+    let reading = Reading::begin(page, what, until)?;
     let mut maker = Maker::new(&reading, studio);
     let made = maker.element(&reading.root, None, Lens::PLAIN).pop();
-    let empty =
-        || CantRead::Empty(what.map_or_else(|| "The page".to_owned(), |own| format!("`{own}`")));
+    let empty = || {
+        CantRead::Empty(match what {
+            Some(_) if is_bare => "The HTML".to_owned(),
+            Some(own) => format!("`{own}`"),
+            None => "The page".to_owned(),
+        })
+    };
     let made = made.ok_or_else(empty)?;
     let own = if what.is_none() {
         whole(made, &reading)
     } else {
-        let own = tidy(made, &Flow::Block).ok_or_else(empty)?;
-        part(own, &reading)
+        let mut own = held(tidy(made, &Flow::Block).ok_or_else(empty)?);
+        // Its words may be hard to see without what was behind it.
+        if !is_bare && !own.keys.contains_key("fill") {
+            own.set("fill", reading.about.behind.clone());
+        }
+        own
     };
     let mut layer = arrange(own);
     if layer.kids.is_empty() && layer.keys.is_empty() && layer.words.is_none() {
@@ -216,23 +251,18 @@ fn joined(mut page: Piece) -> Piece {
     }
 }
 
-/// Something on a page alone. What was behind it goes along, because its words
-/// may be hard to see without.
-fn part(mut own: Piece, reading: &Reading<'_>) -> Piece {
+/// Something on a page alone, in a frame when it isn't one itself.
+fn held(mut own: Piece) -> Piece {
     own.is_free = false;
-    if matches!(own.what, What::Text(_) | What::Layer) {
-        let rect = own.rect;
-        own = Piece {
-            rect,
-            name: own.name.clone(),
-            what: What::Holds(vec![own]),
-            ..Piece::default()
-        };
+    if !matches!(own.what, What::Text(_) | What::Layer) {
+        return own;
     }
-    if !own.keys.contains_key("fill") {
-        own.set("fill", reading.about.behind.clone());
+    Piece {
+        rect: own.rect,
+        name: own.name.clone(),
+        what: What::Holds(vec![own]),
+        ..Piece::default()
     }
-    own
 }
 
 #[cfg(test)]

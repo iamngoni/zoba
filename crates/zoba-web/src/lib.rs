@@ -20,10 +20,10 @@
     )
 )]
 
+mod address;
 mod browser;
 mod error;
 mod find;
-mod keys;
 mod page;
 mod state;
 #[cfg(any(test, feature = "testing"))]
@@ -37,9 +37,9 @@ const HERE: &str = if cfg!(target_os = "macos") {
     "this computer"
 };
 
-pub use browser::Browser;
+pub use address::{address_of, of_file};
+pub use browser::{Browser, stand_in};
 pub use error::CantBrowse;
-pub use keys::{Combo, Held};
-pub use page::{Area, Arrival, Button, Change, Found, Page, Part, Picture, Pointed, Screen};
+pub use page::{Area, Arrival, Page, Part, Picture, Screen};
 #[cfg(any(test, feature = "testing"))]
 pub use testing::{Lent, Site, browser};

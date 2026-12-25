@@ -30,11 +30,11 @@ fn a_page_is_afterwards_as_it_was() {
            constructor() { super(); this.attachShadow({mode: 'open'}).innerHTML = '<b>Inside</b>'; } })</script>",
     );
     let before = own.page.run(ALL).unwrap();
-    layers_of(&own.page, None, studio()).unwrap();
+    layers_of(&own.page, None, PATIENCE, studio()).unwrap();
     assert_eq!(own.page.run(ALL).unwrap(), before);
     // Also when only something on it was asked for, and when there is nothing.
-    layers_of(&own.page, Some(".t"), studio()).unwrap();
-    layers_of(&own.page, Some("#nobody"), studio()).unwrap_err();
+    layers_of(&own.page, Some(".t"), PATIENCE, studio()).unwrap();
+    layers_of(&own.page, Some("#nobody"), PATIENCE, studio()).unwrap_err();
     assert_eq!(own.page.run(ALL).unwrap(), before);
 }
 
@@ -66,7 +66,7 @@ fn parts_are_called_what_the_code_of_the_page_calls_them() {
 fn letters_are_in_the_font_that_has_them() {
     let own =
         opened("<p style='font-family:Arial'>Latin</p><p style='font-family:Arial'>日本語</p>");
-    let reading = Reading::begin(&own.page, None).unwrap();
+    let reading = Reading::begin(&own.page, None, Instant::now() + PATIENCE).unwrap();
     let mut texts = Vec::new();
     reading.root.walk(&mut |one| {
         texts.extend(one.kids.iter().filter_map(|kid| match kid {

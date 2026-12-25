@@ -8,6 +8,8 @@
 
 //! The hidden browser that shows pages.
 
+#[cfg(target_os = "macos")]
+mod mac;
 #[cfg_attr(unix, path = "browser/unix.rs")]
 #[cfg_attr(windows, path = "browser/windows.rs")]
 mod system;
@@ -27,6 +29,13 @@ use crate::{
     CantBrowse, Page, Screen, find,
     wire::{Command, Wire},
 };
+
+#[cfg(target_os = "macos")]
+pub use mac::stand_in;
+
+/// Browsers start hidden here without any help.
+#[cfg(not(target_os = "macos"))]
+pub fn stand_in() {}
 
 /// How long it may take until it answers for the first time.
 const TO_START: Duration = Duration::from_secs(30);

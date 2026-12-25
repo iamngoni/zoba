@@ -8,13 +8,12 @@
 
 //! Tests for pages, on a site of their own.
 
-use std::{ops::Deref, sync::mpsc};
+use std::ops::Deref;
+
+use proptest::prelude::*;
 
 use super::*;
-use crate::{
-    Combo,
-    testing::{Lent, Site, browser},
-};
+use crate::testing::{Lent, Site, browser};
 
 const LONG: Duration = Duration::from_secs(20);
 
@@ -41,14 +40,18 @@ const SMALL: Screen = Screen {
     is_dark: false,
 };
 
-/// Opens a page with this in its body.
+/// Opens a page with this in its body, on a small screen.
 fn open(body: &str) -> Open {
+    open_on(SMALL, body)
+}
+
+fn open_on(screen: Screen, body: &str) -> Open {
     let html = format!(
         "<!doctype html><title> A page </title><body style='margin:0;font:16px Helvetica'>{body}"
     );
     let site = Site::new(&[("/", &html)]);
     let browser = browser();
-    let page = browser.open(SMALL).unwrap();
+    let page = browser.open(screen).unwrap();
     let arrival = page.go(&site.at("/"), LONG).unwrap();
     assert_eq!(
         arrival,
@@ -64,17 +67,28 @@ fn open(body: &str) -> Open {
     }
 }
 
-fn text(page: &Page, what: &str) -> String {
-    let script = format!("document.querySelector({}).textContent", json!(what));
-    page.run(&script).unwrap().as_str().unwrap().to_owned()
+/// What some JavaScript on the page comes to, as text.
+fn told(page: &Page, script: &str) -> String {
+    let own = page.run(script).unwrap();
+    own.as_str()
+        .map_or_else(|| own.to_string(), ToOwned::to_owned)
+}
+
+/// Waits until some JavaScript on the page comes to this.
+fn until(page: &Page, script: &str, wanted: &str) {
+    let start = Instant::now();
+    while told(page, script) != wanted {
+        assert!(start.elapsed() < LONG, "`{script}` never was {wanted}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[test]
 fn a_page_is_there_once_it_has_loaded() {
     let own = open("<h1>Hello</h1>");
-    assert_eq!(own.title(), "A page");
+    assert_eq!(told(&own, "document.title"), "A page");
     assert_eq!(own.address(), own.site.at("/"));
-    assert!(!own.is_loading());
+    assert_eq!(own.screen(), SMALL);
     own.site.send("/gone", 404, "text/html", b"<h1>Gone</h1>");
     let gone = own.go(&own.site.at("/gone"), LONG).unwrap();
     assert_eq!(gone.status, 404);
@@ -85,12 +99,6 @@ fn a_page_is_there_once_it_has_loaded() {
     own.go(&own.site.at("/two#a"), LONG).unwrap();
     assert_eq!(own.run("window.mark").unwrap(), 1);
     assert!(own.address().ends_with("/two#a"));
-    own.reload().unwrap();
-    assert_eq!(own.run("window.mark ?? null").unwrap(), Json::Null);
-    assert!(own.turn(true).unwrap() && own.turn(true).unwrap());
-    assert!(own.address().ends_with("/gone"), "{}", own.address());
-    assert!(own.turn(false).unwrap());
-    assert!(own.address().ends_with("/two"));
 }
 
 #[test]
@@ -118,7 +126,7 @@ fn it_says_why_there_is_no_page() {
     }
     // It still works after that.
     own.go(&own.site.at("/"), LONG).unwrap();
-    assert_eq!(own.title(), "A page");
+    assert_eq!(told(&own, "document.title"), "A page");
 }
 
 #[test]
@@ -131,146 +139,34 @@ fn a_page_that_goes_elsewhere_at_once_takes_everybody_along() {
     );
     own.site.put("/b", "text/html", b"<title>B</title>");
     own.go(&own.site.at("/a"), LONG).unwrap();
-    let start = Instant::now();
-    while own.title() != "B" && start.elapsed() < LONG {
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    until(&own, "document.title", "B");
     assert!(own.address().ends_with("/b"));
 }
 
 #[test]
-fn things_are_found_by_selectors_and_by_words() {
+fn boxes_that_stop_everything_are_answered() {
+    let own = open("");
+    assert_eq!(own.run("confirm('Sure?')").unwrap(), true);
+    assert_eq!(own.run("prompt('Name?', 'Ada')").unwrap(), "Ada");
+}
+
+#[test]
+fn things_are_found_wherever_they_are() {
     let own = open(
-        "<p>Please sign in to go on</p><a id=in href='#x'>Sign in</a>
-         <details><summary>More</summary><button>Buy two</button></details>
-         <button class='big blue'>Buy <b>two</b></button>
-         <button style='display:none'>Hidden</button><label for=name>Your name</label><input id=name>
-         <input placeholder='Search'><my-el></my-el>
+        "<button style='display:none'>Hidden</button><button>Seen</button><my-el></my-el>
          <script>customElements.define('my-el', class extends HTMLElement {
-             constructor() { super(); this.attachShadow({mode: 'open'}).innerHTML = '<button>Inside</button>'; }
+             constructor() { super(); this.attachShadow({mode: 'open'}).innerHTML = '<i>Inside</i>'; }
          })</script>",
     );
-    let name = |what: &str| own.find(what, false).unwrap().name;
-    assert_eq!(name("#in"), "<a#in> \"Sign in\"");
-    // What can be pressed goes before what only says so.
-    assert_eq!(name("sign in"), "<a#in> \"Sign in\"");
-    // And what is seen before what is folded away.
-    assert_eq!(name("Buy two"), "<button.big.blue> \"Buy two\"");
-    assert_eq!(name("Search"), "<input> \"Search\"");
-    assert_eq!(name("Inside"), "<button> \"Inside\"");
-    let field = own.find("#name", false).unwrap();
-    assert_eq!(
-        (&*field.tag, field.kind.as_deref()),
-        ("input", Some("text"))
-    );
-    assert_eq!(own.find("button", false).unwrap().others, 1);
-    let missing = own.find("Sell", false).unwrap_err();
-    assert_eq!(missing.to_string(), "nothing on the page fits `Sell`");
-}
-
-#[test]
-fn clicks_do_what_they_do_for_people() {
-    let own = open(
-        "<div style='height:2000px'></div>
-         <button onclick=\"this.textContent = 'Thanks'; window.how = [event.detail, event.isTrusted]\">Buy</button>
-         <a href='/next'>Next</a> <a href='/other' target=_blank>Other</a>
-         <div id=under style='height:50px;width:100px'>Under</div>
-         <div id=lid style='position:relative;top:-50px;height:50px;width:200px;background:#0008'></div>",
-    );
-    own.site
-        .put("/next", "text/html", b"<title>Next one</title>");
-    own.site
-        .put("/other", "text/html", b"<title>Other one</title>");
-    own.click("Buy", Button::Left, 1).unwrap();
-    assert_eq!(text(&own, "button"), "Thanks");
-    assert_eq!(own.run("window.how").unwrap(), json!([1, true]));
-    own.click("Thanks", Button::Left, 2).unwrap();
-    assert_eq!(own.run("window.how").unwrap(), json!([2, true]));
-    let covered = own.click("#under", Button::Left, 1).unwrap_err();
-    assert!(
-        covered.to_string().ends_with("<div#lid> lies over it"),
-        "{covered}"
-    );
-    own.click("Next", Button::Left, 1).unwrap();
-    assert_eq!(own.title(), "Next one");
-    own.turn(true).unwrap();
-    // What would open in a window that nobody sees opens here.
-    own.click("Other", Button::Left, 1).unwrap();
-    let start = Instant::now();
-    while own.title() != "Other one" && start.elapsed() < LONG {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert!(own.address().ends_with("/other"), "{}", own.address());
-}
-
-#[test]
-fn fields_are_filled_in() {
-    let own = open(
-        "<form action='/sent'><input id=name value='Old'><textarea id=more></textarea>
-         <select id=size><option>Small<option value=l>Large</select><input type=checkbox id=yes>
-         <button>Send</button></form>
-         <script>window.keys = []; document.querySelector('#name').addEventListener('keydown',
-             (event) => keys.push(event.key))</script>",
-    );
-    own.site.put("/sent", "text/html", b"<title>Sent</title>");
-    let value = |what: &str| {
-        own.run(&format!("document.querySelector('{what}').value"))
-            .unwrap()
+    let first = |what: &str| {
+        let script = format!("zoba.find('{what}')[0]?.textContent ?? null");
+        own.within(&script, LONG).unwrap()
     };
-    own.fill("#name", "Zoë B").unwrap();
-    assert_eq!(value("#name"), "Zoë B");
-    assert_eq!(own.run("keys.join('')").unwrap(), "aZo B");
-    let long = "All about it. ".repeat(30);
-    own.fill("#more", &long).unwrap();
-    assert_eq!(value("#more"), long.as_str());
-    own.fill("#more", "").unwrap();
-    assert_eq!(value("#more"), "");
-    own.fill("#size", "large").unwrap();
-    assert_eq!(value("#size"), "l");
-    let why = own.fill("#size", "Huge").unwrap_err().to_string();
-    assert!(why.contains("It has \"Small\", \"Large\""), "{why}");
-    own.click("#yes", Button::Left, 1).unwrap();
-    assert_eq!(
-        own.run("document.querySelector('#yes').checked").unwrap(),
-        true
-    );
-    own.fill("#name", "Ada").unwrap();
-    own.press(&Combo::read("Enter").unwrap()).unwrap();
-    assert_eq!(own.title(), "Sent");
-}
-
-#[test]
-fn pages_scroll_wherever_they_do() {
-    let own = open(
-        "<div style='height:1000px'></div><h2 id=far>Far</h2><div style='height:900px'></div>",
-    );
-    let (top, most) = own.scroll(&json!(200)).unwrap();
-    assert_eq!(top, 200.0);
-    assert!(most > 1_600.0, "{most}");
-    assert_eq!(own.scroll(&json!("bottom")).unwrap().0, most);
-    assert_eq!(own.scroll(&json!("top")).unwrap().0, 0.0);
-    let (far, _) = own.scroll(&json!("Far")).unwrap();
-    assert!((1_000.0..1_040.0).contains(&far), "{far}");
-    assert!(own.scroll(&json!("Nowhere")).is_err());
-    // A tool that stands still, with a list that doesn't.
-    let tool = open(
-        "<div style='height:300px;overflow:hidden'><div id=list style='height:300px;overflow:auto'>
-         <div style='height:2000px'></div></div></div>",
-    );
-    assert_eq!(tool.scroll(&json!(150)).unwrap(), (150.0, 1_700.0));
-}
-
-#[test]
-fn what_comes_late_is_there_after_going_through_the_page() {
-    let own = open(
-        "<div style='height:3000px'></div><p id=late>…</p><script>
-         new IntersectionObserver(([one]) => { if (one.isIntersecting) late.textContent = 'Here' })
-             .observe(late)</script>",
-    );
-    assert_eq!(text(&own, "#late"), "…");
-    own.unroll(Duration::from_secs(5)).unwrap();
-    assert_eq!(text(&own, "#late"), "Here");
-    assert_eq!(own.scrolled().unwrap(), (0.0, 0.0));
+    // What is seen goes before what is folded away.
+    assert_eq!(first("button"), "Seen");
+    assert_eq!(first("i"), "Inside");
+    assert_eq!(first("b"), Json::Null);
+    assert_eq!(first("!"), Json::Null);
 }
 
 #[test]
@@ -328,28 +224,27 @@ fn pictures_show_the_screen_the_page_or_a_part() {
     assert!(none.contains("it takes no room"), "{none}");
     assert!(own.picture(Part::Of("#nothing")).is_err());
     // On a sharp screen there is more to see, and very long pages still fit.
-    own.show_on(Screen {
+    let sharp = Screen {
         density: 2.0,
         ..SMALL
-    })
-    .unwrap();
+    };
+    let own = open_on(sharp, "<div style='height:20000px'></div>");
     assert_eq!(size_of(&own.picture(Part::Seen).unwrap()), (800, 600));
-    own.run("document.body.style.height = '20000px'").unwrap();
     let long = size_of(&own.picture(Part::All).unwrap());
     assert!((15_990..=16_000).contains(&long.1), "{long:?}");
 }
 
 #[test]
 fn long_pages_have_no_seams() {
-    let own = open(
-        "<style>html{background:#fff} body{margin:0;height:9000px;background:#C8562F}</style>",
-    );
     // Parts of it end between two pixels when it is made smaller to fit.
-    own.show_on(Screen {
+    let sharp = Screen {
         density: 2.0,
         ..SMALL
-    })
-    .unwrap();
+    };
+    let own = open_on(
+        sharp,
+        "<style>html{background:#fff} body{margin:0;height:9000px;background:#C8562F}</style>",
+    );
     let all = own.picture(Part::All).unwrap();
     let all = image::load_from_memory(&all.file).unwrap().into_rgba8();
     assert!(all.height() >= 15_990, "{}", all.height());
@@ -359,10 +254,11 @@ fn long_pages_have_no_seams() {
 
 #[test]
 fn phones_get_the_page_for_phones() {
-    let own = open("<meta name=viewport content='width=device-width'><p>Hi</p>");
+    let page = "<meta name=viewport content='width=device-width'><p>Hi</p>";
     let about = "[innerWidth, matchMedia('(prefers-color-scheme: dark)').matches,
-                  navigator.maxTouchPoints, devicePixelRatio, navigator.userAgentData?.mobile ?? null]";
-    assert_eq!(own.run(about).unwrap()[0], 400);
+                  navigator.maxTouchPoints, devicePixelRatio]";
+    let own = open(page);
+    assert_eq!(own.run(about).unwrap(), json!([400, false, 0, 1]));
     let phone = Screen {
         w: 390,
         h: 800,
@@ -370,95 +266,15 @@ fn phones_get_the_page_for_phones() {
         is_touched: true,
         is_dark: true,
     };
-    own.show_on(phone).unwrap();
+    let own = open_on(phone, page);
     assert_eq!(own.screen(), phone);
-    own.reload().unwrap();
-    let all = own.run(about).unwrap();
-    assert_eq!(
-        (&all[0], &all[1], &all[2], &all[3]),
-        (&json!(390), &json!(true), &json!(5), &json!(3))
-    );
+    assert_eq!(own.run(about).unwrap(), json!([390, true, 5, 3]));
     let asked = own.site.asked();
-    let last = asked
-        .iter()
-        .rev()
-        .find(|own| own.contains("GET / "))
-        .unwrap();
+    let first = asked.iter().find(|own| own.contains("GET / ")).unwrap();
     assert!(
-        last.contains("android") && last.contains("mobile"),
-        "{last}"
+        first.contains("android") && first.contains("mobile"),
+        "{first}"
     );
-    own.show_on(SMALL).unwrap();
-    assert_eq!(own.run(about).unwrap()[2], 0);
-}
-
-#[test]
-fn elements_are_told_in_a_few_lines() {
-    let own = open(
-        "<main id=top><div><div><h1>Fresh bread</h1></div></div>
-         <ul class='list tight'><li>One<li>Two</ul><img src='/a.png' alt='A loaf' width=20 height=20>
-         <script>1</script><p style='display:none'>No</p></main>",
-    );
-    let (lines, left) = own.outline(None, 100).unwrap();
-    let all = lines.join("\n");
-    assert_eq!(left, 0);
-    assert!(all.contains("\n  main#top ["), "{all}");
-    // What only holds something else goes without saying.
-    assert!(
-        all.contains("\n    h1 [0,") && all.contains("\"Fresh bread\""),
-        "{all}"
-    );
-    assert!(
-        all.contains("ul.list.tight") && all.contains("\n      li ["),
-        "{all}"
-    );
-    assert!(all.contains("img src=\"/a.png\" alt=\"A loaf\" ["), "{all}");
-    assert!(!all.contains("script") && !all.contains("No"), "{all}");
-    let (lines, left) = own.outline(Some("ul"), 2).unwrap();
-    assert_eq!((lines.len(), left), (2, 1));
-    assert!(own.outline(Some("table"), 9).is_err());
-    let (name, styles) = own.styles("h1").unwrap();
-    assert_eq!(name, "<h1> \"Fresh bread\"");
-    let family = styles
-        .iter()
-        .find(|(name, _)| name == "font-family")
-        .unwrap();
-    assert_eq!(family.1, "Helvetica");
-    assert!(
-        styles.iter().all(|(name, _)| name != "font-weight"),
-        "{styles:?}"
-    );
-    assert!(own.styles("table").is_err());
-    assert!(
-        own.html(Some("ul"))
-            .unwrap()
-            .starts_with("<ul class=\"list tight\"><li>One")
-    );
-    assert!(own.html(None).unwrap().starts_with("<html>"));
-}
-
-#[test]
-fn what_goes_wrong_on_a_page_can_be_asked_for() {
-    let own = open(
-        "<script>console.error('No rates', {a: 1}); setTimeout(() => { lost.x }, 0)</script>
-         <img src='/none.png'><button onclick=\"window.said = confirm('Sure?')\">Ask</button>",
-    );
-    let start = Instant::now();
-    let mut all = Vec::new();
-    while all.len() < 3 && start.elapsed() < LONG {
-        all.extend(own.troubles());
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    let all = all.join("\n");
-    assert!(
-        all.contains("No rates") && all.contains("lost is not defined"),
-        "{all}"
-    );
-    assert!(all.contains("404") && all.contains("/none.png"), "{all}");
-    assert_eq!(own.troubles(), [] as [String; 0]);
-    own.click("Ask", Button::Left, 1).unwrap();
-    assert_eq!(own.run("window.said").unwrap(), true);
-    assert_eq!(own.questions(), ["confirm: Sure?"]);
 }
 
 #[test]
@@ -489,24 +305,16 @@ fn scripts_give_what_they_end_with() {
     assert_eq!(own.run("typeof zoba").unwrap(), "undefined");
     own.run("document.querySelector = () => { throw 1 }; Array.prototype.filter = null")
         .unwrap();
-    assert!(own.find("body", false).is_ok());
+    let found = own.within("zoba.find('body').length", LONG);
+    assert_eq!(found.unwrap(), 1);
 }
 
 #[test]
-fn devtools_commands_go_to_this_page_only() {
+fn devtools_commands_go_to_this_page() {
     let own = open("<h1>Hello</h1>");
     let ask = json!({"expression": "document.body.innerText", "returnByValue": true});
     let answer = own.command("Runtime.evaluate", ask).unwrap();
     assert_eq!(answer["result"]["value"], "Hello");
-    own.site.put("/two", "text/html", b"<title>Two</title>");
-    own.command("Page.navigate", json!({"url": own.site.at("/two")}))
-        .unwrap();
-    assert_eq!(own.title(), "Two");
-    let why = own
-        .command("Browser.close", json!({}))
-        .unwrap_err()
-        .to_string();
-    assert!(why.contains("which others use too"), "{why}");
     let why = own
         .command("Page.nonsense", json!({}))
         .unwrap_err()
@@ -518,89 +326,10 @@ fn devtools_commands_go_to_this_page_only() {
 }
 
 #[test]
-fn whoever_watches_a_page_sees_it_change() {
-    let own = open(
-        "<body style='background:#fff'><button onclick=\"document.body.style.background='#000'\">Dark</button>",
-    );
-    let (tell, hear) = mpsc::channel();
-    own.watch(400, move |change| drop(tell.send(change)))
-        .unwrap();
-    let next = |wanted: fn(&Change) -> bool| {
-        let start = Instant::now();
-        while start.elapsed() < LONG {
-            if let Ok(change) = hear.recv_timeout(LONG)
-                && wanted(&change)
-            {
-                return change;
-            }
-        }
-        panic!("it didn't come")
-    };
-    let Change::Looks(first) = next(|own| matches!(own, Change::Looks(_))) else {
-        panic!("a picture")
-    };
-    let size = imagesize::blob_size(&first).unwrap();
-    assert_eq!((size.width, size.height), (400, 300));
-    own.point(
-        Pointed::Pressed(Button::Left, 1),
-        (20.0, 10.0),
-        crate::Held::default(),
-    );
-    own.point(
-        Pointed::Released(Button::Left, 1),
-        (20.0, 10.0),
-        crate::Held::default(),
-    );
-    next(|own| matches!(own, Change::Looks(_)));
-    own.run("location.hash = 'x'").unwrap();
-    next(|own| *own == Change::Went);
-    own.rest();
-}
-
-#[test]
-fn what_the_user_does_reaches_the_page() {
-    let own = open(
-        "<input id=a autofocus><div style='height:2000px'></div><script>window.seen = [];
-         for (const kind of ['mousemove', 'mousedown', 'mouseup', 'wheel', 'keydown'])
-             addEventListener(kind, (event) => seen.push(kind + (event.shiftKey ? '+' : '')))</script>",
-    );
-    let held = crate::Held {
-        shift: true,
-        ..crate::Held::default()
-    };
-    own.point(Pointed::Moved(None), (30.0, 12.0), held);
-    own.point(
-        Pointed::Pressed(Button::Left, 1),
-        (30.0, 12.0),
-        crate::Held::default(),
-    );
-    own.point(
-        Pointed::Released(Button::Left, 1),
-        (30.0, 12.0),
-        crate::Held::default(),
-    );
-    own.put_in("Zoë");
-    own.hit(&Combo::read("!").unwrap());
-    own.point(
-        Pointed::Scrolled(0.0, 120.0),
-        (30.0, 100.0),
-        crate::Held::default(),
-    );
-    let start = Instant::now();
-    while own.scrolled().unwrap().1 < 120.0 && start.elapsed() < LONG {
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    assert_eq!(own.run("a.value").unwrap(), "Zoë!");
-    let seen = own.run("[...new Set(seen)].join(' ')").unwrap();
-    assert_eq!(seen, "mousemove+ mousedown mouseup keydown wheel");
-}
-
-#[test]
 fn the_files_a_page_shows_can_be_had() {
     let open = open("<p>Nothing yet</p>");
-    let dot = BASE64_DOT.trim();
     let file = open
-        .file(&format!("data:image/gif;base64,{dot}"), LONG)
+        .file(&format!("data:image/gif;base64,{DOT}"), LONG)
         .unwrap();
     assert!(file.starts_with(b"GIF89a"), "{file:?}");
     open.site.put("/dot.gif", "image/gif", &file);
@@ -636,7 +365,7 @@ fn the_files_a_page_shows_can_be_had() {
 #[test]
 fn a_page_from_disk_shows_files_beside_it() {
     let folder = tempfile::tempdir().unwrap();
-    let dot = zoba_decode(BASE64_DOT);
+    let dot = decoded(DOT);
     std::fs::write(folder.path().join("a dot.gif"), &dot).unwrap();
     std::fs::write(folder.path().join("other.gif"), &dot).unwrap();
     let page = folder.path().join("page.html");
@@ -658,12 +387,12 @@ fn a_page_from_disk_shows_files_beside_it() {
     assert!(open.file(&other, LONG).is_err());
 }
 
-fn zoba_decode(text: &str) -> Vec<u8> {
-    super::look::decoded(text).unwrap()
+fn decoded(text: &str) -> Vec<u8> {
+    look::decoded(text).unwrap()
 }
 
 /// A picture of one dot.
-const BASE64_DOT: &str = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const DOT: &str = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 #[test]
 fn zobas_own_scripts_are_out_of_the_pages_sight() {
@@ -678,4 +407,247 @@ fn zobas_own_scripts_are_out_of_the_pages_sight() {
     assert_eq!(open.run("typeof yours").unwrap(), "undefined");
     let wrong = within("nothing.here").unwrap_err();
     assert!(matches!(wrong, CantBrowse::Script(_)), "{wrong}");
+}
+
+/// Some room above or below something on a page, so that nobody sees it from
+/// its top.
+const ROOM: &str = "<div style='height:900px'></div>";
+
+/// Calls this with whether something is seen, whenever that changes.
+const WATCH: &str = "<script>const watch = (what, then, share = 0.5) => {
+    for (const own of document.querySelectorAll(what))
+        new IntersectionObserver(([one]) => then(own, one.isIntersecting), { threshold: share }).observe(own);
+}</script>";
+
+/// Goes through a page, and has it look as it did when it could be seen best.
+fn walk(own: &Page) {
+    own.unroll(None, LONG).unwrap();
+    recall(own);
+}
+
+fn recall(own: &Page) {
+    own.within("globalThis.back = zoba.recall(); 0", LONG)
+        .unwrap();
+}
+
+/// Has it look again as the page itself wants it.
+fn put_back(own: &Page) {
+    own.within("back(); 0", LONG).unwrap();
+}
+
+#[test]
+fn something_moves_until_it_stands_still() {
+    const SLIDE: &str = "<style>@keyframes slide{to{transform:translateX(200px)}}
+        i{display:block;width:50px;height:50px;background:red}</style>";
+    let own = open("<h1>Hello</h1>");
+    assert!(own.still(LONG).unwrap());
+    let own = open(&format!(
+        "{SLIDE}<i style='animation:slide 1s infinite'></i>"
+    ));
+    assert!(!own.still(Duration::from_millis(300)).unwrap());
+    let own = open(&format!(
+        "{SLIDE}<i style='animation:slide .6s forwards'></i>"
+    ));
+    assert!(own.still(LONG).unwrap());
+    let at = told(
+        &own,
+        "document.querySelector('i').getBoundingClientRect().x",
+    );
+    assert_eq!(at, "200");
+}
+
+#[test]
+fn what_scripts_begin_is_waited_for_unless_it_never_ends() {
+    let own = open(&format!(
+        "{ROOM}<p id=own style='opacity:0;transition:opacity .7s'>Hello</p>{ROOM}{WATCH}
+         <script>watch('p', (own, isSeen) => {{ if (isSeen) own.style.opacity = 1 }});
+         document.body.animate({{ color: ['red', 'blue'] }}, {{ duration: 90, iterations: Infinity }})</script>",
+    ));
+    own.within("zoba.way(null), zoba.step(700)", LONG).unwrap();
+    let start = Instant::now();
+    own.within("zoba.rest(9000)", LONG).unwrap();
+    assert_eq!(told(&own, "getComputedStyle(own).opacity"), "1");
+    // The other one goes on for ever.
+    assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+#[test]
+fn what_comes_late_is_there_after_going_through_the_page() {
+    let own = open(
+        "<div style='height:3000px'></div><p id=late>…</p>
+         <div style='width:100px;overflow:hidden'><img loading=lazy src='/beside.gif' style='margin-left:9000px'></div>
+         <script>new IntersectionObserver(([one]) => { if (one.isIntersecting) late.textContent = 'Here' })
+             .observe(late)</script>",
+    );
+    own.site.put("/beside.gif", "image/gif", &decoded(DOT));
+    assert_eq!(told(&own, "late.textContent"), "…");
+    own.unroll(None, LONG).unwrap();
+    assert_eq!(told(&own, "late.textContent"), "Here");
+    assert_eq!(told(&own, "scrollY"), "0");
+    // Nobody would ever have got to see that one.
+    let asked = own.site.asked().join("\n");
+    assert!(asked.contains("/beside.gif"), "{asked}");
+}
+
+/// Sections of a page that know whether somebody was there.
+fn sections(count: usize) -> String {
+    let all: Vec<String> = (0..count)
+        .map(|nth| format!("<section id=s{nth} style='height:300px'>{nth}</section>"))
+        .collect();
+    let all = all.concat();
+    format!(
+        "{all}{WATCH}<script>watch('section', (own, isSeen) => {{
+             if (isSeen) own.dataset.seen = 'yes';
+         }}, 0.1)</script>"
+    )
+}
+
+const UNSEEN: &str =
+    "[...document.querySelectorAll('section:not([data-seen])')].map((own) => own.id).join(' ')";
+
+#[test]
+fn a_long_page_is_seen_to_its_end_with_little_time() {
+    let own = open(&sections(14));
+    let start = Instant::now();
+    own.unroll(None, Duration::from_millis(500)).unwrap();
+    assert_eq!(told(&own, UNSEEN), "");
+    assert!(start.elapsed() < LONG / 2);
+}
+
+#[test]
+fn only_the_wanted_part_of_a_page_is_gone_to() {
+    let own = open(&sections(12));
+    own.unroll(Some("#s8"), LONG).unwrap();
+    assert_eq!(told(&own, UNSEEN), "s1 s2 s3 s4 s5 s6 s10 s11");
+    assert_eq!(told(&own, "scrollY"), "0");
+    // One that only comes later is looked for on the way down.
+    let own = open(&format!(
+        "{}<script>watch('#s4', (own, isSeen) => {{
+             if (!isSeen || document.querySelector('#late')) return;
+             s4.insertAdjacentHTML('afterend', '<p id=late style=\"height:100px\">Late</p>');
+         }})</script>",
+        sections(12)
+    ));
+    own.unroll(Some("#late"), LONG).unwrap();
+    assert_eq!(told(&own, "late.textContent"), "Late");
+    assert_eq!(told(&own, UNSEEN), "s6 s7 s8 s9 s10 s11");
+}
+
+#[test]
+fn a_page_that_scrolls_inside_is_gone_through_as_well() {
+    let own = open(&format!(
+        "<style>html,body{{height:100%;overflow:hidden}}</style>
+         <nav style='height:100px'></nav><main id=main style='height:200px;overflow:auto'>{}</main>",
+        sections(6)
+    ));
+    own.unroll(None, LONG).unwrap();
+    assert_eq!(told(&own, UNSEEN), "");
+    assert_eq!(told(&own, "main.scrollTop"), "0");
+}
+
+#[test]
+fn what_fades_away_again_is_as_it_was_seen() {
+    let own = open(&format!(
+        "<style>p{{opacity:0;transition:.2s}} .on{{opacity:1}}
+         #tall{{position:relative;height:900px}} #tall::after{{content:'';position:absolute;inset:0;opacity:var(--fade, 0)}}</style>
+         {ROOM}<p class=again>Hello</p><p class=once>Hello</p><b id=count>0</b>{ROOM}<div id=tall></div>{ROOM}{WATCH}
+         <script>watch('.again', (own, isSeen) => own.classList.toggle('on', isSeen));
+         watch('.once', (own, isSeen) => {{ if (isSeen) own.classList.add('on') }});
+         watch('#count', (own, isSeen) => own.textContent = isSeen ? '1,977' : '0');
+         watch('#tall', (own, isSeen) => own.style.setProperty('--fade', isSeen ? 1 : 0), 0.2)</script>",
+    ));
+    let now = "[...document.querySelectorAll('p')].map((own) => getComputedStyle(own).opacity)
+        .concat(getComputedStyle(tall, '::after').opacity, count.textContent).join(' ')";
+    own.unroll(None, LONG).unwrap();
+    until(&own, now, "0 1 0 0");
+    recall(&own);
+    assert_eq!(told(&own, now), "1 1 1 1,977");
+    put_back(&own);
+    until(&own, now, "0 1 0 0");
+}
+
+#[test]
+fn what_belongs_together_is_from_one_moment() {
+    // Both can be seen best at other times when each is looked at alone.
+    let own = open(&format!(
+        "{ROOM}<div style='height:180px'><i id=a>0</i><i id=b style='display:block;margin-top:140px'>0</i></div>{ROOM}
+         <script>addEventListener('scroll', () => a.textContent = b.textContent = Math.round(scrollY))</script>",
+    ));
+    walk(&own);
+    let [a, b] = ["a.textContent", "b.textContent"].map(|own_| told(&own, own_));
+    assert_eq!(a, b);
+    let at: f64 = a.parse().unwrap();
+    assert!((780.0..=900.0).contains(&at), "all of it is seen at {at}");
+}
+
+#[test]
+fn what_is_seen_from_the_top_is_as_it_is_there() {
+    let own = open(&format!(
+        "<style>#bar{{position:fixed;top:0;left:0;width:100%;height:80px}} .small{{height:40px!important}}
+         #up{{position:fixed;bottom:9px;right:9px;opacity:0}} #tip{{position:fixed;top:99px;left:9px;display:none}}
+         .on{{opacity:1!important;display:block!important}}
+         #bird{{position:absolute;top:250px;height:100px;width:20px}}</style>
+         <div id=bar></div><i id=up>Up</i><i id=tip>Tip</i><i id=bird></i>{ROOM}{ROOM}{ROOM}
+         <script>addEventListener('scroll', () => {{
+             const isDown = scrollY > 50;
+             bar.classList.toggle('small', isDown);
+             up.classList.toggle('on', isDown);
+             tip.classList.toggle('on', isDown);
+             bird.style.transform = `translateY(${{scrollY}}px)`;
+         }})</script>",
+    ));
+    walk(&own);
+    let now =
+        "[bar.offsetHeight, up.className, tip.className, bird.getBoundingClientRect().top].join()";
+    assert_eq!(told(&own, now), "80,,,250");
+}
+
+#[test]
+fn drawings_that_were_emptied_stay_so() {
+    let own = open(&format!(
+        "{ROOM}<canvas id=own width=100 height=50></canvas>{ROOM}{WATCH}
+         <script>watch('canvas', (own, isSeen) => own.width = isSeen ? 120 : 0)</script>",
+    ));
+    walk(&own);
+    assert_eq!(told(&own, "own.width"), "0");
+}
+
+/// What a part of a page may do when somebody gets there, and leaves again.
+const HABITS: [&str; 6] = [
+    "own.classList.toggle('on', isSeen)",
+    "own.style.opacity = isSeen ? 1 : 0.2",
+    "if (isSeen) own.textContent = 'Seen'",
+    "own.textContent = isSeen ? 'Seen' : 'Gone'",
+    "own.hidden = !isSeen && own.dataset.was === 'yes'; own.dataset.was = 'yes'",
+    "own.style.transform = isSeen ? '' : 'translateX(300px)'",
+];
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 6,
+        failure_persistence: None,
+        rng_seed: proptest::test_runner::RngSeed::Fixed(26),
+        ..ProptestConfig::default()
+    })]
+
+    #[test]
+    fn a_page_is_as_it_was_after_it_was_looked_at(
+        habits in prop::collection::vec((0..HABITS.len(), 20..500_u32), 3..9)
+    ) {
+        let parts: Vec<String> = habits.iter().enumerate().map(|(nth, (habit, high))| {
+            format!(
+                "<p id=p{nth} style='height:{high}px'>{nth}</p><script>new IntersectionObserver(([one]) => {{
+                     const [own, isSeen] = [p{nth}, one.isIntersecting]; {}
+                 }}, {{ threshold: 0.3 }}).observe(p{nth})</script>",
+                HABITS[*habit]
+            )
+        }).collect();
+        let own = open(&format!("<style>.on{{color:red}}</style>{}", parts.concat()));
+        own.unroll(None, LONG).unwrap();
+        let html = "document.documentElement.outerHTML";
+        let before = told(&own, html);
+        // Without anything in between that the page could answer to.
+        let after = own.within(&format!("zoba.recall()(); {html}"), LONG).unwrap();
+        prop_assert_eq!(after.as_str().unwrap(), before);
+    }
 }

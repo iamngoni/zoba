@@ -166,7 +166,10 @@ fn part(own: &Element, line: &Rect, ends: (bool, bool)) -> Option<Element> {
                         );
                         let rect = kid.rect;
                         let rect = Rect::new(rect.x - left, rect.y, rect.w + left + right, rect.h);
-                        add(&mut others, &rect);
+                        // What has a place of its own takes no room in a line.
+                        if !kid.style.is_free() {
+                            add(&mut others, &rect);
+                        }
                         kids.push(Kid::Element(kid.into_owned()));
                     }
                 }
@@ -204,6 +207,7 @@ fn part(own: &Element, line: &Rect, ends: (bool, bool)) -> Option<Element> {
     );
     Some(Element {
         rect,
+        whole: own.whole.or(Some(own.rect)),
         style,
         kids,
         ..own.clone()

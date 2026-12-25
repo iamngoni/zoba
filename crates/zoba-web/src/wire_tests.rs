@@ -132,6 +132,38 @@ fn whoever_waits_hears_that_the_browser_has_ended() {
 }
 
 #[test]
+fn whoever_waits_for_a_page_hears_that_it_is_gone() {
+    for gone in [
+        json!({"method": "Inspector.targetCrashed", "params": {}, "sessionId": "one"}),
+        json!({"method": "Target.detachedFromTarget", "params": {"sessionId": "one"}}),
+    ] {
+        let (wire, mut other) = Other::new();
+        let (tell, hear) = mpsc::channel();
+        let tell = Mutex::new(tell);
+        let news = move |method: &str, _: &Json| {
+            drop(tell.lock().unwrap().send(method.to_owned()));
+        };
+        wire.listen("one", Arc::new(news));
+        let waits = calls(&wire, "Page.slow");
+        other.hear();
+        // One of another page isn't gone.
+        let elsewhere = Arc::clone(&wire);
+        let stays = thread::spawn(move || {
+            elsewhere.call(&Command {
+                session: "two",
+                ..command("Page.other", LONG)
+            })
+        });
+        let asked = other.hear();
+        other.say(&gone);
+        assert_eq!(waits.recv().unwrap(), Err(CantBrowse::Gone));
+        assert_eq!(hear.iter().last().as_deref(), Some(OVER));
+        other.say(&json!({"id": asked["id"], "result": 7}));
+        assert_eq!(stays.join().unwrap(), Ok(json!(7)));
+    }
+}
+
+#[test]
 fn nobody_waits_for_good() {
     let (wire, mut other) = Other::new();
     let short = Duration::from_millis(30);

@@ -8,7 +8,7 @@
 
 //! Tests for what is known of a page.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::{sync::Arc, thread};
 
 use super::*;
 
@@ -30,10 +30,7 @@ fn it_knows_where_it_is_and_whether_that_is_all_there() {
     let went = json!({"frame": {"id": "main", "loaderId": "two", "url": "https://a.b/c",
                                 "urlFragment": "#d"}});
     page.hear("Page.frameNavigated", &went);
-    assert_eq!(
-        (&*page.address, &*page.loader, page.went),
-        ("https://a.b/c#d", "two", 1)
-    );
+    assert_eq!((&*page.address, &*page.loader), ("https://a.b/c#d", "two"));
     // News of the page before don't count any more.
     page.hear("Page.lifecycleEvent", &life("one", "load"));
     assert!(!page.is_loaded);
@@ -48,15 +45,12 @@ fn it_knows_where_it_is_and_whether_that_is_all_there() {
         "Page.navigatedWithinDocument",
         &json!({"frameId": "ad", "url": "https://ad#1"}),
     );
-    assert_eq!(page.went, 1);
+    assert_eq!(page.address, "https://a.b/c#d");
     page.hear(
         "Page.navigatedWithinDocument",
         &json!({"frameId": "main", "url": "https://a.b/#e"}),
     );
-    assert_eq!(
-        (&*page.address, page.went, page.is_loaded),
-        ("https://a.b/#e", 2, true)
-    );
+    assert_eq!((&*page.address, page.is_loaded), ("https://a.b/#e", true));
     let lost = json!({"frame": {"id": "main", "loaderId": "3", "url": "chrome-error://x",
                                 "unreachableUrl": "http://localhost:1/"}});
     page.hear("Page.frameNavigated", &lost);
@@ -87,108 +81,71 @@ fn it_knows_the_world_of_zobas_scripts() {
 }
 
 #[test]
-fn errors_are_kept_once_and_not_for_ever() {
-    let mut page = page();
-    let error = json!({"type": "error", "args": [
-        {"value": "Failed"}, {"value": 7}, {"description": "Error: no\n    at x"}]});
-    page.hear("Runtime.consoleAPICalled", &error);
-    page.hear("Runtime.consoleAPICalled", &error);
-    page.hear(
-        "Runtime.consoleAPICalled",
-        &json!({"type": "log", "args": [{"value": "hi"}]}),
-    );
-    let thrown = json!({"exceptionDetails": {"text": "Uncaught", "exception":
-        {"description": "TypeError: x is null"}}});
-    page.hear("Runtime.exceptionThrown", &thrown);
-    page.hear(
-        "Runtime.exceptionThrown",
-        &json!({"exceptionDetails": {"text": "Uncaught"}}),
-    );
-    let missing =
-        |level: &str| json!({"entry": {"level": level, "text": "404", "url": "https://a/b.js"}});
-    page.hear("Log.entryAdded", &missing("error"));
-    page.hear("Log.entryAdded", &missing("warning"));
-    assert_eq!(
-        page.troubles,
-        [
-            "Failed 7 Error: no\n    at x",
-            "TypeError: x is null",
-            "Uncaught",
-            "404 https://a/b.js"
-        ]
-    );
-    for at in 0..KEPT + 3 {
-        let long = json!({"exceptionDetails": {"text": format!("{at} {}", "é".repeat(500))}});
-        page.hear("Runtime.exceptionThrown", &long);
-    }
-    assert_eq!(page.troubles.len(), KEPT);
-    assert!(page.troubles[0].starts_with("3 é") && page.troubles[0].ends_with('…'));
-}
-
-#[test]
 fn boxes_that_stop_everything_are_answered() {
     let mut page = page();
     let ask = json!({"type": "prompt", "message": "Name?", "defaultPrompt": "Ada"});
     let (method, params) = page.hear("Page.javascriptDialogOpening", &ask).unwrap();
     assert_eq!(method, "Page.handleJavaScriptDialog");
     assert_eq!(params, json!({"accept": true, "promptText": "Ada"}));
-    let leaves = json!({"type": "beforeunload", "message": ""});
-    assert!(page.hear("Page.javascriptDialogOpening", &leaves).is_some());
-    assert_eq!(page.questions, ["prompt: Name?"]);
 }
 
 #[test]
-fn whoever_watches_hears_what_happens() {
-    let sight = Arc::new(Sight::default());
-    sight.now().frame = "main".to_owned();
-    let count = Arc::new(AtomicU32::new(0));
-    let own = Arc::clone(&count);
-    let hears = move |news: News<'_>| {
-        let worth = match news {
-            News::Frame(picture) => u32::try_from(picture.len()).unwrap(),
-            News::Went => 100,
-            News::Gone => 1_000,
-        };
-        own.fetch_add(worth, Ordering::Relaxed);
-    };
-    sight.watch(Some(Arc::new(hears)));
+fn it_knows_when_a_page_last_looked_different() {
+    let mut page = page();
     let frame = json!({"data": "abc", "sessionId": 5});
-    let (method, params) = sight.hear("Page.screencastFrame", &frame).unwrap();
+    let (method, params) = page.hear("Page.screencastFrame", &frame).unwrap();
+    // Without an answer the browser would send no more.
     assert_eq!(
         (method, params),
         ("Page.screencastFrameAck", json!({"sessionId": 5}))
     );
-    sight.hear(
-        "Page.navigatedWithinDocument",
-        &json!({"frameId": "main", "url": "a"}),
-    );
-    sight.hear("Page.lifecycleEvent", &life("", "load"));
-    // It only goes once.
-    sight.hear("Inspector.targetCrashed", &Json::Null);
-    sight.hear(OVER, &Json::Null);
-    assert_eq!(count.load(Ordering::Relaxed), 1_103);
-    sight.watch(None);
-    sight.hear("Page.screencastFrame", &frame);
-    assert_eq!(count.load(Ordering::Relaxed), 1_103);
+    assert!(page.drawn.is_some());
 }
+
+const SHORT: Duration = Duration::from_millis(20);
+const LONG: Duration = Duration::from_secs(20);
 
 #[test]
 fn waiting_ends_when_it_is_so_or_when_the_page_goes() {
     let sight = Arc::new(Sight::default());
-    let short = Duration::from_millis(20);
-    assert!(!sight.wait(short, |seen| seen.went > 0));
-    assert!(sight.wait(short, |seen| seen.went == 0));
+    assert!(!sight.wait(SHORT, |seen| seen.address == "a"));
+    assert!(sight.wait(SHORT, |seen| seen.address.is_empty()));
     let own = Arc::clone(&sight);
-    let long = Duration::from_secs(20);
-    let waits = std::thread::spawn(move || own.wait(long, |seen| seen.went > 0));
+    let waits = thread::spawn(move || own.wait(LONG, |seen| seen.address == "a"));
     sight.hear(
         "Page.navigatedWithinDocument",
         &json!({"frameId": "", "url": "a"}),
     );
     assert!(waits.join().unwrap());
     let own = Arc::clone(&sight);
-    let waits = std::thread::spawn(move || own.wait(long, |seen| seen.went > 9));
+    let waits = thread::spawn(move || own.wait(LONG, |seen| seen.address == "b"));
     sight.hear(OVER, &Json::Null);
     assert!(!waits.join().unwrap());
-    assert!(!sight.wait(short, |_| true));
+    assert!(!sight.wait(SHORT, |_| true));
+}
+
+#[test]
+fn a_page_stands_still_once_it_has_looked_the_same_for_a_while() {
+    let sight = Arc::new(Sight::default());
+    let start = Instant::now();
+    assert!(sight.rest(SHORT, LONG));
+    assert!((SHORT..LONG / 4).contains(&start.elapsed()));
+    // There may not be enough time to find that out.
+    assert!(!sight.rest(SHORT, Duration::ZERO));
+    // Something moves for a while.
+    let own = Arc::clone(&sight);
+    let moves = thread::spawn(move || {
+        for _ in 0..10 {
+            own.hear("Page.screencastFrame", &Json::Null);
+            thread::sleep(SHORT / 2);
+        }
+    });
+    let still = SHORT * 20;
+    assert!(!sight.rest(still, SHORT), "it takes no longer than that");
+    assert!(sight.rest(still, LONG));
+    assert!(moves.is_finished(), "it hadn't stopped yet");
+    let own = Arc::clone(&sight);
+    let waits = thread::spawn(move || own.rest(LONG, LONG));
+    sight.hear("Inspector.targetCrashed", &Json::Null);
+    assert!(!waits.join().unwrap());
 }

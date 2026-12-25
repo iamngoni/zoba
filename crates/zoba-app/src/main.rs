@@ -14,5 +14,7 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // It may have been started to become the browser that reads web pages.
+    zoba_web::stand_in();
     zoba_app::app::run()
 }

@@ -38,6 +38,8 @@ pub(crate) struct Element {
     pub attributes: Vec<(String, String)>,
     /// Where it is on the page, with its border.
     pub rect: Rect,
+    /// Where all of it is, when this is only the part of it on one line.
+    pub whole: Option<Rect>,
     pub style: Style,
     /// When it is painted. What comes later lies on top.
     pub paint: i64,
@@ -409,6 +411,7 @@ impl Reader {
                 .map(|(name, value)| (name.to_owned(), value.to_owned()))
                 .collect(),
             rect: rect(self.own.layout.bounds[first]),
+            whole: None,
             style: self.style(first),
             paint: self.paint(first),
             kids: Vec::new(),

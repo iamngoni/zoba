@@ -25,7 +25,9 @@ use zoba_doc::{Rect, css};
 use zoba_file::{Aspect, Asset, AssetData, Color, JsonMap, has_size};
 use zoba_image::{Drawing, Pixels, data_in, layers_of, lighten, take_in};
 
-use super::{Lens, Maker, corners::Corners, icons, is_gone, look::layer, paint, tone::recolor};
+use super::{
+    Lens, Maker, corners::Corners, cuts::four, icons, is_gone, look::layer, paint, tone::recolor,
+};
 use crate::{
     piece::{Piece, What, same},
     read::{Part, Reading},
@@ -36,16 +38,18 @@ use crate::{
 /// is on the page.
 const SIDE: usize = 2_400;
 
-/// The most pictures that are taken of things no layer can be. Each takes the
-/// browser a moment.
-const SHOTS: usize = 60;
+/// The most pictures that are taken of things no layer can be. Each keeps the
+/// browser for a moment.
+const SHOTS: usize = 200;
 
 /// How many files are read at once. Some take a while to be turned into a kind
 /// that Zoba keeps.
 const AT_ONCE: usize = 8;
 
-/// How long the files that the browser doesn't have may take, all in all.
+/// How long a file may take that the browser doesn't have, and how much of the
+/// time there is left all of them.
 const COMING: Duration = Duration::from_secs(8);
+const ALL_COMING: f64 = 0.6;
 
 /// The most layers of a drawing. One with more stays a picture.
 const DRAWN: usize = 300;
@@ -214,13 +218,13 @@ pub(super) fn gathered(reading: &Reading<'_>) -> HashMap<String, Option<Asset>> 
     let mut wanted = BTreeSet::new();
     addresses(&reading.root, &mut wanted);
     let wanted: Vec<Cow<'_, str>> = wanted.into_iter().collect();
-    let until = Instant::now() + COMING;
+    let until = Instant::now() + reading.left().mul_f64(ALL_COMING);
     let next = AtomicUsize::new(0);
     let found = Mutex::new(HashMap::new());
     let read = || {
         while let Some(address) = wanted.get(next.fetch_add(1, Ordering::Relaxed)) {
             let left = until.saturating_duration_since(Instant::now());
-            let own = ready(reading, address, left);
+            let own = ready(reading, address, left.min(COMING));
             let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
             found.insert(address.clone().into_owned(), own);
         }
@@ -296,7 +300,8 @@ impl Maker<'_> {
 
     fn fetched(&mut self, address: &str) -> Option<Kept> {
         let own = self.ready.remove(address);
-        let asset = own.unwrap_or_else(|| ready(self.reading, address, COMING))?;
+        let most = COMING.min(self.reading.left());
+        let asset = own.unwrap_or_else(|| ready(self.reading, address, most))?;
         let natural = Natural::of(&asset)?;
         Some(Kept {
             id: self.keep(asset),
@@ -306,7 +311,7 @@ impl Maker<'_> {
 
     /// Whether there may be one more picture from the browser, which counts.
     pub(super) fn may_shoot(&mut self) -> bool {
-        let is_one = self.shots < SHOTS;
+        let is_one = self.shots < SHOTS && !self.reading.left().is_zero();
         if is_one {
             self.shots += 1;
         } else {
@@ -318,13 +323,38 @@ impl Maker<'_> {
     /// A paint with a picture of an element as the browser draws it, and the
     /// part of its box that this is for.
     pub(super) fn shot(&mut self, own: &Element, part: Part) -> Option<(Json, Rect)> {
+        self.taken(own, |reading| reading.picture(own, part))
+    }
+
+    /// The same of its box, with a frame made of a picture that may reach out
+    /// of it.
+    pub(super) fn framed(&mut self, own: &Element) -> Option<(Json, Rect)> {
+        let widths = own.style.borders();
+        let outset = css::split(own.style.get("border-image-outset"), ' ');
+        let sides = four(&outset).unwrap_or(["0"; 4]);
+        let more = std::array::from_fn(|at| {
+            // Without a unit it is as many times the width of the border.
+            let times = sides[at].parse::<f64>().map(|own| own * widths[at]);
+            times.unwrap_or_else(|_| css::length(sides[at], 16.0).unwrap_or(0.0))
+        });
+        self.taken(own, |reading| reading.framed(own, more))
+    }
+
+    /// What a picture that is taken now comes to.
+    fn taken(
+        &mut self,
+        own: &Element,
+        take: impl FnOnce(&Reading<'_>) -> Option<(Vec<u8>, Rect)>,
+    ) -> Option<(Json, Rect)> {
         if !self.may_shoot() {
             return None;
         }
-        let (file, part) = self.reading.picture(own, part)?;
-        // Nothing to be seen needs no picture.
+        let (file, part) = take(self.reading)?;
+        // Nothing to be seen needs no picture, and leaves room for others.
+        // Some pages have an empty drawing over everything they show.
         let pixels = Pixels::read(&file).ok()?;
         if pixels.is_clear() {
+            self.shots -= 1;
             return None;
         }
         let asset = Asset::from_picture(&own.tag, lighten(file, SIDE * 2)).ok()?;

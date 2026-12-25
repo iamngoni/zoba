@@ -52,10 +52,16 @@ pub(crate) struct Wire {
 
 type Answer = Result<Json, String>;
 
+/// Who waits for the answer of a page.
+struct Waiting {
+    session: String,
+    tell: Sender<Answer>,
+}
+
 #[derive(Default)]
 struct State {
     count: u64,
-    waiting: HashMap<u64, Sender<Answer>>,
+    waiting: HashMap<u64, Waiting>,
     listeners: HashMap<String, Listener>,
     is_over: bool,
 }
@@ -140,14 +146,37 @@ impl Wire {
                     None => Ok(message.result),
                 };
                 // Somebody who has waited long enough doesn't hear it.
-                drop(waiting.send(answer));
+                drop(waiting.tell.send(answer));
             }
             return;
         }
         let listener = state.listeners.get(&message.session).cloned();
         drop(state);
-        if let (Some(listener), Some(method)) = (listener, &message.method) {
+        let method = message.method.as_deref().unwrap_or_default();
+        if let Some(listener) = listener {
             listener(method, &message.params);
+        }
+        match method {
+            "Inspector.targetCrashed" | "Inspector.detached" => self.lose(&message.session),
+            "Target.detachedFromTarget" => {
+                self.lose(message.params["sessionId"].as_str().unwrap_or_default());
+            }
+            _ => {}
+        }
+    }
+
+    /// Tells everybody who waits for a page that it is gone. It will never
+    /// answer.
+    fn lose(&self, session: &str) {
+        let mut state = self.state();
+        if session.is_empty() {
+            return;
+        }
+        state.waiting.retain(|_, own| own.session != session);
+        let listener = state.listeners.remove(session);
+        drop(state);
+        if let Some(listener) = listener {
+            listener(OVER, &Json::Null);
         }
     }
 
@@ -209,7 +238,11 @@ impl Wire {
         }
         state.count += 1;
         let id = state.count;
-        state.waiting.extend(waiting.map(|waiting| (id, waiting)));
+        let session = command.session;
+        state.waiting.extend(waiting.map(|tell| {
+            let session = session.to_owned();
+            (id, Waiting { session, tell })
+        }));
         drop(state);
         let mut message = json!({"id": id, "method": command.method, "params": command.params});
         if !command.session.is_empty() {

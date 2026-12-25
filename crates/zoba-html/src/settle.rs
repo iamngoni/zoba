@@ -14,7 +14,7 @@
 //! all faults can be seen at once, and each is put right where it arises.
 //! What a layout can't do is given a size or a place in numbers.
 
-use std::{sync::Arc, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use serde_json::Value as Json;
 use zoba_doc::{At, Document, Draft, Node, Shape};
@@ -297,8 +297,8 @@ fn drift(own: &Layer, node: &Node, axis: Axis) -> (f64, f64) {
         return (0.0, 0.0);
     }
     let all = own.kids.iter().zip(&node.children);
-    let flow = all.filter(|(kid, _)| !kid.is_free);
-    let each = flow.map(|(kid, node)| {
+    let flow: Vec<(&Layer, &Node)> = all.filter(|(kid, _)| !kid.is_free).collect();
+    let each = flow.iter().map(|(kid, node)| {
         let is_filled = axis.given(kid) == Size::Fill || plan.align == Align::Stretch;
         let is_line = kid.words.is_some() && axis == Axis::Across;
         if is_filled || is_line {
@@ -316,9 +316,13 @@ fn drift(own: &Layer, node: &Node, axis: Axis) -> (f64, f64) {
         return each.fold((0.0, 0.0), |all, own| (all.0.min(own.0), all.1.max(own.1)));
     }
     // Each line and each row can be off by the one in it that is most.
-    each.fold((0.0, 0.0), |all, own| {
-        (all.0 + own.0.min(0.0), all.1 + own.1.max(0.0))
-    })
+    let mut rows: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+    for (band, own) in bands(&flow, axis).iter().zip(each) {
+        let row = rows.entry(band.nth).or_default();
+        *row = (row.0.min(own.0), row.1.max(own.1));
+    }
+    rows.into_values()
+        .fold((0.0, 0.0), |all, own| (all.0 + own.0, all.1 + own.1))
 }
 
 impl Plan {

@@ -18,7 +18,6 @@ use zoba_file::Color;
 use super::{Lens, Maker, corners::Corners, edges::Edges, paint};
 use crate::{
     piece::{Hint, Name, Piece, Side, What, number, paints},
-    read::Part,
     style::Style,
     tree::Element,
 };
@@ -122,10 +121,15 @@ impl Maker<'_> {
         let mut ground = self.ground(own, lens);
         let shows = ground.border.take();
         let has_picture = paint::address(style.get("border-image-source")).is_some();
-        let picture = has_picture.then(|| self.shot(own, Part::Box)).flatten();
-        let mut edges = if let Some((paint, _)) = picture {
+        let picture = has_picture.then(|| self.framed(own)).flatten();
+        let mut edges = if let Some((paint, place)) = picture {
             // It shows what is under the border as well.
-            (ground.fills, ground.parts) = (vec![paint], Vec::new());
+            (ground.fills, ground.parts) = (Vec::new(), Vec::new());
+            if place == own.rect {
+                ground.fills.push(paint);
+            } else {
+                ground.put(own, paint, lens.rect(&place));
+            }
             Edges::default()
         } else {
             self.edges(own, shows, &corners, lens)

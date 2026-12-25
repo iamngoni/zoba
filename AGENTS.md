@@ -21,8 +21,8 @@ Change the note in the same piece of work when a decision changes.
 | `zoba-view` | Designs laid out: pictures, what is where, the stage, `check` | draw, fonts, script |
 | `zoba-export` | Layers as pictures, web pages and CSS, and variables as code | view |
 | `zoba-pen` | `.pen` import | doc |
-| `zoba-web` | Web layers, and pages turned into layers | doc |
-| `zoba-html` | How a browser would lay out a page, tried out on its own. Nothing uses it | doc, draw, fonts, image |
+| `zoba-web` | The browser that shows web pages, and what it is asked. Nobody ever sees it | windows |
+| `zoba-html` | Web pages turned into layers | web, view, image |
 | `zoba-image` | Pictures from elsewhere: taken in, made, found, traced, cut out | doc |
 | `zoba-library` | Guides, styles, kits, shaders, scripts | doc |
 | `zoba-engine` | Open files, queues, journal, history, backups | all above |

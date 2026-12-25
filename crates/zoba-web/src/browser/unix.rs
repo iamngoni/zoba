@@ -23,6 +23,14 @@ use super::{CACHE, HOW};
 /// The group that a browser and its helpers are in.
 pub(super) struct Id(Option<Pid>);
 
+#[cfg(all(test, target_os = "macos"))]
+impl Id {
+    /// The number the system knows the browser by.
+    pub fn number(&self) -> i32 {
+        self.0.map_or(0, Pid::as_raw_pid)
+    }
+}
+
 /// Starts it. It reads commands from its file 3 and writes to its file 4,
 /// which a shell gives it: ours are 0 and 1, and that is all that can be handed
 /// on in safe code.
@@ -33,8 +41,13 @@ pub(super) fn spawn(
     const HAND_ON: &str = "exec \"$@\" 3<&0 4>&1 </dev/null >/dev/null 2>&1";
     let mut own = OsString::from("--user-data-dir=");
     own.push(profile);
+    #[cfg(target_os = "macos")]
+    let before = super::mac::before(profile);
+    #[cfg(not(target_os = "macos"))]
+    let before: Vec<OsString> = Vec::new();
     let mut child = Program::new("/bin/sh")
         .args(["-c", HAND_ON, "sh"])
+        .args(before)
         .arg(program)
         .args(HOW)
         .arg(format!("--disk-cache-size={CACHE}"))

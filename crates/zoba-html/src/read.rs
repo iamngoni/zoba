@@ -8,7 +8,10 @@
 
 //! Asks a page everything that its layers need.
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
@@ -29,6 +32,15 @@ const COMPONENTS: &str = include_str!("names.js");
 
 /// How long each question may take. Large pages have a lot to say.
 const PATIENCE: Duration = Duration::from_secs(60);
+
+/// What a page draws by itself, or another page in it.
+const DRAWS_ITSELF: [&str; 4] = ["canvas", "iframe", "embed", "object"];
+
+/// How long that may take. What moves for longer mostly never stops.
+const DRAWING: Duration = Duration::from_millis(500);
+
+/// Of how many such things at the top of a page pictures are taken first.
+const FIRST: usize = 12;
 
 /// How many pixels a unit has in pictures of what no layer can be.
 const DENSITY: f64 = 2.0;
@@ -87,6 +99,11 @@ pub(crate) struct Reading<'a> {
     page: &'a Page,
     pub root: Element,
     pub about: About,
+    /// When it has taken long enough.
+    until: Instant,
+    /// Pictures of what draws itself where the page begins, by its number.
+    /// Some of it goes along as soon as the page moves.
+    first: HashMap<usize, (Vec<u8>, Rect)>,
 }
 
 /// What the script on the page says about all of it.
@@ -115,7 +132,7 @@ impl Drop for Restore<'_> {
 
 impl<'a> Reading<'a> {
     /// Starts to read a page, or something on it.
-    pub fn begin(page: &'a Page, what: Option<&str>) -> Result<Self, CantRead> {
+    pub fn begin(page: &'a Page, what: Option<&str>, until: Instant) -> Result<Self, CantRead> {
         page.within(SCRIPT, PATIENCE)?;
         let restore = Restore(page);
         let about = page.within(&format!("zobaRead.begin({})", json!(what)), PATIENCE)?;
@@ -142,14 +159,52 @@ impl<'a> Reading<'a> {
         let mut root = tree::read(seen, extras).ok_or(CantRead::Odd)?;
         order::sort(&mut root);
         std::mem::forget(restore);
-        Ok(Self { page, root, about })
+        let mut own = Self {
+            page,
+            root,
+            about,
+            until,
+            first: HashMap::new(),
+        };
+        own.first = own.firsts();
+        Ok(own)
+    }
+
+    /// How much time there is left for what takes some.
+    pub fn left(&self) -> Duration {
+        self.until.saturating_duration_since(Instant::now())
+    }
+
+    /// Pictures of what draws itself and is seen while the page is at its top.
+    fn firsts(&self) -> HashMap<usize, (Vec<u8>, Rect)> {
+        let mut all = Vec::new();
+        self.root.walk(&mut |own| {
+            let (Rect { y, w, h, .. }, high) = (own.rect, self.about.screen.1);
+            let is_there = w >= 1.0 && h >= 1.0 && y >= 0.0 && y + h <= high;
+            if is_there && own.style.is_seen() && DRAWS_ITSELF.contains(&&*own.tag) {
+                all.push(own);
+            }
+        });
+        let taken = all.into_iter().take(FIRST);
+        let taken = taken.filter_map(|own| Some((own.number?, self.picture(own, Part::All)?)));
+        taken.collect()
     }
 
     /// A picture of an element alone, with nothing behind it or in front of
     /// it, and which part of its box that shows: what is beside the page can't
     /// be seen.
     pub fn picture(&self, own: &Element, part: Part) -> Option<(Vec<u8>, Rect)> {
-        self.pictured(own, part, |area| (area, DENSITY))
+        let known = own.number.and_then(|own| self.first.get(&own));
+        match known.filter(|_| part == Part::All) {
+            Some(known) => Some(known.clone()),
+            None => self.pictured(own, part, |area| (area, DENSITY)),
+        }
+    }
+
+    /// A picture of an element's box alone, with this much around it, and
+    /// which part of the box that shows.
+    pub fn framed(&self, own: &Element, more: [f64; 4]) -> Option<(Vec<u8>, Rect)> {
+        self.pictured(own, Part::Box, |area| (grown(&area, more), DENSITY))
     }
 
     /// The letters of an element that hasn't many, large enough to see how
@@ -181,10 +236,19 @@ impl<'a> Reading<'a> {
         let (part, added) = (json!(part.word()), json!(own.added()));
         let ask = format!("zobaRead.only({number}, {part}, {added}, {place})");
         let area = self.page.within(&ask, PATIENCE).ok()?;
-        let taken = area_of(&area).and_then(|own| {
-            let (area, density) = wanted(own);
+        // Some of these only draw themselves once they can be seen.
+        if DRAWS_ITSELF.contains(&&*own.tag) {
+            drop(self.page.still(DRAWING));
+        }
+        let taken = area_of(&area).and_then(|mut here| {
+            // Of something that goes over several lines this may be one part.
+            if let Some(whole) = own.whole {
+                let (x, y) = (own.rect.x - whole.x, own.rect.y - whole.y);
+                here = Rect::new(here.x + x, here.y + y, own.rect.w, own.rect.h);
+            }
+            let (area, density) = wanted(here);
             let (file, seen) = self.shoot(area, density)?;
-            Some((file, seen.moved(area.x - own.x, area.y - own.y)))
+            Some((file, seen.moved(area.x - here.x, area.y - here.y)))
         });
         drop(self.page.within("zobaRead.all()", PATIENCE));
         taken
@@ -273,6 +337,16 @@ impl<'a> Reading<'a> {
         ask("DOM.disable", json!({}));
         faces
     }
+}
+
+/// An area with some room around it, from the top on clockwise.
+fn grown(own: &Rect, [top, right, bottom, left]: [f64; 4]) -> Rect {
+    Rect::new(
+        own.x - left,
+        own.y - top,
+        own.w + left + right,
+        own.h + top + bottom,
+    )
 }
 
 /// Where something is, as the script on the page says it.

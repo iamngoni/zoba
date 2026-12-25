@@ -29,6 +29,7 @@ zoba-mcp.workspace = true
 zoba-panel.workspace = true
 zoba-update.workspace = true
 zoba-view.workspace = true
+zoba-web.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

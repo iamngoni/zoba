@@ -41,7 +41,7 @@ enum Cut {
 }
 
 /// Four values from as many as CSS leaves of them.
-fn four<T: Copy>(own: &[T]) -> Option<[T; 4]> {
+pub(super) fn four<T: Copy>(own: &[T]) -> Option<[T; 4]> {
     Some(match *own {
         [all] => [all; 4],
         [down, across] => [down, across, down, across],

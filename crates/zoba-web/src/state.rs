@@ -6,12 +6,11 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-//! What is known of a page from the news its browser sends.
+//! What Zoba knows about a page from what the browser says by itself.
 
 use std::{
-    collections::VecDeque,
-    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError},
-    time::Duration,
+    sync::{Condvar, Mutex, MutexGuard, PoisonError},
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value as Json, json};
@@ -20,24 +19,6 @@ use crate::wire::OVER;
 
 /// The world on each page that Zoba's own scripts are in.
 pub(crate) const WORLD: &str = "zoba";
-
-/// The most troubles and questions of a page that are kept.
-const KEPT: usize = 30;
-
-/// How much of what a page says is kept, in letters.
-const LONGEST: usize = 400;
-
-/// Something that happened on a page.
-pub(crate) enum News<'a> {
-    /// It looks different now. This is a picture of it, in base64.
-    Frame(&'a str),
-    /// It shows another address.
-    Went,
-    /// It is gone for good.
-    Gone,
-}
-
-pub(crate) type Watcher = Arc<dyn Fn(News<'_>) + Send + Sync>;
 
 /// A page as it is now.
 #[derive(Debug, Default)]
@@ -51,36 +32,15 @@ pub(crate) struct Seen {
     pub is_loaded: bool,
     /// Whether it has stopped getting more.
     pub is_quiet: bool,
-    /// How often it went somewhere else.
-    pub went: u64,
     /// Where Zoba's own scripts run.
     pub world: Option<u64>,
-    /// Errors since somebody last asked.
-    pub troubles: VecDeque<String>,
-    /// What it asked in boxes that stop everything, since somebody last asked.
-    pub questions: VecDeque<String>,
+    /// When it last looked different, while somebody wants to know.
+    pub drawn: Option<Instant>,
     pub is_gone: bool,
 }
 
 /// What a page needs to hear back.
 pub(crate) type Reply = (&'static str, Json);
-
-fn keep(all: &mut VecDeque<String>, words: &str) {
-    let words = words.trim();
-    let end = words.char_indices().nth(LONGEST);
-    let own = end.map_or_else(
-        || words.to_owned(),
-        |(end, _)| format!("{}…", &words[..end]),
-    );
-    // Some say the same with every frame.
-    if own.is_empty() || all.contains(&own) {
-        return;
-    }
-    if all.len() >= KEPT {
-        all.pop_front();
-    }
-    all.push_back(own);
-}
 
 fn text(json: &Json) -> &str {
     json.as_str().unwrap_or_default()
@@ -99,13 +59,11 @@ impl Seen {
                 let address = address.unwrap_or_else(|| text(&frame["url"]));
                 self.address = format!("{address}{part}");
                 text(&frame["loaderId"]).clone_into(&mut self.loader);
-                self.went += 1;
                 self.is_loaded = false;
                 self.is_quiet = false;
             }
             "Page.navigatedWithinDocument" if is_own(&params["frameId"]) => {
                 text(&params["url"]).clone_into(&mut self.address);
-                self.went += 1;
             }
             "Page.lifecycleEvent" if is_own(&params["frameId"]) => {
                 let is_this = text(&params["loaderId"]) == self.loader;
@@ -127,38 +85,13 @@ impl Seen {
                 }
             }
             "Runtime.executionContextsCleared" => self.world = None,
-            "Runtime.exceptionThrown" => {
-                let own = &params["exceptionDetails"];
-                let words = own["exception"]["description"].as_str();
-                keep(
-                    &mut self.troubles,
-                    words.unwrap_or_else(|| text(&own["text"])),
-                );
-            }
-            "Runtime.consoleAPICalled" if params["type"] == "error" => {
-                let parts = params["args"].as_array().into_iter().flatten();
-                let parts = parts.map(|own| match &own["value"] {
-                    Json::Null => text(&own["description"]).to_owned(),
-                    Json::String(words) => words.clone(),
-                    other => other.to_string(),
-                });
-                keep(&mut self.troubles, &parts.collect::<Vec<_>>().join(" "));
-            }
-            "Log.entryAdded" if params["entry"]["level"] == "error" => {
-                let own = &params["entry"];
-                let words = format!("{} {}", text(&own["text"]), text(&own["url"]));
-                keep(&mut self.troubles, &words);
-            }
             "Page.javascriptDialogOpening" => {
-                let words = format!("{}: {}", text(&params["type"]), text(&params["message"]));
-                if params["type"] != "beforeunload" {
-                    keep(&mut self.questions, &words);
-                }
                 // Everything stands still until it is answered.
                 let answer = json!({"accept": true, "promptText": params["defaultPrompt"]});
                 return Some(("Page.handleJavaScriptDialog", answer));
             }
             "Page.screencastFrame" => {
+                self.drawn = Some(Instant::now());
                 let answer = json!({"sessionId": params["sessionId"]});
                 return Some(("Page.screencastFrameAck", answer));
             }
@@ -174,7 +107,6 @@ impl Seen {
 pub(crate) struct Sight {
     seen: Mutex<Seen>,
     changed: Condvar,
-    watcher: Mutex<Option<Watcher>>,
 }
 
 impl Sight {
@@ -184,30 +116,9 @@ impl Sight {
 
     /// Takes in the news, and says what the browser needs to hear back.
     pub fn hear(&self, method: &str, params: &Json) -> Option<Reply> {
-        let mut now = self.now();
-        let (went, was_gone) = (now.went, now.is_gone);
-        let reply = now.hear(method, params);
-        let news = if now.is_gone && !was_gone {
-            Some(News::Gone)
-        } else if now.went != went {
-            Some(News::Went)
-        } else if method == "Page.screencastFrame" {
-            Some(News::Frame(text(&params["data"])))
-        } else {
-            None
-        };
-        drop(now);
+        let reply = self.now().hear(method, params);
         self.changed.notify_all();
-        let watcher = self.watcher.lock().unwrap_or_else(PoisonError::into_inner);
-        let watcher = watcher.clone();
-        if let (Some(news), Some(watcher)) = (news, watcher) {
-            watcher(news);
-        }
         reply
-    }
-
-    pub fn watch(&self, watcher: Option<Watcher>) {
-        *self.watcher.lock().unwrap_or_else(PoisonError::into_inner) = watcher;
     }
 
     /// Waits until a page is as somebody wants it, and says whether it is.
@@ -217,6 +128,29 @@ impl Sight {
         let waited = self.changed.wait_timeout_while(now, most, isnt_so);
         let (now, _) = waited.unwrap_or_else(PoisonError::into_inner);
         !now.is_gone && is_so(&now)
+    }
+
+    /// Waits until a page has looked the same for as long as `quiet`, and says
+    /// whether it has.
+    pub fn rest(&self, quiet: Duration, most: Duration) -> bool {
+        let start = Instant::now();
+        let mut now = self.now();
+        now.drawn = Some(start);
+        while !now.is_gone {
+            let same = now.drawn.unwrap_or(start).elapsed();
+            if same >= quiet {
+                return true;
+            }
+            let left = most.saturating_sub(start.elapsed());
+            if left.is_zero() {
+                return false;
+            }
+            let waited = self
+                .changed
+                .wait_timeout(now, left.min(quiet.saturating_sub(same)));
+            (now, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        }
+        false
     }
 }
 

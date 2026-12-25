@@ -52,6 +52,7 @@ fn count(own: &Json, to: &mut BTreeMap<String, usize>) {
 }
 
 fn main() {
+    zoba_web::stand_in();
     let mut args = env::args().skip(1);
     let fonts = PathBuf::from(args.next().expect("a folder of fonts"));
     let profile = PathBuf::from(args.next().expect("a folder for the browser"));
@@ -74,7 +75,8 @@ fn main() {
     let arrival = page.go(&address, Duration::from_secs(40)).unwrap();
     println!("loaded {arrival:?} in {:?}", start.elapsed());
     let start = Instant::now();
-    let found = layers_of(&page, what.as_deref(), &studio).unwrap();
+    let most = Duration::from_secs(40);
+    let found = layers_of(&page, what.as_deref(), most, &studio).unwrap();
     println!(
         "{} layers and {} pictures in {:?}, {}",
         found.count,
