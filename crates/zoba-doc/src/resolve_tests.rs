@@ -324,7 +324,7 @@ fn fills_in_icons() {
 #[test]
 fn fills_in_text() {
     let got = plain(
-        &json!({"type": "text", "fill": "$ink", "font": "$font", "size": "$gap", "weight": 700, "italic": true, "line-height": 1.5, "tracking": -0.2, "underline": true, "strike": "$on", "link": "https://example.com", "features": ["tnum"], "axes": {"opsz": 20}, "case": "upper", "text-align": "center", "v-align": "bottom", "lines": 2, "text": [
+        &json!({"type": "text", "fill": "$ink", "font": "$font", "size": "$gap", "weight": 700, "italic": true, "line-height": 1.5, "tracking": -0.2, "raise": 3, "underline": true, "strike": "$on", "link": "https://example.com", "features": ["tnum"], "axes": {"opsz": 20}, "case": "upper", "text-align": "center", "v-align": "bottom", "lines": 2, "text": [
             "one ",
             {"text": "two", "fill": "#FF0000", "weight": 400, "case": "title", "italic": false},
         ]}),
@@ -345,9 +345,10 @@ fn fills_in_text() {
             style.weight,
             style.italic,
             style.line_height,
-            style.tracking
+            style.tracking,
+            style.raise
         ),
-        ("Fraunces", 12.0, 700.0, true, Some(1.5), -0.2)
+        ("Fraunces", 12.0, 700.0, true, Some(1.5), -0.2, 3.0)
     );
     assert!(
         style.underline

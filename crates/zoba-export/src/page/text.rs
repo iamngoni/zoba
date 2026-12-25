@@ -49,13 +49,14 @@ impl<'p> Told<'p, '_> {
 
 /// What every word says that nobody told anything else. Only words in the
 /// middle of others have to say these.
-const USUAL: [(&str, &str); 6] = [
+const USUAL: [(&str, &str); 7] = [
     ("font-weight", "400"),
     ("font-style", "normal"),
     ("font-variant-numeric", "normal"),
     ("font-feature-settings", "normal"),
     ("font-variation-settings", "normal"),
     ("letter-spacing", "normal"),
+    ("vertical-align", "baseline"),
 ];
 
 /// Whether browsers can set words the way they are, without a drawing.
@@ -185,20 +186,27 @@ impl<'a> Writer<'a, '_> {
                 _ => None,
             },
         };
-        let base = self.letters(node, &words.runs[main].style, told(main));
+        let mut base = self.letters(node, &words.runs[main].style, told(main));
+        // Said of a whole block, it does nothing.
+        base.put("vertical-align", "baseline");
+        let raised = words.raised();
         let first = lines_of(&words.runs[0].style);
         let mut runs = words.runs.iter();
         let is_even = runs.all(|run| lines_of(&run.style) == first);
         let whole = link_of_all(words).filter(|_| element.tag == "a");
         for (at, run) in words.runs.iter().enumerate() {
             let mut own = Style::default();
-            if run.style != words.runs[main].style {
+            if run.style != words.runs[main].style || run.style.raise != 0.0 {
                 let all = self.letters(node, &run.style, told(at));
                 for (property, value) in all.iter() {
                     if base.get(property) != Some(value) {
                         own.put(property, value);
                     }
                 }
+            }
+            if raised != 0.0 {
+                // The line stays as it is when all of its letters move.
+                own.put("line-height", "0");
             }
             if let Some(lines) = lines_of(&run.style).filter(|_| !is_even) {
                 own.put("text-decoration-line", lines);
@@ -285,6 +293,14 @@ impl<'a> Writer<'a, '_> {
             )
         };
         out.put("letter-spacing", tracking);
+        let raise = if style.raise == 0.0 {
+            "baseline".to_owned()
+        } else {
+            let own = told.number(Key::Raise);
+            self.vars
+                .length(part, Key::Raise, own, Use::Shift, style.raise.into())
+        };
+        out.put("vertical-align", raise);
         let (figures, features) = features(style);
         out.put("font-variant-numeric", figures);
         out.put("font-feature-settings", features);

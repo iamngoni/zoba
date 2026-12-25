@@ -364,6 +364,9 @@ keys! {
     LineHeight = "lineHeight", number;
     /// Extra space between letters, in pixels.
     Tracking = "tracking", number;
+    /// How far letters stand above their line, in pixels. Less than nothing is
+    /// below it.
+    Raise = "raise", number;
     /// Text alignment across.
     TextAlign = "textAlign", |json| TextAlign::from_json(json).map(Value::TextAlign);
     /// Text alignment down.
@@ -483,6 +486,7 @@ pub fn alias(name: &str) -> Option<&'static str> {
         "fontSize" => "size",
         "fontWeight" => "weight",
         "letterSpacing" => "tracking",
+        "baselineShift" | "baselineOffset" => "raise",
         "textAlignVertical" | "verticalAlign" => "vAlign",
         "strikethrough" => "strike",
         "href" => "link",
@@ -542,7 +546,7 @@ impl Key {
         }
         match self {
             Self::W | Self::H => *value == Value::Size(Size::Hug),
-            Self::Rotate | Self::Tracking | Self::Hole => number(Real::ZERO),
+            Self::Rotate | Self::Tracking | Self::Raise | Self::Hole => number(Real::ZERO),
             Self::Opacity | Self::Zoom => number(Real::ONE),
             Self::Weight => number(Real::from(400)),
             Self::Blend => *value == Value::Blend(Blend::Normal),
@@ -614,6 +618,7 @@ impl Key {
             | Self::Italic
             | Self::LineHeight
             | Self::Tracking
+            | Self::Raise
             | Self::TextAlign
             | Self::VAlign
             | Self::Underline

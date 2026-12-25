@@ -457,9 +457,7 @@ fn sheet((w, h): (f64, f64), fill: Fill) -> Node {
 /// other pictures.
 fn tiled(asset: &Asset, crop: [f32; 4]) -> String {
     let [left, top, right, bottom] = crop.map(f64::from);
-    let own = asset
-        .natural()
-        .filter(|_| &*asset.mime == "image/svg+xml");
+    let own = asset.natural().filter(|_| &*asset.mime == "image/svg+xml");
     own.map_or_else(String::new, |(w, h)| {
         let (w, h) = (f64::from(w) * (right - left), f64::from(h) * (bottom - top));
         format!(" 0 0 / {}px {}px", number(w), number(h))

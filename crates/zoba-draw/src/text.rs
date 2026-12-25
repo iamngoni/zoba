@@ -271,13 +271,14 @@ impl SetText {
             .filter(|thick| *thick > size / 40.0)
             .unwrap_or(size / 14.0);
         let (left, right) = (first.x, glyphs.end.min(line.width));
+        let baseline = line.baseline - style.raise;
         if style.strike {
             let middle = metrics.strikeout_position().unwrap_or(size * -0.3);
-            bars.push(bar(left, right, line.baseline + middle, thickness));
+            bars.push(bar(left, right, baseline + middle, thickness));
         }
         if style.underline {
             let below = metrics.underline_position().unwrap_or(size / 9.0);
-            let whole = bar(left, right, line.baseline + below, thickness);
+            let whole = bar(left, right, baseline + below, thickness);
             let holes = glyphs.font.get_intercepts(
                 &glyphs.ids,
                 &glyphs.at,
@@ -321,6 +322,7 @@ struct StyleKey {
     italic: bool,
     line_height: Option<u32>,
     tracking: u32,
+    raise: u32,
     features: Arc<[Arc<str>]>,
     axes: Arc<BTreeMap<Arc<str>, Real>>,
 }
@@ -344,6 +346,7 @@ impl Key {
                 italic: style.italic,
                 line_height: style.line_height.map(f32::to_bits),
                 tracking: style.tracking.to_bits(),
+                raise: style.raise.to_bits(),
                 features: style.features.clone(),
                 axes: style.axes.clone(),
             };
@@ -480,11 +483,18 @@ impl Typesetter {
 
     /// Words ready to be set, and the most space between two of its letters.
     fn paragraph(&mut self, words: &Words, justify: bool) -> (Paragraph, f32) {
+        let raised = words.raised();
         let styles: Vec<_> = words
             .runs
             .iter()
             .enumerate()
-            .map(|(at, run)| self.style(&run.style, at))
+            .map(|(at, run)| {
+                let mut style = self.style(&run.style, at);
+                // Whole units keep lines whole. The letters themselves are put
+                // where they belong afterwards.
+                style.set_baseline_shift((raised - run.style.raise).round());
+                style
+            })
             .collect();
         let text = words.text();
         let mut style = ParagraphStyle::new();
@@ -635,6 +645,7 @@ fn collect(paragraph: &mut Paragraph, words: &Words, spaced: f32, is_free: bool)
     }
     let mut lines = lines(paragraph, &text);
     let mut glyphs = glyphs(paragraph, words);
+    let raised = words.raised();
     // Skia starts a line half a letter space in. CSS starts it at the edge,
     // where it lines up with text that has no tracking.
     let half = spaced / 2.0;
@@ -646,11 +657,20 @@ fn collect(paragraph: &mut Paragraph, words: &Words, spaced: f32, is_free: bool)
             .flat_map(|glyphs| glyphs.at.iter().map(|at| at.x))
             .reduce(f32::min);
         let shift = first.map_or(0.0, |first| first.clamp(-half, half));
+        let is_level =
+            |own: &&Glyphs| own.line == at && raise(words, own).to_bits() == raised.to_bits();
+        if let Some(level) = glyphs.iter().find(is_level).and_then(|own| own.at.first()) {
+            line.baseline = level.y;
+        }
         for glyphs in glyphs.iter_mut().filter(here) {
+            let raise = raise(words, glyphs);
+            if raise != 0.0 {
+                let y = line.baseline - raise;
+                glyphs.at.iter_mut().for_each(|at| at.y = y);
+            }
             glyphs.at.iter_mut().for_each(|at| at.x -= shift);
             glyphs.end -= shift;
             glyphs.blob = blob(&glyphs.font, &glyphs.ids, &glyphs.at);
-            line.baseline = glyphs.at.first().map_or(line.baseline, |at| at.y);
         }
     }
     let width = lines
@@ -673,6 +693,12 @@ fn collect(paragraph: &mut Paragraph, words: &Words, spaced: f32, is_free: bool)
         lines,
         glyphs,
     }
+}
+
+/// How far some letters stand above their line.
+fn raise(words: &Words, glyphs: &Glyphs) -> f32 {
+    let run = words.runs.get(glyphs.run);
+    run.map_or(0.0, |run| run.style.raise)
 }
 
 /// Text without words is as tall as a line of them.

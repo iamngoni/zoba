@@ -78,6 +78,7 @@ impl Use {
             }
             Key::FontSize => Self::Letters,
             Key::Tracking => Self::Tracking,
+            Key::Raise => Self::Shift,
             Key::Weight => Self::Weight,
             Key::LineHeight => Self::Leading,
             Key::Opacity => Self::Opacity,

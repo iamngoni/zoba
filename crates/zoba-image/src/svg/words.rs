@@ -13,8 +13,8 @@ use std::{collections::BTreeMap, str, sync::Arc};
 use resvg::{
     tiny_skia::{Point, Rect, Transform},
     usvg::{
-        Fill, FontFamily, FontStretch, FontStyle, Paint, Text, TextAnchor, TextChunk, TextFlow,
-        TextSpan, WritingMode, layout,
+        BaselineShift, Fill, FontFamily, FontStretch, FontStyle, Paint, Text, TextAnchor,
+        TextChunk, TextFlow, TextSpan, WritingMode, layout,
     },
 };
 use serde_json::{Value as Json, json};
@@ -158,6 +158,19 @@ impl Reader<'_> {
     }
 }
 
+/// How far some words stand above their line.
+fn raise(span: &TextSpan) -> f32 {
+    let size = span.font_size().get();
+    let shifts = span.baseline_shift().iter().map(|own| match own {
+        BaselineShift::Baseline => 0.0,
+        // Fonts have their own idea of these, and most of them this one.
+        BaselineShift::Superscript => size * 0.4,
+        BaselineShift::Subscript => size * -0.2,
+        BaselineShift::Number(own) => *own,
+    });
+    shifts.sum()
+}
+
 impl<'a> Run<'a> {
     /// None when a text layer can't look like that.
     fn new(chunk: &TextChunk, span: &'a TextSpan, scale: f32) -> Option<Self> {
@@ -192,6 +205,7 @@ impl<'a> Run<'a> {
             axes: Arc::new(axes),
             italic: font.style() != FontStyle::Normal,
             tracking: rounded(span.letter_spacing() * scale),
+            raise: rounded(raise(span) * scale),
             underline: span.decoration().underline().is_some(),
             strike: span.decoration().line_through().is_some(),
             ..TextStyle::default()
@@ -232,6 +246,9 @@ impl<'a> Run<'a> {
         });
         if (style.weight - 400.0).abs() > 0.5 {
             run["weight"] = number(style.weight);
+        }
+        if style.raise != 0.0 {
+            run["raise"] = number(style.raise);
         }
         if style.tracking != 0.0 {
             run["tracking"] = number(style.tracking);

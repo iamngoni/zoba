@@ -616,6 +616,7 @@ impl Draft {
             Setting {
                 inside: LayoutMode::Free,
                 now: Some(&now),
+                letters: None,
             },
             &mut notes,
         )

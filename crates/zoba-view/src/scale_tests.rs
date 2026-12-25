@@ -64,7 +64,7 @@ fn every_length_of_a_layer_changes() {
         "children": [
             {"id": "text0001", "type": "text", "text": "Rent", "tracking": 0.5, "lineHeight": 1.4},
             {"id": "text0002", "type": "text", "size": 20, "runs": [
-                {"text": "$"}, {"text": "450", "size": 32, "tracking": -1},
+                {"text": "$", "raise": 6}, {"text": "450", "size": 32, "tracking": -1},
             ]},
             {"id": "icon0001", "type": "icon", "icon": "house"},
             {"id": "oval0001", "type": "ellipse", "w": 30, "h": "fill", "hole": 0.5, "arc": [0, 90]},
@@ -93,7 +93,7 @@ fn every_length_of_a_layer_changes() {
     );
     assert_eq!(
         keys(&doc, "text0002"),
-        json!({"runs": [{"text": "$"}, {"text": "450", "size": 64, "tracking": -2}], "size": 40})
+        json!({"runs": [{"text": "$", "raise": 12}, {"text": "450", "size": 64, "tracking": -2}], "size": 40})
     );
     assert_eq!(
         keys(&doc, "icon0001"),

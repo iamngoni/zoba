@@ -147,6 +147,37 @@ fn some_words_only_say_what_differs() {
 }
 
 #[test]
+fn raised_letters_stand_above_their_line() {
+    let price = page(&json!({"size": 40, "lineHeight": 1.2, "runs": [
+        {"text": "$", "size": 20, "raise": 14}, {"text": "450"}]}));
+    assert_eq!(
+        price.rule(".it-part"),
+        "font-size: 20px; vertical-align: 14px"
+    );
+    assert!(!price.rule(".it").contains("vertical-align"));
+    // Of a whole block it would say nothing, so it is said of the letters
+    // that are raised, even when most of them are.
+    let most = page(&json!({"runs": [
+        {"text": "x"}, {"text": "many of them", "raise": -3}, {"text": "y"}]}));
+    assert_eq!(
+        most.line("many"),
+        "<p class=\"it\">x<span class=\"it-part\">many of them</span>y</p>"
+    );
+    assert_eq!(most.rule(".it-part"), "vertical-align: -3px");
+    // Together they move in the room they have.
+    let all = page(&json!({"raise": 3}));
+    assert_eq!(
+        all.line("Hello"),
+        "<p class=\"it\"><span class=\"it-part\">Hello</span></p>"
+    );
+    assert_eq!(all.rule(".it-part"), "line-height: 0; vertical-align: 3px");
+    assert_eq!(
+        all.rule(".it"),
+        "font-size: 16px; line-height: 19px; color: #000000"
+    );
+}
+
+#[test]
 fn links_lead_somewhere() {
     let whole = page(&json!({"text": "Terms", "link": "https://example.com/terms?a=1&b=2"}));
     let line = "<a class=\"it\" href=\"https://example.com/terms?a=1&amp;b=2\">Terms</a>";

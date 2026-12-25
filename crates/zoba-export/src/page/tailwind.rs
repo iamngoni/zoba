@@ -127,6 +127,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("font-variant-numeric", "slashed-zero", "slashed-zero"),
     ("font-variant-numeric", "normal", "normal-nums"),
     ("letter-spacing", "normal", "tracking-normal"),
+    ("vertical-align", "baseline", "align-baseline"),
     ("text-align", "left", "text-left"),
     ("text-align", "center", "text-center"),
     ("text-align", "right", "text-right"),
@@ -295,6 +296,7 @@ impl Dresser {
                 Some(name) => format!("tracking-{name}"),
                 None => format!("tracking-[{}]", arbitrary(value)),
             }),
+            "vertical-align" => one(format!("align-[{}]", arbitrary(value))),
             "color" => one(format!("text-{}", self.color(value)?)),
             "background" => one(match self.color(value) {
                 Some(color) => format!("bg-{color}"),

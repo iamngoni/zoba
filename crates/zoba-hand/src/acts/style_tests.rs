@@ -232,7 +232,7 @@ fn a_look_is_tried_on_the_words_that_are_selected() {
 fn a_look_goes_from_one_layer_to_others() {
     let mut table = Table::new(&[
         json!({"id": "from0001", "type": "text", "text": "a", "size": 30, "weight": 600, "fill": "#123456", "opacity": 0.5}),
-        json!({"id": "text0001", "type": "text", "text": "b", "tracking": 2, "runs": [{"text": "b"}, {"text": "c", "size": 9}]}),
+        json!({"id": "text0001", "type": "text", "text": "b", "tracking": 2, "raise": 1, "runs": [{"text": "b"}, {"text": "c", "size": 9}]}),
         json!({"id": "rect0001", "type": "rect", "w": 9, "h": 9, "radius": 4, "stroke": "#000000"}),
         json!({"id": "plain001", "type": "text", "text": "d"}),
     ]);
@@ -247,7 +247,7 @@ fn a_look_goes_from_one_layer_to_others() {
         (&json!(30), &json!(600), &json!("#123456"))
     );
     assert_eq!(text["text"], "bc", "one style for all of it");
-    assert!(text.get("tracking").is_none());
+    assert!(text.get("tracking").is_none() && text.get("raise").is_none());
     let rect = table.keys("rect0001");
     assert_eq!(
         (&rect["fill"], &rect["opacity"]),

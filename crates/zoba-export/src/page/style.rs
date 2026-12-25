@@ -57,6 +57,7 @@ const ORDER: &[&str] = &[
     "-webkit-font-smoothing",
     "line-height",
     "letter-spacing",
+    "vertical-align",
     "text-align",
     "text-decoration-line",
     "text-overflow",

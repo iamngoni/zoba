@@ -299,6 +299,7 @@ impl Scaler {
                         | Key::MaxH
                         | Key::FontSize
                         | Key::Tracking
+                        | Key::Raise
                         | Key::Zoom
                 ) =>
             {

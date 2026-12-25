@@ -40,6 +40,7 @@ impl Same {
                 Key::Italic,
                 Key::LineHeight,
                 Key::Tracking,
+                Key::Raise,
                 Key::Case,
             ],
             Self::Effects => &[Key::Effects],

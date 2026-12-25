@@ -108,8 +108,17 @@ impl Spec {
         };
         let called = describe(&kind, map);
         let from = notes.len();
-        let loose = loose::read(map, &kind, Setting { inside, now: None }, notes)
-            .map_err(|error| EditError::from(error).on(&called))?;
+        let loose = loose::read(
+            map,
+            &kind,
+            Setting {
+                inside,
+                now: None,
+                letters: None,
+            },
+            notes,
+        )
+        .map_err(|error| EditError::from(error).on(&called))?;
         for note in &mut notes[from..] {
             *note = format!("{called}: {note}");
         }

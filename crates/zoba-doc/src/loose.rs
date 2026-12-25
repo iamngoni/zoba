@@ -30,6 +30,8 @@ pub(crate) struct Setting<'a> {
     pub inside: LayoutMode,
     /// The layer as it is, when it is there already.
     pub now: Option<&'a Layer>,
+    /// How large the letters around it are.
+    pub letters: Option<f64>,
 }
 
 /// A layer or a change to one, in the file's own words.
@@ -47,6 +49,11 @@ pub(crate) struct Loose {
 
 /// A radius that is always more than half of any side.
 const ROUND: f64 = 9999.0;
+
+/// How far raised and lowered letters stand from their line, as a share of
+/// their size, where nothing else is said.
+const SUPER: f64 = 0.4;
+const SUB: f64 = -0.2;
 
 /// The kind of layer meant by a type's name, and the layout that goes with it.
 pub(crate) fn kind_named(name: &str) -> Option<(Kind, Option<&'static str>)> {
@@ -235,12 +242,18 @@ impl Reader<'_> {
         let given = ["size", "fontSize", "font-size", "font_size"]
             .iter()
             .find_map(|name| self.map.get(*name));
-        let given =
-            given.and_then(|json| json.as_f64().or_else(|| css::length(json.as_str()?, 16.0)));
-        given
+        let around = self.size_around();
+        let given = given.and_then(|json| tidy_font_size(json, around).as_f64());
+        given.unwrap_or(around).max(0.1)
+    }
+
+    /// How large letters are where nobody says so. A size in `em` or percent
+    /// is a share of it.
+    fn size_around(&self) -> f64 {
+        let around = self.setting.letters;
+        around
             .or_else(|| self.setting.now?.number(Key::FontSize))
             .unwrap_or(16.0)
-            .max(0.1)
     }
 
     /// The layer's size, for gradients that depend on its shape.
@@ -493,6 +506,23 @@ impl Reader<'_> {
                 self.put(Key::Underline, json!(words.contains("underline")));
                 self.put(Key::Strike, json!(words.contains("through")));
             }
+            // For letters in a line, CSS says with this how far up they are.
+            "verticalAlign" | "baselineShift" => {
+                let share = match json.as_str() {
+                    Some("super" | "superscript") => Some(SUPER),
+                    Some("sub" | "subscript") => Some(SUB),
+                    _ => None,
+                };
+                let em = self.font_size();
+                let length = || {
+                    let own = json.as_str().and_then(|own| css::length(own, em));
+                    own.or_else(|| json.as_f64())
+                };
+                let Some(raise) = share.map(|own| own * em).or_else(length) else {
+                    return Ok(false);
+                };
+                self.put(Key::Raise, json!((raise * 100.0).round() / 100.0));
+            }
             "iconName" | "iconFontName" => {
                 let icon = self.tidy(Key::Icon, json)?;
                 self.put(Key::Icon, icon);
@@ -702,11 +732,12 @@ impl Reader<'_> {
             | Key::MaxW
             | Key::MinH
             | Key::MaxH
-            | Key::FontSize
             | Key::Tracking
+            | Key::Raise
             | Key::Lines
             | Key::Sides
             | Key::Zoom => tidy_length(json, em),
+            Key::FontSize => tidy_font_size(json, self.size_around()),
             Key::Rotate => json
                 .as_str()
                 .and_then(css::angle)
@@ -833,6 +864,7 @@ impl Reader<'_> {
     /// Text with mixed styles, where a plain string is a run with none.
     fn runs(&mut self, json: &Json) -> Result<Json, Expected> {
         let items = json.as_array().ok_or_else(|| Expected::new("a list of runs, such as [{\"text\":\"Due \"},{\"text\":\"Friday\",\"weight\":700}]", json))?;
+        let size = self.font_size();
         let mut runs = Vec::with_capacity(items.len());
         for (index, item) in items.iter().enumerate() {
             let Some(map) = item.as_object() else {
@@ -850,6 +882,7 @@ impl Reader<'_> {
                 Setting {
                     inside: LayoutMode::Free,
                     now: None,
+                    letters: Some(size),
                 },
                 self.notes,
             )
@@ -954,6 +987,15 @@ fn tidy_length(json: &Json, em: f64) -> Json {
     json.as_str()
         .and_then(|words| css::length(words, em))
         .map_or_else(|| json.clone(), |length| json!(length))
+}
+
+/// The size of letters, with `around` for the size of those around them.
+fn tidy_font_size(json: &Json, around: f64) -> Json {
+    let share = json.as_str().filter(|words| words.trim().ends_with('%'));
+    match share.and_then(css::fraction) {
+        Some(share) => json!(share * around),
+        None => tidy_length(json, around),
+    }
 }
 
 /// Both sides, in either order, or together as in `"bottom-right"`.

@@ -427,6 +427,9 @@ pub struct TextStyle {
     pub line_height: Option<f32>,
     /// Extra space between letters.
     pub tracking: f32,
+    /// How far they stand above their line, or below it when it is less than
+    /// nothing.
+    pub raise: f32,
     /// A line under it.
     pub underline: bool,
     /// A line through it.
@@ -450,6 +453,7 @@ impl Default for TextStyle {
             italic: false,
             line_height: None,
             tracking: 0.0,
+            raise: 0.0,
             underline: false,
             strike: false,
             link: None,
@@ -501,6 +505,19 @@ impl Words {
     #[must_use]
     pub fn text(&self) -> String {
         self.runs.iter().map(|run| &*run.text).collect()
+    }
+
+    /// How far all of the letters stand above their line, or 0 when some stand
+    /// higher than others.
+    ///
+    /// Letters that are raised together move up in the room they have. Those
+    /// that stand higher than others make a line taller where they need to.
+    #[must_use]
+    pub fn raised(&self) -> f32 {
+        let mut runs = self.runs.iter().filter(|run| !run.text.is_empty());
+        let first = runs.next().map_or(0.0, |run| run.style.raise);
+        let is_even = runs.all(|run| run.style.raise.to_bits() == first.to_bits());
+        if is_even { first } else { 0.0 }
     }
 }
 

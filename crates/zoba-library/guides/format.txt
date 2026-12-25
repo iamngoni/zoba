@@ -24,7 +24,7 @@ with: drawing
 | `ellipse` | `arc` [start, sweep] in degrees, `hole` 0 to 1 |
 | `polygon` | `sides` |
 | `path` | `d`, `box` [x, y, w, h] in the path's own units, `rule` ("nonzero" or "evenodd") |
-| `text` | `text` or `runs`, `font`, `size`, `weight`, `italic`, `lineHeight`, `tracking`, `textAlign`, `vAlign`, `underline`, `strike`, `link`, `lines`, `case`, `features`, `axes` |
+| `text` | `text` or `runs`, `font`, `size`, `weight`, `italic`, `lineHeight`, `tracking`, `raise`, `textAlign`, `vAlign`, `underline`, `strike`, `link`, `lines`, `case`, `features`, `axes` |
 | `icon` | `pack`, `icon`, `weight` |
 | `use` | `of`, `variant`, `set`, `override` |
 | `script` | `asset`, `inputs` |

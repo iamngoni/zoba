@@ -929,6 +929,9 @@ impl<'a> Around<'_, 'a> {
             (Key::Tracking, Value::Number(tracking)) => {
                 style.tracking = self.number32(key, tracking);
             }
+            (Key::Raise, Value::Number(raise)) => {
+                style.raise = self.number32(key, raise).clamp(-10_000.0, 10_000.0);
+            }
             (Key::Underline, Value::Toggle(on)) => style.underline = self.toggle(key, on),
             (Key::Strike, Value::Toggle(on)) => style.strike = self.toggle(key, on),
             (Key::Link, Value::Words(link)) => style.link = Some(Arc::clone(link)),

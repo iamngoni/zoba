@@ -94,6 +94,24 @@ fn lines_and_styles_are_parts_of_one_text() {
 }
 
 #[test]
+fn raised_letters_have_a_place_of_their_own() {
+    let svg = words(&[
+        json!({"type": "text", "size": 20, "lineHeight": 1, "runs": [
+            {"text": "E = mc"}, {"text": "2", "size": 12, "raise": 6.5}, {"text": " holds"},
+        ]}),
+    ]);
+    let line = inside(&svg)[0];
+    let mut heights = line
+        .split(" y=\"")
+        .skip(1)
+        .map(|part| part.split('"').next().unwrap().parse::<f64>().unwrap());
+    let mut next = || heights.next().unwrap();
+    let (level, high, last) = (next(), next(), next());
+    assert!((level - high - 6.5).abs() < 1e-6, "{line}");
+    assert!((level - last).abs() < 1e-6, "{line}");
+}
+
+#[test]
 fn features_axes_and_several_fills_are_kept() {
     let svg = words(&[
         json!({"type": "text", "text": "12:30", "size": 20, "features": ["tnum", "zero"], "axes": {"opsz": 20},

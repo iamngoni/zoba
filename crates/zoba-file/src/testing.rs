@@ -147,7 +147,7 @@ pub fn value_for(key: Key) -> BoxedStrategy<Json> {
             .prop_map(|runs| runs.into_iter().map(|(text, weight, fill)| json!({"text": text, "weight": weight, "fill": fill})).collect())
             .boxed(),
         Key::Component | Key::Hidden | Key::Locked | Key::Clip | Key::Mask | Key::Wrap | Key::Slot | Key::Italic | Key::Underline | Key::Strike => toggle().boxed(),
-        Key::X | Key::Y | Key::MinW | Key::MaxW | Key::MinH | Key::MaxH | Key::Rotate | Key::FontSize | Key::Weight | Key::LineHeight | Key::Tracking | Key::Lines | Key::Sides | Key::Zoom => number().boxed(),
+        Key::X | Key::Y | Key::MinW | Key::MaxW | Key::MinH | Key::MaxH | Key::Rotate | Key::FontSize | Key::Weight | Key::LineHeight | Key::Tracking | Key::Raise | Key::Lines | Key::Sides | Key::Zoom => number().boxed(),
         Key::W | Key::H => size().boxed(),
         Key::Opacity | Key::Hole => fraction().boxed(),
         Key::Flip => word(&["x", "y", "xy", "none"]).boxed(),

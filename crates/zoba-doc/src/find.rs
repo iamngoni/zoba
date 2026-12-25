@@ -374,6 +374,7 @@ fn keys_on(kind: &Kind, keys: &JsonMap) -> Result<Option<Vec<Setting>>, EditErro
         let inside = loose::Setting {
             inside: LayoutMode::Free,
             now: None,
+            letters: None,
         };
         let read = loose::read(&one, kind, inside, &mut Vec::new())?.keys;
         if read.is_empty() {

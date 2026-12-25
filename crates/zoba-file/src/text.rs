@@ -116,6 +116,7 @@ impl Run {
         Key::Italic,
         Key::LineHeight,
         Key::Tracking,
+        Key::Raise,
         Key::Underline,
         Key::Strike,
         Key::Link,

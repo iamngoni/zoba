@@ -470,6 +470,7 @@ impl Draft {
             Setting {
                 inside,
                 now: Some(&now),
+                letters: None,
             },
             &mut self.warnings,
         )

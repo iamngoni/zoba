@@ -191,6 +191,14 @@ fn words_have_sizes_with_names() {
         ],
     );
     each(
+        "vertical-align",
+        &[
+            ("6px", "align-[6px]"),
+            ("baseline", "align-baseline"),
+            ("var(--spacing-lift)", "align-[var(--spacing-lift)]"),
+        ],
+    );
+    each(
         "font-variant-numeric",
         &[
             ("tabular-nums", "tabular-nums"),

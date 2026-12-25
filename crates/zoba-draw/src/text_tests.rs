@@ -414,6 +414,70 @@ fn tracking_spreads_letters() {
     );
 }
 
+/// Letters that stand this far above their line.
+fn raised(size: f32, raise: f32) -> TextStyle {
+    TextStyle {
+        size,
+        raise,
+        ..TextStyle::default()
+    }
+}
+
+/// How far down the letters of each run are drawn.
+fn heights(text: &SetText) -> Vec<(usize, f32)> {
+    let runs = text.glyphs.iter();
+    runs.map(|own| (own.run, own.at[0].y)).collect()
+}
+
+#[test]
+fn raised_letters_stand_above_their_line() {
+    let mut setter = setter();
+    let level = setter.set(&plain("E = mc2"), None);
+    let line = level.lines[0].baseline;
+    let small = raised(9.0, 4.5);
+    let power = setter.set(&runs(&[("E = mc", raised(16.0, 0.0)), ("2", small)]), None);
+    assert_eq!(heights(&power), [(0, line), (1, line - 4.5)]);
+    assert!(near(power.size.h, level.size.h), "there was room for it");
+    // A price starts with one that is raised.
+    let price = [("$", raised(9.0, 5.0)), ("450", raised(16.0, 0.0))];
+    let price = setter.set(&runs(&price), None);
+    assert_eq!(heights(&price), [(0, line - 5.0), (1, line)]);
+    assert!(near(price.size.baseline, level.size.baseline));
+    let under = setter.set(
+        &runs(&[("H", raised(16.0, 0.0)), ("2", raised(9.0, -3.0))]),
+        None,
+    );
+    assert_eq!(heights(&under), [(0, line), (1, line + 3.0)]);
+}
+
+#[test]
+fn a_line_grows_where_raised_letters_have_no_room() {
+    let mut setter = setter();
+    let level = setter.set(&plain("One 2\nThree"), None);
+    let words = [
+        ("One ", raised(16.0, 0.0)),
+        ("2", raised(16.0, 6.0)),
+        ("\nThree", raised(16.0, 0.0)),
+    ];
+    let high = setter.set(&runs(&words), None);
+    let line = |text: &SetText, at: usize| (text.lines[at].height, text.lines[at].baseline);
+    let ((was, stood), (is, stands)) = (line(&level, 0), line(&high, 0));
+    assert!((is - was - 6.0).abs() < 0.01 && (stands - stood - 6.0).abs() < 0.01);
+    assert!((line(&high, 1).0 - line(&level, 1).0).abs() < 0.01);
+    assert!(near(high.size.h, level.size.h + 6.0));
+}
+
+#[test]
+fn letters_that_are_all_raised_move_in_the_room_they_have() {
+    let mut setter = setter();
+    let level = setter.set(&plain("Pay"), None);
+    let high = setter.set(&Words::plain("Pay".into(), raised(16.0, 2.5)), None);
+    assert_eq!(level.size, high.size);
+    assert_eq!(level.lines, high.lines);
+    let down = high.glyphs[0].at[0].y - level.glyphs[0].at[0].y;
+    assert!((down + 2.5).abs() < 0.001, "{down}");
+}
+
 #[test]
 fn an_underline_makes_room_for_letters_that_hang_down() {
     let lined = |text: &str, underline, strike| {
@@ -433,6 +497,17 @@ fn an_underline_makes_room_for_letters_that_hang_down() {
     let both = lined("hhh", true, true);
     assert!(both[0].bottom < both[1].top, "strike is above underline");
     assert!(both.iter().all(|bar| bar.height() > 1.0));
+    // Lines go up with the letters they belong to.
+    let under = |raise| {
+        let style = TextStyle {
+            underline: true,
+            ..raised(16.0, raise)
+        };
+        let words = Words::plain("hhh".into(), style.clone());
+        let set = setter().set(&words, None);
+        set.bars(&set.glyphs[0], &style)[0].top
+    };
+    assert!((under(0.0) - under(5.0) - 5.0).abs() < 0.001);
 }
 
 #[test]
@@ -463,6 +538,37 @@ fn words() -> impl Strategy<Value = Vec<String>> {
 
 proptest! {
     #![proptest_config(zoba_file::testing::config(96))]
+
+    #[test]
+    fn raised_letters_are_exactly_where_they_are_said_to_be(
+        parts in proptest::collection::vec(("[a-zA-Z ]{1,6}", 6.0f32..40.0, -20.0f32..20.0), 1..5),
+        lines in proptest::option::of(1.0f32..2.0),
+        width in proptest::option::of(20.0..300.0),
+    ) {
+        let styles: Vec<_> = parts
+            .iter()
+            .map(|(text, size, raise)| (text.as_str(), TextStyle { line_height: lines, ..raised(*size, *raise) }))
+            .collect();
+        let words = runs(&styles);
+        let set = setter().set(&words, width);
+        for glyphs in &set.glyphs {
+            let stands = set.lines[glyphs.line].baseline - glyphs.at[0].y;
+            let wanted = words.runs[glyphs.run].style.raise;
+            prop_assert!((stands - wanted).abs() < 0.01, "{stands} is {wanted}");
+        }
+        for line in &set.lines {
+            prop_assert!(near(line.height.fract().into(), 0.0), "{} is whole", line.height);
+        }
+        // Without them every line is as tall or less.
+        let level: Vec<_> = styles
+            .iter()
+            .map(|(text, style)| (*text, TextStyle { raise: 0.0, ..style.clone() }))
+            .collect();
+        let level = setter().set(&runs(&level), width);
+        prop_assert_eq!(level.lines.len(), set.lines.len());
+        prop_assert!(level.size.h <= set.size.h + 1.0, "{} and {}", level.size.h, set.size.h);
+        prop_assert!(near(level.size.w, set.size.w));
+    }
 
     #[test]
     fn lines_cover_the_text_and_stay_inside_the_width(texts in words(), width in 60.0..400.0) {

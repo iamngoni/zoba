@@ -35,6 +35,7 @@ Components of the design become components of the code, with the same names and 
 | `lines: 2` | `-webkit-line-clamp: 2` | `maxLines: 2, ellipsis` | `.lineLimit(2)` |
 | `lineHeight: 1.4` | the same | `height: 1.4` | `.lineSpacing` is the extra only: size × 0.4 less the font's own |
 | `tracking` | `letter-spacing` | `letterSpacing` | `.tracking` |
+| `raise` | `vertical-align` | a `Transform` around a `WidgetSpan` | `.baselineOffset` |
 
 A fixed width in a design is often just the width of that artboard. Ask what should happen when the window gets wider: `maxW`, `fill` and pins tell, and the versions for other sizes.
 

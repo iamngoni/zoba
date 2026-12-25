@@ -98,6 +98,7 @@ print(get(card, { depth: 1 }).children.length);
 - `lineHeight` is a multiple: 1.05 for a headline, 1.5 for reading. `tracking` takes "-0.02em" or pixels.
 - `lines: 2` ends the text with "…" after two lines. `case: "upper"` leaves the words themselves alone.
 - Several styles in one text: `runs: [{text: "Due "}, {text: "Friday", weight: 700}]`.
+- `raise` lifts letters above their line, for prices, powers and the numbers of notes: `runs: [{text: "$", size: 20, raise: 14}, {text: "450"}]`. Less than nothing lowers them, as in H₂O.
 - Any Google font works by its name, and so does any font on this Mac.
 - Text is never a variable by accident: "$450.00" stays a price. Text that follows a variable is `{var: "greeting"}`.
 

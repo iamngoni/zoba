@@ -14,8 +14,17 @@ use crate::testing::map;
 
 fn reads(kind: &Kind, inside: LayoutMode, now: Option<&Layer>, json: &Json) -> (Json, Vec<String>) {
     let mut notes = Vec::new();
-    let loose = read(&map(json), kind, Setting { inside, now }, &mut notes)
-        .unwrap_or_else(|error| panic!("{json}: {error}"));
+    let loose = read(
+        &map(json),
+        kind,
+        Setting {
+            inside,
+            now,
+            letters: None,
+        },
+        &mut notes,
+    )
+    .unwrap_or_else(|error| panic!("{json}: {error}"));
     let mut keys = json!({});
     for (key, value) in loose.keys {
         keys[key.name()] = match value {
@@ -594,6 +603,26 @@ fn size_means_letters_on_text_and_sides_elsewhere() {
         &json!({"w": 20, "h": 20}),
     );
     means(&Kind::Text, &json!({"size": 20}), &json!({"size": 20}));
+    // A share is one of the letters around it, or of what it is now.
+    means(
+        &Kind::Text,
+        &json!({"size": "1.5em", "tracking": "0.5em"}),
+        &json!({"size": 24, "tracking": 12}),
+    );
+    means(
+        &Kind::Text,
+        &json!({"font-size": "75%"}),
+        &json!({"size": 12}),
+    );
+    let mut now = Layer::new(Id::from_hash("a"), Id::from_hash("b"), Kind::Text);
+    now.set(Key::FontSize, Key::FontSize.read(&json!(40)).unwrap());
+    let (keys, _) = reads(
+        &Kind::Text,
+        LayoutMode::Free,
+        Some(&now),
+        &json!({"size": "50%", "tracking": "0.1em"}),
+    );
+    assert_eq!(keys, json!({"size": 20, "tracking": 2}));
     means(
         &Kind::Rect,
         &json!({"pin": "bottom-right"}),
@@ -623,6 +652,7 @@ fn says_what_it_cannot_understand() {
             Setting {
                 inside: LayoutMode::Free,
                 now: None,
+                letters: None,
             },
             &mut Vec::new(),
         );
@@ -730,7 +760,7 @@ proptest::proptest! {
             line.shift_remove(name);
         }
         let mut notes = Vec::new();
-        let loose = read(&line, &layer.kind, Setting { inside: LayoutMode::Free, now: None }, &mut notes).expect("proper values");
+        let loose = read(&line, &layer.kind, Setting { inside: LayoutMode::Free, now: None, letters: None }, &mut notes).expect("proper values");
         proptest::prop_assert_eq!(notes, Vec::<String>::new());
         let mut again = Layer::new(layer.id, layer.parent.clone(), layer.kind.clone());
         for (key, value) in loose.keys {
@@ -860,7 +890,8 @@ fn takes_places_and_switches_in_other_words() {
                 kind,
                 Setting {
                     inside: LayoutMode::Free,
-                    now: None
+                    now: None,
+                    letters: None,
                 },
                 &mut Vec::new()
             )
@@ -869,6 +900,42 @@ fn takes_places_and_switches_in_other_words() {
             "{wrong}"
         );
     }
+}
+
+#[test]
+fn letters_stand_above_or_below_their_line() {
+    let text = |json: &Json, wanted: &Json| means(&Kind::Text, json, wanted);
+    text(&json!({"raise": 4}), &json!({"raise": 4}));
+    text(
+        &json!({"raise": "-0.25em", "size": 40}),
+        &json!({"size": 40, "raise": -10}),
+    );
+    text(&json!({"baselineShift": "6px"}), &json!({"raise": 6}));
+    text(&json!({"baselineOffset": -2}), &json!({"raise": -2}));
+    // Raised letters are smaller than those around them, and know those.
+    let runs = |own: Json| {
+        let json = json!({"size": 20, "runs": [{"text": "E = mc"}, own]});
+        let (keys, notes) = reads(&Kind::Text, LayoutMode::Free, None, &json);
+        assert_eq!(notes, Vec::<String>::new());
+        keys["runs"][1].clone()
+    };
+    assert_eq!(
+        runs(json!({"text": "2", "verticalAlign": "super", "size": "60%"})),
+        json!({"text": "2", "size": 12, "raise": 4.8})
+    );
+    assert_eq!(
+        runs(json!({"text": "2", "vertical-align": "sub"})),
+        json!({"text": "2", "raise": -4})
+    );
+    assert_eq!(
+        runs(json!({"text": "2", "vertical-align": "0.35em"})),
+        json!({"text": "2", "raise": 7})
+    );
+    // On a whole text it still is where the words are in their box.
+    text(
+        &json!({"verticalAlign": "middle"}),
+        &json!({"vAlign": "middle"}),
+    );
 }
 
 #[test]

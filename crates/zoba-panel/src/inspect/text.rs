@@ -389,7 +389,7 @@ struct Extra {
     cell: fn(&Chosen) -> Cell,
 }
 
-fn extras() -> [Extra; 5] {
+fn extras() -> [Extra; 6] {
     [
         Extra {
             key: Key::Case,
@@ -415,6 +415,17 @@ fn extras() -> [Extra; 5] {
             cell: |chosen| {
                 let topic = chosen.topic(Key::Lines, "Most lines", "number of lines");
                 let mut cell = topic.number(Number::COUNT);
+                cell.room = Room::Whole;
+                cell
+            },
+        },
+        Extra {
+            key: Key::Raise,
+            title: "Raised letters",
+            first: json!(4),
+            cell: |chosen| {
+                let topic = chosen.topic(Key::Raise, "Raised by", "height above the line");
+                let mut cell = topic.number(Number::default());
                 cell.room = Room::Whole;
                 cell
             },

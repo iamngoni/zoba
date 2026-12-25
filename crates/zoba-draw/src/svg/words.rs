@@ -101,7 +101,7 @@ impl Pen<'_, '_> {
                 let line = &text.lines[piece.line];
                 let mut tag = Tag::new("tspan")
                     .at("x", piece.left + shift.x)
-                    .at("y", line.baseline + shift.y);
+                    .at("y", line.baseline + shift.y - style.raise);
                 if words.align == TextAlign::Justify && piece.is_stretched {
                     tag = tag.at("textLength", piece.right - piece.left);
                 }

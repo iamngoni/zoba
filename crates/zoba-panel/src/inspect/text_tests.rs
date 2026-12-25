@@ -134,7 +134,7 @@ fn what_most_texts_do_not_have_is_added() {
         let own = panel.section("text").unwrap().adds.iter();
         own.map(|add| add.title.to_string()).collect::<Vec<_>>()
     };
-    assert_eq!(adds(&mut table).len(), 5);
+    assert_eq!(adds(&mut table).len(), 6);
     for (title, cell, said, kept) in [
         (
             "Other letter case",
@@ -156,6 +156,7 @@ fn what_most_texts_do_not_have_is_added() {
             "Shape opsz 16",
             json!({"opsz": 16}),
         ),
+        ("Raised letters", "raise", "Raised by 4", json!(4)),
     ] {
         table.add("text", title);
         assert_eq!(table.said(cell), said);
@@ -171,12 +172,14 @@ fn what_most_texts_do_not_have_is_added() {
     assert_eq!(own(&table, "case"), Json::Null);
     assert!(table.typed("link", "https://example.com"));
     assert_eq!(own(&table, "link"), "https://example.com");
+    assert!(table.typed("raise", "-2.5"));
+    assert_eq!(own(&table, "raise"), -2.5);
     // Emptied, they are gone again.
-    for cell in ["lines", "link", "features", "axes"] {
+    for cell in ["lines", "link", "features", "axes", "raise"] {
         assert!(table.typed(cell, " "), "{cell}");
         assert!(table.panel().cell(cell).is_none());
     }
-    assert_eq!(adds(&mut table).len(), 5);
+    assert_eq!(adds(&mut table).len(), 6);
 }
 
 #[test]

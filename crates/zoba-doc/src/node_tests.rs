@@ -30,6 +30,33 @@ fn turning_a_box() {
 }
 
 #[test]
+fn letters_are_raised_together_or_not() {
+    let raised = |own: &[(&str, f32)]| {
+        let runs = own.iter().map(|(text, raise)| TextRun {
+            text: (*text).into(),
+            style: Arc::new(TextStyle {
+                raise: *raise,
+                ..TextStyle::default()
+            }),
+        });
+        Words {
+            runs: runs.collect(),
+            ..Words::plain("".into(), TextStyle::default())
+        }
+        .raised()
+    };
+    let is = |own: &[(&str, f32)], wanted: f32| {
+        assert!((raised(own) - wanted).abs() < 1e-6, "{own:?}");
+    };
+    is(&[], 0.0);
+    is(&[("H", 0.0)], 0.0);
+    is(&[("H", 4.0)], 4.0);
+    is(&[("H", 0.0), ("2", -3.0), ("O", 0.0)], 0.0);
+    is(&[("H", -3.0), ("2", -3.0)], -3.0);
+    is(&[("H", -3.0), ("", 0.0)], -3.0);
+}
+
+#[test]
 fn sides_and_nodes() {
     assert!(Sides::all(2.0).is_even() && Sides::default().is_even());
     let odd = Sides {

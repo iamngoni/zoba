@@ -105,7 +105,7 @@ fn by_key(chosen: &Chosen, key: Key, label: &str) -> Vec<Cell> {
             ..Number::default()
         })),
         Key::LineHeight => one(topic.number(Number::LENGTH.usually(1.2))),
-        Key::Rotate | Key::Tracking => one(topic.number(Number::default())),
+        Key::Rotate | Key::Tracking | Key::Raise => one(topic.number(Number::default())),
         Key::MinW | Key::MaxW | Key::MinH | Key::MaxH | Key::Lines | Key::Sides | Key::Zoom => {
             one(topic.number(Number::LENGTH))
         }
