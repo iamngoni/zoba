@@ -158,6 +158,7 @@ Step 'only when asked' {
     Wait-For 'the window' { Window } 40 | Out-Null
     Start-Sleep 8
     Must (@(Select-String SHA256SUMS "$Out\asked.txt").Count -eq $asked) 'it looked'
+    [void][Desk]::SetForegroundWindow((Window)); Start-Sleep 1
     [Desk]::Keys($Alt, 0x73); Wait-For 'going' { -not (App) } | Out-Null
     Is $old
 }

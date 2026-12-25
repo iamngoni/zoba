@@ -30,14 +30,17 @@ install_old() {
     ./open/*/install.sh
     is_old
 }
-begin() { new; edit; reads; }
+begin() {
+    [ -e poster.zob ] || { new; edit; }
+    reads
+}
 # Clicks on what is blue at the right end of the window, from one height to
 # another: the sign, or the button in the card under it.
 click_blue() {
     eval "$(xdotool getwindowgeometry --shell "$(window | tail -1)")"
     left=$((X + WIDTH - 220)) top=$((Y + $1))
     read -r w h x y < <(import -window root png:- | convert - -crop "220x$(($2 - $1))+$left+$top" +repage \
-        -fuzz 4% -fill white +opaque '#2D6BFF' -trim -format '%w %h %X %Y' info:)
+        -fuzz 4% -fill white +opaque '#2D6BFF' -trim -format '%w %h %X %Y\n' info:)
     echo "blue: $w x $h at $x $y"
     [ "$w" -gt 40 ] && [ "$h" -gt 14 ]
     xdotool mousemove $((left + x + w / 2)) $((top + y + h / 2)) click 1

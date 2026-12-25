@@ -64,26 +64,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system:
-          - name: linux-x64
-            runner: ubuntu-24.04
-          - name: linux-arm64
-            runner: ubuntu-24.04-arm
-          - name: windows-x64
-            runner: windows-2022
-          - name: windows-arm64
-            runner: windows-11-arm
-          - name: mac-x64
-            runner: macos-15-intel
-        part:
-          - name: base
-            crates: -p zoba-linux -p zoba-windows -p zoba-file -p zoba-doc -p zoba-layout -p zoba-library -p zoba-pen -p zoba-engine
-          - name: draw
-            crates: -p zoba-draw -p zoba-fonts -p zoba-script -p zoba-view -p zoba-export -p zoba-hand -p zoba-image
-          - name: agents
-            crates: -p zoba-mcp -p zoba-cli -p zoba-panel -p zoba-update
-          - name: app
-            crates: -p zoba-app
+        # Everything else has passed on every system at 70df94f.
+        include:
+          - system: { name: windows-x64, runner: windows-2022 }
+            part: { name: agents, crates: -p zoba-mcp -p zoba-cli -p zoba-panel -p zoba-update }
+          - system: { name: windows-arm64, runner: windows-11-arm }
+            part: { name: agents, crates: -p zoba-mcp -p zoba-cli -p zoba-panel -p zoba-update }
+          - system: { name: linux-x64, runner: ubuntu-24.04 }
+            part: { name: agents, crates: -p zoba-mcp -p zoba-cli -p zoba-panel -p zoba-update }
+          - system: { name: mac-x64, runner: macos-15-intel }
+            part: { name: draw, crates: -p zoba-draw -p zoba-fonts -p zoba-script -p zoba-view -p zoba-export -p zoba-hand -p zoba-image }
+          - system: { name: mac-arm64, runner: macos-15 }
+            part: { name: draw, crates: -p zoba-draw -p zoba-fonts -p zoba-script -p zoba-view -p zoba-export -p zoba-hand -p zoba-image }
     runs-on: ${{ matrix.system.runner }}
     timeout-minutes: 75
     steps:
@@ -112,89 +104,6 @@ jobs:
         with:
           name: shots-${{ matrix.system.name }}-${{ matrix.part.name }}
           path: shots
-          if-no-files-found: ignore
-          retention-days: 3
-
-  # As in release.yml.
-  pack-linux:
-    name: Pack, linux-${{ matrix.processor }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - processor: x64
-            runner: ubuntu-latest
-          - processor: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    container: ubuntu:22.04
-    timeout-minutes: 60
-    steps:
-      - env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends build-essential ca-certificates clang cmake curl git \
-            pkg-config libfontconfig-dev libfreetype-dev libssl-dev libwayland-dev libx11-xcb-dev \
-            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev squashfs-tools
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - run: |
-          curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs |
-            sh -s -- -y --profile minimal --default-toolchain none
-          echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
-          "$HOME/.cargo/bin/rustup" toolchain install
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
-        with:
-          shared-key: pack-linux-${{ matrix.processor }}
-          cache-on-failure: true
-      - run: tools/bundle-linux.sh 0.2.0-try --glibc 2.35 --glibcxx 3.4.30
-      - run: |
-          ls -l dist target/release/zoba target/release/zoba-app
-          for program in zoba zoba-app; do echo "== $program"; objdump -p target/release/$program | grep NEEDED; done
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: dist-linux-${{ matrix.processor }}
-          path: dist/*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 3
-
-  drive-linux:
-    name: Drive, linux-${{ matrix.processor }}
-    needs: pack-linux
-    if: ${{ !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - processor: x64
-            runner: ubuntu-24.04
-          - processor: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
-        with:
-          name: dist-linux-${{ matrix.processor }}
-          path: dist
-      - run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends xvfb xauth dbus openbox xdotool imagemagick \
-            x11-xserver-utils desktop-file-utils shared-mime-info mesa-vulkan-drivers libegl1 libgl1-mesa-dri \
-            libxkbcommon-x11-0 libfontconfig1 libfreetype6 fonts-dejavu-core fonts-liberation fonts-noto-color-emoji
-          (cd dist && sha256sum --check --strict SHA256SUMS)
-          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- .github/try/linux.sh dist tried
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: always()
-        with:
-          name: tried-linux-${{ matrix.processor }}
-          path: tried
           if-no-files-found: ignore
           retention-days: 3
 

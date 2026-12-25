@@ -156,6 +156,10 @@ Write-Host "screen: $($screen.Width) x $($screen.Height)"
 Get-CimInstance Win32_VideoController | Format-List Name, DriverVersion | Out-Host
 
 Step 'nothing is in the way' {
+    # Something on GitHub's machines asks for a newer Linux, in a window of its own.
+    Get-Process wsl, bash, WindowsTerminal, OpenConsole -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object {
+        Write-Host "closing $($_.Name)"; Stop-Process $_ -Force -ErrorAction SilentlyContinue
+    }
     # Windows 11 asks new users about their privacy, all over the screen.
     foreach ($try in 1..5) {
         $asks = Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost* -ErrorAction SilentlyContinue

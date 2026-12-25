@@ -34,7 +34,10 @@ install_old() {
     codesign -d -r- "$installed"
     is_old
 }
-begin() { new; edit; reads; }
+begin() {
+    [ -e poster.zob ] || { new; edit; }
+    reads
+}
 # Clicks somewhere, counted from the right and the top of the window, whose place
 # Zoba keeps.
 click() {
