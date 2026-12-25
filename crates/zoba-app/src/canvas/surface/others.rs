@@ -108,7 +108,7 @@ impl Surface {
                 let (shared, slot) = (Arc::clone(&shared), Arc::clone(&slot));
                 move || {
                     let mut painter = make();
-                    let direct = placed.recv().ok().flatten();
+                    let direct: Option<Direct> = placed.recv().ok().flatten();
                     if let Some(direct) = direct {
                         let mut tell = tell.clone();
                         let mut under = |is_under| {

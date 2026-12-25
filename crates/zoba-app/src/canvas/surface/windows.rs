@@ -25,7 +25,7 @@ use std::{
 };
 
 use gpui_kit::{AnyElement, IntoElement as _, Styled as _, Window, canvas};
-use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::UI::WindowsAndMessaging::ShowCursor;
 use zoba_file::Color;
 use zoba_view::Next;
@@ -138,7 +138,8 @@ enum End {
 impl Direct {
     fn of(window: &Window, shared: &Arc<Shared>) -> Option<(Self, Lens)> {
         // Windows that tests make aren't real.
-        let RawWindowHandle::Win32(own) = window.window_handle().ok()?.as_raw() else {
+        let RawWindowHandle::Win32(own) = HasWindowHandle::window_handle(window).ok()?.as_raw()
+        else {
             return None;
         };
         if !is_clear() {
