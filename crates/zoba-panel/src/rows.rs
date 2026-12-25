@@ -73,7 +73,7 @@ impl Mark {
     /// What a layer is.
     #[must_use]
     pub fn of(layer: &Layer) -> Self {
-        if layer.get(Key::Variants).is_some() {
+        if layer.has_variants() {
             return Self::Variants;
         }
         if layer.is_component() {

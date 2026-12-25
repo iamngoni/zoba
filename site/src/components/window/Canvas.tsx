@@ -79,7 +79,7 @@ export function Canvas({ n, mode, selected, onSelect }: CanvasProps) {
               {isSet ? <div className="w-variants" style={{ ...place(piece), borderRadius: 22 }} /> : null}
               <div
                 className="w-name"
-                data-reuse={keys?.component === true}
+                data-reuse={keys?.component === true || isSet}
                 data-on={piece.id === selected}
                 style={{ left: piece.x, top: piece.y }}
               >
