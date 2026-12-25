@@ -108,8 +108,8 @@ fn pretend(
     let listener = socket::open(&path).unwrap();
     let welcome = serde_json::to_vec(welcome).unwrap();
     thread::spawn(move || {
-        for at in 0.. {
-            let (mut line, ()) = listener.accept().map(|(line, _)| (line, ())).unwrap();
+        for at in 0..=usize::MAX {
+            let mut line = listener.accept().unwrap().0;
             let mut from = BufReader::new(line.try_clone().unwrap());
             let _: Hello = hear(&mut from).unwrap().unwrap();
             io::Write::write_all(&mut line, &welcome).unwrap();
