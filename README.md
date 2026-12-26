@@ -17,7 +17,7 @@
 - **Design properly.** Layouts that adapt, components, variables, themes such as light and dark, gradients, shaders, and layers drawn by scripts. Google's fonts are there when a design asks for them.
 - **Give agents taste.** Zoba comes with 30 looks and 26 guides, from type and colour to charts and phone screens, and tells an agent what is wrong with what it just drew.
 - **Find and make pictures.** Agents find photos and art that anybody may use, cut things out of their background, and turn pictures into shapes. New pictures are made by your own Codex or Antigravity.
-- **Bring your work along.** `.pen` files come in with their components and variables, and SVGs as layers you can edit.
+- **Bring your work along.** Web pages become layers you can edit, as a desktop, a tablet or a phone shows them. `.pen` files come in with their components and variables, and SVGs as layers too.
 - **Take it anywhere.** Layers go out as PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind or CSS.
 - **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. Zoba also copies designs to your own iCloud Drive or OneDrive while you work.
 
@@ -86,7 +86,7 @@ Agents get these tools:
 | `edit` | Make and change layers with JavaScript |
 | `screenshot`, `check` | Look at the result, and find what is wrong with it |
 | `image`, `asset` | Pictures, scripts and shaders |
-| `import`, `export` | Bring work in, and take it out |
+| `import`, `export` | Turn web pages, HTML, `.pen` files and SVGs into layers, and take layers out |
 | `comments`, `history` | Answer comments, undo, and restore versions |
 
 ## Command line
@@ -99,7 +99,10 @@ echo 'insert({type: "frame", name: "Poster", w: 600, h: 800, fill: "#F7C614", ch
   {type: "text", text: "Hello", font: "League Gothic", size: 280, x: 40, y: 40, fill: "#1746A2"}
 ]})' | zoba edit poster.zob
 zoba export poster.zob Poster --to poster.png
+zoba import localhost:3000 app.zob --device phone
 ```
+
+The last line makes layers of a web page. Zoba reads pages with the Chrome, Edge, Brave, Vivaldi or Chromium on your computer, without opening a window.
 
 `zoba help` lists the rest. `zoba merge` puts two versions of a design together, and `zoba merge --help` says how to have git use it.
 
