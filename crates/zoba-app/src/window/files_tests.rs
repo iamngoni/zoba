@@ -21,6 +21,8 @@ fn it_is_known_what_a_file_is() {
     assert_eq!(sort("/a/home.zob"), Sort::Zob);
     assert_eq!(sort("home.PEN"), Sort::Pen);
     assert_eq!(sort("IMG_0042.HEIC"), Sort::Picture);
+    assert_eq!(sort("/site/index.html"), Sort::Page);
+    assert_eq!(sort("INDEX.HTM"), Sort::Page);
     assert_eq!(sort("notes.txt"), Sort::Other);
     assert_eq!(sort("zob"), Sort::Other);
     assert_eq!(name_of(FilePath::new("/a/b/home.zob")), "home.zob");

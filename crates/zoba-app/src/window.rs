@@ -24,6 +24,7 @@ mod tabs;
 mod tools;
 mod update;
 mod ways;
+mod web;
 
 use std::{collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
@@ -141,7 +142,11 @@ pub struct Shell {
     focus: FocusHandle,
     has_panels: bool,
     message: Option<Message>,
+    /// What takes a while and goes on beside everything else, the latest last.
+    going: Vec<web::Going>,
     said: usize,
+    /// The web page that somebody asked for last.
+    address: String,
     /// What a copied layer looks like.
     look: Option<String>,
     /// Which version of a design has a cover, and when that was made.
@@ -236,7 +241,9 @@ impl Shell {
             focus,
             has_panels: true,
             message: None,
+            going: Vec::new(),
             said: 0,
+            address: String::new(),
             look: None,
             covered: HashMap::new(),
             _watches: watches,
@@ -301,15 +308,20 @@ impl Shell {
 
     /// Shows a design that is open, in a tab of its own.
     pub fn show(&mut self, design: Design, window: &mut Window, cx: &mut Context<Self>) {
+        let at = self.add(design, window, cx);
+        self.turn_to(at, window, cx);
+    }
+
+    /// Gives a design a tab, unless it has one, and says which that is.
+    fn add(&mut self, design: Design, window: &mut Window, cx: &mut Context<Self>) -> usize {
         let is_it = |(board, _): &(Entity<Board>, _)| *board.read(cx).design() == design;
         let at = self.boards.iter().position(is_it);
-        let at = at.unwrap_or_else(|| {
+        at.unwrap_or_else(|| {
             self.hold(&design, window, cx);
             let tab = self.tab(design, window, cx);
             self.boards.push(tab);
             self.boards.len() - 1
-        });
-        self.turn_to(at, window, cx);
+        })
     }
 
     /// Makes a tab, which isn't among the others yet.
@@ -730,9 +742,25 @@ impl Shell {
             .into_any_element()
     }
 
-    /// What the window says for a moment, over the canvas.
-    fn draw_message(&self, look: &'static Look, cx: &App) -> Option<AnyElement> {
-        let message = self.message.as_ref()?;
+    /// What the window says for a moment, over the canvas, or what goes on.
+    fn draw_message(&self, look: &'static Look, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (words, is_bad, offer) = match (&self.message, self.going.last()) {
+            (Some(own), _) => {
+                let offer = own.offer.as_ref().map(|offer| {
+                    let does = Rc::clone(&offer.does);
+                    press::word("message/offer", offer.title, cx)
+                        .text_color(look.link)
+                        .on_click(move |_, window, cx| does(window, cx))
+                });
+                (own.words.clone(), own.is_bad, offer)
+            }
+            (None, Some(own)) => {
+                let stop = press::word("message/stop", "Stop", cx)
+                    .on_click(cx.listener(|shell, _, _, cx| shell.stop_going(cx)));
+                (own.words.clone(), false, Some(stop))
+            }
+            (None, None) => return None,
+        };
         let own = div()
             .absolute()
             .bottom_4()
@@ -743,7 +771,7 @@ impl Shell {
             .child(
                 known("message")
                     .role(gpui_kit::Role::Alert)
-                    .aria_label(message.words.clone())
+                    .aria_label(words.clone())
                     .occlude()
                     .flex()
                     .items_center()
@@ -754,16 +782,11 @@ impl Shell {
                     .rounded(px(9.0))
                     .bg(look.raise)
                     .border_1()
-                    .border_color(if message.is_bad { look.bad } else { look.line })
+                    .border_color(if is_bad { look.bad } else { look.line })
                     .shadow_lg()
                     .text_color(look.text)
-                    .child(div().min_w_0().child(message.words.clone()))
-                    .children(message.offer.as_ref().map(|offer| {
-                        let does = Rc::clone(&offer.does);
-                        press::word("message/offer", offer.title, cx)
-                            .text_color(look.link)
-                            .on_click(move |_, window, cx| does(window, cx))
-                    })),
+                    .child(div().min_w_0().child(words))
+                    .children(offer),
             );
         Some(own.into_any_element())
     }

@@ -212,7 +212,7 @@ fn draft_layout(draft: &Draft, path: &Path) -> Option<LayoutMode> {
 }
 
 /// The space there usually is between the screens on a page.
-fn space_between(view: &View, page: Id) -> f64 {
+pub(crate) fn space_between(view: &View, page: Id) -> f64 {
     let tops = view.page(page);
     let boxes: Vec<Rect> = tops
         .iter()

@@ -18,6 +18,7 @@ pub mod covers;
 pub mod exporter;
 pub mod history;
 pub mod home;
+pub mod importer;
 pub mod inspector;
 pub mod keys;
 pub mod left;

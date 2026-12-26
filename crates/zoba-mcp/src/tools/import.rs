@@ -9,20 +9,16 @@
 //! Lets an agent bring in what was made elsewhere: designs made with Pen, web
 //! pages, SVGs and pictures.
 
-use std::{
-    path::{Path as FilePath, PathBuf},
-    thread::{self, ScopedJoinHandle},
-};
+use std::path::{Path as FilePath, PathBuf};
 
 use serde_json::json;
 use zoba_engine::{Design, EngineError};
 use zoba_file::JsonMap;
-use zoba_html::Layers;
 use zoba_web::address_of;
 
 use super::{Run, Tool, edit, read::overview};
 use crate::{
-    Agent, Desk, Reply, WebPage,
+    Agent, Reply, WebPage,
     args::{Answer, Args},
     easel::is_address,
     html::is_html,
@@ -32,9 +28,6 @@ use crate::{
 
 /// The most notes about what came out different.
 const MOST: usize = 30;
-
-/// How many pages are read at once.
-const AT_ONCE: usize = 4;
 
 pub(super) const TOOL: Tool = Tool {
     name: "import",
@@ -282,22 +275,6 @@ impl Goal {
     }
 }
 
-/// Turns pages into layers, some of them at once.
-fn turned(desk: &Desk, pages: &[WebPage]) -> Vec<Answer<Layers>> {
-    let turn = |page| desk.layers(page).map_err(|error| error.to_string());
-    let some = pages.chunks(AT_ONCE).flat_map(|some| {
-        thread::scope(|scope| {
-            let going = some.iter().map(|page| scope.spawn(move || turn(page)));
-            let going: Vec<_> = going.collect();
-            let done = going.into_iter().map(ScopedJoinHandle::join);
-            let failed = |_| Err("Zoba failed at reading the page".to_owned());
-            done.map(|own| own.unwrap_or_else(failed))
-                .collect::<Vec<_>>()
-        })
-    });
-    some.collect()
-}
-
 /// Puts all of it into a design the way a snippet does.
 fn layers(
     agent: &Agent,
@@ -344,7 +321,7 @@ fn layers(
             ..wanted.clone()
         })
         .collect();
-    let mut made = turned(agent.desk(), &pages).into_iter();
+    let mut made = agent.desk().all_layers(&pages, &|| ()).into_iter();
     let (mut given, mut lost) = (Vec::new(), Vec::new());
     from.retain(|own| {
         if own.sort != Sort::Page {
@@ -360,7 +337,7 @@ fn layers(
                 true
             }
             Some(Err(why)) => {
-                lost.push(why);
+                lost.push(why.to_string());
                 false
             }
             None => false,

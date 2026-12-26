@@ -39,6 +39,7 @@ pub fn init(cx: &mut gpui_kit::App) {
     crate::thread::init(cx);
     crate::history::init(cx);
     crate::exporter::init(cx);
+    crate::importer::init(cx);
 }
 
 /// Something with a name, by which tests find it.

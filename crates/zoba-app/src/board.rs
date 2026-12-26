@@ -123,6 +123,8 @@ pub struct Board {
     warming: Option<(Id, Task<()>)>,
     /// Whether nobody has seen it yet.
     is_new: bool,
+    /// Layers to show as soon as they can be seen.
+    wanted: Vec<Path>,
     size: (f64, f64),
     workers: Vec<Worker>,
     /// Goes up whenever the canvas may have to show something else.
@@ -146,6 +148,7 @@ impl Board {
             number: COUNT.fetch_add(1, Ordering::Relaxed),
             warming: None,
             is_new: true,
+            wanted: Vec::new(),
             size: (0.0, 0.0),
             turn: 0,
         };
@@ -370,11 +373,31 @@ impl Board {
         self.warming = Some((page, task));
     }
 
-    /// Shows all of a page when it is seen for the first time.
+    /// Shows all of a page when it is seen for the first time, or what
+    /// somebody waits for.
     fn see_the_first_time(&mut self) {
-        if self.is_new && self.is_ready() && self.size.0 > 0.0 {
+        if !self.is_ready() || self.size.0 <= 0.0 {
+            return;
+        }
+        let wanted = std::mem::take(&mut self.wanted);
+        if !wanted.is_empty() {
+            self.is_new = false;
+            self.hand.pick(wanted);
+            self.hand.show_tops();
+        } else if self.is_new {
             self.is_new = false;
             self.hand.show_all();
+        }
+    }
+
+    /// Goes to where some layers are, selects them, and shows them from their
+    /// top.
+    pub fn see(&mut self, layers: &[Id], cx: &mut Context<Self>) {
+        let page = layers.first().and_then(|id| self.doc().page_of(*id));
+        if let Some(page) = page {
+            self.turn_to(page, cx);
+            self.wanted = layers.iter().map(|id| Path::from(*id)).collect();
+            self.show(cx);
         }
     }
 

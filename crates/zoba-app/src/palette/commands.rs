@@ -71,6 +71,11 @@ pub(super) fn about(name: &str) -> Option<(&'static str, &'static str, Needs)> {
         "NewDesign" => ("file-plus", "create file document blank", Needs::Nothing),
         "OpenDesign" => ("folder-open", "file design", Needs::Nothing),
         "Import" => ("file-input", "pencil pen.dev convert", Needs::Nothing),
+        "ImportPage" => (
+            "globe",
+            "website site url address html browser convert layers",
+            Needs::Nothing,
+        ),
         "PlacePicture" => (
             "image-plus",
             "image photo drawing svg insert add",

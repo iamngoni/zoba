@@ -17,7 +17,7 @@ use thiserror::Error;
 pub enum CantBrowse {
     /// There is no browser that can.
     #[error(
-        "Zoba shows web pages in Chrome or a relative of it, such as Edge or Brave, and there is \
+        "Zoba reads web pages with Chrome or a relative of it, such as Edge or Brave, and there is \
          none on {here}",
         here = crate::HERE
     )]

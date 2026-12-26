@@ -13,10 +13,13 @@ use std::path::{Path as FilePath, PathBuf};
 use gpui_kit::{AppContext as _, Context, PathPromptOptions, Window};
 use zoba_engine::{Author, Design, EngineError};
 use zoba_hand::Spot;
-use zoba_mcp::CantBring;
+use zoba_mcp::{CantBring, Desk};
 
 use super::Shell;
-use crate::settings;
+use crate::{
+    importer::{Choice, Order},
+    settings,
+};
 
 /// What the names of files with pictures end in.
 const PICTURES: [&str; 13] = [
@@ -30,6 +33,8 @@ pub(crate) enum Sort {
     Zob,
     /// A design of Pen's.
     Pen,
+    /// A web page.
+    Page,
     Picture,
     Other,
 }
@@ -40,6 +45,7 @@ impl Sort {
         match &*ending.to_lowercase() {
             "zob" => Self::Zob,
             "pen" => Self::Pen,
+            "html" | "htm" | "xhtml" => Self::Page,
             own if PICTURES.contains(&own) => Self::Picture,
             _ => Self::Other,
         }
@@ -61,6 +67,28 @@ pub(crate) fn sentence(words: &str) -> String {
     own
 }
 
+/// Makes an empty design in the user's own folder for them, with this name or
+/// one like it.
+///
+/// # Errors
+///
+/// Says why nothing can be there.
+pub(super) fn make(desk: &Desk, name: &str) -> Result<Design, EngineError> {
+    let engine = desk.engine();
+    let folder = &engine.places().designs;
+    let mut number = 1;
+    loop {
+        let own = match number {
+            1 => folder.join(format!("{name}.zob")),
+            _ => folder.join(format!("{name} {number}.zob")),
+        };
+        match engine.create(&own, None, &Author::User) {
+            Err(EngineError::Taken(_)) if number < 1_000 => number += 1,
+            made => return made,
+        }
+    }
+}
+
 impl Shell {
     /// Opens files that somebody chose, dropped, or opened with Zoba.
     pub fn open(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
@@ -69,6 +97,13 @@ impl Shell {
             match Sort::of(&path) {
                 Sort::Zob => self.open_design(path, window, cx),
                 Sort::Pen => self.bring_in(path, window, cx),
+                Sort::Page => {
+                    let order = Order {
+                        from: path.to_string_lossy().into_owned(),
+                        choice: Choice::last(cx),
+                    };
+                    self.import_page(&order, window, cx);
+                }
                 Sort::Picture => pictures.push(path),
                 Sort::Other => {
                     let words = format!("Zoba can't open {}.", name_of(&path));
@@ -148,18 +183,8 @@ impl Shell {
 
     /// Makes an empty design in the user's own folder for them.
     pub fn new_design(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let folder = self.desk.engine().places().designs.clone();
-        for number in 1..1_000 {
-            let name = match number {
-                1 => "Untitled".to_owned(),
-                _ => format!("Untitled {number}"),
-            };
-            let path = folder.join(format!("{name}.zob"));
-            match self.desk.engine().create(&path, None, &Author::User) {
-                Err(EngineError::Taken(_)) => {}
-                made => return self.opened(made, window, cx),
-            }
-        }
+        let made = make(&self.desk, "Untitled");
+        self.opened(made, window, cx);
     }
 
     /// Lets somebody choose files, and opens them.

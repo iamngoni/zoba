@@ -70,6 +70,8 @@ actions!(
         OpenDesign,
         /// A design from Pen.
         Import,
+        /// A web page, as layers.
+        ImportPage,
         /// Pictures to put on the page.
         PlacePicture,
         /// The icons there are.
@@ -413,6 +415,7 @@ pub fn menus() -> Vec<Bar> {
             vec![
                 MenuItem::action("New design", NewDesign),
                 MenuItem::action("Open…", OpenDesign),
+                MenuItem::action("Import a web page…", ImportPage),
                 MenuItem::action("Import from Pen…", Import),
                 MenuItem::separator(),
                 MenuItem::action("Place pictures…", PlacePicture),

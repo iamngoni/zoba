@@ -13,7 +13,11 @@
 #[cfg_attr(windows, path = "testing/windows.rs")]
 mod system;
 
-use std::{path::PathBuf, sync::LazyLock};
+use std::{
+    ops::Deref as _,
+    path::PathBuf,
+    sync::{Arc, LazyLock},
+};
 
 use gpui_kit::{
     AppContext as _, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
@@ -27,8 +31,9 @@ use zoba_doc::{
 };
 use zoba_draw::Stock;
 use zoba_engine::{Author, Clock, Design, Edit, Engine, Places};
-use zoba_mcp::Desk;
+use zoba_mcp::{Desk, Supplies};
 use zoba_view::Studio;
+use zoba_web::Lent;
 
 use crate::board::Board;
 
@@ -62,6 +67,8 @@ pub(crate) struct Room {
     pub clock: Clock,
     pub folder: PathBuf,
     _kept: TempDir,
+    /// It goes with the last of those who use it.
+    _browser: Arc<Lent>,
 }
 
 impl Room {
@@ -71,11 +78,17 @@ impl Room {
         let places = Places::in_home(&folder.join("home"));
         let clock = Clock::stopped_at(1_800_000_000);
         let engine = Engine::start(places, clock.clone()).unwrap();
+        let browser = zoba_web::browser();
+        let supplies = Supplies {
+            browser: Some(browser.deref().deref().clone()),
+            ..Supplies::default()
+        };
         Self {
             clock,
-            desk: Desk::new(engine, STUDIO.clone()),
+            desk: Desk::with(engine, STUDIO.clone(), supplies),
             folder,
             _kept: kept,
+            _browser: browser,
         }
     }
 

@@ -311,6 +311,23 @@ impl Hand {
         }
     }
 
+    /// Shows what is selected as wide as it fits, from its top on. That is for
+    /// what is much higher than a screen, such as a web page.
+    pub fn show_tops(&mut self) {
+        let Some(frame) = Frame::around(self.view(), &self.picked) else {
+            return;
+        };
+        let area = frame.bounds();
+        self.show(Some(area));
+        let wide = Camera::on(&Rect { h: 0.0, ..area }, self.size, MARGIN, 1.0);
+        if wide.zoom > self.camera.zoom {
+            self.camera = Camera {
+                y: area.y - MARGIN / wide.zoom,
+                ..wide
+            };
+        }
+    }
+
     fn show(&mut self, area: Option<Rect>) {
         self.camera = match area {
             Some(area) => Camera::on(&area, self.size, MARGIN, 1.0),

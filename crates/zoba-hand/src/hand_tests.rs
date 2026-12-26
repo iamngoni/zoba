@@ -727,6 +727,38 @@ fn the_page_moves_and_grows() {
 }
 
 #[test]
+fn something_high_is_shown_from_its_top() {
+    let site = |id: &str, x: i32, w: i32, h: i32| json!({"id": id, "type": "frame", "x": x, "y": 100, "w": w, "h": h, "fill": "#FFFFFF"});
+    let mut table = Table::new(&[
+        site("site0000", 0, 1760, 20_000),
+        site("phone000", 1900, 402, 9000),
+        site("small000", 3000, 300, 200),
+    ]);
+    let size = (1000.0, 800.0);
+    table.pick(&["site0000"]);
+    table.hand.show_tops();
+    let seen = table.hand.camera().seen(size);
+    // Half as large, with the usual space at the sides and above.
+    assert_eq!(table.hand.camera().zoom, 0.5);
+    assert_eq!((seen.x, seen.y), (-120.0, -20.0));
+    // Never larger than it is.
+    table.pick(&["phone000"]);
+    table.hand.show_tops();
+    let camera = table.hand.camera();
+    assert_eq!((camera.zoom, camera.y), (1.0, 40.0));
+    assert_eq!(camera.seen(size).center().0, 2101.0);
+    // What fits is in the middle.
+    table.pick(&["small000"]);
+    table.hand.show_tops();
+    let small = table.hand.camera().seen(size);
+    assert_eq!(small.center(), (3150.0, 200.0));
+    // Without anything selected, nobody goes anywhere.
+    table.hand.pick(Vec::new());
+    table.hand.show_tops();
+    assert_eq!(table.hand.camera().seen(size), small);
+}
+
+#[test]
 fn what_is_dragged_stays_with_the_pointer_when_the_page_moves() {
     let mut table = Table::new(&[rect("loose000", 0, 0, 40, 40)]);
     table.start((10.0, 10.0), (110.0, 110.0), CONTROL);

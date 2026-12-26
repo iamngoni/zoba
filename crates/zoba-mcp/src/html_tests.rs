@@ -148,6 +148,9 @@ fn a_design_is_called_after_its_page() {
         ("https://a.dev/100%25/%zz/%", "a.dev 100% %zz %"),
         ("https://a.dev/%ff", "a.dev %ff"),
         ("file:///Users/tari/my%20bills.html#rent", "my bills"),
+        ("file:///Users/tari/my%20site/index.html", "my site"),
+        ("https://stripe.com/pricing/index.php", "stripe.com pricing"),
+        ("file:///index.html", "index"),
         ("https://a.dev/a:b*c|d", "a.dev a b c d"),
         ("data:text/html,<p>Rent", "Page"),
         ("https://www.", "Page"),
@@ -157,6 +160,57 @@ fn a_design_is_called_after_its_page() {
     }
     let long = format!("https://a.dev/{}", "bread ".repeat(50));
     assert_eq!(name_of(&long).chars().count(), 59);
+}
+
+#[test]
+fn a_page_says_whether_it_may_be_one() {
+    let page = |from: &str| WebPage {
+        from: from.to_owned(),
+        folder: "/my project".into(),
+        ..WebPage::default()
+    };
+    for (from, name) in [
+        ("stripe.com/pricing", "stripe.com pricing"),
+        ("/my project/site/index.html", "site"),
+        ("<div>Rent</div>", "Page"),
+    ] {
+        assert!(page(from).check().is_ok(), "{from}");
+        assert_eq!(page(from).name(), name);
+    }
+    for from in ["", "the bills", "chrome://settings"] {
+        assert!(page(from).check().is_err(), "{from}");
+    }
+}
+
+#[test]
+fn several_pages_come_at_once_in_their_order() {
+    let office = Office::new();
+    let page = |from: &str| WebPage {
+        from: from.to_owned(),
+        folder: office.folder.clone(),
+        ..WebPage::default()
+    };
+    let all: Vec<WebPage> = [
+        "<p>One</p>",
+        "chrome://settings",
+        "<p>Two</p>",
+        "<p>Three</p>",
+    ]
+    .into_iter()
+    .chain(["<p>Four</p>", "<p>Five</p>"])
+    .map(page)
+    .collect();
+    let arrived = std::sync::atomic::AtomicUsize::new(0);
+    let made = office.desk.all_layers(&all, &|| {
+        arrived.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    });
+    let words = |own: &Result<Layers, CantTurn>| match own {
+        Ok(own) => own.layer.to_string().contains("Four"),
+        Err(why) => why.to_string().contains("chrome"),
+    };
+    let found: Vec<bool> = made.iter().map(words).collect();
+    assert_eq!(found, [false, true, false, false, true, false]);
+    assert_eq!(arrived.into_inner(), 5);
 }
 
 proptest! {

@@ -12,7 +12,11 @@ use zoba_export::Kind;
 use zoba_panel::export::Of;
 
 use super::{Choice, Painter, PathBuf, SOON, Settings, change, flush, fs, of, open};
-use crate::{look::Wanted, updates};
+use crate::{
+    importer::{self, On},
+    look::Wanted,
+    updates,
+};
 
 fn exported() -> Choice {
     let mut own = Choice::default();
@@ -36,6 +40,10 @@ fn what_is_written_is_read_again() {
         done: vec!["ZoomIn".to_owned()],
         export: exported(),
         exports: Some("/Users/rudo/Downloads".into()),
+        pages: importer::Choice {
+            on: vec![On::Desktop, On::Phone],
+            is_dark: true,
+        },
         updates: updates::Kept {
             when: updates::When::Asked,
             looked: Some(1_800_000_000_000),
@@ -48,6 +56,7 @@ fn what_is_written_is_read_again() {
     let text = fs::read_to_string(&path).unwrap();
     assert!(text.contains("\"look\": \"dark\""), "{text}");
     assert!(text.contains("\"painter\": \"antigravity\""), "{text}");
+    assert!(text.contains("\"phone\""), "{text}");
 }
 
 #[test]

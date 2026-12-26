@@ -29,7 +29,7 @@ use zoba_panel::when::when;
 use crate::{
     connect::Connect,
     covers,
-    keys::{Import, NewDesign, OpenDesign, key_of},
+    keys::{Import, ImportPage, NewDesign, OpenDesign, key_of},
     look::{Look, SMALL, paint},
     ui::{icon, known},
 };
@@ -195,7 +195,7 @@ impl Home {
     }
 }
 
-/// The three ways to begin.
+/// The ways to begin.
 fn draw_begin(look: &'static Look) -> gpui_kit::Div {
     let row = |id: &'static str, name: &str, words: &'static str, action: Box<dyn Action>| {
         let key = key_of(&*action);
@@ -217,6 +217,12 @@ fn draw_begin(look: &'static Look) -> gpui_kit::Div {
     };
     let new = row("home/new", "file-plus", "New design", Box::new(NewDesign));
     let open = row("home/open", "folder-open", "Open…", Box::new(OpenDesign));
+    let page = row(
+        "home/page",
+        "globe",
+        "Import a web page…",
+        Box::new(ImportPage),
+    );
     let import = row(
         "home/import",
         "import",
@@ -224,13 +230,13 @@ fn draw_begin(look: &'static Look) -> gpui_kit::Div {
         Box::new(Import),
     );
     let all = div().flex().flex_col();
-    all.child(new).child(open).child(import)
+    all.child(new).child(open).child(page).child(import)
 }
 
 /// What stands where designs will be.
 fn draw_nothing(look: &'static Look) -> gpui_kit::Div {
-    let words = "What you and your agents draw shows up here. You can also drop .zob and .pen \
-                 files on this window.";
+    let words = "What you and your agents draw shows up here. You can also drop .zob, .pen and \
+                 .html files on this window.";
     let title = div().font_weight(FontWeight::MEDIUM);
     div()
         .flex()

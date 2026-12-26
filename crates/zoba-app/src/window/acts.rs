@@ -91,6 +91,9 @@ impl Shell {
         .on_action(cx.listener(|shell, _: &keys::Import, window, cx| {
             shell.choose_files(window, cx);
         }))
+        .on_action(cx.listener(|shell, _: &keys::ImportPage, window, cx| {
+            shell.open_import(window, cx);
+        }))
         .on_action(cx.listener(|shell, _: &keys::PlacePicture, window, cx| {
             shell.choose_pictures(window, cx);
         }))

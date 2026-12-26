@@ -12,6 +12,7 @@
 use std::{
     io::{self, Write as _},
     path::{Path, PathBuf},
+    thread::{self, ScopedJoinHandle},
     time::{Duration, Instant},
 };
 
@@ -34,6 +35,9 @@ const TO_COME: Duration = Duration::from_secs(20);
 /// How long everything may take, from asking for a page to its last picture.
 /// Programs that agents are in mostly give up after a minute.
 const MOST: Duration = Duration::from_secs(48);
+
+/// How many pages are read at once.
+const AT_ONCE: usize = 4;
 
 /// The schemes that addresses of pages have. Others run something, or show
 /// what is the browser's own.
@@ -150,6 +154,27 @@ impl WebPage {
         is_html(&self.from)
     }
 
+    /// Whether there may be such a page. Nobody looks for it yet.
+    ///
+    /// # Errors
+    ///
+    /// Says what it is instead.
+    pub fn check(&self) -> Result<(), CantTurn> {
+        if self.is_html() {
+            return Ok(());
+        }
+        self.address().map(drop)
+    }
+
+    /// What to call what is made of it, such as `stripe.com pricing`. A file
+    /// can have this name everywhere.
+    #[must_use]
+    pub fn name(&self) -> String {
+        let address = Some(self).filter(|own| !own.is_html());
+        let address = address.and_then(|own| own.address().ok());
+        name_of(&address.unwrap_or_default())
+    }
+
     /// The screen it is seen on.
     fn screen(&self) -> Screen {
         let device = self.device.unwrap_or(Device::Desktop);
@@ -201,14 +226,17 @@ pub fn name_of(address: &str) -> String {
     let address = address.trim();
     let (scheme, rest) = address.split_once("://").unwrap_or(("", address));
     let rest = rest.split(['?', '#']).next().unwrap_or_default();
-    let rest = match scheme {
-        "file" => rest.rsplit('/').next().unwrap_or_default(),
-        _ => rest.strip_prefix("www.").unwrap_or(rest),
-    };
     let rest = unescaped(rest.trim_end_matches('/'));
     let ending = |own: &&str| rest.to_lowercase().ends_with(own);
     let ending = [".html", ".htm", ".php"].iter().find(|own| ending(own));
     let rest = &rest[..rest.len() - ending.map_or(0, |own| own.len())];
+    // The page that a folder shows first is called after the folder.
+    let folder = rest.strip_suffix("/index").filter(|own| !own.is_empty());
+    let rest = folder.unwrap_or(rest);
+    let rest = match scheme {
+        "file" => rest.rsplit('/').next().unwrap_or_default(),
+        _ => rest.strip_prefix("www.").unwrap_or(rest),
+    };
     let is_apart =
         |own: char| own.is_whitespace() || own.is_control() || "<>:\"/\\|?*".contains(own);
     let words: Vec<&str> = rest.split(is_apart).filter(|own| !own.is_empty()).collect();
@@ -390,6 +418,32 @@ impl Desk {
     ///
     /// Says why it can't be opened, or what is missing for that.
     pub fn layers(&self, wanted: &WebPage) -> Result<Layers, CantTurn> {
+        self.turned(wanted, &|| ())
+    }
+
+    /// The same for several pages, some of them at once, in this order.
+    /// `arrived` is called for each that is there and only has to be read.
+    #[must_use]
+    pub fn all_layers(
+        &self,
+        wanted: &[WebPage],
+        arrived: &(dyn Fn() + Sync),
+    ) -> Vec<Result<Layers, CantTurn>> {
+        let some = wanted.chunks(AT_ONCE).flat_map(|some| {
+            thread::scope(|scope| {
+                let going = some
+                    .iter()
+                    .map(|page| scope.spawn(move || self.turned(page, arrived)));
+                let going: Vec<_> = going.collect();
+                let done = going.into_iter().map(ScopedJoinHandle::join);
+                done.map(|own| own.unwrap_or_else(|_| Err(CantRead::Odd.into())))
+                    .collect::<Vec<_>>()
+            })
+        });
+        some.collect()
+    }
+
+    fn turned(&self, wanted: &WebPage, arrived: &dyn Fn()) -> Result<Layers, CantTurn> {
         let start = Instant::now();
         let written = wanted
             .is_html()
@@ -401,6 +455,7 @@ impl Desk {
         };
         let page = self.browser().open(wanted.screen())?;
         let arrival = page.go(&address, TO_COME)?;
+        arrived();
         let left = MOST.saturating_sub(start.elapsed());
         let part = wanted.part.as_deref();
         let is_piece = written.as_ref().is_some_and(|own| own.is_piece);

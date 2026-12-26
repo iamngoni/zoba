@@ -33,7 +33,7 @@ pub use self::begin::run;
 use crate::{
     connect::Ways,
     keys::{
-        CheckForUpdates, HideOthers, HideZoba, Import, NewDesign, OpenDesign, Quit,
+        CheckForUpdates, HideOthers, HideZoba, Import, ImportPage, NewDesign, OpenDesign, Quit,
         Settings as OpenSettings, ShowAllApps,
     },
     look, settings, updates,
@@ -206,6 +206,7 @@ fn hear_actions(cx: &mut App) {
         .on_action(|_: &NewDesign, cx| later(cx, Shell::new_design))
         .on_action(|_: &OpenDesign, cx| later(cx, Shell::choose_files))
         .on_action(|_: &Import, cx| later(cx, Shell::choose_files))
+        .on_action(|_: &ImportPage, cx| later(cx, Shell::open_import))
         .on_action(|_: &OpenSettings, cx| later(cx, Shell::open_settings))
         .on_action(|_: &CheckForUpdates, cx| later(cx, Shell::check_for_updates));
 }

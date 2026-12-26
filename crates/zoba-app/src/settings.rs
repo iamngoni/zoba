@@ -21,7 +21,7 @@ use serde_json::Value as Json;
 use zoba_image::Painter;
 use zoba_panel::export::Choice;
 
-use crate::{look::Wanted, updates};
+use crate::{importer, look::Wanted, updates};
 
 /// Everything that is kept.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -54,6 +54,9 @@ pub struct Settings {
     /// The folder that went to.
     #[serde(deserialize_with = "or_usual")]
     pub exports: Option<PathBuf>,
+    /// How somebody wanted to see the last web page.
+    #[serde(deserialize_with = "or_usual")]
+    pub pages: importer::Choice,
     /// What is about newer versions of Zoba.
     #[serde(deserialize_with = "or_usual")]
     pub updates: updates::Kept,

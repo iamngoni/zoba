@@ -24,6 +24,7 @@ use zoba_doc::Shape;
 use zoba_file::{Key, Kind, Path};
 use zoba_view::{Axis, LineUp};
 
+pub(crate) use self::clip::space_between;
 pub use self::clip::{Copied, Spot};
 pub(crate) use self::select::onward;
 pub(crate) use self::style::Trying;
