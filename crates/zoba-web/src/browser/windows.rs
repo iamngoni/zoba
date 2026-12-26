@@ -17,7 +17,7 @@ use std::{
 
 use zoba_windows::{Job, hand_on};
 
-use super::{CACHE, HOW};
+use super::{CACHE, ENDED, HOW};
 
 /// A browser and its helpers.
 pub(super) type Id = Job;
@@ -48,9 +48,9 @@ pub(super) fn spawn(
     Ok((child, job, to, from))
 }
 
-/// Why one ends as soon as it has started.
-pub(super) const fn why_it_ended() -> &'static str {
-    "it ended at once"
+/// Why one ends as soon as it has started. It doesn't say so here.
+pub(super) fn why_it_ended(_: &Id) -> String {
+    ENDED.to_owned()
 }
 
 /// Ends all of them at once.

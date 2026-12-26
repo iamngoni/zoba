@@ -77,6 +77,22 @@ fn pages_hear_when_it_ends_and_the_next_one_starts_it_again() {
     assert_eq!(page.run("1").unwrap(), 1);
 }
 
+#[test]
+fn it_starts_when_another_zoba_has_just_let_go_of_its_profile() {
+    let folder = tempfile::tempdir().unwrap();
+    let [last, next] = [(); 2].map(|()| Browser::new(folder.path().to_owned()));
+    let page = last.open(Screen::default()).unwrap();
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            thread::sleep(Duration::from_millis(500));
+            drop(page);
+            last.rest();
+        });
+        let page = next.open(Screen::default()).unwrap();
+        assert_eq!(page.run("1 + 1").unwrap(), 2);
+    });
+}
+
 #[cfg(unix)]
 #[test]
 fn it_starts_where_one_was_killed_while_the_computer_had_another_name() {
@@ -112,12 +128,18 @@ fn one_that_sees_few_files_has_a_place_for_those_it_needs() {
     assert!(name.len() <= LONG, "{name:?}");
 }
 
+/// Puts a program there that does what a script says.
+#[cfg(unix)]
+fn put_script(program: &Path, does: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::write(program, format!("#!/bin/sh\n{does}\n")).unwrap();
+    fs::set_permissions(program, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 /// Puts a program there that ends at once.
 #[cfg(unix)]
 fn put_no_browser(program: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::write(program, "#!/bin/sh\nexit 0\n").unwrap();
-    fs::set_permissions(program, fs::Permissions::from_mode(0o755)).unwrap();
+    put_script(program, "exit 0");
 }
 
 /// The same. Asked for nothing it knows, this one leaves.
@@ -139,8 +161,16 @@ fn it_says_why_it_cant_start() {
     let program = programs.join(find::place_of("Chromium").unwrap());
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     put_no_browser(&program);
-    let why = own.open(Screen::default()).unwrap_err().to_string();
-    assert_eq!(why, "Chromium can't be started: it ended at once");
+    let why = || own.open(Screen::default()).unwrap_err().to_string();
+    assert_eq!(why(), "Chromium can't be started: it ended at once");
+    // One that says what it needs.
+    #[cfg(unix)]
+    {
+        let says = "[1:1:1226/010203.4:FATAL:own/host.cc:5] It has no sandbox. There is none.";
+        put_script(&program, &format!("echo '{says}' >&2\nexit 1"));
+        let needs = "Chromium can't be started: It has no sandbox. There is none";
+        assert_eq!(why(), needs);
+    }
 }
 
 #[test]

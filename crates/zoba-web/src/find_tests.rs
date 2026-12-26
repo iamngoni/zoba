@@ -48,16 +48,21 @@ fn a_snap_only_comes_where_nothing_else_is() {
     let says = "#!/bin/sh\nexec /snap/bin/chromium \"$@\"\n";
     let stand_in = put(&own, KNOWN[1].1, says);
     assert_eq!(browser(&folders), None);
-    let starts = put(here.path(), "bin/snap", "");
     let program = snaps.join(KNOWN[1].1);
-    fs::create_dir_all(program.parent().unwrap()).unwrap();
-    std::os::unix::fs::symlink(starts, &program).unwrap();
-    assert_eq!(found(&folders), Some(("Chromium", program.clone())));
-    let kept = browser(&folders).unwrap().kept.unwrap();
     let name = program.file_name().unwrap();
     let home = env::home_dir().unwrap();
-    assert_eq!(kept.folder, home.join("snap").join(name).join("common"));
-    assert!(kept.why.starts_with("Chromium is a snap"), "{}", kept.why);
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    // What starts them is called one or the other, and the first is another
+    // name of the second on some systems.
+    for starts in ["bin/snap", "lib/snapd/snapd"] {
+        let starts = put(here.path(), starts, "");
+        drop(fs::remove_file(&program));
+        std::os::unix::fs::symlink(starts, &program).unwrap();
+        assert_eq!(found(&folders), Some(("Chromium", program.clone())));
+        let kept = browser(&folders).unwrap().kept.unwrap();
+        assert_eq!(kept.folder, home.join("snap").join(name).join("common"));
+        assert!(kept.why.starts_with("Chromium is a snap"), "{}", kept.why);
+    }
     // Another script is as good as any program.
     fs::write(&stand_in, "#!/bin/sh\nexec /usr/lib/chromium \"$@\"\n").unwrap();
     assert_eq!(found(&folders), Some(("Chromium", stand_in)));

@@ -18,7 +18,10 @@ use std::{
     collections::HashMap,
     env, fmt, fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -44,10 +47,14 @@ const TO_START: Duration = Duration::from_secs(30);
 /// How long it may take to end by itself.
 const TO_END: Duration = Duration::from_secs(2);
 
+/// What there is to say about one that ends without saying why.
+const ENDED: &str = "it ended at once";
+
 /// How long it waits for another page after the last one has gone.
 const STAYS: Duration = Duration::from_secs(60);
 
-/// How it runs: without a window, alone, and without calling home.
+/// How it runs: without a window, alone, and without asking its maker for
+/// anything.
 const HOW: &[&str] = &[
     "--headless=new",
     "--remote-debugging-pipe",
@@ -62,7 +69,13 @@ const HOW: &[&str] = &[
     "--disable-default-apps",
     "--disable-domain-reliability",
     "--disable-extensions",
-    "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication",
+    // Each of these would ask Google something at every start: what its search
+    // can do here, the time, a key for lists of dangerous sites, or nothing
+    // yet. The last one wants to know who is signed in, unless it may see that
+    // nobody is.
+    "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,\
+     AimEnabled,NetworkTimeServiceQuerying,SafeBrowsingHashPrefixRealTimeLookups,PreconnectToSearch",
+    "--enable-features=SkipListAccountsWithoutGaiaCookies",
     "--disable-renderer-backgrounding",
     "--disable-sync",
     // It has no passwords to keep, and asking for the keychain would open a
@@ -178,20 +191,23 @@ impl Browser {
             Some(kept) => self.place(kept),
             None => self.0.profile.clone(),
         };
-        let running = Arc::new(Running::start(found, &profile)?);
+        // One that says nothing any more may still be ending, and no two can
+        // have the same profile.
+        if let Some(last) = own.take() {
+            last.group.finish();
+        }
+        let running = Arc::new(started(&found, &profile)?);
         self.watch(&running);
         *own = Some(Arc::clone(&running));
         Ok(running)
     }
 
-    /// Ends it when it has no pages. It starts again with the next one.
+    /// Ends it when it has no pages. It starts again with the next one, which
+    /// waits until this is done.
     pub fn rest(&self) {
         let mut own = lock(&self.0.running);
         let is_idle = own.as_ref().is_some_and(|own| Arc::strong_count(own) == 1);
-        let last = own.take_if(|_| is_idle);
-        drop(own);
-        // This waits for it to end.
-        drop(last);
+        drop(own.take_if(|_| is_idle));
     }
 
     /// Has it end by itself when nobody has wanted a page for a while.
@@ -218,6 +234,22 @@ impl Browser {
     }
 }
 
+/// Starts a browser. On Windows one ends at once while another has its
+/// profile, and that of a Zoba that was just killed does for a moment.
+fn started(own: &Found, profile: &Path) -> Result<Running, CantBrowse> {
+    let start = Instant::now();
+    loop {
+        let running = Running::start(own, profile);
+        let is_silent =
+            |error: &CantBrowse| matches!(error, CantBrowse::Start(_, why) if why == ENDED);
+        let may_wait = cfg!(windows) && start.elapsed() < TO_END;
+        if !(may_wait && running.as_ref().is_err_and(is_silent)) {
+            return running;
+        }
+        thread::sleep(TO_END / 10);
+    }
+}
+
 /// The pages of a browser that are open.
 #[derive(Debug)]
 struct Open {
@@ -237,10 +269,6 @@ pub(crate) struct Running {
     /// Why it can't open some files that are there.
     pub blind: Option<String>,
     open: Arc<Mutex<Open>>,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "it ends the browser when it goes")
-    )]
     group: Group,
 }
 
@@ -267,28 +295,31 @@ impl Running {
         }
     }
 
-    fn start(own: Found, profile: &Path) -> Result<Self, CantBrowse> {
+    fn start(own: &Found, profile: &Path) -> Result<Self, CantBrowse> {
         let Found {
             name,
             program,
             kept,
         } = own;
-        let failed = |error: &dyn fmt::Display| CantBrowse::Start(name.into(), error.to_string());
+        let failed =
+            |error: &dyn fmt::Display| CantBrowse::Start((*name).into(), error.to_string());
         fs::create_dir_all(profile).map_err(|error| failed(&error))?;
         let (mut child, id, to, from) =
-            system::spawn(&program, profile).map_err(|error| failed(&error))?;
+            system::spawn(program, profile).map_err(|error| failed(&error))?;
         let wire = Wire::new(to, from).map_err(|error| failed(&error))?;
         // From here on it ends when this does, whatever goes wrong.
         let group = Group {
             wire: Arc::clone(&wire),
             id,
+            is_gone: Arc::default(),
         };
         // Its pipe says so too, but not when another program that was started
-        // at the same moment holds on to it.
-        let own = Arc::clone(&wire);
+        // at the same moment holds on to it, and a moment too soon.
+        let (own, is_gone) = (Arc::clone(&wire), Arc::clone(&group.is_gone));
         let waits = thread::Builder::new().name("browser's end".to_owned());
         let waits = waits.spawn(move || {
             drop(child.wait());
+            is_gone.store(true, Ordering::Release);
             own.end();
         });
         waits.map_err(|error| failed(&error))?;
@@ -300,7 +331,7 @@ impl Running {
                 most: TO_START,
             };
             wire.call(&command).map_err(|error| match error {
-                CantBrowse::Gone => failed(&system::why_it_ended()),
+                CantBrowse::Gone => failed(&system::why_it_ended(&group.id)),
                 CantBrowse::TooLong(most) => {
                     failed(&format!("it said nothing for {} seconds", most.as_secs()))
                 }
@@ -329,7 +360,7 @@ impl Running {
         Ok(Self {
             agent: agent.replace("HeadlessChrome", "Chrome"),
             version: version.to_owned(),
-            blind: kept.map(|own| own.why),
+            blind: kept.as_ref().map(|own| own.why.clone()),
             open,
             group,
             wire,
@@ -361,23 +392,33 @@ fn keep_in_place(wire: &Wire, open: &Mutex<Open>, method: &str, target: &Json) {
 struct Group {
     wire: Arc<Wire>,
     id: system::Id,
+    /// Whether the browser itself has ended.
+    is_gone: Arc<AtomicBool>,
 }
 
 impl Group {
     /// Ends all of them at once, if they are still there.
     fn end(&self) {
-        if !self.wire.is_over() {
+        if !self.is_gone.load(Ordering::Acquire) {
             system::end(&self.id);
         }
     }
 
-    /// Whether it has ended by itself before long.
-    fn has_ended(&self) -> bool {
+    /// Whether it ends by itself before long.
+    fn ends(&self) -> bool {
         let start = Instant::now();
-        while !self.wire.is_over() && start.elapsed() < TO_END {
+        while !self.is_gone.load(Ordering::Acquire) && start.elapsed() < TO_END {
             thread::sleep(Duration::from_millis(5));
         }
-        self.wire.is_over()
+        self.is_gone.load(Ordering::Acquire)
+    }
+
+    /// Waits until it has ended, and sees to it when that takes too long.
+    fn finish(&self) {
+        if !self.ends() {
+            self.end();
+            self.ends();
+        }
     }
 }
 
@@ -385,10 +426,7 @@ impl Drop for Group {
     fn drop(&mut self) {
         // This way it writes down what it wants to keep.
         self.wire.tell("", "Browser.close", json!({}));
-        if !self.has_ended() {
-            self.end();
-            self.has_ended();
-        }
+        self.finish();
     }
 }
 

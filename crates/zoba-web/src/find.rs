@@ -72,9 +72,13 @@ pub(crate) fn browser(folders: &[PathBuf]) -> Option<Found> {
 fn kept(name: &str, program: &Path) -> Option<Kept> {
     let home = env::home_dir()?;
     let own = program.file_name()?;
-    // All snaps are other names of the program that starts them.
+    // All snaps are other names of the program that starts them, which has
+    // another name itself on some systems.
     let leads_to = program.canonicalize().ok()?;
-    if leads_to.file_name()? == "snap" {
+    if ["snap", "snapd"]
+        .iter()
+        .any(|name| leads_to.ends_with(name))
+    {
         return Some(Kept {
             folder: home.join("snap").join(own).join("common"),
             why: format!(

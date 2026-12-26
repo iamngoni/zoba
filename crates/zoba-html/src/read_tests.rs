@@ -87,8 +87,8 @@ fn parts_are_called_what_the_code_of_the_page_calls_them() {
 
 #[test]
 fn letters_are_in_the_font_that_has_them() {
-    let own =
-        opened("<p style='font-family:Arial'>Latin</p><p style='font-family:Arial'>日本語</p>");
+    // Every system has a font with these, and none has them in Arial.
+    let own = opened("<p style='font-family:Arial'>Latin</p><p style='font-family:Arial'>😀🎨</p>");
     let reading = Reading::begin(&own.page, None, Instant::now() + PATIENCE).unwrap();
     let mut texts = Vec::new();
     reading.root.walk(&mut |one| {

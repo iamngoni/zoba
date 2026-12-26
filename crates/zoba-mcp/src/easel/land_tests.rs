@@ -120,8 +120,10 @@ fn whoever_wrote_over_a_picture_hears_when_that_cant_be_read() {
                  h: 200, fill: {photo: 'bread'}, children: [
                  {type: 'text', name: 'Words', text: 'Fresh every morning', size: 20, fill: '#FFFFFF'}]})",
         );
-        // A stand-in is grey, and that says nothing about the picture.
-        assert!(!said.contains("a contrast of"), "{said}");
+        // A stand-in is grey, and that says nothing about the picture, which may
+        // have come by the end of the answer.
+        let before = said.split("What became of pictures").next().unwrap();
+        assert!(!before.contains("a contrast of"), "{said}");
         office.land(&design);
         said + &agent.told("read", json!({"file": HOME}))
     };

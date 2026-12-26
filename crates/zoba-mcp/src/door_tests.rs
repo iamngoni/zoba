@@ -143,9 +143,11 @@ fn an_agent_is_there_until_it_leaves() {
         agents.iter().map(Author::to_string).collect::<Vec<_>>()
     };
     let claude = Caller::named(&door, "Claude", &office.at(""));
+    // They are welcomed before they sit down, and whoever sits down first has
+    // the name without a number.
+    until("the first is there", || names() == ["Claude"]);
     let mut second = Caller::named(&door, "Claude", &office.at(""));
-    until("both are there", || names().len() == 2);
-    assert_eq!(names(), ["Claude", "Claude 2"]);
+    until("both are there", || names() == ["Claude", "Claude 2"]);
     drop(claude);
     until("the first has left", || names() == ["Claude 2"]);
     // One that says something that makes no sense has to go too.
