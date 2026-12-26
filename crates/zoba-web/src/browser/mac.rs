@@ -15,10 +15,11 @@
 //! program does: it starts once more, says it, and becomes the browser.
 //!
 //! Before macOS 27 that is forgotten when it becomes another program, so there
-//! the icon is in the Dock for half a second. Nothing else keeps it away: an
-//! app around Chrome that says it stays in the background would need Chrome's
-//! own name for its helpers to find it, and then macOS and what people have
-//! installed with Chrome could take it for theirs.
+//! the icon is in the Dock for half a second, and then stays among the recent
+//! apps if the Dock shows those. Nothing else keeps it away: an app around
+//! Chrome that says it stays in the background would need Chrome's own name for
+//! its helpers to find it, and then macOS and what people have installed with
+//! Chrome could take it for theirs.
 
 use std::{
     env,
