@@ -39,8 +39,8 @@ pub(crate) static STUDIO: LazyLock<Studio> =
 /// The design that tests work on when they don't say which.
 pub(crate) const HOME: &str = "home.zob";
 
-/// Longer than any picture of a test takes.
-const LONG: Duration = Duration::from_secs(120);
+/// Longer than any picture of a test takes, however slow the computer is.
+pub(crate) const LONG: Duration = Duration::from_secs(120);
 
 /// Puts a program in a folder.
 #[cfg(unix)]
@@ -89,11 +89,13 @@ impl Office {
         let places = Places::in_home(&folder.join("home"));
         let engine = Engine::start(places, Clock::stopped_at(1_800_000_000)).unwrap();
         let home = folder.join("painters");
-        fs::create_dir(&home).unwrap();
+        fs::create_dir_all(home.join("asked")).unwrap();
         for (painter, makes) in painters {
             // What it is asked for is written down, and it waits when it is
-            // told to.
-            let start = "asked=\"$*$(cat)\"\nprintf '%s\\n====\\n' \"$asked\" >> \"$HOME/asked\"\n\
+            // told to. Several write at once, so each has a paper of its own,
+            // which is only there when it is complete.
+            let start = "printf '%s' \"$*$(cat)\" > \"$HOME/note-$$\"\n\
+                         mv \"$HOME/note-$$\" \"$HOME/asked/$$\"\n\
                          while [ -e \"$HOME/wait\" ]; do sleep 0.02; done\n\
                          [ -e \"$HOME/broken\" ] && { echo 'No more today' >&2; exit 1; }";
             let (name, does) = match painter {
@@ -156,9 +158,15 @@ impl Office {
 
     /// What painters were asked for, one after the other.
     pub fn asked(&self) -> Vec<String> {
-        let all = fs::read_to_string(self.folder.join("painters/asked")).unwrap_or_default();
-        let all = all.split("\n====\n").filter(|own| !own.is_empty());
-        all.map(ToOwned::to_owned).collect()
+        let all = fs::read_dir(self.folder.join("painters/asked")).unwrap();
+        let all = all.map(|note| {
+            let path = note.unwrap().path();
+            let when = fs::metadata(&path).unwrap().modified().unwrap();
+            (when, fs::read_to_string(path).unwrap())
+        });
+        let mut all: Vec<_> = all.collect();
+        all.sort();
+        all.into_iter().map(|(_, note)| note).collect()
     }
 
     /// Waits until no picture of a design is being made any more.

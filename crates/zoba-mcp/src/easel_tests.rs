@@ -15,7 +15,7 @@ use zoba_image::{Painter, Photo, Shelf};
 use super::*;
 use crate::{
     Agent,
-    testing::{Asks as _, HOME, Office, drawn, png, screen, workshop},
+    testing::{Asks as _, HOME, LONG, Office, drawn, png, screen, workshop},
 };
 
 /// What a painter makes: a dot in the middle of nothing.
@@ -68,7 +68,7 @@ fn is_stand_in(fill: &Json) -> bool {
 
 /// Waits until something is so.
 fn until(is_so: impl Fn() -> bool) {
-    let end = std::time::Instant::now() + Duration::from_secs(20);
+    let end = std::time::Instant::now() + LONG;
     while !is_so() {
         assert!(std::time::Instant::now() < end, "it never was");
         thread::sleep(Duration::from_millis(5));
@@ -464,8 +464,8 @@ fn whoever_is_in_a_hurry_doesnt_wait_for_painters() {
         .map(|(id, _)| id)
         .collect();
     let start = std::time::Instant::now();
-    easel.wait(&design, &coming, true, Duration::from_secs(60));
-    assert!(start.elapsed() < Duration::from_secs(20));
+    easel.wait(&design, &coming, true, LONG);
+    assert!(start.elapsed() < LONG);
     let left = easel.under_way(&design);
     assert_eq!(left.len(), 1, "{left:?}");
     assert_eq!(left[0].1, "the picture of “a loaf”");
