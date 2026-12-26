@@ -130,6 +130,22 @@ fn it_says_why_there_is_no_page() {
 }
 
 #[test]
+fn a_file_that_the_browser_may_not_see_is_still_there() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("a page.html");
+    std::fs::write(&path, "").unwrap();
+    let says = |address: &str, blind| unreachable(address, "net::ERR_FILE_NOT_FOUND", blind);
+    let here = crate::of_file(&path);
+    let why = "Chrome sees little";
+    let said = says(&here, Some(why)).to_string();
+    assert_eq!(said, format!("{here} can't be opened: {why}"));
+    // Others see every file, so it must have gone just now.
+    assert!(says(&here, None).to_string().contains("no such file"));
+    let gone = says("file:///no/such/page.html", Some(why)).to_string();
+    assert!(gone.contains("no such file"), "{gone}");
+}
+
+#[test]
 fn a_page_that_goes_elsewhere_at_once_takes_everybody_along() {
     let own = open("");
     own.site.put(

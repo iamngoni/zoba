@@ -22,6 +22,7 @@ pub use look::{Area, Part, Picture};
 
 use crate::{
     CantBrowse,
+    address::path_of,
     browser::Running,
     state::{Sight, WORLD},
     wire::Command,
@@ -324,10 +325,8 @@ impl Page {
         let answer = self.call_for("Page.navigate", json!({"url": address}), most);
         let answer = answer.map_err(too_long)?;
         if let Some(why) = answer["errorText"].as_str().filter(|own| !own.is_empty()) {
-            return Err(CantBrowse::Unreachable {
-                address: address.to_owned(),
-                why: spoken(why),
-            });
+            let blind = self.0.running.blind.as_deref();
+            return Err(unreachable(address, why, blind));
         }
         // Without one it is only another place on the same page.
         if let Some(loader) = answer["loaderId"].as_str() {
@@ -599,6 +598,16 @@ fn result_of(answer: &Json) -> Result<Json, CantBrowse> {
         .filter(|line| !line.trim_start().starts_with("at "));
     let words = words.collect::<Vec<_>>().join("\n");
     Err(CantBrowse::Script(words))
+}
+
+/// What there is to say when an address can't be opened. `blind` is why the
+/// browser doesn't see some files, which are there all the same.
+fn unreachable(address: &str, why: &str, blind: Option<&str>) -> CantBrowse {
+    let blind = blind.filter(|_| path_of(address).is_some_and(|own| own.exists()));
+    CantBrowse::Unreachable {
+        address: address.to_owned(),
+        why: blind.map_or_else(|| spoken(why), str::to_owned),
+    }
 }
 
 /// Why an address can't be opened, for people.

@@ -75,7 +75,10 @@ fn files_are_found_where_they_are() {
     assert_eq!(address_of("gone", here), None);
     assert_eq!(of("gone.HTML?a"), is("gone.HTML?a"));
     assert_eq!(of("site.dev"), "https://site.dev");
-    assert_eq!(of("/gone/page.html"), "file:///gone/page.html");
+    // Windows puts the drive before it that `here` is on, such as `/C:`.
+    let drive = if cfg!(windows) { &is("")[7..10] } else { "" };
+    let gone = format!("file://{drive}/gone/page.html");
+    assert_eq!(of("/gone/page.html"), gone);
     let home = of_file(&std::env::home_dir().unwrap());
     assert_eq!(
         of("~/no such page.html"),
@@ -86,7 +89,9 @@ fn files_are_found_where_they_are() {
 #[test]
 fn a_browser_finds_the_files() {
     let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("100% ä #1?.html");
+    // Names on Windows have no `?`.
+    let end = if cfg!(windows) { "" } else { "?" };
+    let path = folder.path().join(format!("100% ä #1{end}.html"));
     fs::write(&path, "<title>Found</title>").unwrap();
     let page = browser().open(Screen::default()).unwrap();
     let address = address_of(&path.to_string_lossy(), Path::new("/")).unwrap();
@@ -95,12 +100,31 @@ fn a_browser_finds_the_files() {
     assert_eq!(page.run("document.title").unwrap(), "Found");
 }
 
+#[test]
+fn an_address_leads_back_to_its_file() {
+    let of = |address: &str| path_of(address).map(|own| own.to_string_lossy().into_owned());
+    assert_eq!(of("https://zoba.dev/a.html"), None);
+    assert_eq!(
+        of("file:///a/b%20c.html?x=1#top").as_deref(),
+        Some("/a/b c.html")
+    );
+    assert_eq!(of("file:///C:/a/b.html").as_deref(), Some("C:/a/b.html"));
+    // What isn't a number stays as it is.
+    assert_eq!(unescaped("100%zz %C3%A4 %"), "100%zz ä %");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig {
         cases: 512,
         rng_seed: proptest::test_runner::RngSeed::Fixed(12),
         ..ProptestConfig::default()
     })]
+
+    #[test]
+    fn whatever_a_file_is_called_its_address_leads_to_it(name in "[^/\\\\\\x00]{1,20}") {
+        let path = Path::new("/a folder").join(name);
+        prop_assert_eq!(path_of(&of_file(&path)), Some(path));
+    }
 
     #[test]
     fn whatever_is_written_stays_in_the_address(words in "[ -~]{0,30}") {

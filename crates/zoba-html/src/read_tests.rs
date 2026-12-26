@@ -98,6 +98,12 @@ fn letters_are_in_the_font_that_has_them() {
         }));
     });
     let faces = reading.faces(&texts);
-    assert_eq!(faces[&texts[0]].family, "Arial");
-    assert_ne!(faces[&texts[1]].family, "Arial", "it has no such letters");
+    // Linux has another one in its place, which is as wide.
+    let arial = if cfg!(target_os = "linux") {
+        "Liberation Sans"
+    } else {
+        "Arial"
+    };
+    assert_eq!(faces[&texts[0]].family, arial);
+    assert_ne!(faces[&texts[1]].family, arial, "it has no such letters");
 }

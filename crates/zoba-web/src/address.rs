@@ -138,6 +138,33 @@ pub fn of_file(path: &Path) -> String {
     address
 }
 
+/// The file that an address leads to.
+pub(crate) fn path_of(address: &str) -> Option<PathBuf> {
+    let path = address.strip_prefix("file://")?;
+    let path = path.split(['?', '#']).next().unwrap_or_default();
+    // Windows has its drives first: `/C:/page.html`.
+    let drive = path.strip_prefix('/').filter(|own| {
+        let mut own = own.chars();
+        own.next().is_some_and(|own| own.is_ascii_alphabetic()) && own.next() == Some(':')
+    });
+    Some(PathBuf::from(unescaped(drive.unwrap_or(path))))
+}
+
+/// Letters that an address has as numbers, as in `%C3%A4`.
+#[must_use]
+pub fn unescaped(text: &str) -> String {
+    let mut parts = text.split('%');
+    let mut bytes = parts.next().unwrap_or_default().as_bytes().to_vec();
+    for part in parts {
+        let own = part
+            .get(..2)
+            .and_then(|own| u8::from_str_radix(own, 16).ok());
+        bytes.push(own.unwrap_or(b'%'));
+        bytes.extend(&part.as_bytes()[if own.is_some() { 2 } else { 0 }..]);
+    }
+    String::from_utf8(bytes).unwrap_or_else(|_| text.to_owned())
+}
+
 #[cfg(test)]
 #[path = "address_tests.rs"]
 mod tests;

@@ -10,15 +10,18 @@
 
 use std::{
     ffi::OsString,
-    io,
+    fs, io,
     os::unix::process::CommandExt as _,
     path::Path,
     process::{Child, ChildStdin, ChildStdout, Command as Program, Stdio},
 };
 
-use rustix::process::{Pid, Signal, kill_process_group};
+use rustix::process::{Pid, Signal, geteuid, kill_process_group};
 
 use super::{CACHE, HOW};
+
+/// What a browser puts in its profile so that no other one uses it.
+const LOCKS: [&str; 3] = ["SingletonLock", "SingletonCookie", "SingletonSocket"];
 
 /// The group that a browser and its helpers are in.
 pub(super) struct Id(Option<Pid>);
@@ -39,6 +42,11 @@ pub(super) fn spawn(
     profile: &Path,
 ) -> io::Result<(Child, Id, ChildStdin, ChildStdout)> {
     const HAND_ON: &str = "exec \"$@\" 3<&0 4>&1 </dev/null >/dev/null 2>&1";
+    // One that was killed leaves them. They say on which computer it was, and
+    // where that has got another name since, no other one would ever start.
+    for lock in LOCKS {
+        drop(fs::remove_file(profile.join(lock)));
+    }
     let mut own = OsString::from("--user-data-dir=");
     own.push(profile);
     #[cfg(target_os = "macos")]
@@ -69,6 +77,15 @@ pub(super) fn spawn(
         to.ok_or_else(missing)?,
         from.ok_or_else(missing)?,
     ))
+}
+
+/// Why one ends as soon as it has started.
+pub(super) fn why_it_ended() -> &'static str {
+    if cfg!(target_os = "linux") && geteuid().is_root() {
+        "it doesn't run for root"
+    } else {
+        "it ended at once"
+    }
 }
 
 /// Ends all of them at once.

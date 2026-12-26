@@ -26,12 +26,16 @@ macro_rules! gallery {
                 #[test]
                 fn $name() {
                     let name = stringify!($name);
-                    super::gallery(name, |own| own.is_like(name, $most));
+                    super::gallery(name, |own| own.is_like(name, $most * super::ROOM));
                 }
             )*
         }
     };
 }
+
+/// Browsers on Linux put some letters a little higher into their lines, and
+/// other systems have other fonts. What is below was measured on a Mac.
+const ROOM: f64 = if cfg!(target_os = "macos") { 1.0 } else { 1.8 };
 
 gallery! {
     added: 0.007;

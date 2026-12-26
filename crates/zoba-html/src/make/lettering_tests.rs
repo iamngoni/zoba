@@ -73,15 +73,17 @@ fn letters_look_as_on_the_page() {
             (&runs[2]["fill"], &runs[2]["link"]),
             (&json!("#2D6BFFCC"), &Json::Null)
         );
-        // The browser makes small capitals of large ones, and leaves spaces as
-        // wide as they are.
         let small = text("All Small");
-        let small_one = |words: &str| json!({"text": words, "size": 12.6, "case": "upper"});
-        assert_eq!(
-            small["runs"],
-            json!([small_one("All"), {"text": " ", "size": 18}, small_one("Small")])
-        );
         assert_eq!(small["tracking"].as_f64(), Some(1.0));
+        // Arial has small capitals of its own on Windows. Elsewhere the browser
+        // makes them of large ones, and leaves spaces as wide as they are.
+        let small_one = |words: &str| json!({"text": words, "size": 12.6, "case": "upper"});
+        let made = json!([small_one("All"), {"text": " ", "size": 18}, small_one("Small")]);
+        if cfg!(windows) {
+            assert_eq!(small["features"], json!(["c2sc", "smcp"]));
+        } else {
+            assert_eq!(small["runs"], made);
+        }
     });
 }
 

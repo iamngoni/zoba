@@ -16,7 +16,7 @@ mod system;
 
 use std::{
     collections::HashMap,
-    fmt, fs,
+    env, fmt, fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
     thread,
@@ -26,7 +26,8 @@ use std::{
 use serde_json::{Value as Json, json};
 
 use crate::{
-    CantBrowse, Page, Screen, find,
+    CantBrowse, Page, Screen,
+    find::{self, Found, Kept},
     wire::{Command, Wire},
 };
 
@@ -75,6 +76,9 @@ const HOW: &[&str] = &[
 
 /// The most bytes it keeps of what it has seen.
 const CACHE: u64 = 200 << 20;
+
+/// The most letters in the name of a folder that is named after another.
+const LONG: usize = 120;
 
 /// A browser of the user's that runs hidden, with a profile of its own. It
 /// starts with the first page, and ends a while after the last. Clones are the
@@ -127,7 +131,23 @@ impl Browser {
     /// What it is called, such as `Chrome`. `None` without one on this Mac.
     #[must_use]
     pub fn name(&self) -> Option<&'static str> {
-        find::browser(&self.0.folders).map(|(name, _)| name)
+        find::browser(&self.0.folders).map(|own| own.name)
+    }
+
+    /// A folder with files that it can open. Some browsers don't see most.
+    #[must_use]
+    pub fn folder(&self) -> PathBuf {
+        let kept = find::browser(&self.0.folders).and_then(|own| own.kept);
+        kept.map_or_else(env::temp_dir, |own| self.place(&own).join("Pages"))
+    }
+
+    /// Where one that is kept apart has what others have in their profile.
+    /// Every profile has a place of its own there.
+    fn place(&self, kept: &Kept) -> PathBuf {
+        let name = self.0.profile.to_string_lossy().replace(['/', '\\'], "-");
+        let cut = name.char_indices().nth_back(LONG - 1);
+        let name = &name[cut.map_or(0, |(at, _)| at)..];
+        kept.folder.join("zoba").join(name.trim_start_matches('-'))
     }
 
     /// Whether it runs just now.
@@ -153,8 +173,12 @@ impl Browser {
         if let Some(running) = own.as_ref().filter(|own| !own.wire.is_over()) {
             return Ok(Arc::clone(running));
         }
-        let (name, program) = find::browser(&self.0.folders).ok_or(CantBrowse::Nobody)?;
-        let running = Arc::new(Running::start(name, &program, &self.0.profile)?);
+        let found = find::browser(&self.0.folders).ok_or(CantBrowse::Nobody)?;
+        let profile = match &found.kept {
+            Some(kept) => self.place(kept),
+            None => self.0.profile.clone(),
+        };
+        let running = Arc::new(Running::start(found, &profile)?);
         self.watch(&running);
         *own = Some(Arc::clone(&running));
         Ok(running)
@@ -210,6 +234,8 @@ pub(crate) struct Running {
     pub agent: String,
     /// Its version, such as `159`.
     pub version: String,
+    /// Why it can't open some files that are there.
+    pub blind: Option<String>,
     open: Arc<Mutex<Open>>,
     #[cfg_attr(
         not(test),
@@ -241,11 +267,16 @@ impl Running {
         }
     }
 
-    fn start(name: &str, program: &Path, profile: &Path) -> Result<Self, CantBrowse> {
+    fn start(own: Found, profile: &Path) -> Result<Self, CantBrowse> {
+        let Found {
+            name,
+            program,
+            kept,
+        } = own;
         let failed = |error: &dyn fmt::Display| CantBrowse::Start(name.into(), error.to_string());
         fs::create_dir_all(profile).map_err(|error| failed(&error))?;
         let (mut child, id, to, from) =
-            system::spawn(program, profile).map_err(|error| failed(&error))?;
+            system::spawn(&program, profile).map_err(|error| failed(&error))?;
         let wire = Wire::new(to, from).map_err(|error| failed(&error))?;
         // From here on it ends when this does, whatever goes wrong.
         let group = Group {
@@ -269,7 +300,7 @@ impl Running {
                 most: TO_START,
             };
             wire.call(&command).map_err(|error| match error {
-                CantBrowse::Gone => failed(&"it ended at once"),
+                CantBrowse::Gone => failed(&system::why_it_ended()),
                 CantBrowse::TooLong(most) => {
                     failed(&format!("it said nothing for {} seconds", most.as_secs()))
                 }
@@ -298,6 +329,7 @@ impl Running {
         Ok(Self {
             agent: agent.replace("HeadlessChrome", "Chrome"),
             version: version.to_owned(),
+            blind: kept.map(|own| own.why),
             open,
             group,
             wire,

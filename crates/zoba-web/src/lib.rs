@@ -37,7 +37,7 @@ const HERE: &str = if cfg!(target_os = "macos") {
     "this computer"
 };
 
-pub use address::{address_of, of_file};
+pub use address::{address_of, of_file, unescaped};
 pub use browser::{Browser, stand_in};
 pub use error::CantBrowse;
 pub use page::{Area, Arrival, Page, Part, Picture, Screen};

@@ -77,6 +77,41 @@ fn pages_hear_when_it_ends_and_the_next_one_starts_it_again() {
     assert_eq!(page.run("1").unwrap(), 1);
 }
 
+#[cfg(unix)]
+#[test]
+fn it_starts_where_one_was_killed_while_the_computer_had_another_name() {
+    let folder = tempfile::tempdir().unwrap();
+    let lock = folder.path().join("SingletonLock");
+    std::os::unix::fs::symlink("another-computer-4242", lock).unwrap();
+    let browser = Browser::new(folder.path().to_owned());
+    let page = browser.open(Screen::default()).unwrap();
+    assert_eq!(page.run("1 + 1").unwrap(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn one_that_sees_few_files_has_a_place_for_those_it_needs() {
+    let here = tempfile::tempdir().unwrap();
+    let programs = here.path().join("programs");
+    let own = |profile: &str| Browser::among(vec![programs.clone()], here.path().join(profile));
+    // Others can have them anywhere.
+    assert_eq!(own("Web").folder(), env::temp_dir());
+    let program = programs.join(find::place_of("Chromium").unwrap());
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(here.path().join("snap"), "").unwrap();
+    std::os::unix::fs::symlink(here.path().join("snap"), &program).unwrap();
+    let folder = own("Web").folder();
+    let name = program.file_name().unwrap();
+    let common = env::home_dir().unwrap().join("snap").join(name);
+    assert!(folder.starts_with(common.join("common/zoba")), "{folder:?}");
+    // Nobody shares it with somebody who has another profile.
+    assert_ne!(own("Other").folder(), folder);
+    let long = "a long name ".repeat(40);
+    let name = own(&long).folder();
+    let name = name.parent().unwrap().file_name().unwrap();
+    assert!(name.len() <= LONG, "{name:?}");
+}
+
 /// Puts a program there that ends at once.
 #[cfg(unix)]
 fn put_no_browser(program: &Path) {
