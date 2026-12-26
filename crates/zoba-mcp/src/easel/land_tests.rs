@@ -85,7 +85,7 @@ fn a_picture_that_a_layer_got_by_a_text_is_an_svg_there() {
             &[(zoba_image::Painter::Codex, dot)],
         )
     };
-    agent.run(
+    let mut said = agent.run(
         "const card = insert({type: 'frame', name: 'Tile', component: true, w: 100, h: 100,
              props: {picture: {layer: 'Shot', key: 'fill'}}, children: [
                  {type: 'rect', name: 'Shot', w: 100, h: 60, fill: '#EEE'}]});
@@ -99,7 +99,7 @@ fn a_picture_that_a_layer_got_by_a_text_is_an_svg_there() {
     };
     assert_eq!((&*svg.mime, svg.id.name()), ("image/svg+xml", "a-loaf"));
     assert!(doc.references().assets.contains(&svg.id));
-    let said = agent.told("read", json!({"file": HOME}));
+    said += &agent.told("read", json!({"file": HOME}));
     let line = format!("- The drawing of “a loaf” is there as `{}`", svg.id);
     assert!(said.contains(&line), "{said}");
 }

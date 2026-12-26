@@ -244,10 +244,11 @@ fn a_picture_that_cant_be_made_is_told_of() {
     let (office, design, agent) = shop();
     office.exhaust(true);
     office.hold(false);
-    agent.run("image('Hero', {new: 'a loaf'})");
+    // On a slow computer the first answer says it already.
+    let mut said = agent.run("image('Hero', {new: 'a loaf'})");
     office.land(&design);
     assert!(is_stand_in(&fill(&design)));
-    let said = agent.told("check", json!({"file": HOME}));
+    said += &agent.told("check", json!({"file": HOME}));
     let line = "There is no picture of “a loaf”: Codex didn't make a picture: No more today";
     assert!(said.contains(line), "{said}");
     assert!(
@@ -376,7 +377,7 @@ fn icons_are_equally_large_in_their_places() {
         );
         workshop(&[screen()], Shelf::default(), &[(Painter::Codex, sheet)])
     };
-    agent.run(
+    let mut said = agent.run(
         "insert('Card', {type: 'rect', name: 'Cart', w: 48, h: 48});
          insert('Card', {type: 'rect', name: 'Bell', w: 48, h: 48});
          image(['Cart', 'Bell'], {icons: ['a cart', 'a bell'], colors: ['#17231F']});",
@@ -399,7 +400,7 @@ fn icons_are_equally_large_in_their_places() {
         (cart - 48.0).abs() < 0.2 && (bell - 24.0).abs() < 0.3,
         "{cart} {bell}"
     );
-    let said = agent.told("read", json!({"file": HOME}));
+    said += &agent.told("read", json!({"file": HOME}));
     assert!(
         said.contains("- The icon of “a cart” is there, in frame \"Cart\""),
         "{said}"
@@ -411,13 +412,13 @@ fn an_icon_that_didnt_come_out_is_told_of() {
     let sheet = drawn((800, 400), "#0000", &[(200.0, 200.0, 120.0, "#17231F")]);
     let (office, design, agent) =
         workshop(&[screen()], Shelf::default(), &[(Painter::Codex, sheet)]);
-    agent.run(
+    let mut said = agent.run(
         "insert('Card', {type: 'rect', name: 'Cart', w: 48, h: 48});
          insert('Card', {type: 'rect', name: 'Bell', w: 48, h: 48});
          image(['Cart', 'Bell'], {icons: ['a cart', 'a bell']});",
     );
     office.land(&design);
-    let said = agent.told("check", json!({"file": HOME}));
+    said += &agent.told("check", json!({"file": HOME}));
     assert!(
         said.contains("- There is no icon of “a bell”: it didn't come out"),
         "{said}"
