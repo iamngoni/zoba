@@ -8,8 +8,8 @@
 
 // What Zoba and this site do with what belongs to other people. Each line here
 // was checked in the code: crates/zoba-update/src/net.rs, crates/zoba-fonts/src/site.rs,
-// crates/zoba-image/src and crates/zoba-export/src/page/whole.rs for the app,
-// src/server for the site.
+// crates/zoba-image/src, crates/zoba-web/src/browser.rs, crates/zoba-mcp/src/html.rs
+// and crates/zoba-export/src/page/whole.rs for the app, src/server for the site.
 import type { ReactNode } from "react";
 import { Article, type Part } from "../Article";
 import { SOURCE } from "../../lib/release";
@@ -46,6 +46,17 @@ const REACHED: readonly Reach[] = [
     when: "Something is cut out of a photo for the first time on Windows or Linux",
     who: "Hugging Face",
     learns: "That somebody fetched the model that does it. The cutting out then happens on your computer, as it does on a Mac.",
+  },
+  {
+    when: "You or an agent bring in a web page",
+    who: "The site at that address, and those that the page loads things from",
+    learns:
+      "That somebody looks at it with Chrome or a relative of it. The cookies it sets land in a folder of Zoba’s own, apart from your browser’s.",
+  },
+  {
+    when: "An agent brings in HTML that is written with Tailwind",
+    who: "jsDelivr",
+    learns: "That somebody fetched Tailwind. It makes the styles on your computer.",
   },
   {
     when: "You or an agent ask for a new picture",
@@ -137,7 +148,7 @@ const PARTS: readonly { readonly id: string; readonly title: string; readonly bo
           <a href={`${SOURCE}/commits/main/site/src/components/pages/Privacy.tsx`} className="link">
             its history
           </a>{" "}
-          is public too. This version is of 25 December 2026.
+          is public too. This version is of 26 December 2026.
         </p>
       </>
     ),

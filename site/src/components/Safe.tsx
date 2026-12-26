@@ -30,7 +30,7 @@ const factsWith = (undo: string): readonly (readonly [title: string, words: stri
   ["Large designs are fine", "A design with 19,663 layers opens in 0.4 seconds on an M4 Pro."],
   [
     "In and out",
-    "It opens .pen files with their components and variables, and SVGs as layers. It writes PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind and CSS.",
+    "Web pages, SVGs and .pen files, with their components and variables, become layers. Out go PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind and CSS.",
   ],
 ];
 

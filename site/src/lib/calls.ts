@@ -93,7 +93,7 @@ export const TOOLS: readonly (readonly [name: string, does: string])[] = [
   ["image", "Finds photos anybody may use, cuts things out, and has your own Codex or Antigravity make new ones."],
   ["asset", "Scripts and shaders that draw a layer."],
   ["comments", "What you wrote on the design, and the answers."],
-  ["import", "Brings in .pen files, SVGs and pictures."],
+  ["import", "Turns web pages, HTML, .pen files and SVGs into layers, and brings in pictures."],
   ["export", "PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind, CSS, and variables as code."],
   ["history", "Who did what, and any version back."],
 ];

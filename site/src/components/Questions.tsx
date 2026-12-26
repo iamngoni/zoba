@@ -10,6 +10,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { SOURCE } from "../lib/release";
+import { BROWSERS } from "../lib/site";
 
 const QUESTIONS: readonly (readonly [question: string, answer: ReactNode])[] = [
   [
@@ -42,8 +43,8 @@ const QUESTIONS: readonly (readonly [question: string, answer: ReactNode])[] = [
     </>,
   ],
   [
-    "Can I bring my .pen files?",
-    "Yes. They come in with their layers, components, variables, themes and pictures. Your .pen file stays as it is.",
+    "Can I bring what I already have?",
+    `Yes. Your .pen files come in with their layers, components, variables, themes and pictures, and stay as they are. A web page becomes layers too. Zoba reads it with the ${BROWSERS} you have, without opening a window.`,
   ],
   [
     "Which computers does it run on?",

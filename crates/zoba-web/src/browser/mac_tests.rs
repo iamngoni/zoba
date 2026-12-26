@@ -13,36 +13,39 @@ use std::time::{Duration, Instant};
 use super::*;
 use crate::{Browser, Screen};
 
-/// What macOS says about something, with its own tool.
-fn asked(words: &[&str]) -> String {
-    let said = Command::new("/usr/bin/lsappinfo").args(words).output();
+/// What a tool of macOS says.
+fn asked(tool: &str, words: &[&str]) -> String {
+    let said = Command::new(tool).args(words).output();
     String::from_utf8_lossy(&said.unwrap().stdout).into_owned()
 }
 
 #[test]
 fn it_has_said_that_it_has_no_window_before_it_becomes_the_browser() {
+    let version = asked("/usr/bin/sw_vers", &["-productVersion"]);
+    let version: u32 = version.split('.').next().unwrap().trim().parse().unwrap();
     let folder = tempfile::tempdir().unwrap();
     let browser = Browser::new(folder.path().to_owned());
     let _page = browser.open(Screen::default()).unwrap();
     let id = browser.running().unwrap().group.id.number();
     // This is what the Dock goes by: a program that was in the background when
-    // it came, and has turned itself into another one since.
+    // it came, and has turned itself into another one since. Older ones forget
+    // the first, so there it says a moment later that it has no window.
+    let mut wanted = vec!["\"ApplicationType\"=\"BackgroundOnly\""];
+    if version >= 27 {
+        wanted.push("\"LSApplicationHasReExecedItselfKey\"=true");
+    }
     let start = Instant::now();
     let known = loop {
-        let own = asked(&["find", &format!("pid={id}")]);
-        let known = asked(&["info", "-long", own.trim()]);
-        if known.contains("LSCheckInTime") || start.elapsed() > Duration::from_secs(5) {
+        let own = asked("/usr/bin/lsappinfo", &["find", &format!("pid={id}")]);
+        let known = asked("/usr/bin/lsappinfo", &["info", "-long", own.trim()]);
+        let is_known = wanted.iter().all(|own| known.contains(own));
+        if is_known || start.elapsed() > Duration::from_secs(5) {
             break known;
         }
     };
-    assert!(
-        known.contains("\"LSApplicationHasReExecedItselfKey\"=true"),
-        "{known}"
-    );
-    assert!(
-        known.contains("\"ApplicationType\"=\"BackgroundOnly\""),
-        "{known}"
-    );
+    for own in wanted {
+        assert!(known.contains(own), "{own} isn't in {known}");
+    }
 }
 
 #[test]

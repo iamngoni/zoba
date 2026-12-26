@@ -13,6 +13,7 @@ import { Commands, Elsewhere } from "../Connect";
 import { Shortcuts } from "../Shortcuts";
 import { INSIDE } from "../../lib/connect";
 import { SOURCE } from "../../lib/release";
+import { BROWSERS } from "../../lib/site";
 
 const LINK = `sudo mkdir -p /usr/local/bin
 sudo ln -s ${INSIDE} /usr/local/bin/zoba`;
@@ -144,6 +145,15 @@ const PARTS: readonly Part[] = [
     body: (
       <>
         <p>
+          <b>From the web.</b> “Import a web page…” in the File menu makes layers of a page, the way a desktop, a tablet or a phone shows it.
+          It takes addresses such as <code>stripe.com</code> and <code>localhost:3000</code>, and HTML files, which you can also drop on the
+          window. Agents can do this too, even with HTML that they have only just written.
+        </p>
+        <p>
+          Zoba reads pages with the {BROWSERS} on your computer. No window opens for that, and it knows nothing of your tabs and sign-ins,
+          so a page looks as it does to somebody who isn’t signed in.
+        </p>
+        <p>
           <b>From Pen.</b> “Import from Pen…” in the File menu makes a design from a <code>.pen</code> file, with its components, variables
           and themes. You can also drop the file on the start screen.
         </p>
@@ -190,6 +200,10 @@ const PARTS: readonly Part[] = [
         <p>
           <b>Words have the wrong typeface.</b> Zoba fetches a typeface from Google Fonts the first time a design asks for it, so it needs
           the internet once. Typefaces that are installed on your computer work without it.
+        </p>
+        <p>
+          <b>A web page looks a little different as layers.</b> What moves stands still, and a typeface that Google Fonts doesn’t have is
+          replaced by one like it. Zoba says so when the page comes in.
         </p>
         <p>
           <b>A design isn’t what it was.</b> Open its history. If the file itself is gone, look among{" "}

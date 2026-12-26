@@ -13,7 +13,7 @@ import { INSIDE, agentsOn, byHandOn, connectOn } from "./connect";
 import { DIFF, LINES, idOf } from "./lines";
 import { LOOKS } from "./looks";
 import { LAST, REMARK, find, shown, step } from "./replay";
-import { SITE, about } from "./site";
+import { BROWSERS, SITE, about } from "./site";
 
 const namesOf = (files: Readonly<Record<string, unknown>>) =>
   Object.keys(files)
@@ -25,6 +25,7 @@ const looks = namesOf(import.meta.glob("../../../crates/zoba-library/looks/*.txt
 const tools = Object.values(
   import.meta.glob<string>(["../../../crates/zoba-mcp/src/tools/*.rs", "!**/*_tests.rs"], { query: "?raw", import: "default", eager: true }),
 ).flatMap((code) => /^ {4}name: "(\w+)",$/m.exec(code)?.[1] ?? []);
+const browsers = import.meta.glob<string>("../../../crates/zoba-web/src/find/*.rs", { query: "?raw", import: "default", eager: true });
 const [connect] = Object.values(
   import.meta.glob<string>("../../../crates/zoba-mcp/src/connect.rs", { query: "?raw", import: "default", eager: true }),
 );
@@ -41,6 +42,14 @@ describe("what the site says about Zoba", () => {
     expect(TOOLS.map(([name]) => name).toSorted()).toEqual(tools.toSorted());
     // The page says "fourteen" in words.
     expect(tools).toHaveLength(14);
+  });
+
+  it("names the browsers that Zoba reads pages with, on every system", () => {
+    expect(Object.keys(browsers)).toHaveLength(3);
+    for (const [path, code] of Object.entries(browsers)) {
+      const known = [...code.matchAll(/^ {4}\(?\s*"([A-Z]\w+)",/gm)].map(([, name]) => name);
+      expect(known, path).toEqual(expect.arrayContaining(BROWSERS.split(/, | or /)));
+    }
   });
 
   it("connects agents with the commands that Zoba uses", () => {
