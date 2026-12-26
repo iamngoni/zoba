@@ -85,5 +85,7 @@ more, or those people stay on the version they have:
 - Nobody ever sees the browser that reads web pages: no window, and no icon in the Dock. For that, every
   program that may open a page calls `zoba_web::stand_in()` first of all in `main`. Before macOS 27 the icon
   is there for half a second all the same, and `browser/mac.rs` says why that stays so.
+- That browser speaks to nobody but the sites it reads. Left to themselves, Chrome, Edge, Brave and Vivaldi
+  all speak to their makers too: `browser/how.rs` stops that, and says how to look whether it still does.
 - Disk space is short on this Mac. Use the one `target` folder.
 - Commit and push to `main` after each working piece.
