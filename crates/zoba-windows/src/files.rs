@@ -11,7 +11,7 @@
 
 use std::{
     ffi::{OsStr, OsString},
-    fs::{File, OpenOptions},
+    fs::{self, File, OpenOptions},
     io,
     os::windows::{
         ffi::OsStringExt as _,
@@ -39,7 +39,8 @@ use windows::{
             FILE_ATTRIBUTE_SYSTEM, FILE_FLAGS_AND_ATTRIBUTES, FILE_ID_INFO, FILE_NAME_NORMALIZED,
             FileIdInfo, FindClose, FindFirstStreamW, FindNextStreamW, FindStreamInfoStandard,
             GetFileInformationByHandle, GetFileInformationByHandleEx, GetFinalPathNameByHandleW,
-            READ_CONTROL, SetFileAttributesW, WIN32_FIND_STREAM_DATA, WRITE_DAC,
+            MOVE_FILE_FLAGS, MoveFileExW, READ_CONTROL, SetFileAttributesW, WIN32_FIND_STREAM_DATA,
+            WRITE_DAC,
         },
     },
     core::HSTRING,
@@ -173,6 +174,25 @@ fn is_odd(name: &OsStr) -> bool {
         })
     };
     DEVICES.contains(&&*start) || is_port("com") || is_port("lpt")
+}
+
+/// Gives a file another name or place on the same disk. Another file that is
+/// there stays, and this one where it is.
+///
+/// # Errors
+///
+/// Says why it can't be there.
+pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    // In Windows' own way they can be as long as they need to be.
+    let whole = |path: &Path| {
+        let (folder, name) = path.parent().zip(path.file_name())?;
+        Some(fs::canonicalize(folder).map(|folder| HSTRING::from(&*folder.join(name))))
+    };
+    let [Some(from), Some(to)] = [from, to].map(whole) else {
+        return Err(io::ErrorKind::InvalidFilename.into());
+    };
+    // SAFETY: both paths end with a zero. Without a flag nothing is replaced.
+    unsafe { MoveFileExW(&from?, &to?, MOVE_FILE_FLAGS(0)) }.map_err(|error| wrong(&error))
 }
 
 /// How long to put up with another program that has a file for itself.

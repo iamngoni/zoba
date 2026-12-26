@@ -17,35 +17,42 @@ use std::{
 };
 
 use super::Places;
+use crate::Trash;
 
 pub(super) const BACKED_UP: &str = "Backed up";
 
 /// The places when nobody has said anything about folders.
 pub(super) fn in_home(home: &Path) -> Places {
-    places(
-        &home.join(".local/share"),
-        &home.join(".cache"),
-        &home.join("Documents"),
-    )
+    let data = home.join(".local/share");
+    let trash = Trash::Folder(data.join("Trash"));
+    let (cache, documents) = (home.join(".cache"), home.join("Documents"));
+    places(&data, &cache, &documents, trash)
+}
+
+/// Where programs keep what is this user's.
+pub(crate) fn data_of_user() -> Option<PathBuf> {
+    let own = whole(env::var_os("XDG_DATA_HOME"));
+    own.or_else(|| Some(env::home_dir()?.join(".local/share")))
 }
 
 pub(super) fn of_user() -> Option<Places> {
     let home = env::home_dir()?;
-    let data = whole(env::var_os("XDG_DATA_HOME")).unwrap_or_else(|| home.join(".local/share"));
+    let data = data_of_user()?;
     let cache = whole(env::var_os("XDG_CACHE_HOME")).unwrap_or_else(|| home.join(".cache"));
     let settings = whole(env::var_os("XDG_CONFIG_HOME")).unwrap_or_else(|| home.join(".config"));
     let said = fs::read_to_string(settings.join("user-dirs.dirs")).unwrap_or_default();
     let documents = documents(&said, &home).unwrap_or_else(|| home.join("Documents"));
-    Some(places(&data, &cache, &documents))
+    Some(places(&data, &cache, &documents, Trash::System))
 }
 
-fn places(data: &Path, cache: &Path, documents: &Path) -> Places {
+fn places(data: &Path, cache: &Path, documents: &Path, trash: Trash) -> Places {
     let data = data.join("zoba");
     Places {
         backups: Some(data.join("Backups")),
         data,
         cache: cache.join("zoba"),
         designs: documents.join("Zoba"),
+        trash,
     }
 }
 

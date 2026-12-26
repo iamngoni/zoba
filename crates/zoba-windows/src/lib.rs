@@ -24,13 +24,15 @@ mod picker;
 pub mod pictures;
 pub mod pipe;
 mod programs;
+mod recycle;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
 pub use alert::alert;
 pub use apart::{apart, let_in_front, when_told_to_stop};
-pub use files::{Identity, dress_as, is_binned, patiently, plain, typed, whereabouts};
+pub use files::{Identity, dress_as, is_binned, patiently, plain, rename_new, typed, whereabouts};
 pub use folders::{Folder, folder};
 pub use job::{Job, hand_on, quiet};
 pub use picker::{Rgb, pick};
 pub use programs::{find, path_of_user};
+pub use recycle::{Binned, recycle};

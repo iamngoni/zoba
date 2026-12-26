@@ -11,6 +11,7 @@
 use std::path::Path;
 
 use super::Places;
+use crate::Trash;
 
 pub(super) const BACKED_UP: &str = "Backed up to iCloud Drive";
 
@@ -21,9 +22,14 @@ pub(super) fn in_home(home: &Path) -> Places {
         cache: library.join("Caches/Zoba"),
         backups: Some(library.join("Mobile Documents/com~apple~CloudDocs/Zoba Backups")),
         designs: home.join("Documents/Zoba"),
+        trash: Trash::Folder(home.join(".Trash")),
     }
 }
 
 pub(super) fn of_user() -> Option<Places> {
-    std::env::home_dir().map(|home| in_home(&home))
+    let home = std::env::home_dir()?;
+    Some(Places {
+        trash: Trash::System,
+        ..in_home(&home)
+    })
 }

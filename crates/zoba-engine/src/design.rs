@@ -15,6 +15,7 @@
 use std::{
     collections::BTreeSet,
     fmt,
+    io::ErrorKind,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
@@ -23,10 +24,10 @@ use zoba_doc::{Document, Draft, LibraryDocs};
 use zoba_file::{Id, Name};
 
 use crate::{
-    Author, Clock, Done, Edit, Event, Known, Made, Moment, News, Notice, Selection, Stopped,
+    Author, Clock, Done, Edit, EngineError, Event, Made, Moment, News, Notice, Selection, Stopped,
     Trouble, Undone, Worker,
     backup::Backups,
-    disk::{Disk, Look, patiently, real, settle},
+    disk::{Disk, Look, move_new, patiently, real, settle},
     engine::Shared,
     log::Mark,
     recorder::Base,
@@ -352,54 +353,93 @@ impl Design {
     ///
     /// Says why it can't be moved.
     pub fn move_to(&self, to: &Path) -> Result<(), Trouble> {
-        let failed = |error: std::io::Error| Trouble::Unsaved(error.to_string().into());
-        let from = self.path();
         self.save()?;
-        let mut disk = lock(&self.0.disk);
-        match patiently(|| std::fs::rename(&from, to)) {
-            Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
-                std::fs::copy(&from, to).map_err(failed)?;
-                // It is in both places if the old one can't be removed.
-                let _ = std::fs::remove_file(&from);
+        let moved = self.move_file(to, |from, to| {
+            match patiently(|| std::fs::rename(from, to)) {
+                Err(error) if error.kind() == ErrorKind::CrossesDevices => {
+                    std::fs::copy(from, to)?;
+                    // It is in both places if the old one can't be removed.
+                    let _ = std::fs::remove_file(from);
+                    Ok(())
+                }
+                done => done,
             }
-            done => done.map_err(failed)?,
-        }
+        });
+        moved.map_err(|error| Trouble::Unsaved(error.to_string().into()))
+    }
+
+    /// The same, but a file that is there already stays, and so does this one.
+    pub(crate) fn move_to_new(&self, to: &Path) -> Result<(), EngineError> {
+        let saved = self.save();
+        saved.map_err(|trouble| EngineError::Unsaved(self.path(), trouble))?;
+        let moved = self.move_file(to, move_new);
+        moved.map_err(|error| match error.kind() {
+            ErrorKind::AlreadyExists => EngineError::Taken(to.to_owned()),
+            _ => EngineError::Disk(self.path(), error),
+        })
+    }
+
+    fn move_file(
+        &self,
+        to: &Path,
+        go: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        let mut disk = lock(&self.0.disk);
+        let from = disk.path().to_owned();
+        go(&from, to)?;
         let to = real(to).unwrap_or_else(|_| to.to_owned());
-        (*disk, _) = Disk::read(&to).map_err(failed)?;
+        (*disk, _) = Disk::read(&to)?;
         self.follow(&mut disk, to.clone());
         drop(disk);
-        if let (Some(old), Some(new)) = (from.parent(), to.parent())
-            && old != new
-        {
-            self.keep_libraries(old, new);
-        }
+        self.go_along(&from, &to);
         self.tell(&Event::Moved(self.clone()));
         Ok(())
     }
 
-    /// Its libraries are named from the folder it is in, so they need other
-    /// names when that is another.
-    fn keep_libraries(&self, old: &Path, new: &Path) {
+    /// Changes what the design says about where it is, after its file was
+    /// moved. Its libraries are named from the folder it is in. And when it is
+    /// called what its file was, it is called what that is now.
+    fn go_along(&self, old: &Path, new: &Path) {
+        let [before, after] = [old, new].map(title_of);
+        let folders = old.parent().zip(new.parent());
+        let folders = folders.filter(|(old, new)| old != new);
         for _ in 0..TRIES {
             let from = self.now();
             let mut draft = Draft::new(&from.doc);
-            for library in from.doc.libraries() {
-                let file = zoba_file::absolute(old, &library.file);
-                let file = zoba_file::relative(new, &file);
-                // It is one of its own, so it is there.
-                let _ = draft.move_library(&library.name, &file);
+            if let Some((old, new)) = folders {
+                for library in from.doc.libraries() {
+                    let file = zoba_file::absolute(old, &library.file);
+                    let file = zoba_file::relative(new, &file);
+                    // It is one of its own, so it is there.
+                    let _ = draft.move_library(&library.name, &file);
+                }
             }
+            if **from.doc.name() == *before {
+                draft.rename(&after);
+            }
+            let what = match folders {
+                Some(_) => "Moved the file",
+                None => "Renamed the file",
+            };
             let edit = Edit {
                 doc: draft.finish().0,
                 from,
-                what: "Moved the file".into(),
+                what: what.into(),
                 group: None,
                 part_of: None,
             };
             if !matches!(self.commit(&Author::Zoba, &edit), Err(Stopped::Stale)) {
-                return;
+                break;
             }
         }
+        self.note_down();
+    }
+
+    /// Notes in its folder where it is, and what it is called.
+    fn note_down(&self) {
+        let name = Arc::clone(self.now().doc.name());
+        // Without that it is found again when it is opened.
+        let _ = rooms::follow(&self.room(), &self.path(), &name, self.0.clock.now());
     }
 
     /// Saves the design, but doesn't put a file back that was deleted.
@@ -454,18 +494,10 @@ impl Design {
     fn follow(&self, disk: &mut Disk, path: PathBuf) {
         disk.follow(path.clone());
         let mut state = lock(&self.0.state);
-        let recorder = &mut state.recorder;
-        recorder.follow(self.0.id, &path);
-        let room = recorder.folder().to_owned();
-        let name = Arc::clone(state.now().doc.name());
+        state.recorder.follow(self.0.id, &path);
         drop(state);
-        lock(&self.0.path).clone_from(&path);
-        let known = Known {
-            path,
-            name,
-            opened: self.0.clock.now(),
-        };
-        let _ = rooms::remember(&room, &known);
+        *lock(&self.0.path) = path;
+        self.note_down();
     }
 
     /// Reads a file that another program wrote.
@@ -652,10 +684,7 @@ impl Design {
             }
             desk.backups.clone()
         };
-        let (moment, room) = {
-            let state = lock(&self.0.state);
-            (state.now().clone(), state.recorder.folder().to_owned())
-        };
+        let (moment, room) = (self.now(), self.room());
         if moment.revision == 0 || backups.revision == Some(moment.revision) {
             return;
         }
@@ -744,6 +773,11 @@ impl Design {
         lock(&self.0.desk).users.remove(user);
     }
 
+    /// Notes that nobody has.
+    pub(crate) fn release_all(&self) {
+        lock(&self.0.desk).users.clear();
+    }
+
     /// Whether anybody has it open besides this one.
     pub(crate) fn is_wanted(&self, besides: Option<&Author>) -> bool {
         let users = &lock(&self.0.desk).users;
@@ -787,6 +821,12 @@ impl Design {
     pub(crate) fn is_at(&self, path: &Path) -> bool {
         *lock(&self.0.path) == *path || lock(&self.0.disk).is(path)
     }
+}
+
+/// What a file is called, without its ending.
+pub(crate) fn title_of(path: &Path) -> String {
+    let own = path.file_stem().unwrap_or_default();
+    own.to_string_lossy().into_owned()
 }
 
 /// Whether git left both sides of a conflict in a file.

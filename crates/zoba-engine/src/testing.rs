@@ -74,6 +74,7 @@ impl Mac {
             cache: folder.path().join("Cache"),
             backups: Some(folder.path().join("iCloud/Zoba Backups")),
             designs: folder.path().join("designs"),
+            trash: Places::in_home(folder.path()).trash,
         };
         let engine = Engine::start(places, clock.clone()).unwrap();
         let heard: Arc<Mutex<Vec<String>>> = Arc::default();

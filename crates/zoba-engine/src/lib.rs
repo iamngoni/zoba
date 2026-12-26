@@ -26,6 +26,7 @@ mod steps;
 #[cfg(test)]
 mod testing;
 mod tidy;
+mod trash;
 mod trouble;
 mod who;
 
@@ -40,5 +41,6 @@ pub use people::{Event, Selection, View, Worker};
 pub use places::{BACKED_UP, Places};
 pub use rooms::Known;
 pub use state::{Clash, Done, Edit, Made, Moment, News, Notice, Refused, Stopped, Undone};
+pub use trash::{Thrown, Trash};
 pub use trouble::{EngineError, Trouble};
 pub use who::{Author, Clock};

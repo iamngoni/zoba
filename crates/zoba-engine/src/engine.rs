@@ -11,6 +11,8 @@
 //! There is one engine for each person using a Mac, in the running Zoba.
 //! Agents in different designs never wait for each other.
 
+mod files;
+
 use std::{
     fmt,
     fs::{self, File, TryLockError},
@@ -26,7 +28,7 @@ use zoba_file::IdMaker;
 
 use crate::{
     Author, Clock, Design, EngineError, Event, Known, Made, Notice, Places, Trouble,
-    design::{has_conflict, lock},
+    design::{has_conflict, lock, title_of},
     disk::{Disk, real},
     rooms,
     shelf::{digest, text},
@@ -57,6 +59,8 @@ pub(crate) struct Shared {
     designs: Mutex<Vec<Design>>,
     /// Designs are opened one at a time, so none is ever opened twice.
     opening: Mutex<()>,
+    /// Zoba itself has one design at a time, to do something with its file.
+    filing: Mutex<()>,
     /// Libraries are linked one at a time, so the latest version stays.
     linking: Mutex<()>,
     agents: Mutex<Vec<Member>>,
@@ -177,6 +181,7 @@ impl Engine {
             _running: running,
             designs: Mutex::default(),
             opening: Mutex::default(),
+            filing: Mutex::default(),
             linking: Mutex::default(),
             agents: Mutex::default(),
             listeners: Mutex::default(),
@@ -216,12 +221,26 @@ impl Engine {
         let path = real(path).map_err(|error| cannot_read(path, error))?;
         let opening = lock(&self.0.opening);
         let design = self.0.open_at(&path)?;
+        let was_open = design.is_wanted(Some(&Author::Zoba));
         let is_new = design.hold(by.key());
+        if is_new {
+            let known = Known {
+                path: design.path(),
+                name: Arc::clone(design.now().doc.name()),
+                opened: self.0.clock.now(),
+                is_left_out: false,
+            };
+            // Without that it is only missing from the ones there were.
+            let _ = rooms::remember(&design.room(), &known);
+        }
         drop(opening);
         // From here on, it hears what others change. Somebody who has it open
         // already hasn't seen anything new by opening it again.
         if is_new {
             design.look(by);
+        }
+        if !was_open {
+            self.0.tell(&Event::Opened(design.clone()));
         }
         Ok(design)
     }
@@ -238,11 +257,11 @@ impl Engine {
         name: Option<&str>,
         by: &Author,
     ) -> Result<Design, EngineError> {
-        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let title = name.map_or_else(|| title_of(path), str::to_owned);
         let mut ids = IdMaker::default();
         let id = ids.next(|_| false);
         let page = ids.next(|taken| taken == id);
-        self.add(path, &Document::new(name.unwrap_or(&stem), id, page), by)
+        self.add(path, &Document::new(&title, id, page), by)
     }
 
     /// Makes a new file for a design that was made elsewhere, such as one
@@ -308,12 +327,13 @@ impl Engine {
     #[must_use]
     pub fn designs(&self) -> Vec<Design> {
         let mut all = self.0.designs();
-        all.retain(|design| design.is_wanted(None));
+        all.retain(|design| design.is_wanted(Some(&Author::Zoba)));
         all
     }
 
     /// The designs that were open before and are still there, the latest
-    /// first.
+    /// first. Those that somebody has [left out](Self::leave_out) aren't among
+    /// them.
     #[must_use]
     pub fn recent(&self) -> Vec<Known> {
         rooms::recent(&self.0.places.history())
@@ -440,7 +460,8 @@ impl Shared {
         Some(Duration::from_millis(next.unsigned_abs()))
     }
 
-    /// Opens the design at a path. Whoever calls this has `opening`.
+    /// Opens the design at a path. Whoever calls this has `opening`. Nobody
+    /// hears of it before somebody has it.
     fn open_at(self: &Arc<Self>, path: &Path) -> Result<Design, EngineError> {
         let known = self.designs().into_iter();
         if let Some(design) = known.into_iter().find(|design| design.is_at(path)) {
@@ -463,12 +484,7 @@ impl Shared {
         // What can't be tidied now can be another time.
         disk.sweep();
         let _ = tidy(&room, now);
-        let known = Known {
-            path: path.to_owned(),
-            name: Arc::clone(doc.name()),
-            opened: now,
-        };
-        let _ = rooms::remember(&room, &known);
+        let _ = rooms::follow(&room, path, doc.name(), now);
         let (state, more) = State::open(&room, doc, hash, now);
         let mut notices: Vec<Notice> = reading.problems.into_iter().map(Notice::Problem).collect();
         notices.extend(more);
@@ -481,7 +497,6 @@ impl Shared {
         );
         lock(&self.designs).push(design.clone());
         self.find_libraries(&design);
-        self.tell(&Event::Opened(design.clone()));
         self.bell.ring();
         Ok(design)
     }

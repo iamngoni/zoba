@@ -77,6 +77,7 @@ fn work(folder: &Path) -> ! {
         cache: folder.join("Cache"),
         backups: None,
         designs: folder.to_owned(),
+        trash: Places::in_home(folder).trash,
     };
     let clock = given(TODAY).map_or_else(Clock::default, |day: i64| {
         Clock::stopped_at(NOON + day * A_DAY)

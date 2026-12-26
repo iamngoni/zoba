@@ -29,6 +29,7 @@ fn mark(history: &Path, file: &Path, word: &str, opened: i64) -> PathBuf {
         path: file.to_owned(),
         name: word.into(),
         opened,
+        is_left_out: false,
     };
     remember(&room, &known).unwrap();
     fs::write(room.join("word"), word).unwrap();
@@ -127,6 +128,7 @@ fn recent_designs_are_the_ones_still_there() {
         path: file,
         name: "older".into(),
         opened: 0,
+        is_left_out: false,
     };
     remember(&twice, &known).unwrap();
     assert_eq!(recent(&history).len(), 2);

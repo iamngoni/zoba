@@ -44,7 +44,7 @@ pub struct Reverted {
 
 impl Design {
     /// Where its history is.
-    fn room(&self) -> PathBuf {
+    pub(crate) fn room(&self) -> PathBuf {
         lock(&self.0.state).recorder.folder().to_owned()
     }
 

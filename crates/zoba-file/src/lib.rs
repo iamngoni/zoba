@@ -27,6 +27,7 @@ mod svg;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 mod text;
+mod title;
 mod value;
 mod var;
 mod way;
@@ -50,6 +51,7 @@ pub use refs::Refs;
 pub use size::way_up;
 pub use svg::{Aspect, has_size, sized_svg, whole_svg};
 pub use text::{Case, Run, TextAlign, TextValue, VAlign};
+pub use title::file_title;
 pub use value::{
     Align, Bind, Combine, Corners, Device, Edges, FillRule, Flip, Gap, Justify, LayoutMode,
     Overrides, Pack, Pin, PinX, PinY, Place, PropDef, PropDefs, Size, Theme, Track, Tracks,

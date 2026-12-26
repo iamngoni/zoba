@@ -14,6 +14,8 @@
 #[cfg_attr(target_os = "linux", path = "disk/linux.rs")]
 #[cfg_attr(windows, path = "disk/windows.rs")]
 mod system;
+#[cfg(unix)]
+mod unix;
 
 use std::{
     ffi::OsString,
@@ -23,6 +25,11 @@ use std::{
     thread,
     time::Duration,
 };
+
+#[cfg(windows)]
+use self::system::rename_new;
+#[cfg(unix)]
+use self::unix::rename_new;
 
 pub(crate) use self::system::patiently;
 pub use self::system::{real, typed};
@@ -205,17 +212,54 @@ impl Disk {
     fn write_beside(&self, path: &Path, old: Option<&Metadata>, bytes: &[u8]) -> io::Result<()> {
         let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
         if let Some(old) = old {
-            // A disk that can't hold tags or rights still holds the design,
-            // so none of these may stop it.
-            let _ = system::copy_tags(&self.handle, &file);
-            let _ = file.set_permissions(old.permissions());
-            if let Ok(made) = old.created() {
-                system::set_created(&file, made);
-            }
+            dress_as(&self.handle, old, &file);
         }
         file.write_all(bytes)?;
         settle(&file)
     }
+}
+
+/// Gives a new file the rights and tags of an old one, and the day that was
+/// made. A disk that can't hold them still holds the design, so none of these
+/// may stop it.
+fn dress_as(old: &File, about: &Metadata, new: &File) {
+    let _ = system::copy_tags(old, new);
+    let _ = new.set_permissions(about.permissions());
+    if let Ok(made) = about.created() {
+        system::set_created(new, made);
+    }
+}
+
+/// Moves a file, to another disk too. Another one that is there stays, and
+/// this one where it is.
+pub(crate) fn move_new(from: &Path, to: &Path) -> io::Result<()> {
+    match patiently(|| rename_new(from, to)) {
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            copy_new(from, to)?;
+            patiently(|| fs::remove_file(from)).inspect_err(|_| {
+                // It is in one of the two places, whatever happens.
+                let _ = fs::remove_file(to);
+            })
+        }
+        done => done,
+    }
+}
+
+/// Copies a file to where there is none.
+fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
+    let mut old = patiently(|| File::open(from))?;
+    let about = old.metadata()?;
+    let mut new = OpenOptions::new().write(true).create_new(true).open(to)?;
+    let copied = io::copy(&mut old, &mut new).and_then(|_| {
+        dress_as(&old, &about, &new);
+        if let Ok(written) = about.modified() {
+            let _ = new.set_modified(written);
+        }
+        settle(&new)
+    });
+    copied.inspect_err(|_| {
+        let _ = fs::remove_file(to);
+    })
 }
 
 /// Waits until what was written is really on the disk.

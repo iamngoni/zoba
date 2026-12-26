@@ -251,3 +251,39 @@ fn paths_are_understood_however_they_are_written() {
     assert_eq!(own("/cd/a.zob"), r"\cd\a.zob");
     assert_eq!(own("//pc/own/a.zob"), r"\\pc\own\a.zob");
 }
+
+#[test]
+fn a_file_is_renamed_unless_there_is_another() {
+    let own = tempdir().unwrap();
+    let [one, two] = ["one.zob", "two.zob"].map(|name| own.path().join(name));
+    fs::write(&one, "1").unwrap();
+    // Zoba has the file open while it does this.
+    let held = File::open(&one).unwrap();
+    rename_new(&one, &two).unwrap();
+    assert!(!one.exists());
+    assert_eq!(fs::read_to_string(&two).unwrap(), "1");
+    drop(held);
+    fs::write(&one, "another").unwrap();
+    let taken = rename_new(&two, &one).unwrap_err();
+    assert_eq!(taken.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read_to_string(&one).unwrap(), "another");
+    assert_eq!(fs::read_to_string(&two).unwrap(), "1");
+    let gone = rename_new(&own.path().join("three"), &own.path().join("four"));
+    assert_eq!(gone.unwrap_err().kind(), io::ErrorKind::NotFound);
+    let nowhere = rename_new(&one, Path::new(r"C:\"));
+    assert_eq!(nowhere.unwrap_err().kind(), io::ErrorKind::InvalidFilename);
+    // Only its capitals change.
+    rename_new(&one, &own.path().join("One.zob")).unwrap();
+    let names = fs::read_dir(own.path()).unwrap().flatten();
+    let mut names: Vec<OsString> = names.map(|own| own.file_name()).collect();
+    names.sort();
+    assert_eq!(names, ["One.zob", "two.zob"]);
+    // Deeper than most programs can go.
+    let mut deep = own.path().to_owned();
+    for _ in 0..12 {
+        deep.push("a folder with quite a long name, so that it adds up");
+    }
+    fs::create_dir_all(&deep).unwrap();
+    rename_new(&two, &deep.join("two.zob")).unwrap();
+    assert!(deep.join("two.zob").is_file());
+}

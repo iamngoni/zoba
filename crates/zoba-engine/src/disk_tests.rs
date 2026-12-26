@@ -256,3 +256,43 @@ fn a_file_being_written_is_read_when_it_is_whole() {
     assert_eq!(disk.look(), Look::Same);
     assert!(whole < 100_000);
 }
+
+#[test]
+fn a_file_moves_to_where_there_is_none() {
+    let (folder, disk) = there();
+    let one = disk.path().to_owned();
+    let two = one.with_file_name("two.zob");
+    move_new(&one, &two).unwrap();
+    assert_eq!(disk.look(), Look::Moved(two.clone()));
+    assert_eq!(files(&folder), ["two.zob"]);
+    fs::write(&one, b"another").unwrap();
+    let taken = move_new(&two, &one).unwrap_err();
+    assert_eq!(taken.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&one).unwrap(), b"another");
+    assert_eq!(fs::read(&two).unwrap(), b"first");
+    let gone = move_new(&one.with_file_name("gone"), &one.with_file_name("three"));
+    assert_eq!(gone.unwrap_err().kind(), io::ErrorKind::NotFound);
+}
+
+/// This is how a file gets to another disk.
+#[test]
+fn a_copy_never_replaces_anything() {
+    let (folder, disk) = there();
+    let one = disk.path().to_owned();
+    let two = one.with_file_name("two.zob");
+    let hour = std::time::Duration::from_secs(3_600);
+    let written = std::time::UNIX_EPOCH + hour;
+    let file = OpenOptions::new().write(true).open(&one).unwrap();
+    file.set_modified(written).unwrap();
+    copy_new(&one, &two).unwrap();
+    assert_eq!(fs::read(&two).unwrap(), b"first");
+    assert_eq!(fs::metadata(&two).unwrap().modified().unwrap(), written);
+    fs::write(&two, b"another").unwrap();
+    let taken = copy_new(&one, &two).unwrap_err();
+    assert_eq!(taken.kind(), io::ErrorKind::AlreadyExists);
+    assert_eq!(fs::read(&two).unwrap(), b"another");
+    // A folder can't be read, and nothing is left of the try.
+    let three = one.with_file_name("three.zob");
+    assert!(copy_new(folder.path(), &three).is_err());
+    assert_eq!(files(&folder), ["one.zob", "two.zob"]);
+}

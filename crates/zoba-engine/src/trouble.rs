@@ -72,6 +72,12 @@ pub enum EngineError {
     /// It was made by a version of Zoba that knows more.
     #[error("{} was made by a newer Zoba. Update this one to open it", .0.display())]
     Newer(PathBuf),
+    /// No file can have this name.
+    #[error("a file can't be called `{0}`")]
+    NoName(String),
+    /// Everything has to be in its file first, and that can't be.
+    #[error("{}: {}", .0.display(), .1)]
+    Unsaved(PathBuf, Trouble),
     /// The disk refused.
     #[error("{}: {}", .0.display(), .1)]
     Disk(PathBuf, std::io::Error),

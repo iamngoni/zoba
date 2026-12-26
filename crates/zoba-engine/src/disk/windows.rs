@@ -19,7 +19,7 @@ use std::{
 
 use zoba_windows::{Identity, dress_as, is_binned, plain, whereabouts};
 
-pub(crate) use zoba_windows::patiently;
+pub(crate) use zoba_windows::{patiently, rename_new};
 
 use super::Stamp;
 

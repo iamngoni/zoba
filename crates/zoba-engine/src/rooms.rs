@@ -38,6 +38,9 @@ pub struct Known {
     pub name: Arc<str>,
     /// When it was last opened, in milliseconds since 1970.
     pub opened: i64,
+    /// Whether somebody didn't want to see it among the others any more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_left_out: bool,
 }
 
 /// What a design's folder is called.
@@ -45,6 +48,7 @@ fn called(id: Id, path: &Path) -> String {
     format!("{id}-{}", &digest(path.as_os_str().as_encoded_bytes())[..8])
 }
 
+/// What a design's folder says about it.
 fn known(room: &Path) -> Option<Known> {
     serde_json::from_slice(&fs::read(room.join(KNOWN)).ok()?).ok()
 }
@@ -104,12 +108,44 @@ pub(crate) fn remember(room: &Path, design: &Known) -> io::Result<()> {
     write_whole(&room.join(KNOWN), &serde_json::to_vec_pretty(design)?)
 }
 
+/// Notes where a design is by now, and what it is called. That doesn't count as
+/// opening it.
+pub(crate) fn follow(room: &Path, path: &Path, name: &Arc<str>, now: i64) -> io::Result<()> {
+    let before = known(room);
+    let is_same = |known: &Known| known.path == path && known.name == *name;
+    if before.as_ref().is_some_and(is_same) {
+        return Ok(());
+    }
+    let design = Known {
+        path: path.to_owned(),
+        name: Arc::clone(name),
+        opened: before.as_ref().map_or(now, |known| known.opened),
+        is_left_out: before.is_some_and(|known| known.is_left_out),
+    };
+    remember(room, &design)
+}
+
+/// Leaves a design out of the recent ones, or has it there again.
+pub(crate) fn leave_out(history: &Path, path: &Path, is_left_out: bool) -> io::Result<()> {
+    for room in rooms(history) {
+        let own = known(&room).filter(|known| known.path == path);
+        if let Some(known) = own.filter(|known| known.is_left_out != is_left_out) {
+            let design = Known {
+                is_left_out,
+                ..known
+            };
+            remember(&room, &design)?;
+        }
+    }
+    Ok(())
+}
+
 /// The designs Zoba has had open and that are still there, the latest first.
 pub(crate) fn recent(history: &Path) -> Vec<Known> {
     let mut all: Vec<Known> = rooms(history)
         .iter()
         .filter_map(|room| known(room))
-        .filter(|known| known.path.is_file())
+        .filter(|known| !known.is_left_out && known.path.is_file())
         .collect();
     all.sort_by_key(|known| std::cmp::Reverse(known.opened));
     // A file can have two folders after others were moved around it.

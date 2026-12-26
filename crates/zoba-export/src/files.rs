@@ -19,7 +19,7 @@ use std::{
 };
 
 use thiserror::Error;
-use zoba_file::Path;
+use zoba_file::{Path, file_title};
 use zoba_view::View;
 
 use crate::names::Case;
@@ -100,19 +100,12 @@ pub(crate) fn title(view: &View, layer: &Path) -> String {
 
 /// A name that every system takes, and that no other file here has.
 pub(crate) fn file_name(title: &str, taken: &mut HashSet<String>) -> String {
-    let clean: String = title
-        .chars()
-        .map(|letter| match letter {
-            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
-            letter if letter.is_control() => ' ',
-            letter => letter,
-        })
-        .take(80)
-        .collect();
-    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    let clean = clean.trim_matches(['.', ' ']);
-    let clean = if clean.is_empty() { "Layer" } else { clean };
-    let mut name = clean.to_owned();
+    let short: String = title.chars().take(80).collect();
+    let clean = match file_title(&short) {
+        own if own.is_empty() => "Layer".to_owned(),
+        own => own,
+    };
+    let mut name = clean.clone();
     let mut number = 2;
     // Most disks take "Home" and "home" for the same file.
     while !taken.insert(name.to_lowercase()) {

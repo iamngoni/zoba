@@ -16,8 +16,13 @@ mod system;
 
 use std::path::{Path, PathBuf};
 
+use crate::Trash;
+
 /// What is said about a design that was copied to [`Places::backups`].
 pub const BACKED_UP: &str = system::BACKED_UP;
+
+#[cfg(target_os = "linux")]
+pub(crate) use self::system::data_of_user;
 
 /// The folders Zoba uses besides your own.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,10 +37,13 @@ pub struct Places {
     pub backups: Option<PathBuf>,
     /// Where designs go that belong to no project.
     pub designs: PathBuf,
+    /// Where designs go that are thrown away.
+    pub trash: Trash,
 }
 
 impl Places {
-    /// The places for whoever has this home folder.
+    /// The places for whoever has this home folder. Nothing outside of it is
+    /// used, so this is for trying things too.
     #[must_use]
     pub fn in_home(home: &Path) -> Self {
         system::in_home(home)
