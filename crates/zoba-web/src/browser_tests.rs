@@ -94,6 +94,43 @@ fn pages_hear_when_it_ends_and_the_next_one_starts_it_again() {
     assert_eq!(page.run("1").unwrap(), 1);
 }
 
+/// Ends a program from outside, as the system does without memory.
+fn kill(id: u64) {
+    let mut own = if cfg!(windows) {
+        let mut own = std::process::Command::new("taskkill");
+        own.args(["/F", "/PID"]);
+        own
+    } else {
+        let mut own = std::process::Command::new("kill");
+        own.arg("-9");
+        own
+    };
+    // It may have gone by itself.
+    drop(own.arg(id.to_string()).output().unwrap());
+}
+
+#[test]
+fn a_page_whose_program_is_killed_is_gone_and_the_next_one_is_fine() {
+    let folder = tempfile::tempdir().unwrap();
+    let browser = Browser::new(folder.path().to_owned());
+    let page = browser.open(Screen::default()).unwrap();
+    let about = Command {
+        session: "",
+        method: "SystemInfo.getProcessInfo",
+        params: json!({}),
+        most: TO_START,
+    };
+    let about = browser.running().unwrap().wire.call(&about).unwrap();
+    let all = about["processInfo"].as_array().unwrap().iter();
+    let ids = all.filter(|own| own["type"] == "renderer");
+    ids.for_each(|own| kill(own["id"].as_u64().unwrap()));
+    until(|| page.is_gone());
+    assert_eq!(page.run("1"), Err(CantBrowse::Gone));
+    let page = browser.open(Screen::default()).unwrap();
+    assert_eq!(page.run("1 + 1").unwrap(), 2);
+    assert!(is_running(&browser));
+}
+
 #[test]
 fn whoever_waits_for_a_page_hears_when_it_ends() {
     let folder = tempfile::tempdir().unwrap();

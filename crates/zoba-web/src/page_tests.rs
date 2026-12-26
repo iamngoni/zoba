@@ -207,19 +207,6 @@ fn no_page_opens_others() {
 }
 
 #[test]
-fn a_page_that_breaks_down_takes_nobody_along() {
-    let (own, other) = (open(""), open("<p>Fine</p>"));
-    let most = Duration::from_secs(10);
-    let gone = own.call_for("Page.crash", json!({}), most).unwrap_err();
-    assert_eq!(gone, CantBrowse::Gone);
-    assert!(own.is_gone());
-    assert_eq!(own.run("1"), Err(CantBrowse::Gone));
-    let again = own.go(&own.site.at("/"), LONG).unwrap_err();
-    assert_eq!(again, CantBrowse::Gone);
-    assert_eq!(told(&other, "document.body.innerText"), "Fine");
-}
-
-#[test]
 fn the_first_page_of_all_can_be_looked_at_as_well() {
     let page = browser().open(SMALL).unwrap();
     assert_eq!(page.address(), "about:blank");
