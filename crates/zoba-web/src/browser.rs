@@ -8,6 +8,7 @@
 
 //! The hidden browser that shows pages.
 
+mod how;
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg_attr(unix, path = "browser/unix.rs")]
@@ -51,43 +52,6 @@ const ENDED: &str = "it ended at once";
 
 /// How long it waits for another page after the last one has gone.
 const STAYS: Duration = Duration::from_secs(60);
-
-/// How it runs: without a window, alone, and without asking its maker for
-/// anything.
-const HOW: &[&str] = &[
-    "--headless=new",
-    "--remote-debugging-pipe",
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--disable-background-networking",
-    // Its pages lie behind each other, and all of them have to go on.
-    "--disable-background-timer-throttling",
-    "--disable-backgrounding-occluded-windows",
-    "--disable-breakpad",
-    "--disable-component-update",
-    "--disable-default-apps",
-    "--disable-domain-reliability",
-    "--disable-extensions",
-    // Each of these would ask Google something at every start: what its search
-    // can do here, the time, a key for lists of dangerous sites, or nothing
-    // yet. The last one wants to know who is signed in, unless it may see that
-    // nobody is.
-    "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,\
-     AimEnabled,NetworkTimeServiceQuerying,SafeBrowsingHashPrefixRealTimeLookups,PreconnectToSearch",
-    "--enable-features=SkipListAccountsWithoutGaiaCookies",
-    "--disable-renderer-backgrounding",
-    "--disable-sync",
-    // It has no passwords to keep, and asking for the keychain would open a
-    // window.
-    "--use-mock-keychain",
-    "--password-store=basic",
-    "--hide-scrollbars",
-    "--mute-audio",
-    "--no-pings",
-];
-
-/// The most bytes it keeps of what it has seen.
-const CACHE: u64 = 200 << 20;
 
 /// The most letters in the name of a folder that is named after another.
 const LONG: usize = 120;

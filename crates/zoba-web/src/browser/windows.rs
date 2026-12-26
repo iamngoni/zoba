@@ -9,7 +9,6 @@
 //! Starts and ends browsers on Windows.
 
 use std::{
-    ffi::OsString,
     io::{self, PipeReader, PipeWriter},
     path::Path,
     process::{Child, Command as Program, Stdio},
@@ -17,7 +16,7 @@ use std::{
 
 use zoba_windows::{Job, hand_on};
 
-use super::{CACHE, ENDED, HOW};
+use super::{ENDED, how};
 
 /// A browser and its helpers.
 pub(super) type Id = Job;
@@ -31,15 +30,10 @@ pub(super) fn spawn(
     let (its_in, to) = io::pipe()?;
     let (from, its_out) = io::pipe()?;
     let [reads, writes] = [hand_on(&its_in)?, hand_on(&its_out)?];
-    let mut own = OsString::from("--user-data-dir=");
-    own.push(profile);
     let mut command = Program::new(program);
     command
-        .args(HOW)
         .arg(format!("--remote-debugging-io-pipes={reads},{writes}"))
-        .arg(format!("--disk-cache-size={CACHE}"))
-        .arg(own)
-        .arg("about:blank")
+        .args(how::switches(profile))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

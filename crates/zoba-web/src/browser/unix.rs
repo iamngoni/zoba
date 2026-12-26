@@ -9,7 +9,6 @@
 //! Starts and ends browsers on a Mac and on Linux.
 
 use std::{
-    ffi::OsString,
     fs,
     io::{self, BufRead as _, BufReader, Read as _},
     os::unix::process::CommandExt as _,
@@ -22,7 +21,7 @@ use std::{
 
 use rustix::process::{Pid, Signal, geteuid, kill_process_group};
 
-use super::{CACHE, ENDED, HOW, lock};
+use super::{ENDED, how, lock};
 
 /// What a browser puts in its profile so that no other one uses it.
 const LOCKS: [&str; 3] = ["SingletonLock", "SingletonCookie", "SingletonSocket"];
@@ -62,20 +61,15 @@ pub(super) fn spawn(
     for lock in LOCKS {
         drop(fs::remove_file(profile.join(lock)));
     }
-    let mut own = OsString::from("--user-data-dir=");
-    own.push(profile);
     #[cfg(target_os = "macos")]
     let before = super::mac::before(profile);
     #[cfg(not(target_os = "macos"))]
-    let before: Vec<OsString> = Vec::new();
+    let before = Vec::<std::ffi::OsString>::new();
     let mut child = Program::new("/bin/sh")
         .args(["-c", HAND_ON, "sh"])
         .args(before)
         .arg(program)
-        .args(HOW)
-        .arg(format!("--disk-cache-size={CACHE}"))
-        .arg(own)
-        .arg("about:blank")
+        .args(how::switches(profile))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

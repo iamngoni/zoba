@@ -185,6 +185,15 @@ fn a_page_that_goes_elsewhere_at_once_takes_everybody_along() {
 }
 
 #[test]
+fn addresses_of_a_browsers_maker_lead_nowhere() {
+    let own = open("");
+    for address in ["https://edge.microsoft.com/", "https://a.ads.brave.com/x"] {
+        let why = own.go(address, LONG).unwrap_err().to_string();
+        assert!(why.ends_with("there is no such address"), "{why}");
+    }
+}
+
+#[test]
 fn no_page_opens_others() {
     let own = open("");
     own.site.put(
