@@ -122,17 +122,11 @@ impl fmt::Debug for Page {
     }
 }
 
-impl PartialEq for Page {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-
 impl Drop for Inner {
     fn drop(&mut self) {
         let wire = &self.running.wire;
         wire.forget(&self.session);
-        self.running.take(&self.target);
+        self.running.take();
         wire.tell("", "Target.closeTarget", json!({"targetId": self.target}));
     }
 }
@@ -160,7 +154,7 @@ impl Page {
         );
         let session = text(&session?["sessionId"]);
         let sight = Arc::new(Sight::default());
-        running.put(&target, &session);
+        running.put();
         let page = Self(Arc::new(Inner {
             running: Arc::clone(running),
             target,
@@ -233,8 +227,7 @@ impl Page {
     }
 
     /// Whether it can't be used any more.
-    #[must_use]
-    pub fn is_gone(&self) -> bool {
+    pub(crate) fn is_gone(&self) -> bool {
         self.0.sight.now().is_gone
     }
 
@@ -365,12 +358,8 @@ impl Page {
     }
 
     /// Waits until fonts and pictures are there, and what changed last is
-    /// drawn.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the page goes elsewhere meanwhile, or has gone.
-    pub fn settle(&self, most: Duration) -> Result<(), CantBrowse> {
+    /// drawn. Fails when the page goes elsewhere meanwhile, or has gone.
+    fn settle(&self, most: Duration) -> Result<(), CantBrowse> {
         self.tool(&format!("settle({})", most.as_millis()))
             .map(drop)
     }
@@ -476,7 +465,7 @@ impl Page {
         let most = Duration::from_secs(60);
         let ask = json!({
             "expression": script, "awaitPromise": true, "objectGroup": HELD,
-            "userGesture": true, "replMode": true,
+            "replMode": true,
         });
         let answer = self.call_for("Runtime.evaluate", ask, most)?;
         let held = answer["result"]["objectId"].as_str();
@@ -503,7 +492,7 @@ impl Page {
         let world = self.world()?;
         let ask = json!({
             "expression": script, "contextId": world, "awaitPromise": true,
-            "returnByValue": true, "userGesture": true,
+            "returnByValue": true,
         });
         result_of(&self.call_for("Runtime.evaluate", ask, most)?)
     }

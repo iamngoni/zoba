@@ -8,26 +8,44 @@
 
 //! Tests for starting and ending the browser.
 
+use std::net::TcpListener;
+
 use super::*;
-use crate::testing::browser;
+use crate::testing::{Site, browser};
+
+/// Whether one runs just now.
+fn is_running(own: &Browser) -> bool {
+    let running = lock(&own.0.running);
+    running.as_ref().is_some_and(|own| !own.wire.is_over())
+}
+
+/// Waits until this is so.
+fn until(is_so: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !is_so() {
+        assert!(start.elapsed() < TO_START, "it never was");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
 
 #[test]
 fn it_starts_with_the_first_page_and_ends_after_the_last() {
     let folder = tempfile::tempdir().unwrap();
     let browser = Browser::new(folder.path().join("profile"));
     assert!(browser.name().is_some(), "these tests need Chrome");
-    assert!(!browser.is_running());
+    assert!(format!("{browser:?}").contains("profile"));
+    assert!(!is_running(&browser));
     let page = browser.open(Screen::default()).unwrap();
     let other = browser.open(Screen::default()).unwrap();
-    assert!(browser.is_running());
+    assert!(is_running(&browser));
     drop(other);
     // With a page left it stays.
     browser.rest();
-    assert!(browser.is_running());
+    assert!(is_running(&browser));
     assert_eq!(page.run("1 + 1").unwrap(), 2);
     drop(page);
     browser.rest();
-    assert!(!browser.is_running());
+    assert!(!is_running(&browser));
     let page = browser.open(Screen::default()).unwrap();
     assert_eq!(page.run("2 + 2").unwrap(), 4);
 }
@@ -36,7 +54,11 @@ fn it_starts_with_the_first_page_and_ends_after_the_last() {
 fn it_ends_by_itself_when_nobody_wants_a_page_for_a_while() {
     let folder = tempfile::tempdir().unwrap();
     let stays = Duration::from_millis(400);
-    let browser = Browser::staying(find::folders(), folder.path().to_owned(), stays);
+    let times = Times {
+        start: TO_START,
+        stay: stays,
+    };
+    let browser = Browser::timed(find::folders(), folder.path().to_owned(), times);
     let page = browser.open(Screen::default()).unwrap();
     // As long as somebody has one it stays, whatever happens on it.
     thread::sleep(stays * 2);
@@ -51,10 +73,8 @@ fn it_ends_by_itself_when_nobody_wants_a_page_for_a_while() {
     ));
     let start = Instant::now();
     drop(page);
-    while browser.is_running() && start.elapsed() < TO_START {
-        thread::sleep(Duration::from_millis(5));
-    }
-    assert!(start.elapsed() >= stays && start.elapsed() < TO_START);
+    until(|| !is_running(&browser));
+    assert!(start.elapsed() >= stays);
     // And whoever comes late starts it again.
     let page = browser.open(Screen::default()).unwrap();
     assert_eq!(page.run("2 + 2").unwrap(), 4);
@@ -67,14 +87,31 @@ fn pages_hear_when_it_ends_and_the_next_one_starts_it_again() {
     let page = browser.open(Screen::default()).unwrap();
     let running = browser.running().unwrap();
     running.group.end();
-    let start = Instant::now();
-    while !page.is_gone() && start.elapsed() < TO_START {
-        thread::sleep(Duration::from_millis(5));
-    }
+    until(|| page.is_gone());
     assert_eq!(page.run("1"), Err(CantBrowse::Gone));
-    assert!(!browser.is_running());
+    assert!(!is_running(&browser));
     let page = browser.open(Screen::default()).unwrap();
     assert_eq!(page.run("1").unwrap(), 1);
+}
+
+#[test]
+fn whoever_waits_for_a_page_hears_when_it_ends() {
+    let folder = tempfile::tempdir().unwrap();
+    let browser = Browser::new(folder.path().to_owned());
+    // Its picture never comes, so the page never is all there.
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let html = format!("<img src='http://{}/'>", silent.local_addr().unwrap());
+    let site = Site::new(&[("/", &html)]);
+    let page = browser.open(Screen::default()).unwrap();
+    let running = browser.running().unwrap();
+    thread::scope(|scope| {
+        let waits = scope.spawn(|| page.go(&site.at("/"), TO_START));
+        until(|| !site.asked().is_empty());
+        thread::sleep(Duration::from_millis(300));
+        assert!(!waits.is_finished());
+        running.group.end();
+        assert_eq!(waits.join().unwrap(), Err(CantBrowse::Gone));
+    });
 }
 
 #[test]
@@ -156,7 +193,8 @@ fn it_says_why_it_cant_start() {
     let programs = folder.path().join("programs");
     let own = Browser::among(vec![programs.clone()], folder.path().join("profile"));
     assert_eq!(own.name(), None);
-    assert_eq!(own.open(Screen::default()), Err(CantBrowse::Nobody));
+    let nobody = own.open(Screen::default()).unwrap_err();
+    assert_eq!(nobody, CantBrowse::Nobody);
     // One that isn't a browser at all.
     let program = programs.join(find::place_of("Chromium").unwrap());
     fs::create_dir_all(program.parent().unwrap()).unwrap();
@@ -170,6 +208,33 @@ fn it_says_why_it_cant_start() {
         put_script(&program, &format!("echo '{says}' >&2\nexit 1"));
         let needs = "Chromium can't be started: It has no sandbox. There is none";
         assert_eq!(why(), needs);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn one_that_says_nothing_is_waited_for_only_so_long() {
+    use rustix::process::{Pid, test_kill_process};
+    let folder = tempfile::tempdir().unwrap();
+    let programs = folder.path().join("programs");
+    let program = programs.join(find::place_of("Chromium").unwrap());
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    let pids = folder.path().join("pids");
+    let does = format!("sleep 60 &\necho $$ $! > '{}'\nwait", pids.display());
+    put_script(&program, &does);
+    let times = Times {
+        start: Duration::from_secs(1),
+        stay: STAYS,
+    };
+    let own = Browser::timed(vec![programs], folder.path().join("profile"), times);
+    let why = own.open(Screen::default()).unwrap_err().to_string();
+    let said = "Chromium can't be started: it said nothing for 1 seconds";
+    assert_eq!(why, said);
+    assert!(!is_running(&own));
+    // It doesn't end when it is asked to either, and nothing of it is left.
+    for pid in fs::read_to_string(pids).unwrap().split_whitespace() {
+        let pid = Pid::from_raw(pid.parse().unwrap()).unwrap();
+        until(|| test_kill_process(pid).is_err());
     }
 }
 

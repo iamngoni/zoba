@@ -8,7 +8,7 @@
 
 //! Tests for pages, on a site of their own.
 
-use std::ops::Deref;
+use std::{net::TcpListener, ops::Deref};
 
 use proptest::prelude::*;
 
@@ -115,18 +115,35 @@ fn it_says_why_there_is_no_page() {
     );
     assert!(why("file:///no/such.html").ends_with("there is no such file"));
     assert!(why("nonsense").contains("can't be opened") || why("nonsense").contains("refused"));
-    for (own, said) in [
-        (
-            "net::ERR_CERT_DATE_INVALID",
-            "its certificate can't be trusted",
-        ),
-        ("net::ERR_BLOCKED_BY_CLIENT", "blocked by client"),
-    ] {
-        assert_eq!(spoken(own), said);
-    }
+    own.site.put("/all.zip", "application/zip", b"PK");
+    let file = why(&own.site.at("/all.zip"));
+    assert!(file.ends_with("it is no page, but something to download"));
+    // One that lets everybody wait.
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let silent = (silent.local_addr().unwrap(), silent);
+    let late = own.go(&format!("http://{}/", silent.0), Duration::from_secs(1));
+    let late = late.unwrap_err().to_string();
+    assert!(late.ends_with("nothing came within 1 seconds"), "{late}");
     // It still works after that.
     own.go(&own.site.at("/"), LONG).unwrap();
     assert_eq!(told(&own, "document.title"), "A page");
+}
+
+#[test]
+fn what_the_browser_says_is_told_in_words() {
+    for (own, said) in [
+        ("NAME_NOT_RESOLVED", "there is no such address"),
+        ("INVALID_URL", "it isn't an address"),
+        ("CONNECTION_TIMED_OUT", "nothing answers there"),
+        ("EMPTY_RESPONSE", "its server hung up without an answer"),
+        ("SSL_PROTOCOL_ERROR", "it doesn't speak https"),
+        ("CERT_DATE_INVALID", "its certificate can't be trusted"),
+        ("BLOCKED_BY_CLIENT", "blocked by client"),
+    ] {
+        assert_eq!(spoken(&format!("net::ERR_{own}")), said);
+    }
+    let here = format!("{} isn't online", crate::HERE);
+    assert_eq!(spoken("net::ERR_INTERNET_DISCONNECTED"), here);
 }
 
 #[test]
@@ -157,6 +174,71 @@ fn a_page_that_goes_elsewhere_at_once_takes_everybody_along() {
     own.go(&own.site.at("/a"), LONG).unwrap();
     until(&own, "document.title", "B");
     assert!(own.address().ends_with("/b"));
+    // Nor is one that does so a little later what there is to see.
+    own.site.put(
+        "/c",
+        "text/html",
+        b"<script>onload = () => setTimeout(() => location.replace('/b'), 100)</script>",
+    );
+    own.go(&own.site.at("/c"), LONG).unwrap();
+    assert_eq!(told(&own, "document.title"), "B");
+}
+
+#[test]
+fn no_page_opens_others() {
+    let own = open("");
+    own.site.put(
+        "/a",
+        "text/html",
+        b"<a id=link href='/other' target=_blank>Other</a><script>
+            var count = 0;
+            setInterval(() => { open('/other'); link.click(); count++ }, 20);
+        </script>",
+    );
+    own.go(&own.site.at("/a"), LONG).unwrap();
+    // What Zoba does there doesn't count as a click by somebody.
+    own.unroll(None, LONG).unwrap();
+    own.run("link.click(); open('/other')").unwrap();
+    let count = own.run("count").unwrap();
+    until(&own, &format!("count > {count} + 5"), "true");
+    let asked = own.site.asked();
+    assert!(!asked.iter().any(|own| own.contains("/other")), "{asked:?}");
+    assert!(own.address().ends_with("/a"));
+}
+
+#[test]
+fn a_page_that_breaks_down_takes_nobody_along() {
+    let (own, other) = (open(""), open("<p>Fine</p>"));
+    let most = Duration::from_secs(10);
+    let gone = own.call_for("Page.crash", json!({}), most).unwrap_err();
+    assert_eq!(gone, CantBrowse::Gone);
+    assert!(own.is_gone());
+    assert_eq!(own.run("1"), Err(CantBrowse::Gone));
+    let again = own.go(&own.site.at("/"), LONG).unwrap_err();
+    assert_eq!(again, CantBrowse::Gone);
+    assert_eq!(told(&other, "document.body.innerText"), "Fine");
+}
+
+#[test]
+fn the_first_page_of_all_can_be_looked_at_as_well() {
+    let page = browser().open(SMALL).unwrap();
+    assert_eq!(page.address(), "about:blank");
+    let count = |page: &Page| page.within("zoba.find('body').length", LONG);
+    assert_eq!(count(&page).unwrap(), 1);
+    assert_eq!(count(&page).unwrap(), 1);
+}
+
+#[test]
+fn pages_and_pictures_are_named_in_few_words() {
+    let own = open("");
+    assert_eq!(
+        format!("{:?}", own.page),
+        format!("Page({:?})", own.address())
+    );
+    let seen = own.picture(Part::Seen).unwrap();
+    let words = format!("{seen:?}");
+    assert!(words.starts_with(&format!("Picture {{ bytes: {}, ", seen.file.len())));
+    assert!(words.len() < 120, "{words}");
 }
 
 #[test]
@@ -236,6 +318,18 @@ fn pictures_show_the_screen_the_page_or_a_part() {
     };
     let part = own.picture(Part::Area(part)).unwrap();
     assert_eq!(size_of(&part), (30, 40));
+    // What is beside the page has nothing to show.
+    let below = Area {
+        x: 0.0,
+        y: 900.0,
+        w: 400.0,
+        h: 200.0,
+    };
+    let below = own.picture(Part::Area(below)).unwrap();
+    assert_eq!(size_of(&below), (400, 200));
+    let below = image::load_from_memory(&below.file).unwrap().into_rgba8();
+    let ends = [99, 100].map(|y| below.get_pixel(200, y).0[3]);
+    assert_eq!(ends, [255, 0]);
     let none = own.picture(Part::Of("#none")).unwrap_err().to_string();
     assert!(none.contains("it takes no room"), "{none}");
     assert!(own.picture(Part::Of("#nothing")).is_err());
@@ -266,6 +360,40 @@ fn long_pages_have_no_seams() {
     assert!(all.height() >= 15_990, "{}", all.height());
     let others = all.pixels().filter(|own| own.0 != [0xC8, 0x56, 0x2F, 0xFF]);
     assert_eq!(others.count(), 0);
+}
+
+#[test]
+fn what_is_cut_out_has_nothing_behind_it() {
+    let own = open(
+        "<div style='height:500px'></div>
+         <i id=own style='display:block;width:60px;height:40px;border-radius:20px;background:#C8562F'></i>
+         <div style='height:3000px'></div>",
+    );
+    let read = |file: &[u8]| image::load_from_memory(file).unwrap().into_rgba8();
+    let area = Area {
+        x: 0.0,
+        y: 500.0,
+        w: 60.0,
+        h: 40.0,
+    };
+    let cut = read(&own.cut(area, 2.0).unwrap());
+    assert_eq!(cut.dimensions(), (120, 80));
+    assert_eq!(cut.get_pixel(60, 40).0, [0xC8, 0x56, 0x2F, 0xFF]);
+    assert_eq!(cut.get_pixel(0, 0).0[3], 0, "nothing is behind its corners");
+    // It is in several parts when the screen can't show it at once.
+    let long = Area {
+        y: 0.0,
+        h: 2_000.0,
+        ..area
+    };
+    let long = read(&own.cut(long, 1.0).unwrap());
+    assert_eq!(long.dimensions(), (60, 2_000));
+    let rows = (0..2_000).filter(|y| long.get_pixel(30, *y).0[3] > 0);
+    let rows: Vec<_> = rows.collect();
+    assert_eq!(rows, (500..540).collect::<Vec<_>>());
+    // Afterwards the page has its ground again.
+    let seen = read(&own.picture(Part::Seen).unwrap().file);
+    assert_eq!(seen.get_pixel(0, 0).0, [0xFF; 4]);
 }
 
 #[test]
@@ -317,6 +445,10 @@ fn scripts_give_what_they_end_with() {
         "{why}"
     );
     assert!(!why.to_string().contains(" at "), "{why}");
+    // Not everybody throws errors.
+    let said = |script: &str| own.run(script).unwrap_err().to_string();
+    assert_eq!(said("throw 'words'"), "the script failed: words");
+    assert_eq!(said("throw null"), "the script failed: Uncaught");
     // A page can't get at Zoba's own tools, or break them.
     assert_eq!(own.run("typeof zoba").unwrap(), "undefined");
     own.run("document.querySelector = () => { throw 1 }; Array.prototype.filter = null")
@@ -374,6 +506,9 @@ fn the_files_a_page_shows_can_be_had() {
         open.file(blob.as_str().unwrap(), LONG).unwrap(),
         b"in the page only"
     );
+    // Not every file is a picture.
+    let page = open.file(&open.site.at("/"), LONG).unwrap();
+    assert!(page.starts_with(b"<!doctype html>"), "{page:?}");
     let missing = open.file(&open.site.at("/nowhere.png"), LONG).unwrap_err();
     assert!(matches!(missing, CantBrowse::Nothing(_)), "{missing}");
 }

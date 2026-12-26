@@ -11,6 +11,7 @@
 use std::{
     io::{PipeReader, PipeWriter, pipe},
     sync::mpsc::Receiver,
+    time::Instant,
 };
 
 use proptest::prelude::*;
@@ -161,6 +162,30 @@ fn whoever_waits_for_a_page_hears_that_it_is_gone() {
         other.say(&json!({"id": asked["id"], "result": 7}));
         assert_eq!(stays.join().unwrap(), Ok(json!(7)));
     }
+}
+
+#[test]
+fn a_page_that_nobody_names_is_nobodys() {
+    let (wire, mut other) = Other::new();
+    let waits = calls(&wire, "Page.slow");
+    let asked = other.hear();
+    other.say(&json!({"method": "Inspector.detached", "params": {}}));
+    other.say(&json!({"id": asked["id"], "result": 7}));
+    assert_eq!(waits.recv().unwrap(), Ok(json!(7)));
+}
+
+#[test]
+fn a_browser_that_hears_nothing_any_more_is_gone() {
+    let (wire, Other { from, to }) = Other::new();
+    drop(from);
+    let start = Instant::now();
+    let short = Duration::from_millis(20);
+    // Whatever was started at that moment may hold on to its end for a while.
+    while wire.call(&command("Page.x", short)) != Err(CantBrowse::Gone) {
+        assert!(start.elapsed() < LONG, "it still is there");
+    }
+    assert!(wire.state().waiting.is_empty());
+    drop(to);
 }
 
 #[test]

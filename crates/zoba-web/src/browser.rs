@@ -15,7 +15,6 @@ mod mac;
 mod system;
 
 use std::{
-    collections::HashMap,
     env, fmt, fs,
     path::{Path, PathBuf},
     sync::{
@@ -102,8 +101,17 @@ pub struct Browser(Arc<Inner>);
 struct Inner {
     folders: Vec<PathBuf>,
     profile: PathBuf,
-    stays: Duration,
+    times: Times,
     running: Mutex<Option<Arc<Running>>>,
+}
+
+/// How long some things may take.
+#[derive(Clone, Copy)]
+struct Times {
+    /// Until it answers for the first time.
+    start: Duration,
+    /// How long it stays when nobody has a page any more.
+    stay: Duration,
 }
 
 fn lock<T>(own: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -126,17 +134,20 @@ impl Browser {
     }
 
     /// The same with programs in other folders.
-    #[must_use]
-    pub fn among(folders: Vec<PathBuf>, profile: PathBuf) -> Self {
-        Self::staying(folders, profile, STAYS)
+    fn among(folders: Vec<PathBuf>, profile: PathBuf) -> Self {
+        let times = Times {
+            start: TO_START,
+            stay: STAYS,
+        };
+        Self::timed(folders, profile, times)
     }
 
-    /// The same that ends sooner, or later.
-    fn staying(folders: Vec<PathBuf>, profile: PathBuf, stays: Duration) -> Self {
+    /// The same with more time for some things, or less.
+    fn timed(folders: Vec<PathBuf>, profile: PathBuf, times: Times) -> Self {
         Self(Arc::new(Inner {
             folders,
             profile,
-            stays,
+            times,
             running: Mutex::default(),
         }))
     }
@@ -161,13 +172,6 @@ impl Browser {
         let cut = name.char_indices().nth_back(LONG - 1);
         let name = &name[cut.map_or(0, |(at, _)| at)..];
         kept.folder.join("zoba").join(name.trim_start_matches('-'))
-    }
-
-    /// Whether it runs just now.
-    #[must_use]
-    pub fn is_running(&self) -> bool {
-        let running = lock(&self.0.running);
-        running.as_ref().is_some_and(|own| !own.wire.is_over())
     }
 
     /// Opens an empty page.
@@ -196,7 +200,7 @@ impl Browser {
         if let Some(last) = own.take() {
             last.group.finish();
         }
-        let running = Arc::new(started(&found, &profile)?);
+        let running = Arc::new(started(&found, &profile, self.0.times.start)?);
         self.watch(&running);
         *own = Some(Arc::clone(&running));
         Ok(running)
@@ -204,7 +208,7 @@ impl Browser {
 
     /// Ends it when it has no pages. It starts again with the next one, which
     /// waits until this is done.
-    pub fn rest(&self) {
+    fn rest(&self) {
         let mut own = lock(&self.0.running);
         let is_idle = own.as_ref().is_some_and(|own| Arc::strong_count(own) == 1);
         drop(own.take_if(|_| is_idle));
@@ -212,7 +216,7 @@ impl Browser {
 
     /// Has it end by itself when nobody has wanted a page for a while.
     fn watch(&self, running: &Arc<Running>) {
-        let stays = self.0.stays;
+        let stays = self.0.times.stay;
         let (own, running) = (Arc::downgrade(&self.0), Arc::downgrade(running));
         let watches = move || {
             loop {
@@ -236,10 +240,10 @@ impl Browser {
 
 /// Starts a browser. On Windows one ends at once while another has its
 /// profile, and that of a Zoba that was just killed does for a moment.
-fn started(own: &Found, profile: &Path) -> Result<Running, CantBrowse> {
+fn started(own: &Found, profile: &Path, most: Duration) -> Result<Running, CantBrowse> {
     let start = Instant::now();
     loop {
-        let running = Running::start(own, profile);
+        let running = Running::start(own, profile, most);
         let is_silent =
             |error: &CantBrowse| matches!(error, CantBrowse::Start(_, why) if why == ENDED);
         let may_wait = cfg!(windows) && start.elapsed() < TO_END;
@@ -253,8 +257,7 @@ fn started(own: &Found, profile: &Path) -> Result<Running, CantBrowse> {
 /// The pages of a browser that are open.
 #[derive(Debug)]
 struct Open {
-    /// Their sessions, by their targets.
-    sessions: HashMap<String, String>,
+    count: usize,
     /// When there was one the last time.
     last: Instant,
 }
@@ -268,34 +271,34 @@ pub(crate) struct Running {
     pub version: String,
     /// Why it can't open some files that are there.
     pub blind: Option<String>,
-    open: Arc<Mutex<Open>>,
+    open: Mutex<Open>,
     group: Group,
 }
 
 impl Running {
-    /// Remembers which session a page has.
-    pub fn put(&self, target: &str, session: &str) {
-        let mut open = lock(&self.open);
-        open.sessions.insert(target.to_owned(), session.to_owned());
+    /// Remembers that there is one more page.
+    pub fn put(&self) {
+        lock(&self.open).count += 1;
     }
 
-    pub fn take(&self, target: &str) {
+    /// Remembers that one of them is closed.
+    pub fn take(&self) {
         let mut open = lock(&self.open);
-        open.sessions.remove(target);
+        open.count -= 1;
         open.last = Instant::now();
     }
 
     /// How long nobody has had a page.
     fn idle(&self) -> Duration {
         let open = lock(&self.open);
-        if open.sessions.is_empty() {
+        if open.count == 0 {
             open.last.elapsed()
         } else {
             Duration::ZERO
         }
     }
 
-    fn start(own: &Found, profile: &Path) -> Result<Self, CantBrowse> {
+    fn start(own: &Found, profile: &Path, most: Duration) -> Result<Self, CantBrowse> {
         let Found {
             name,
             program,
@@ -328,7 +331,7 @@ impl Running {
                 session: "",
                 method,
                 params,
-                most: TO_START,
+                most,
             };
             wire.call(&command).map_err(|error| match error {
                 CantBrowse::Gone => failed(&system::why_it_ended(&group.id)),
@@ -341,18 +344,6 @@ impl Running {
         let about = call("Browser.getVersion", json!({}))?;
         // What pages want to put on this Mac stays with them.
         call("Browser.setDownloadBehavior", json!({"behavior": "deny"}))?;
-        let open = Arc::new(Mutex::new(Open {
-            sessions: HashMap::new(),
-            last: Instant::now(),
-        }));
-        let (own, to) = (Arc::clone(&open), Arc::downgrade(&wire));
-        let hears = move |method: &str, params: &Json| {
-            if let Some(wire) = to.upgrade() {
-                keep_in_place(&wire, &own, method, &params["targetInfo"]);
-            }
-        };
-        wire.listen("", Arc::new(hears));
-        call("Target.setDiscoverTargets", json!({"discover": true}))?;
         let agent = about["userAgent"].as_str().unwrap_or_default();
         let product = about["product"].as_str().unwrap_or_default();
         let version = product.split_once('/').map_or("", |(_, rest)| rest);
@@ -361,30 +352,13 @@ impl Running {
             agent: agent.replace("HeadlessChrome", "Chrome"),
             version: version.to_owned(),
             blind: kept.as_ref().map(|own| own.why.clone()),
-            open,
+            open: Mutex::new(Open {
+                count: 0,
+                last: Instant::now(),
+            }),
             group,
             wire,
         })
-    }
-}
-
-/// Lets a page that would open in a new window take the place of the one that
-/// opens it. Nobody would see the window.
-fn keep_in_place(wire: &Wire, open: &Mutex<Open>, method: &str, target: &Json) {
-    let is_news = method == "Target.targetCreated" || method == "Target.targetInfoChanged";
-    let part = |name: &str| target[name].as_str().filter(|own| !own.is_empty());
-    let (Some(new), Some(opener), Some(url)) = (part("targetId"), part("openerId"), part("url"))
-    else {
-        return;
-    };
-    if !is_news || url.starts_with("about:") {
-        return;
-    }
-    let open = lock(open);
-    let is_open = open.sessions.contains_key(new);
-    if let Some(session) = open.sessions.get(opener).filter(|_| !is_open) {
-        wire.tell("", "Target.closeTarget", json!({"targetId": new}));
-        wire.tell(session, "Page.navigate", json!({"url": url}));
     }
 }
 

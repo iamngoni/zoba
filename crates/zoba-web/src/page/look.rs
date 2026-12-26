@@ -284,11 +284,7 @@ impl Page {
     }
 
     /// How wide and high the whole page is.
-    ///
-    /// # Errors
-    ///
-    /// Fails when the page has gone.
-    pub fn size(&self) -> Result<(f64, f64), CantBrowse> {
+    fn size(&self) -> Result<(f64, f64), CantBrowse> {
         let size = self.tool("size()")?;
         Ok((side(&size[0]), side(&size[1])))
     }
