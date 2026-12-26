@@ -48,7 +48,14 @@ struct Stamp {
 }
 
 impl Stamp {
+    /// A file that was only just written gets its own moment first, so that
+    /// whoever writes it next does so at another.
     fn of(file: &File) -> io::Result<Self> {
+        let age = file.metadata()?.modified()?.elapsed().unwrap_or_default();
+        let left = system::TICK.saturating_sub(age);
+        if !left.is_zero() {
+            thread::sleep(left);
+        }
         system::stamp_of(file)
     }
 

@@ -67,7 +67,7 @@ fn a_note_says_where_a_file_was() {
     };
     assert_eq!(first, "[Trash Info]");
     let path = path.strip_prefix("Path=").unwrap();
-    assert!(path.ends_with("/Caf%C3%A9%20menu.zob"), "{path}");
+    assert!(path.ends_with("Caf%C3%A9%20menu.zob"), "{path}");
     assert_eq!(unescaped(path), file.as_os_str().as_encoded_bytes());
     // Noon somewhere, on that day or the next.
     let date = date.strip_prefix("DeletionDate=").unwrap();

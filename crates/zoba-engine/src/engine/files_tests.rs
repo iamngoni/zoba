@@ -18,7 +18,7 @@ use zoba_file::{Asset, Key, testing::config};
 use super::*;
 use crate::{
     Notice,
-    testing::{Mac, USER, add, close, edit, get, update},
+    testing::{Held, Mac, USER, add, close, edit, get, update},
 };
 
 /// What the design in a file is called.
@@ -199,10 +199,9 @@ fn a_name_is_made_to_fit() {
 fn says_why_a_name_cannot_change() {
     let mac = Mac::new();
     let path = closed(&mac, "bills.zob");
-    close(&mac.at(""), true);
-    let error = mac.engine.rename(&path, "rent");
-    close(&mac.at(""), false);
-    let error = error.unwrap_err();
+    let held = Held::new(&path);
+    let error = mac.engine.rename(&path, "rent").unwrap_err();
+    drop(held);
     assert!(
         matches!(&error, EngineError::Disk(own, _) if *own == path),
         "{error}"
@@ -436,10 +435,9 @@ fn says_why_something_cannot_go_or_come_back() {
     let gone = mac.engine.throw_away(&mac.at("gone.zob")).unwrap_err();
     assert!(matches!(gone, EngineError::Missing(_)), "{gone}");
     // It stays when it can't be taken from its folder.
-    close(&mac.at("deep"), true);
-    let error = mac.engine.throw_away(&path);
-    close(&mac.at("deep"), false);
-    let error = error.unwrap_err();
+    let held = Held::new(&path);
+    let error = mac.engine.throw_away(&path).unwrap_err();
+    drop(held);
     assert!(
         matches!(&error, EngineError::Disk(own, _) if *own == path),
         "{error}"

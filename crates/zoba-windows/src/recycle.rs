@@ -12,7 +12,13 @@
 //! Bin, such as on a network. This asks for the Recycle Bin itself, and then
 //! such a file stays where it is.
 
-use std::{ffi::OsString, fs, io, os::windows::ffi::OsStringExt as _, path::Path, thread};
+use std::{
+    ffi::OsString,
+    fs, io,
+    os::windows::ffi::OsStringExt as _,
+    path::{Path, PathBuf},
+    thread,
+};
 
 use windows::{
     Win32::{
@@ -104,7 +110,22 @@ impl Binned {
         if was_stopped.as_bool() {
             return Err(io::Error::other("Windows stopped it halfway"));
         }
-        fs::symlink_metadata(to).map(drop)
+        fs::symlink_metadata(to)?;
+        if let Some(note) = self.note()
+            && fs::symlink_metadata(&self.0).is_err()
+        {
+            // The file is back, whatever becomes of that.
+            let _ = fs::remove_file(note);
+        }
+        Ok(())
+    }
+
+    /// What Windows knows about this file, such as where it was. That is in
+    /// another file beside it, and stays when only this one is moved.
+    fn note(&self) -> Option<PathBuf> {
+        let own = Path::new(&self.0);
+        let rest = own.file_name()?.to_str()?.strip_prefix("$R")?;
+        Some(own.with_file_name(format!("$I{rest}")))
     }
 }
 

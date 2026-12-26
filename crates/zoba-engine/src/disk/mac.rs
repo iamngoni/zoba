@@ -18,7 +18,7 @@ use std::{
         unix::ffi::{OsStrExt, OsStringExt},
     },
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use rustix::fs::{CopyfileFlags, copyfile_state_alloc, copyfile_state_free, fcopyfile, getpath};
@@ -27,6 +27,9 @@ use super::Stamp;
 
 /// A disk, and a file on it.
 pub(super) type Inode = (u64, u64);
+
+/// How often the clock for files goes on. Here it never stands still.
+pub(super) const TICK: Duration = Duration::ZERO;
 
 /// Set on a file that was locked in Finder.
 const LOCKED: u32 = 0x2;

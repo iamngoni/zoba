@@ -13,7 +13,6 @@ use std::{
     io,
     os::windows::fs::{FileTimesExt as _, MetadataExt as _, OpenOptionsExt as _},
     path::{Path, PathBuf},
-    thread,
     time::{Duration, SystemTime},
 };
 
@@ -37,19 +36,10 @@ const FOLDERS_TOO: u32 = 0x0200_0000;
 
 /// How often Windows' clock for files goes on, at the least. What is written
 /// twice in between has the same time.
-const TICK: Duration = Duration::from_millis(16);
+pub(super) const TICK: Duration = Duration::from_millis(16);
 
-/// What tells whether a file has changed. One that was only just written gets
-/// its own moment first, so that whoever writes it next does so at another.
 pub(super) fn stamp_of(file: &File) -> io::Result<Stamp> {
-    let mut meta = file.metadata()?;
-    let age = meta.modified()?.elapsed().unwrap_or_default();
-    let left = TICK.saturating_sub(age);
-    if !left.is_zero() {
-        thread::sleep(left);
-        meta = file.metadata()?;
-    }
-    stamp(file, &meta)
+    stamp(file, &file.metadata()?)
 }
 
 fn stamp(file: &File, meta: &Metadata) -> io::Result<Stamp> {

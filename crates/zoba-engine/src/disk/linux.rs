@@ -14,7 +14,7 @@ use std::{
     io,
     os::{fd::AsRawFd as _, linux::fs::MetadataExt as _, unix::ffi::OsStrExt as _},
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 use rustix::{
@@ -29,6 +29,10 @@ use super::Stamp;
 
 /// A disk, and a file on it.
 pub(super) type Inode = (u64, u64);
+
+/// How often the clock for files goes on, at the least. What is written twice
+/// in between has the same time.
+pub(super) const TICK: Duration = Duration::from_millis(10);
 
 pub(super) fn stamp_of(file: &File) -> io::Result<Stamp> {
     file.metadata().map(|meta| stamp(&meta))

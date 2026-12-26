@@ -60,6 +60,43 @@ pub(crate) fn close(folder: &Path, is_closed: bool) {
     assert!(command.output().unwrap().status.success());
 }
 
+/// A file that has to stay where it is, by its own name, until this is
+/// dropped. Anybody can still read it.
+pub(crate) struct Held {
+    #[cfg(unix)]
+    folder: PathBuf,
+    #[cfg(windows)]
+    _file: fs::File,
+}
+
+impl Held {
+    /// On a Mac and on Linux it is up to the folder what may leave it.
+    #[cfg(unix)]
+    pub(crate) fn new(file: &Path) -> Self {
+        let folder = file.parent().unwrap().to_owned();
+        close(&folder, true);
+        Self { folder }
+    }
+
+    /// On Windows it is up to whoever has it open.
+    #[cfg(windows)]
+    pub(crate) fn new(file: &Path) -> Self {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        // Others may read it, and nothing else.
+        let file = fs::OpenOptions::new().read(true).share_mode(1).open(file);
+        Self {
+            _file: file.unwrap(),
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Held {
+    fn drop(&mut self) {
+        close(&self.folder, false);
+    }
+}
+
 impl Mac {
     pub fn new() -> Self {
         let folder = tempdir().unwrap();

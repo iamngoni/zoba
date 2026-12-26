@@ -10,10 +10,7 @@
 //! a test's business on somebody's own PC. So these are for the machines at
 //! GitHub, which say `CI`, and they take out what they put in.
 
-use std::{
-    collections::BTreeSet, env, fs::OpenOptions, os::windows::fs::OpenOptionsExt as _,
-    path::PathBuf,
-};
+use std::{env, fs::OpenOptions, os::windows::fs::OpenOptionsExt as _};
 
 use tempfile::{TempDir, tempdir};
 use windows::{Win32::UI::Shell::COPYENGINE_E_CANCELLED, core::Error};
@@ -29,12 +26,17 @@ fn there(name: &str) -> Option<(TempDir, PathBuf)> {
     Some((folder, file))
 }
 
-/// The files that are in the Recycle Bin of the disk this is on. There are two
-/// for each: the file, and what is known about it.
-fn binned() -> BTreeSet<PathBuf> {
-    let bins = fs::read_dir(r"C:\$Recycle.Bin").unwrap().flatten();
-    let files = bins.filter_map(|own| fs::read_dir(own.path()).ok());
-    files.flatten().flatten().map(|own| own.path()).collect()
+/// The files in the Recycle Bin that are there because of this one. There are
+/// two: the file, and what is known about it.
+fn kept(own: &Binned) -> Vec<PathBuf> {
+    let at = Path::new(&own.0);
+    assert!(at.starts_with(r"C:\$Recycle.Bin"), "{own:?}");
+    let name = at.file_stem().unwrap().to_str().unwrap();
+    let name = name.strip_prefix("$R").unwrap();
+    let all = fs::read_dir(at.parent().unwrap()).unwrap();
+    let all = all.map(|own| own.unwrap().path());
+    all.filter(|own| own.to_str().unwrap().contains(name))
+        .collect()
 }
 
 #[test]
@@ -44,11 +46,9 @@ fn a_file_goes_there_and_comes_back() {
         let Some((_folder, file)) = there(name) else {
             return;
         };
-        let before = binned();
         let own = recycle(&file).unwrap();
         assert!(!file.exists(), "{own:?}");
-        let there: Vec<PathBuf> = binned().difference(&before).cloned().collect();
-        assert_eq!(there.len(), 2, "{there:?}");
+        assert_eq!(kept(&own).len(), 2, "{own:?}");
         // Another one that has its place by now stays, and so does this one.
         fs::write(&file, "another").unwrap();
         let taken = own.put_back(&file).unwrap_err();
@@ -58,7 +58,7 @@ fn a_file_goes_there_and_comes_back() {
         own.put_back(&file).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), name);
         // Nothing is left there of either.
-        assert!(!there.iter().any(|own| own.exists()), "{there:?}");
+        assert_eq!(kept(&own), Vec::<PathBuf>::new());
         let gone = own.put_back(&file.with_file_name("two.zob")).unwrap_err();
         assert_eq!(gone.kind(), io::ErrorKind::NotFound, "{gone}");
     }
