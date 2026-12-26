@@ -33,10 +33,10 @@ const HOW: &[&str] = &[
     // Without these Chrome asks Google at every start what its search can do
     // here, for the time and for a key to lists of dangerous sites, and opens a
     // connection it may need. Edge asks which experiments it is a part of, and
-    // about shopping.
+    // Bing about shops.
     "--disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,\
      AimEnabled,NetworkTimeServiceQuerying,SafeBrowsingHashPrefixRealTimeLookups,PreconnectToSearch,\
-     msUXConfigService,msEdgeShoppingCohorts",
+     msUXConfigService,msEdgeShoppingCohorts,msEdgeShoppingUI",
     // They also ask Google who is signed in. Newer ones needn't when they may
     // see that nobody is. The others ask at a door that is always closed.
     "--enable-features=SkipListAccountsWithoutGaiaCookies",
