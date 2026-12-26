@@ -32,6 +32,7 @@ use zoba_mcp::{Agent, Desk, Part};
 use zoba_view::Studio;
 
 fn main() {
+    zoba_web::stand_in();
     let mut args = env::args().skip(1).map(PathBuf::from);
     let mut next = || args.next().expect("home, fonts, project and pictures");
     let (home, fonts, project, pictures) = (next(), next(), next(), next());

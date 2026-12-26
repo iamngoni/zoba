@@ -24,6 +24,9 @@ pub const BACKED_UP: &str = system::BACKED_UP;
 pub struct Places {
     /// Its own folder: history, fonts and settings.
     pub data: PathBuf,
+    /// Where things are that can go at any time, and come back when they are
+    /// needed.
+    pub cache: PathBuf,
     /// Where copies of changed designs go. They are only made while the
     /// folder this is in exists, so none are when iCloud Drive is off on a Mac.
     pub backups: Option<PathBuf>,
@@ -48,6 +51,12 @@ impl Places {
     #[must_use]
     pub fn fonts(&self) -> PathBuf {
         self.data.join("Fonts")
+    }
+
+    /// Where the hidden browser that reads web pages keeps what is its own.
+    #[must_use]
+    pub fn web(&self) -> PathBuf {
+        self.cache.join("Web")
     }
 
     /// Where the history of every design is.

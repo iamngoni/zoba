@@ -26,6 +26,7 @@ fn among(local: &Path, documents: &Path, cloud: Option<&Path>) -> Places {
             cloud.map_or_else(|| data.join("Backups"), |cloud| cloud.join("Zoba Backups")),
         ),
         designs: documents.join("Zoba"),
+        cache: data.join("Cache"),
         data,
     }
 }

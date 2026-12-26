@@ -19,6 +19,7 @@ fn copies_go_to_onedrive_when_it_is_there() {
     let own = in_home(home);
     let data = home.join(r"AppData\Local\Zoba");
     assert_eq!(own.data, data);
+    assert_eq!(own.web(), data.join(r"Cache\Web"));
     assert_eq!(own.designs, home.join(r"Documents\Zoba"));
     assert_eq!(own.backups, Some(data.join("Backups")));
     fs::create_dir(home.join("OneDrive")).unwrap();

@@ -33,6 +33,34 @@ fn it_starts_with_the_first_page_and_ends_after_the_last() {
 }
 
 #[test]
+fn it_ends_by_itself_when_nobody_wants_a_page_for_a_while() {
+    let folder = tempfile::tempdir().unwrap();
+    let stays = Duration::from_millis(400);
+    let browser = Browser::staying(find::folders(), folder.path().to_owned(), stays);
+    let page = browser.open(Screen::default()).unwrap();
+    // As long as somebody has one it stays, whatever happens on it.
+    thread::sleep(stays * 2);
+    assert_eq!(page.run("1 + 1").unwrap(), 2);
+    drop(page);
+    // Whoever comes soon finds it as it was.
+    let agent = Arc::downgrade(&browser.running().unwrap());
+    let page = browser.open(Screen::default()).unwrap();
+    assert!(Weak::ptr_eq(
+        &agent,
+        &Arc::downgrade(&browser.running().unwrap())
+    ));
+    let start = Instant::now();
+    drop(page);
+    while browser.is_running() && start.elapsed() < TO_START {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(start.elapsed() >= stays && start.elapsed() < TO_START);
+    // And whoever comes late starts it again.
+    let page = browser.open(Screen::default()).unwrap();
+    assert_eq!(page.run("2 + 2").unwrap(), 4);
+}
+
+#[test]
 fn pages_hear_when_it_ends_and_the_next_one_starts_it_again() {
     let folder = tempfile::tempdir().unwrap();
     let browser = Browser::new(folder.path().to_owned());

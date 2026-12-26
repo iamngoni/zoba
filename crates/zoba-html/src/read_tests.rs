@@ -39,6 +39,29 @@ fn a_page_is_afterwards_as_it_was() {
 }
 
 #[test]
+fn nothing_is_turned_while_somebody_reads() {
+    // Scripts go on turning it, and styles insist on it.
+    let own = opened(
+        "<style>i{display:block;width:80px;height:40px;margin:60px}</style>
+         <i id=moved></i><i id=held style='transform:rotate(20deg)!important'></i>
+         <script>const turn = () => { moved.style.transform = 'rotate(20deg)'; requestAnimationFrame(turn) };
+         turn()</script>",
+    );
+    let looks = || {
+        let ask = "new Promise((done) => setTimeout(() => done([moved, held].map((own) => \
+            [Math.round(own.getBoundingClientRect().width), own.getAttribute('style')])), 100))";
+        own.page.run(ask).unwrap()
+    };
+    let before = looks();
+    assert_eq!((&before[0][0], &before[1][0]), (&json!(89), &json!(89)));
+    let reading = Reading::begin(&own.page, None, Instant::now() + PATIENCE).unwrap();
+    let now = looks();
+    assert_eq!((&now[0][0], &now[1][0]), (&json!(80), &json!(80)));
+    drop(reading);
+    assert_eq!(looks(), before);
+}
+
+#[test]
 fn parts_are_called_what_the_code_of_the_page_calls_them() {
     let own = turned(
         "<style>div,article{background:#eee;padding:10px;margin:10px}</style>

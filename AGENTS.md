@@ -30,7 +30,7 @@ Change the note in the same piece of work when a decision changes.
 | `zoba-update` | Newer versions: finds them, checks who signed them, and has them take the place of this one | nothing of ours |
 | `zoba-hand` | What a mouse, keys and menus do to a design | view |
 | `zoba-panel` | What the panels show, and what an answer in them changes | hand, engine, export |
-| `zoba-mcp` | The tools and agent sessions | engine, export |
+| `zoba-mcp` | The tools and agent sessions | engine, export, html |
 | `zoba-app` | The GPUI window | everything |
 | `zoba-cli` | The `zoba` command | engine, mcp, update |
 
@@ -82,5 +82,7 @@ more, or those people stay on the version they have:
 - Never call Pen's MCP server. The user has only five days of it a month.
 - Every MCP call names its file. There is no "current document" to write to.
 - Never steal focus. Windows opened for tests stay in the background.
+- Nobody ever sees the browser that reads web pages: no window, and no icon in the Dock. For that, every
+  program that may open a page calls `zoba_web::stand_in()` first of all in `main`.
 - Disk space is short on this Mac. Use the one `target` folder.
 - Commit and push to `main` after each working piece.

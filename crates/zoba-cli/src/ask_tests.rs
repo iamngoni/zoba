@@ -45,6 +45,17 @@ fn every_command_is_a_use_of_a_tool() {
             json!({"from": at("a.pen"), "to": at("b.zob")}),
         ),
         (
+            "import stripe.com",
+            "import",
+            json!({"from": "https://stripe.com", "to": at("stripe.com.zob")}),
+        ),
+        (
+            "import localhost:3000/bills b.zob --part #total --device phone --width 380 --dark",
+            "import",
+            json!({"from": "http://localhost:3000/bills", "to": at("b.zob"), "part": "#total",
+                   "device": "phone", "w": 380.0, "dark": true}),
+        ),
+        (
             "export home.zob Home -t out/ --format png --scale 1,2 --theme dark",
             "export",
             json!({"file": home, "layers": ["Home"], "to": at("out/"), "format": "png",

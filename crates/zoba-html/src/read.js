@@ -97,11 +97,15 @@ globalThis.zobaRead = (() => {
     }
   };
 
-  // Gives an element styles until the end.
-  const restyle = (own, styles) => {
+  // Changes what an element says itself of these styles, until the end, where
+  // that would win over any rule. Whatever wouldn't is left alone: when a
+  // script writes over an important style, browsers forget to ask the rules.
+  const overrule = (own, styles) => {
+    const names = Object.keys(styles).filter((name) => own.style.getPropertyPriority(name));
+    if (!names.length) return;
     const before = own.getAttribute("style");
-    for (const [name, value] of Object.entries(styles)) own.style.setProperty(name, value, "important");
-    undo.push(() => (before === null ? own.removeAttribute("style") : own.setAttribute("style", before)));
+    for (const name of names) own.style.setProperty(name, styles[name], "important");
+    undo.push(() => own.setAttribute("style", before));
   };
 
   const number = (text) => Number.parseFloat(text) || 0;
@@ -443,7 +447,8 @@ globalThis.zobaRead = (() => {
       for (const one of kids) await walk(one, isIn);
     };
     await walk(root, false);
-    // Only now, so that nothing had to be laid out anew in between.
+    // Only now, so that nothing had to be laid out anew in between. By rules,
+    // as a script that goes on moving something writes over its own styles.
     const rules = new Map();
     const straight = Object.entries(STRAIGHT).map(([key, value]) => `${key}:${value}!important`).join(";");
     marked.forEach((own, at) => {
@@ -451,8 +456,7 @@ globalThis.zobaRead = (() => {
       const { way, added = {} } = extras[at];
       const turned = Object.entries(added).filter(([, one]) => Array.isArray(one.way)).map(([name]) => name);
       if (Array.isArray(way)) {
-        restyle(own, STRAIGHT);
-        // A script that goes on moving it writes over its own styles only.
+        overrule(own, STRAIGHT);
         turned.push("");
       }
       const holder = own.getRootNode();

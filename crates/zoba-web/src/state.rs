@@ -130,6 +130,11 @@ impl Sight {
         !now.is_gone && is_so(&now)
     }
 
+    /// Whether a page has looked different after a moment.
+    pub fn has_drawn_since(&self, moment: Instant) -> bool {
+        self.now().drawn.is_some_and(|drawn| drawn > moment)
+    }
+
     /// Waits until a page has looked the same for as long as `quiet`, and says
     /// whether it has.
     pub fn rest(&self, quiet: Duration, most: Duration) -> bool {

@@ -35,12 +35,24 @@ pub(crate) enum Command {
         #[arg(long)]
         name: Option<String>,
     },
-    /// Make a design from a .pen file
+    /// Make a design from a web page, a .pen file, an SVG or a picture
     Import {
-        /// The .pen file, which stays as it is
-        from: PathBuf,
-        /// The .zob file to make. Next to the other without this
+        /// An address such as stripe.com, or a file, which stays as it is
+        from: String,
+        /// The .zob file to make. Next to the file without this, or here
         to: Option<PathBuf>,
+        /// Only this part of a web page, as a CSS selector such as header
+        #[arg(long)]
+        part: Option<String>,
+        /// What a web page is seen on, such as tablet or phone
+        #[arg(long)]
+        device: Option<String>,
+        /// How wide the window of a web page is, such as 1200
+        #[arg(long)]
+        width: Option<f64>,
+        /// Ask a web page for its dark look
+        #[arg(long)]
+        dark: bool,
     },
     /// Write layers as png, jpeg, webp or pdf files
     Export {

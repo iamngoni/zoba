@@ -105,6 +105,7 @@ fn whoever_looks_for_the_same_at_once_waits_for_one_answer() {
         net: slow.clone(),
         near: slow.clone(),
         ways: Box::new(ways),
+        browser: None,
     });
     let found = thread::scope(|scope| {
         let look = || easel.search(Wanted::Photo, "bread").unwrap().len();

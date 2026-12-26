@@ -49,4 +49,4 @@ Not the desktop page squeezed. One column with 20 at the sides, headline 40 to 4
 
 ## When it exists already
 
-Open the site, or read its pages, before you redesign it. Keep what the business is known for: its mark, its words, its prices, its best photographs, its people. Change how it is ordered and how it looks. Put a picture of the old page beside the new one so the user can compare.
+Bring it in before you redesign it: `import` turns the page at an address into layers, with its words, prices, pictures, colours and fonts, and with `device: "phone"` the one that phones get. Keep what the business is known for: its mark, its words, its prices, its best photographs, its people. Change how it is ordered and how it looks. Leave the old page beside the new one so the user can compare.

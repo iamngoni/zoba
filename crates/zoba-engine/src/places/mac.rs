@@ -18,6 +18,7 @@ pub(super) fn in_home(home: &Path) -> Places {
     let library = home.join("Library");
     Places {
         data: library.join("Application Support/Zoba"),
+        cache: library.join("Caches/Zoba"),
         backups: Some(library.join("Mobile Documents/com~apple~CloudDocs/Zoba Backups")),
         designs: home.join("Documents/Zoba"),
     }

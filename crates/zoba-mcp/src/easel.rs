@@ -33,6 +33,7 @@ use std::{
 use zoba_engine::{Author, Design};
 use zoba_file::{AssetId, Color};
 use zoba_image::{Net, Reach, Ways, Web};
+use zoba_web::Browser;
 
 use self::{
     find::{Asked, Search},
@@ -53,7 +54,7 @@ const TO_STOP: Duration = Duration::from_secs(5);
 /// How long the user's shell may take to say where programs are.
 const TO_SAY: Duration = Duration::from_secs(10);
 
-/// What pictures are made with.
+/// What pictures are made with, and what reads web pages.
 pub struct Supplies {
     /// Where photos and art come from.
     pub net: Arc<dyn Net>,
@@ -62,6 +63,9 @@ pub struct Supplies {
     /// Finds the programs of the user that make pictures. This may take a
     /// while, so it is only asked when somebody wants one.
     pub ways: Box<dyn Fn() -> Ways + Send + Sync>,
+    /// What reads web pages. Without one it is the browser that the user has,
+    /// with a profile in Zoba's own folder.
+    pub browser: Option<Browser>,
 }
 
 impl fmt::Debug for Supplies {
@@ -82,6 +86,7 @@ impl Default for Supplies {
             net: Arc::new(Web::new(Reach::Public)),
             near: Arc::new(Web::new(Reach::Near)),
             ways: Box::new(ways),
+            browser: None,
         }
     }
 }

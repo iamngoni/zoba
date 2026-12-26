@@ -9,7 +9,7 @@
 //! Commands that use the tools agents have.
 
 use std::{
-    fs,
+    env, fs,
     io::{self, Read as _},
     path::{Path, PathBuf, is_separator},
     process::ExitCode,
@@ -17,7 +17,7 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Map, Value as Json, json};
-use zoba_mcp::{Answer, Relay, Said, Tool};
+use zoba_mcp::{Answer, Relay, Said, Tool, name_of, on_the_web};
 
 use crate::command::{Command, Layers, Theme};
 
@@ -64,9 +64,26 @@ fn wanted(command: Command) -> Result<Option<Use>, String> {
             let args = json!({"action": "new", "file": whole(&file)?, "name": name});
             ("files", args, None)
         }
-        Command::Import { from, to } => {
-            let to = to.as_deref().map(whole).transpose()?;
-            ("import", json!({"from": whole(&from)?, "to": to}), None)
+        Command::Import {
+            from,
+            to,
+            part,
+            device,
+            width,
+            dark,
+        } => {
+            let here = env::current_dir().map_err(|error| error.to_string())?;
+            let address = on_the_web(&from, &here);
+            // What is on the web has no file to put the design next to.
+            let beside = address.as_deref().map(name_of);
+            let beside = beside.map(|name| Path::new(&name).with_added_extension("zob"));
+            let to = to.or(beside).as_deref().map(whole).transpose()?;
+            let from = address.map_or_else(|| whole(Path::new(&from)), Ok)?;
+            let args = json!({
+                "from": from, "to": to, "part": part, "device": device, "w": width,
+                "dark": dark.then_some(true),
+            });
+            ("import", args, None)
         }
         Command::Export {
             what,

@@ -99,12 +99,16 @@ fn turned(
     let own = if what.is_none() {
         whole(made, &reading)
     } else {
-        let mut own = held(tidy(made, &Flow::Block).ok_or_else(empty)?);
-        // Its words may be hard to see without what was behind it.
-        if !is_bare && !own.keys.contains_key("fill") {
-            own.set("fill", reading.about.behind.clone());
+        let own = held(tidy(made.clone(), &Flow::Block).ok_or_else(empty)?);
+        if is_bare || own.keys.contains_key("fill") {
+            own
+        } else {
+            // Its words may be hard to see without what was behind it. And
+            // with that its box can be seen, so it is as large as there.
+            let mut made = held(made);
+            made.set("fill", reading.about.behind.clone());
+            tidy(made, &Flow::Block).map_or(own, held)
         }
-        own
     };
     let mut layer = arrange(own);
     if layer.kids.is_empty() && layer.keys.is_empty() && layer.words.is_none() {

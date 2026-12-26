@@ -10189,11 +10189,14 @@ dependencies = [
  "zoba-engine",
  "zoba-export",
  "zoba-file",
+ "zoba-html",
  "zoba-image",
+ "zoba-layout",
  "zoba-library",
  "zoba-pen",
  "zoba-script",
  "zoba-view",
+ "zoba-web",
  "zoba-windows",
 ]
 

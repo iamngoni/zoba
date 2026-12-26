@@ -387,7 +387,22 @@ impl Page {
         // it looks doesn't matter here, so they are as small as can be.
         let small = json!({"format": "jpeg", "quality": 1, "maxWidth": 16, "maxHeight": 16});
         self.call("Page.startScreencast", small)?;
-        let is_still = self.0.sight.rest(STILL, most);
+        let start = Instant::now();
+        let is_still = loop {
+            if !self
+                .0
+                .sight
+                .rest(STILL, most.saturating_sub(start.elapsed()))
+            {
+                break false;
+            }
+            // A computer with much to do may only be late with the next one.
+            let now = Instant::now();
+            self.tool("drawn(1000)")?;
+            if !self.0.sight.has_drawn_since(now) {
+                break true;
+            }
+        };
         self.tell("Page.stopScreencast", json!({}));
         Ok(is_still)
     }

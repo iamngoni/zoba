@@ -24,7 +24,7 @@ use crate::{
     desk::{Surroundings, lock},
     export,
     news::told,
-    snippet::{Bench, Errand, Hands, Work, line_of},
+    snippet::{Bench, Errand, Hands, Stash, Work, line_of},
 };
 
 /// The most new layers whose names and IDs are given.
@@ -32,6 +32,9 @@ const NAMED: usize = 70;
 
 /// The most mistakes and warnings that are told at once.
 const TOLD: usize = 10;
+
+/// The most things that are told that aren't in layers as on their page.
+const NOTED: usize = 20;
 
 /// The most things that are told that may be meant the way they are.
 const DOUBTED: usize = 3;
@@ -118,13 +121,24 @@ fn run(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Reply> {
 
 /// Runs the snippet somebody gives.
 pub(super) fn carry_out(agent: &Agent, design: &Design, args: &mut Args) -> Answer<Edited> {
+    carry_out_with(agent, design, args, Stash::default())
+}
+
+/// The same for one that puts in layers that are ready.
+pub(super) fn carry_out_with(
+    agent: &Agent,
+    design: &Design,
+    args: &mut Args,
+    mut stash: Stash,
+) -> Answer<Edited> {
     let what = args.text(&["what", "intent", "reason", "description", "title"])?;
-    let is_checked = args.flag(&["check"])?.unwrap_or(true);
+    let is_checked = args.flag(&["check"])?;
     let bench = agent.bench(design);
     let mut bench = lock(&bench);
     let code = code(&bench, args)?;
     let around = agent.desk().surroundings(design);
-    let done = attempt(agent, design, &mut bench, (&code, what.as_deref()), &around);
+    let snippet = (&*code, what.as_deref(), &mut stash);
+    let done = attempt(agent, design, &mut bench, snippet, &around);
     let (done, mut ended) = match done {
         (Ok(done), Some(ended)) => (done, ended),
         (Err(NotMade::Failed(failed)), _) => {
@@ -149,6 +163,11 @@ pub(super) fn carry_out(agent: &Agent, design: &Design, args: &mut Args) -> Answ
         Ok(written) => reply.list("Written:", written),
         Err(error) => reply.say(&format!("Not written: {error}")),
     }
+    let notes = &ended.work.notes;
+    reply.list("What came out different:", notes.iter().take(NOTED));
+    if notes.len() > NOTED {
+        reply.say(&format!("… and {} more", notes.len() - NOTED));
+    }
     let warnings = &ended.work.warnings;
     reply.list("Take note:", warnings.iter().take(TOLD));
     if warnings.len() > TOLD {
@@ -158,7 +177,8 @@ pub(super) fn carry_out(agent: &Agent, design: &Design, args: &mut Args) -> Answ
         let (views, delta) = (agent.desk().views(design), &ended.work.delta);
         let tops = touched(&views, &ended.from, &done.now.doc, delta);
         design.work(agent.author(), tops.clone(), &made.note.what);
-        if is_checked {
+        // Somebody else's page is the way it is.
+        if is_checked.unwrap_or(!ended.work.has_others) {
             checked(&views, &around, &ended.from, &done.now.doc, &tops, reply);
         }
     }
@@ -178,7 +198,7 @@ fn attempt(
     agent: &Agent,
     design: &Design,
     bench: &mut Bench,
-    (code, what): (&str, Option<&str>),
+    (code, what, stash): (&str, Option<&str>, &mut Stash),
     around: &Surroundings,
 ) -> (Result<Done, NotMade<Failed>>, Option<Ended>) {
     let views = agent.desk().views(design);
@@ -192,6 +212,7 @@ fn attempt(
             around,
             folder.clone().unwrap_or_default(),
             design.selection(),
+            stash,
         );
         let ran = bench.run(code, &mut hands).map_err(|error| Failed {
             has_lost_all: true,
@@ -440,13 +461,17 @@ fn changed(done: &Done, ended: &Ended, reply: &mut Reply) {
         format!("{}{}", first.unwrap_or_default(), letters.as_str())
     };
     reply.say(&format!("{what}. This is version {}.", made.note.revision));
+    // Each is named, and what is in it as far as there is room for all.
+    let tops = tally.made.len().min(NAMED);
     let mut left = NAMED;
-    for id in &tally.made {
-        if left == 0 {
-            reply.say("… and more. `read` lists them");
-            break;
-        }
-        reply.say(&format!("- {}", named(after, *id, &mut left)));
+    for (id, others) in tally.made.iter().zip((0..tops).rev()) {
+        let share = left / (others + 1);
+        let mut own = share;
+        reply.say(&format!("- {}", named(after, *id, &mut own)));
+        left -= share - own;
+    }
+    if tally.made.len() > tops {
+        reply.say("… and more. `read` lists them");
     }
 }
 
@@ -456,19 +481,21 @@ fn named(doc: &Document, id: Id, left: &mut usize) -> String {
     let parent = doc.layer(id).map(|layer| doc.called(&layer.parent));
     let parent = parent.map_or_default(|parent| format!(" in {parent}"));
     *left = left.saturating_sub(1);
-    let mut inside = Vec::new();
-    let mut lost = 0;
-    doc.walk_in(id, &mut |layer, _| {
+    let mut all = Vec::new();
+    doc.walk_in(id, &mut |layer, depth| {
         if layer.get(zoba_file::Key::Name).is_some() {
-            if *left > 0 {
-                inside.push(format!("{} {}", layer.name(), layer.id));
-                *left -= 1;
-            } else {
-                lost += 1;
-            }
+            all.push((depth, format!("{} {}", layer.name(), layer.id)));
         }
         true
     });
+    // Of too many, the outer ones say most about what there is.
+    let mut depths: Vec<(usize, usize)> = all.iter().map(|own| own.0).zip(0..).collect();
+    depths.sort_unstable();
+    let told: HashSet<usize> = depths.iter().take(*left).map(|own| own.1).collect();
+    let lost = all.len() - told.len();
+    *left -= told.len();
+    let told = all.into_iter().zip(0..).filter(|(_, at)| told.contains(at));
+    let mut inside: Vec<String> = told.map(|((_, name), _)| name).collect();
     if lost > 0 {
         inside.push(format!("and {lost} more"));
     }

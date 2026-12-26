@@ -71,6 +71,7 @@ impl Mac {
     fn start(folder: TempDir, clock: Clock) -> Self {
         let places = Places {
             data: folder.path().join("Zoba"),
+            cache: folder.path().join("Cache"),
             backups: Some(folder.path().join("iCloud/Zoba Backups")),
             designs: folder.path().join("designs"),
         };

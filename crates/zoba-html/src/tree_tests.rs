@@ -57,3 +57,25 @@ fn words_of_an_element_are_in_order() {
     own.walk(&mut |_| count += 1);
     assert_eq!(count, 2);
 }
+
+#[test]
+fn a_word_in_several_elements_is_one() {
+    let mut own = element("h2", [0.0; 4], &[]);
+    for (part, rect) in [
+        ("Nine produc", [0.0, 0.0, 110.0, 20.0]),
+        ("t", [110.4, 1.0, 6.0, 18.0]),
+        ("s", [116.4, 0.0, 9.0, 20.0]),
+        // Beside it, under it, and over it.
+        ("All", [134.0, 0.0, 30.0, 20.0]),
+        ("of", [0.0, 20.0, 20.0, 20.0]),
+        ("them", [4.0, 20.0, 30.0, 20.0]),
+        // From right to left.
+        ("בי", [180.0, 0.0, 20.0, 20.0]),
+        ("ת", [170.0, 0.0, 10.0, 20.0]),
+    ] {
+        let mut kid = element("span", rect, &[]);
+        kid.kids = vec![text(part, rect, &[])];
+        own.kids.push(Kid::Element(kid));
+    }
+    assert_eq!(own.words(80), "Nine products All of them בית");
+}

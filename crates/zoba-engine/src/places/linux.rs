@@ -22,23 +22,29 @@ pub(super) const BACKED_UP: &str = "Backed up";
 
 /// The places when nobody has said anything about folders.
 pub(super) fn in_home(home: &Path) -> Places {
-    places(&home.join(".local/share"), &home.join("Documents"))
+    places(
+        &home.join(".local/share"),
+        &home.join(".cache"),
+        &home.join("Documents"),
+    )
 }
 
 pub(super) fn of_user() -> Option<Places> {
     let home = env::home_dir()?;
     let data = whole(env::var_os("XDG_DATA_HOME")).unwrap_or_else(|| home.join(".local/share"));
+    let cache = whole(env::var_os("XDG_CACHE_HOME")).unwrap_or_else(|| home.join(".cache"));
     let settings = whole(env::var_os("XDG_CONFIG_HOME")).unwrap_or_else(|| home.join(".config"));
     let said = fs::read_to_string(settings.join("user-dirs.dirs")).unwrap_or_default();
     let documents = documents(&said, &home).unwrap_or_else(|| home.join("Documents"));
-    Some(places(&data, &documents))
+    Some(places(&data, &cache, &documents))
 }
 
-fn places(data: &Path, documents: &Path) -> Places {
+fn places(data: &Path, cache: &Path, documents: &Path) -> Places {
     let data = data.join("zoba");
     Places {
         backups: Some(data.join("Backups")),
         data,
+        cache: cache.join("zoba"),
         designs: documents.join("Zoba"),
     }
 }

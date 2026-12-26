@@ -74,6 +74,7 @@ fn given<T: std::str::FromStr>(name: &str) -> Option<T> {
 fn work(folder: &Path) -> ! {
     let places = Places {
         data: folder.join("Zoba"),
+        cache: folder.join("Cache"),
         backups: None,
         designs: folder.to_owned(),
     };

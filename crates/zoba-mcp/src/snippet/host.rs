@@ -18,6 +18,7 @@ use zoba_doc::{At, Delta, Document, Draft, EditError, LibraryDocs, Users};
 use zoba_engine::Selection;
 use zoba_export::Done;
 use zoba_file::{Asset, AssetData, AssetId, Id, JsonMap, Path, relative};
+use zoba_html::Layers;
 use zoba_script::Host;
 use zoba_view::{Axis, LineUp, Room, Side, Views};
 
@@ -32,6 +33,7 @@ use crate::{
     camera::{Ask, Camera},
     desk::Surroundings,
     export::{self, Asked},
+    html::WebPage,
     say::{Boxes, Show, box_json},
 };
 
@@ -57,6 +59,31 @@ pub(crate) struct Hands<'a> {
     pub(super) wishes: Vec<Wished>,
     shown: Reply,
     exports: Done,
+    pub(super) stash: &'a mut Stash,
+    /// What isn't in the layers as it is on their pages.
+    pub(super) notes: Vec<String>,
+    /// Whether it put in a page that somebody else made.
+    pub(super) has_others: bool,
+}
+
+/// What a snippet gets besides its code, and what took so long to make that it
+/// is kept in case the snippet has to run again.
+#[derive(Debug, Default)]
+pub(crate) struct Stash {
+    /// Pages that were turned into layers before.
+    pub(super) given: Vec<Layers>,
+    /// The ones it turned itself.
+    pub(super) turned: Vec<(WebPage, Arc<Layers>)>,
+}
+
+impl Stash {
+    /// With pages that are ready.
+    pub fn with(given: Vec<Layers>) -> Self {
+        Self {
+            given,
+            ..Self::default()
+        }
+    }
 }
 
 /// What came of a snippet.
@@ -72,6 +99,10 @@ pub(crate) struct Work {
     pub exports: Done,
     /// The pictures it wants made.
     pub errands: Vec<Errand>,
+    /// What isn't in the layers as it is on their pages.
+    pub notes: Vec<String>,
+    /// Whether it put in a page that somebody else made.
+    pub has_others: bool,
 }
 
 pub(super) fn said(error: EditError) -> String {
@@ -158,6 +189,7 @@ impl<'a> Hands<'a> {
         around: &'a Surroundings,
         folder: PathBuf,
         selection: Selection,
+        stash: &'a mut Stash,
     ) -> Self {
         Self {
             agent,
@@ -172,6 +204,9 @@ impl<'a> Hands<'a> {
             wishes: Vec::new(),
             shown: Reply::default(),
             exports: Done::default(),
+            stash,
+            notes: Vec::new(),
+            has_others: false,
         }
     }
 
@@ -190,6 +225,8 @@ impl<'a> Hands<'a> {
             shown: self.shown,
             exports: self.exports,
             errands,
+            notes: self.notes,
+            has_others: self.has_others,
         })
     }
 
@@ -1126,6 +1163,8 @@ impl Host for Hands<'_> {
             }
             "svg" => self.svg(given),
             "picture" => self.picture(given),
+            "html" => self.html(given),
+            "given" => self.given(given),
             "image" => self.image(given),
             "useStyle" => self.use_style(given),
             "useLibrary" => self.use_library(given),

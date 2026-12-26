@@ -6,9 +6,15 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use std::fs;
+use std::{fs, thread, time::Duration};
 
-use serde_json::json;
+use serde_json::{Value as Json, json};
+use zoba_doc::{
+    Draft, EditError,
+    testing::{map, path},
+};
+use zoba_engine::Author;
+use zoba_web::Site;
 
 use super::named;
 use crate::testing::{Asks, HOME, office, png, screen};
@@ -60,6 +66,101 @@ fn an_svg_comes_from_anywhere() {
     ));
     assert_eq!(name(&format!("svg({kept})")), "Mark");
     assert_eq!(name("svg(find(\"Shown\"))"), "Mark");
+}
+
+#[test]
+fn html_goes_in_as_layers() {
+    let (office, design, agent) = office(&[screen()]);
+    // As it is, as a part of something larger, and with keys of its own.
+    let row = "<div style='display:flex;gap:8px;padding:12px;background:#eee'><b>Gas</b><svg width=20 height=20><circle cx=10 cy=10 r=8 /></svg></div>";
+    let said = agent.run(&format!(
+        "insert(\"Card\", \"{row}\");
+         insert(\"Card\", {{type: \"frame\", name: \"Held\", children: [\"{row}\"]}});
+         insert(html(\"{row}\", {{name: \"Alone\", x: 900, y: 0, w: \"fill\", opacity: 0.5}}));
+         replace(\"Rent\", \"<!-- a note --> <p style='margin:0;color:#111'>Water</p>\")"
+    ));
+    assert!(!said.contains("different"), "{said}");
+    let alone = agent.value("get(\"Alone\")");
+    assert_eq!(
+        (
+            &alone["layout"],
+            &alone["gap"],
+            &alone["w"],
+            &alone["opacity"]
+        ),
+        (&json!("row"), &json!(8), &json!("fill"), &json!(0.5))
+    );
+    assert_eq!(alone["children"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        agent.value("findAll({type: \"text\", text: \"Gas\"}).length"),
+        3
+    );
+    assert_eq!(agent.value("findAll({text: \"Water\"}).length"), 1);
+    // The whole page, with what isn't quite the same.
+    fs::write(
+        office.at("bills.html"),
+        "<!doctype html><title>Bills</title><body style='margin:0'><h1>Bills</h1>",
+    )
+    .unwrap();
+    let revision = design.now().revision;
+    let page = agent.value("const own = insert(html(\"bills.html\", {w: 402})); get(own).w");
+    assert_eq!(page, 402);
+    assert_eq!(design.now().revision, revision + 1);
+    let why = agent.fail("insert(html(\"bill.html\"))");
+    assert!(
+        why.contains("bill.html can't be opened: there is no such file"),
+        "{why}"
+    );
+    let why = agent.fail("__given(0)");
+    assert!(why.contains("there is nothing like that"), "{why}");
+}
+
+#[test]
+fn somebody_elses_page_is_the_way_it_is() {
+    let (office, _, agent) = office(&[]);
+    // Nobody could read that.
+    let page = "<!doctype html><body style='margin:0;background:#fff'>\
+                <p style='color:#f4f4f4;font:16px Arial'>Rent is due</p>";
+    fs::write(office.at("bills.html"), page).unwrap();
+    let is_told = |code: &str, check: Json| {
+        let args = json!({"file": HOME, "code": code, "check": check});
+        agent.told("edit", args).contains("This looks wrong now:")
+    };
+    assert!(!is_told("insert(html('bills.html'))", Json::Null));
+    assert!(is_told("insert(html('bills.html'))", json!(true)));
+    let own = format!("insert({})", json!(page));
+    assert!(is_told(&own, Json::Null));
+}
+
+#[test]
+fn a_page_is_only_read_once_when_a_snippet_has_to_run_again() {
+    let (_office, design, agent) = office(&[screen()]);
+    let site = Site::new(&[("/", "<!doctype html><title>Bills</title><h1>Bills</h1>")]);
+    let code = format!(
+        "insert(html({}, {{name: \"Old\"}})); 
+         update(\"Card\", {{opacity: (get(\"Card\").opacity ?? 1) / 2}})",
+        json!(site.at("/"))
+    );
+    thread::scope(|scope| {
+        let snippet = scope.spawn(|| agent.run(&code));
+        while site.asked().is_empty() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // Somebody changes the same meanwhile, and the agent sees that.
+        let done = design.edit(&Author::User, "Paler", |now| {
+            let mut draft = Draft::new(&now.doc);
+            draft.update(&path("card0001"), &map(&json!({"opacity": 0.8})))?;
+            Ok::<_, EditError>(draft.finish().0)
+        });
+        done.unwrap();
+        agent.told("read", json!({"file": HOME, "layers": ["Card"]}));
+        snippet.join().unwrap();
+    });
+    let now = agent.value("[get('Card').opacity, findAll('Old').length]");
+    assert_eq!(now, json!([0.4, 1]));
+    let pages = site.asked();
+    let pages = pages.iter().filter(|asked| asked.starts_with("GET / "));
+    assert_eq!(pages.count(), 1);
 }
 
 #[test]

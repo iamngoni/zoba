@@ -485,28 +485,42 @@ impl Element {
 
     /// The words in it, in few letters.
     pub fn words(&self, most: usize) -> String {
-        fn gather(own: &Element, most: usize, words: &mut String) {
+        fn gather(own: &Element, most: usize, words: &mut String, end: &mut Option<Rect>) {
             for kid in &own.kids {
                 if words.len() >= most * 4 {
                     return;
                 }
                 match kid {
-                    Kid::Element(own) => gather(own, most, words),
+                    Kid::Element(own) => gather(own, most, words, end),
                     Kid::Text(own) => {
+                        let start = own.slices.first().map(|slice| slice.rect);
+                        // A word can be in several elements.
+                        if !matches!((&*end, start), (Some(end), Some(own)) if goes_on(end, &own)) {
+                            words.push(' ');
+                        }
                         words.push_str(&String::from_utf16_lossy(&own.written));
-                        words.push(' ');
+                        *end = own.slices.last().map(|slice| slice.rect);
                     }
                 }
             }
         }
         let mut words = String::new();
-        gather(self, most, &mut words);
+        gather(self, most, &mut words, &mut None);
         let mut words = words.split_whitespace().collect::<Vec<_>>().join(" ");
         if let Some((end, _)) = words.char_indices().nth(most) {
             words.truncate(end);
         }
         words
     }
+}
+
+/// Whether letters are right beside others on the same line, without room for
+/// a space.
+fn goes_on(before: &Rect, after: &Rect) -> bool {
+    let high = before.h.min(after.h);
+    let shared = before.bottom().min(after.bottom()) - before.y.max(after.y);
+    let gap = (after.x - before.right()).max(before.x - after.right());
+    shared > high * 0.5 && gap.abs() < high * 0.1
 }
 
 #[cfg(test)]

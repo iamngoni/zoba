@@ -24,6 +24,7 @@ mod screenshot;
 mod selection;
 mod style;
 
+pub use import::on_the_web;
 use jiff::{Timestamp, tz::TimeZone};
 use zoba_doc::{Document, Draft};
 use zoba_engine::Design;

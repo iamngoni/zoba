@@ -18,6 +18,7 @@ use std::{
 use zoba_draw::Look;
 use zoba_engine::{Design, Engine, Event, Listening};
 use zoba_view::{Studio, Views};
+use zoba_web::Browser;
 
 use crate::{Easel, Supplies};
 
@@ -32,6 +33,8 @@ struct Shared {
     /// What each open design looks like, once somebody has looked.
     views: Mutex<Vec<(Design, Arc<Views>)>>,
     easel: Easel,
+    /// What reads web pages. It only runs while somebody wants one.
+    browser: Browser,
     listening: Mutex<Option<Listening>>,
 }
 
@@ -48,14 +51,17 @@ impl Desk {
         Self::with(engine, studio, Supplies::default())
     }
 
-    /// The same, with something else to make pictures with.
+    /// The same, with something else to make pictures and read pages with.
     #[must_use]
-    pub fn with(engine: Engine, studio: Studio, supplies: Supplies) -> Self {
+    pub fn with(engine: Engine, studio: Studio, mut supplies: Supplies) -> Self {
+        let browser = supplies.browser.take();
+        let browser = browser.unwrap_or_else(|| Browser::new(engine.places().web()));
         let shared = Arc::new(Shared {
             engine,
             studio,
             views: Mutex::default(),
             easel: Easel::new(supplies),
+            browser,
             listening: Mutex::default(),
         });
         let weak: Weak<Shared> = Arc::downgrade(&shared);
@@ -93,6 +99,12 @@ impl Desk {
     #[must_use]
     pub fn easel(&self) -> &Easel {
         &self.0.easel
+    }
+
+    /// What reads web pages. Nobody ever sees it.
+    #[must_use]
+    pub fn browser(&self) -> &Browser {
+        &self.0.browser
     }
 
     /// What an open design looks like, from version to version.

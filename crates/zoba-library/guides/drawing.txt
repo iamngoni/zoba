@@ -106,6 +106,7 @@ print(get(card, { depth: 1 }).children.length);
 
 - `addPicture("photos/table.jpg")` gives an asset's ID for `{paint: "image", asset: id}`. `insert(card, picture("photos/table.jpg", {w: 400}))` puts in a layer that shows it.
 - `insert(card, svg("logo.svg", {w: 120}))` puts in an SVG as shapes that can be edited, and so does the text of one: `insert(card, "<svg viewBox=\"0 0 24 24\">…</svg>")`, also among `children`. `replace(layer, svg(layer))` turns a layer that shows an SVG into its shapes.
+- `insert(html("stripe.com"))` puts in a web page as layers that can be edited, and `html("bills.html", {part: "#total", device: "phone"})` a part of a file by its CSS selector, as phones see it. HTML itself is a layer too: `insert(card, "<div style=\"display:flex;gap:8px\">…</div>")`. A long page takes up to a minute.
 - `fill: {photo: "bread on a table"}` finds a photo, `{new: "…"}` has one made, and `{drawing: "a bicycle", w: 320}` is a layer of shapes. They come by themselves a little later. `image("Hero", {cut: true})` changes the picture that is there. See the guide `pictures`.
 - Icons: `{type: "icon", icon: "house"}` from Lucide, or `pack: "phosphor"`, `"feather"`, `"material-rounded"`. A name that isn't there gets suggestions.
 - Your own drawing: `{type: "path", d: "M0 12 L24 12", box: [0, 0, 24, 24], w: 24, h: 24, stroke: {paint: "$ink", width: 2, cap: "round"}}`.

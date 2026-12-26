@@ -17,6 +17,7 @@ use super::*;
 fn everything_is_in_the_usual_folders() {
     let own = in_home(Path::new("/home/tari"));
     assert_eq!(own.data, Path::new("/home/tari/.local/share/zoba"));
+    assert_eq!(own.web(), Path::new("/home/tari/.cache/zoba/Web"));
     assert_eq!(own.designs, Path::new("/home/tari/Documents/Zoba"));
     let copies = Path::new("/home/tari/.local/share/zoba/Backups");
     assert_eq!(own.backups.as_deref(), Some(copies));

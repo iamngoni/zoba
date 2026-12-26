@@ -468,10 +468,33 @@ fn many_new_layers_are_not_all_named() {
     let said = agent.told("edit", json!({"file": HOME, "check": false, "code": "
         for (let i = 0; i < 3; i++) insert({type: 'frame', name: `Screen ${i}`, w: 10, h: 10, children:
           Array.from({length: 40}, (_, n) => ({type: 'rect', name: `R${n}`, w: 1, h: 1}))})"}));
+    for (screen, last, more) in [(0, 21, 18), (1, 21, 18), (2, 22, 17)] {
+        let line = said
+            .lines()
+            .find(|line| line.contains(&format!("\"Screen {screen}\"")));
+        let line = line.unwrap();
+        assert!(line.contains(&format!(", R{last} ")), "{line}");
+        assert!(line.ends_with(&format!(", and {more} more")), "{line}");
+    }
+    let said = agent.told(
+        "edit",
+        json!({"file": HOME, "check": false, "code": "
+        for (let i = 0; i < 75; i++) insert({type: 'rect', name: `Dot ${i}`, w: 1, h: 1})"}),
+    );
     assert!(
-        said.contains(", and 12 more\n… and more. `read` lists them"),
+        said.contains("\"Dot 69\"") && !said.contains("\"Dot 70\""),
         "{said}"
     );
+    assert!(said.ends_with("… and more. `read` lists them"), "{said}");
+    // Of what is in a large one, the outer layers say most.
+    let said = agent.told("edit", json!({"file": HOME, "check": false, "code": "
+        insert({type: 'frame', name: 'Page', w: 10, h: 10, children:
+          Array.from({length: 5}, (_, n) => ({type: 'frame', name: `Part ${n}`, w: 1, h: 1, children:
+            Array.from({length: 40}, (_, m) => ({type: 'rect', name: `R${n}-${m}`, w: 1, h: 1}))}))})"}));
+    let told = |name: &str| said.contains(&format!("{name} "));
+    assert!((0..5).all(|n| told(&format!("Part {n}"))), "{said}");
+    assert!(told("R0-39") && told("R1-23") && !told("R1-24"), "{said}");
+    assert!(said.contains(", and 136 more"), "{said}");
 }
 
 #[test]
@@ -1140,7 +1163,7 @@ fn svgs_and_pictures_are_brought_in() {
         (json!({"from": "wave-logo.svg"}), "wave-logo.zob"),
         (
             json!({"from": "notes.txt"}),
-            "notes.txt isn't a .pen file, an SVG or a picture",
+            "notes.txt isn't a .pen file, a web page, an SVG or a picture",
         ),
         (
             json!({"from": "bread.png", "file": HOME, "to": "b.zob"}),
