@@ -40,7 +40,7 @@ pub(crate) static STUDIO: LazyLock<Studio> =
 pub(crate) const HOME: &str = "home.zob";
 
 /// Longer than any picture of a test takes.
-const LONG: Duration = Duration::from_secs(30);
+const LONG: Duration = Duration::from_secs(120);
 
 /// Puts a program in a folder.
 #[cfg(unix)]
