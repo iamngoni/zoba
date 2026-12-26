@@ -1,0 +1,52 @@
+#
+#  Zoba
+#  try.yml
+#
+#  Created by Ngonidzashe Mangudya on 26/12/2026.
+#  Copyright (c) 2026 Codecraft Solutions.
+#
+# Temporary: throws files away on every system. It isn't for main.
+name: Try
+
+on:
+  push:
+    branches: [try-trash]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-${{ github.sha }}
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, runner: windows-2022, more: -p zoba-windows }
+          - { name: windows-new, runner: windows-2025, more: -p zoba-windows }
+          - { name: windows-arm64, runner: windows-11-arm, more: -p zoba-windows }
+          - { name: linux-x64, runner: ubuntu-24.04 }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm }
+          - { name: linux-old, runner: ubuntu-22.04 }
+          - { name: mac-15, runner: macos-15 }
+          - { name: mac-26, runner: macos-26 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo test --no-fail-fast -p zoba-engine -p zoba-file ${{ matrix.more }}
