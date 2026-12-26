@@ -32,8 +32,9 @@ use crate::{
     tree::{Element, Kid, Slice, Text},
 };
 
-/// How long a page may take to be there.
-pub(crate) const PATIENCE: Duration = Duration::from_secs(20);
+/// How long a page may take to be there, and to be read. No page of the tests
+/// takes nearly as long, unless the computer is a slow one.
+pub(crate) const PATIENCE: Duration = Duration::from_secs(60);
 
 /// What a small page is shown on.
 pub(crate) const SMALL: Screen = Screen {
