@@ -8,7 +8,7 @@
 
 // What Zoba and this site do with what belongs to other people. Each line here
 // was checked in the code: crates/zoba-update/src/net.rs, crates/zoba-fonts/src/site.rs,
-// crates/zoba-image/src, crates/zoba-web/src/browser.rs, crates/zoba-mcp/src/html.rs
+// crates/zoba-image/src, crates/zoba-web/src/browser/how.rs, crates/zoba-mcp/src/html.rs
 // and crates/zoba-export/src/page/whole.rs for the app, src/server for the site.
 import type { ReactNode } from "react";
 import { Article, type Part } from "../Article";
@@ -115,6 +115,10 @@ const PARTS: readonly { readonly id: string; readonly title: string; readonly bo
           </tbody>
         </table>
         <p>As every site does, they also see your internet address. Only the last two see anything from your design.</p>
+        <p>
+          Left to itself, a browser also talks to the company that made it, and some tell it which pages you visit. The one that reads web
+          pages for Zoba doesn’t. Zoba switches that off.
+        </p>
         <p>
           Web pages that you export load their typefaces from Google Fonts, and those with Tailwind load Tailwind from jsDelivr, until you
           change that in the page.
