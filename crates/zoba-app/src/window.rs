@@ -30,9 +30,9 @@ use std::{collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
 use gpui_kit::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, EntityId, ExternalPaths,
-    FocusHandle, Focusable, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    Point, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
-    Window, div, prelude::FluentBuilder as _, px,
+    FocusHandle, Focusable, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    Point, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Task, Window, div, prelude::FluentBuilder as _, px,
 };
 use zoba_draw::Stock;
 use zoba_engine::{Author, Design, Event};
@@ -52,7 +52,7 @@ use crate::{
     menus, paintbox,
     pick::Carried,
     ui::{
-        Spot,
+        Known, Spot,
         floats::{self, Floats, Place, open_menu},
         frame, known, press,
     },
@@ -520,6 +520,12 @@ impl Shell {
         self.stop_saying(DECIDE, cx);
     }
 
+    /// Takes away what is said, because somebody does something about it.
+    fn hush(&mut self, cx: &mut Context<Self>) {
+        self.message = None;
+        cx.notify();
+    }
+
     /// Says something until there is something else to say.
     fn say_until(&mut self, words: &'static str, cx: &mut Context<Self>) {
         self.tell(words.into(), false, None, cx);
@@ -744,21 +750,21 @@ impl Shell {
 
     /// What the window says for a moment, over the canvas, or what goes on.
     fn draw_message(&self, look: &'static Look, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (words, is_bad, offer) = match (&self.message, self.going.last()) {
+        let own = match (&self.message, self.going.last()) {
             (Some(own), _) => {
                 let offer = own.offer.as_ref().map(|offer| {
-                    let does = Rc::clone(&offer.does);
+                    let (shell, does) = (cx.entity(), Rc::clone(&offer.does));
                     press::word("message/offer", offer.title, cx)
                         .text_color(look.link)
-                        .on_click(move |_, window, cx| does(window, cx))
+                        .on_click(move |_, window, cx| {
+                            shell.update(cx, Self::hush);
+                            does(window, cx);
+                        })
                 });
-                (own.words.clone(), own.is_bad, offer)
+                let edge = if own.is_bad { look.bad } else { look.line };
+                draw_note(Role::Alert, own.words.clone(), edge, look).children(offer)
             }
-            (None, Some(own)) => {
-                let stop = press::word("message/stop", "Stop", cx)
-                    .on_click(cx.listener(|shell, _, _, cx| shell.stop_going(cx)));
-                (own.words.clone(), false, Some(stop))
-            }
+            (None, Some(own)) => own.draw(look, cx),
             (None, None) => return None,
         };
         let own = div()
@@ -768,28 +774,31 @@ impl Shell {
             .right_0()
             .flex()
             .justify_center()
-            .child(
-                known("message")
-                    .role(gpui_kit::Role::Alert)
-                    .aria_label(words.clone())
-                    .occlude()
-                    .flex()
-                    .items_center()
-                    .gap(px(14.0))
-                    .max_w(px(560.0))
-                    .px(px(12.0))
-                    .py(px(8.0))
-                    .rounded(px(9.0))
-                    .bg(look.raise)
-                    .border_1()
-                    .border_color(if is_bad { look.bad } else { look.line })
-                    .shadow_lg()
-                    .text_color(look.text)
-                    .child(div().min_w_0().child(words))
-                    .children(offer),
-            );
+            .child(own);
         Some(own.into_any_element())
     }
+}
+
+/// What the window says, in a box over the canvas. What can be done about it
+/// goes behind the words.
+fn draw_note(role: Role, words: SharedString, edge: Hsla, look: &'static Look) -> Known {
+    known("message")
+        .role(role)
+        .aria_label(words.clone())
+        .occlude()
+        .flex()
+        .items_center()
+        .gap(px(14.0))
+        .max_w(px(560.0))
+        .px(px(12.0))
+        .py(px(8.0))
+        .rounded(px(9.0))
+        .bg(look.raise)
+        .border_1()
+        .border_color(edge)
+        .shadow_lg()
+        .text_color(look.text)
+        .child(div().min_w_0().child(words))
 }
 
 impl Render for Shell {

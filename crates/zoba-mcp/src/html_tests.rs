@@ -24,7 +24,8 @@ fn text_of(written: &Written) -> String {
 }
 
 fn written(html: &str) -> Written {
-    Written::new(html, Path::new("/my project"), None).unwrap()
+    let to = std::env::temp_dir();
+    Written::new(html, Path::new("/my project"), None, &to).unwrap()
 }
 
 #[test]
@@ -169,13 +170,21 @@ fn a_page_says_whether_it_may_be_one() {
         folder: "/my project".into(),
         ..WebPage::default()
     };
-    for (from, name) in [
-        ("stripe.com/pricing", "stripe.com pricing"),
-        ("/my project/site/index.html", "site"),
-        ("<div>Rent</div>", "Page"),
+    for (from, name, file) in [
+        (
+            "www.stripe.com/pricing/",
+            "stripe.com/pricing",
+            "stripe.com pricing",
+        ),
+        ("localhost:3000/a?b", "localhost:3000/a", "localhost 3000 a"),
+        ("/my project/site/index.html", "site", "site"),
+        ("<div>Rent</div>", "Page", "Page"),
     ] {
         assert!(page(from).check().is_ok(), "{from}");
-        assert_eq!(page(from).name(), name);
+        assert_eq!(
+            (page(from).name(), page(from).file_name()),
+            (name.into(), file.into())
+        );
     }
     for from in ["", "the bills", "chrome://settings"] {
         assert!(page(from).check().is_err(), "{from}");
@@ -210,7 +219,8 @@ fn several_pages_come_at_once_in_their_order() {
     };
     let found: Vec<bool> = made.iter().map(words).collect();
     assert_eq!(found, [false, true, false, false, true, false]);
-    assert_eq!(arrived.into_inner(), 5);
+    // Also for the one that never will.
+    assert_eq!(arrived.into_inner(), all.len());
 }
 
 proptest! {
@@ -242,7 +252,11 @@ fn a_piece_gets_a_page_around_it() {
         text.contains("<body><div class=\"card\">Ä</div></body>"),
         "{text}"
     );
-    let wide = Written::new("<p>Hi</p>", Path::new("/a"), Some(300.0)).unwrap();
+    // The folder for it may not be there yet.
+    let folder = tempfile::tempdir().unwrap();
+    let to = folder.path().join("a/b");
+    let wide = Written::new("<p>Hi</p>", Path::new("/a"), Some(300.0), &to).unwrap();
+    assert!(wide.path.starts_with(&to));
     assert!(text_of(&wide).contains("width:auto"));
     let path = own.path.to_path_buf();
     drop(own);

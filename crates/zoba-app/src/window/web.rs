@@ -9,10 +9,16 @@
 //! Web pages that become layers. That takes a while, so everybody goes on
 //! with what they do, and hears when a page is there.
 
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use futures::{StreamExt as _, channel::mpsc::unbounded};
-use gpui_kit::{AppContext as _, Context, EntityId, SharedString, Task, Window};
+use gpui_kit::{
+    App, AppContext as _, Context, EntityId, ParentElement as _, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Task, Window, div, px,
+};
 use zoba_doc::EditError;
 use zoba_engine::{Author, Design, NotMade};
 use zoba_file::{Id, Path};
@@ -23,24 +29,56 @@ use zoba_view::Camera;
 use zoba_web::CantBrowse;
 
 use super::{
-    Offer, Shell,
-    files::{make, sentence},
+    DECIDE, Offer, Shell, draw_note,
+    files::{ended, make, sentence},
 };
 use crate::{
     importer::{Importer, On, Order},
-    ui::floats::Place,
+    look::Look,
+    ui::{Known, floats::Place, press},
 };
 
 /// What the card is called among what floats.
 const CARD: &str = "import";
 
+/// How often the window says how long something has taken by now.
+const TICK: Duration = Duration::from_secs(1);
+
 /// Something that takes a while.
 pub(super) struct Going {
     number: usize,
     /// What it is doing now.
-    pub words: SharedString,
-    /// This ends with it.
+    words: SharedString,
+    since: Instant,
+    /// These end with it.
     _work: Task<()>,
+    _clock: Task<()>,
+}
+
+impl Going {
+    /// For how long it has gone on by now.
+    fn seconds(&self, cx: &App) -> u64 {
+        let now = cx.background_executor().now();
+        now.saturating_duration_since(self.since).as_secs()
+    }
+
+    /// What it does, for how long already, and a way out.
+    pub fn draw(&self, look: &'static Look, cx: &mut Context<Shell>) -> Known {
+        let seconds = self.seconds(cx);
+        let stop = press::word("message/stop", "Stop", cx)
+            .text_color(look.link)
+            .on_click(cx.listener(|shell, _, _, cx| shell.stop_going(cx)));
+        // Wide enough that nothing moves when there are two digits.
+        let seconds = div()
+            .flex_none()
+            .min_w(px(26.0))
+            .text_color(look.mute)
+            .child(format!("{seconds} s"));
+        // Somebody who only hears it isn't told every second.
+        draw_note(Role::Status, self.words.clone(), look.line, look)
+            .child(seconds)
+            .child(stop)
+    }
 }
 
 /// Where somebody is in the window. When that is the same a while later, they
@@ -119,7 +157,7 @@ impl Came {
         let mut words = format!("{name} is in.");
         for (on, why) in &self.lost {
             let on = on.title().to_lowercase();
-            words = format!("{words} But not as on a {on}: {}", reason(why));
+            words = format!("{words} The {on} one failed: {}", ended(&cause(why)));
         }
         match &self.notes[..] {
             [] => words,
@@ -135,28 +173,40 @@ impl Came {
     }
 }
 
-/// Why a page can't become layers, for people.
-fn reason(why: &CantTurn) -> String {
-    if let CantTurn::Read(CantRead::Browse(CantBrowse::Unreachable { address, why })) = why {
-        let address = address.split_once("://").map_or(&**address, |own| own.1);
-        let address = address.trim_end_matches('/');
-        let end = if why.ends_with('?') { "" } else { "." };
-        return format!("Zoba can't open {address}: {why}{end}");
+/// Why a page can't become layers, behind words that say which one.
+fn cause(why: &CantTurn) -> String {
+    match why {
+        CantTurn::Read(CantRead::Browse(CantBrowse::Unreachable { why, .. })) => why.clone(),
+        why => why.to_string(),
     }
-    sentence(&why.to_string())
 }
 
-/// Puts screens on a page of a design, or into a new one with this name.
+/// The same as a sentence of its own.
+fn reason(why: &CantTurn) -> String {
+    let words = cause(why);
+    let CantTurn::Read(CantRead::Browse(CantBrowse::Unreachable { address, .. })) = why else {
+        return sentence(&words);
+    };
+    let address = address.split_once("://").map_or(&**address, |own| own.1);
+    let address = address.trim_end_matches('/');
+    ended(&format!("Zoba can't open {address}: {words}"))
+}
+
+/// Puts screens on a page of a design, or into a new one for this page.
 fn put(
     desk: &Desk,
     goal: Option<(Design, Id)>,
-    name: &str,
+    from: &WebPage,
     all: &[Screen],
 ) -> Result<(Design, Vec<Id>), String> {
     let (design, page) = match goal {
         Some((design, page)) => (design, Some(page)),
-        None => (make(desk, name).map_err(|why| why.to_string())?, None),
+        None => (
+            make(desk, &from.file_name()).map_err(|why| why.to_string())?,
+            None,
+        ),
     };
+    let name = from.name();
     let mut made = Vec::new();
     let done = design.edit(&Author::User, &format!("Imported {name}"), |from| {
         let (doc, own) = with_screens(&from.doc, desk.studio(), page, all)?;
@@ -217,9 +267,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let (on, pages): (Vec<On>, Vec<_>) = order.pages(&self.folder(cx)).into_iter().unzip();
-        let Some(name) = pages.first().map(WebPage::name) else {
+        let Some(page) = pages.first().cloned() else {
             return;
         };
+        let name = page.name();
         let was = self.whereabouts(cx);
         let goal = self.board().map(|own| {
             let board = own.read(cx);
@@ -232,7 +283,7 @@ impl Shell {
         let turned = cx.background_spawn(async move {
             desk.all_layers(&pages, &|| drop(tell.unbounded_send(())))
         });
-        let called = name.clone();
+        let (called, address) = (name.clone(), order.from.clone());
         let work = cx.spawn_in(window, async move |shell, cx| {
             // This ends with the work, whatever comes of it.
             let mut left = on.len();
@@ -253,7 +304,7 @@ impl Shell {
                 let goal = goal.filter(is_there);
                 if let ([], [(_, why), ..]) = (&came.screens[..], &came.lost[..]) {
                     shell.finish(number, cx);
-                    shell.say(reason(why), true, cx);
+                    shell.say_why(why, address, cx);
                     return None;
                 }
                 Some((shell.desk.clone(), goal))
@@ -261,7 +312,7 @@ impl Shell {
                 return;
             };
             let is_new = goal.is_none();
-            let put = cx.background_spawn(async move { put(&desk, goal, &called, &came.screens) });
+            let put = cx.background_spawn(async move { put(&desk, goal, &page, &came.screens) });
             let put = put.await;
             let done = shell.update_in(cx, |shell, window, cx| {
                 shell.finish(number, cx);
@@ -281,14 +332,48 @@ impl Shell {
             });
             done.ok();
         });
+        self.keep_going(number, format!("Opening {name}…"), work, cx);
+        // What was said before is about something else.
+        self.hush(cx);
+    }
+
+    /// Something takes a while from now on.
+    fn keep_going(&mut self, number: usize, words: String, work: Task<()>, cx: &mut Context<Self>) {
+        let clock = cx.spawn(async move |shell, cx| {
+            loop {
+                cx.background_executor().timer(TICK).await;
+                if shell.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        });
         self.going.push(Going {
             number,
-            words: format!("Opening {name}…").into(),
+            words: words.into(),
+            since: cx.background_executor().now(),
             _work: work,
+            _clock: clock,
         });
-        // What was said before is about something else.
-        self.message = None;
         cx.notify();
+    }
+
+    /// Says why a page hasn't come. The card has its address again for whoever
+    /// wants to try once more.
+    fn say_why(&mut self, why: &CantTurn, address: String, cx: &mut Context<Self>) {
+        let is_nobody = matches!(why, CantTurn::Read(CantRead::Browse(CantBrowse::Nobody)));
+        let shell = cx.entity().downgrade();
+        let again = Offer::new("Try again", move |window, cx| {
+            let done = shell.update(cx, |shell, cx| {
+                shell.address.clone_from(&address);
+                shell.open_import(window, cx);
+            });
+            // The window may be gone by now.
+            done.ok();
+        });
+        // Without a browser the card can't do more than say so once more.
+        let offer = (!is_nobody).then_some(again);
+        self.tell(reason(why).into(), true, offer, cx);
+        self.stop_saying(DECIDE, cx);
     }
 
     /// Something that takes a while has come this far.

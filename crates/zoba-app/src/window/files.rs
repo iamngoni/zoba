@@ -14,6 +14,7 @@ use gpui_kit::{AppContext as _, Context, PathPromptOptions, Window};
 use zoba_engine::{Author, Design, EngineError};
 use zoba_hand::Spot;
 use zoba_mcp::{CantBring, Desk};
+use zoba_web::unescaped;
 
 use super::Shell;
 use crate::{
@@ -60,11 +61,17 @@ pub(crate) fn name_of(path: &FilePath) -> String {
 
 /// Something that went wrong, as a sentence of its own.
 pub(crate) fn sentence(words: &str) -> String {
-    let mut letters = words.trim_end_matches('.').chars();
+    let words = ended(words);
+    let mut letters = words.chars();
     let first = letters.next().into_iter().flat_map(char::to_uppercase);
-    let mut own: String = first.chain(letters).collect();
-    own.push('.');
-    own
+    first.chain(letters).collect()
+}
+
+/// The same as the rest of one.
+pub(crate) fn ended(words: &str) -> String {
+    let words = words.trim_end_matches('.');
+    let end = if words.ends_with('?') { "" } else { "." };
+    format!("{words}{end}")
 }
 
 /// Makes an empty design in the user's own folder for them, with this name or
@@ -344,27 +351,7 @@ impl Shell {
 #[must_use]
 pub fn paths_of(urls: &[String]) -> Vec<PathBuf> {
     let own = urls.iter().filter_map(|url| url.strip_prefix("file://"));
-    own.map(|path| PathBuf::from(plain(path))).collect()
-}
-
-/// What an address says, without the `%20`s.
-fn plain(text: &str) -> String {
-    let mut bytes = Vec::with_capacity(text.len());
-    let mut rest = text.as_bytes();
-    while let [first, after @ ..] = rest {
-        let code = after
-            .get(..2)
-            .filter(|_| *first == b'%')
-            .and_then(|own| u8::from_str_radix(str::from_utf8(own).ok()?, 16).ok());
-        if let Some(code) = code {
-            bytes.push(code);
-            rest = &after[2..];
-        } else {
-            bytes.push(*first);
-            rest = after;
-        }
-    }
-    String::from_utf8_lossy(&bytes).into_owned()
+    own.map(|path| PathBuf::from(unescaped(path))).collect()
 }
 
 #[cfg(test)]

@@ -10,6 +10,8 @@
 //! writes.
 
 use std::{
+    cell::Cell,
+    fs,
     io::{self, Write as _},
     path::{Path, PathBuf},
     thread::{self, ScopedJoinHandle},
@@ -22,7 +24,7 @@ use thiserror::Error;
 use zoba_file::{Device, JsonMap};
 use zoba_html::{CantRead, Layers, layers_in, layers_of};
 use zoba_layout::screen as natural;
-use zoba_web::{CantBrowse, Page, Screen, address_of, of_file};
+use zoba_web::{CantBrowse, Page, Screen, address_of, of_file, unescaped};
 
 use crate::{
     Desk,
@@ -166,13 +168,22 @@ impl WebPage {
         self.address().map(drop)
     }
 
-    /// What to call what is made of it, such as `stripe.com pricing`. A file
-    /// can have this name everywhere.
+    /// What to call it, such as `stripe.com/pricing` or `localhost:3000`.
     #[must_use]
     pub fn name(&self) -> String {
-        let address = Some(self).filter(|own| !own.is_html());
-        let address = address.and_then(|own| own.address().ok());
-        name_of(&address.unwrap_or_default())
+        called(&self.place())
+    }
+
+    /// The same as a file can be called everywhere.
+    #[must_use]
+    pub fn file_name(&self) -> String {
+        name_of(&self.place())
+    }
+
+    /// Its address, or nothing when it has none.
+    fn place(&self) -> String {
+        let own = Some(self).filter(|own| !own.is_html());
+        own.and_then(|own| own.address().ok()).unwrap_or_default()
     }
 
     /// The screen it is seen on.
@@ -216,14 +227,32 @@ impl WebPage {
     }
 }
 
-/// The most letters in the name of a design that is made of a page.
+/// The most letters in the name of a page.
 const NAMED: usize = 60;
+
+/// What a page is called that has nothing to go by.
+const UNNAMED: &str = "Page";
 
 /// What to call a design that is made of a page, such as `stripe.com pricing`.
 /// A file can have this name everywhere.
 #[must_use]
 pub fn name_of(address: &str) -> String {
+    let own = called(address);
+    let is_apart = |own: char| own.is_whitespace() || "<>:\"/\\|?*".contains(own);
+    let words: Vec<&str> = own.split(is_apart).filter(|own| !own.is_empty()).collect();
+    match words.join(" ").trim_matches(['.', ' ']) {
+        "" => UNNAMED.to_owned(),
+        name => name.to_owned(),
+    }
+}
+
+/// What to call a page: its address without what every address has, or the name
+/// of its file.
+fn called(address: &str) -> String {
     let address = address.trim();
+    if address.starts_with("data:") {
+        return UNNAMED.to_owned();
+    }
     let (scheme, rest) = address.split_once("://").unwrap_or(("", address));
     let rest = rest.split(['?', '#']).next().unwrap_or_default();
     let rest = unescaped(rest.trim_end_matches('/'));
@@ -237,29 +266,12 @@ pub fn name_of(address: &str) -> String {
         "file" => rest.rsplit('/').next().unwrap_or_default(),
         _ => rest.strip_prefix("www.").unwrap_or(rest),
     };
-    let is_apart =
-        |own: char| own.is_whitespace() || own.is_control() || "<>:\"/\\|?*".contains(own);
-    let words: Vec<&str> = rest.split(is_apart).filter(|own| !own.is_empty()).collect();
-    let name: String = words.join(" ").chars().take(NAMED).collect();
-    match name.trim_matches(['.', ' ']) {
-        "" => "Page".to_owned(),
-        _ if address.starts_with("data:") => "Page".to_owned(),
+    let plain = |own: char| if own.is_control() { ' ' } else { own };
+    let name: String = rest.chars().map(plain).take(NAMED).collect();
+    match name.trim_matches(['/', '.', ' ']) {
+        "" => UNNAMED.to_owned(),
         name => name.to_owned(),
     }
-}
-
-/// Letters that an address has as numbers, as in `%C3%A4`.
-fn unescaped(text: &str) -> String {
-    let mut parts = text.split('%');
-    let mut bytes = parts.next().unwrap_or_default().as_bytes().to_vec();
-    for part in parts {
-        let own = part
-            .get(..2)
-            .and_then(|own| u8::from_str_radix(own, 16).ok());
-        bytes.push(own.unwrap_or(b'%'));
-        bytes.extend(&part.as_bytes()[if own.is_some() { 2 } else { 0 }..]);
-    }
-    String::from_utf8(bytes).unwrap_or_else(|_| text.to_owned())
 }
 
 /// Takes the device somebody names.
@@ -292,9 +304,9 @@ pub(crate) fn is_html(from: &str) -> bool {
 }
 
 impl Written {
-    /// Writes HTML down. What it names is looked for in `folder`. A piece is as
-    /// wide as what is in it when nobody says how wide.
-    pub fn new(html: &str, folder: &Path, w: Option<f64>) -> io::Result<Self> {
+    /// Writes HTML down in the folder `to`. What it names is looked for in
+    /// `folder`. A piece is as wide as what is in it when nobody says how wide.
+    pub fn new(html: &str, folder: &Path, w: Option<f64>, to: &Path) -> io::Result<Self> {
         let html = html.replace("className=", "class=");
         let lower = html.to_ascii_lowercase();
         let is_piece = !["<html", "<body", "<head", "<!doctype"]
@@ -332,7 +344,8 @@ impl Written {
             format!("{}{set}{head}{}", &html[..at], &html[at..])
         };
         let mut file = tempfile::Builder::new();
-        let mut file = file.prefix("zoba-").suffix(".html").tempfile()?;
+        fs::create_dir_all(to)?;
+        let mut file = file.prefix("zoba-").suffix(".html").tempfile_in(to)?;
         file.write_all(text.as_bytes())?;
         Ok(Self {
             path: file.into_temp_path(),
@@ -422,7 +435,8 @@ impl Desk {
     }
 
     /// The same for several pages, some of them at once, in this order.
-    /// `arrived` is called for each that is there and only has to be read.
+    /// `arrived` is called for each that is there and only has to be read, or
+    /// that never will be there.
     #[must_use]
     pub fn all_layers(
         &self,
@@ -431,9 +445,18 @@ impl Desk {
     ) -> Vec<Result<Layers, CantTurn>> {
         let some = wanted.chunks(AT_ONCE).flat_map(|some| {
             thread::scope(|scope| {
-                let going = some
-                    .iter()
-                    .map(|page| scope.spawn(move || self.turned(page, arrived)));
+                let turned = |page| {
+                    let is_told = Cell::new(false);
+                    let own = self.turned(page, &|| {
+                        is_told.set(true);
+                        arrived();
+                    });
+                    if !is_told.get() {
+                        arrived();
+                    }
+                    own
+                };
+                let going = some.iter().map(|page| scope.spawn(move || turned(page)));
                 let going: Vec<_> = going.collect();
                 let done = going.into_iter().map(ScopedJoinHandle::join);
                 done.map(|own| own.unwrap_or_else(|_| Err(CantRead::Odd.into())))
@@ -445,9 +468,10 @@ impl Desk {
 
     fn turned(&self, wanted: &WebPage, arrived: &dyn Fn()) -> Result<Layers, CantTurn> {
         let start = Instant::now();
-        let written = wanted
-            .is_html()
-            .then(|| Written::new(&wanted.from, &wanted.folder, wanted.w));
+        let written = wanted.is_html().then(|| {
+            let to = self.browser().folder();
+            Written::new(&wanted.from, &wanted.folder, wanted.w, &to)
+        });
         let written = written.transpose()?;
         let address = match &written {
             Some(written) => written.address(),

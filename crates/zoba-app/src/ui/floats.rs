@@ -62,6 +62,11 @@ pub trait Floating: Render + Focusable + EventEmitter<Leave> {
     /// It goes now, for whatever reason. When that is a press of the mouse
     /// beside it, whoever is pressed there hears of that after this.
     fn going(&mut self, _: &mut Context<Self>) {}
+
+    /// What somebody hears who can't see it.
+    fn title(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// Says when a press beside something floating leaves it there.
@@ -72,6 +77,7 @@ type Going = Rc<dyn Fn(&mut App)>;
 
 struct Float {
     key: SharedString,
+    title: Option<&'static str>,
     view: AnyView,
     focus: FocusHandle,
     place: Place,
@@ -159,6 +165,7 @@ impl Floats {
         );
         let own = Float {
             key,
+            title: None,
             focus: menu.focus_handle(cx),
             view: menu.into(),
             place,
@@ -206,6 +213,7 @@ impl Floats {
         let going = view.downgrade();
         let own = Float {
             key,
+            title: view.read(cx).title(),
             view: view.clone().into(),
             focus: view.focus_handle(cx),
             place,
@@ -345,9 +353,9 @@ impl Floats {
         }
         let key = own.key.clone();
         let (beside, pressed) = (key.clone(), key.clone());
-        let panel = div()
-            .id(key.clone())
+        let panel = known(SharedString::from(format!("float/{key}")))
             .role(Role::Dialog)
+            .when_some(own.title, gpui_kit::StatefulInteractiveElement::aria_label)
             .relative()
             .key_context("Float")
             .occlude()
