@@ -25,7 +25,7 @@ use futures::{StreamExt as _, channel::mpsc::unbounded};
 use gpui_kit::{App, AsyncApp, Global, Task};
 use serde::{Deserialize, Serialize};
 use zoba_mcp::Desk;
-use zoba_update::{CantUpdate, Newer, Progress, Ready, Stuck, Updates, Version};
+use zoba_update::{CantUpdate, Newer, News, Progress, Ready, Stuck, Updates, Version, own_news};
 
 use crate::{
     app::{system, with_window},
@@ -100,6 +100,21 @@ pub enum Known {
     Failed(Version, String),
 }
 
+impl Known {
+    /// The newer version there is, if there is one.
+    #[must_use]
+    pub const fn newer(&self) -> Option<Version> {
+        match self {
+            Self::Arriving(version, _)
+            | Self::Ready(version)
+            | Self::ByHand(version, _)
+            | Self::Coming(version)
+            | Self::Failed(version, _) => Some(*version),
+            Self::Nothing | Self::Looking | Self::Newest | Self::Unknown(_) => None,
+        }
+    }
+}
+
 /// Everything about newer versions. Whoever shows any of it watches this.
 #[derive(Debug)]
 pub struct Updater {
@@ -107,6 +122,8 @@ pub struct Updater {
     /// What finds them, once it is clear how this one got here.
     updates: Option<Updates>,
     known: Known,
+    /// What the newest one says is new in it and in those before it.
+    news: Vec<News>,
     ready: Option<Ready>,
     work: Option<Work>,
     /// Whether somebody asked for what goes on, or for what is ready.
@@ -158,6 +175,23 @@ pub fn known(cx: &App) -> Known {
         .map_or_default(|own| own.known.clone())
 }
 
+/// What is new, the newest version first: in this Zoba, and in a newer one when
+/// there is one that says so.
+#[must_use]
+pub fn news(cx: &App) -> Vec<News> {
+    let own = cx.try_global::<Updater>();
+    let newer = own.filter(|own| {
+        own.known
+            .newer()
+            .is_some_and(|version| has(&own.news, version))
+    });
+    newer.map_or_else(own_news, |own| own.news.clone())
+}
+
+fn has(news: &[News], version: Version) -> bool {
+    news.iter().any(|own| own.version == version)
+}
+
 /// Whether Zoba can look by itself at all.
 #[must_use]
 pub fn is_own_build(cx: &App) -> bool {
@@ -179,6 +213,7 @@ pub(crate) fn begin(desk: &Desk, here: impl FnOnce() -> Updates + Send + 'static
         desk: desk.clone(),
         updates: None,
         known: Known::Nothing,
+        news: Vec::new(),
         ready: None,
         work: None,
         is_asked: false,
@@ -296,6 +331,7 @@ async fn fetch(updates: Updates, stop: Arc<AtomicBool>, cx: &mut AsyncApp) -> Re
     let version = newer.version();
     let (is_here, is_asked) = cx.update(|cx| {
         let own = cx.global_mut::<Updater>();
+        own.news = newer.news().to_vec();
         // One that isn't the newest any more makes room.
         own.ready = own.ready.take().filter(|own| own.version() == version);
         (own.ready.is_some(), own.is_asked)
@@ -438,7 +474,7 @@ pub fn leave(cx: &mut App) {
 /// sees the window, they hear of it the next time.
 pub fn greet(is_seen: bool, cx: &mut App) {
     if is_newer_than_before(is_seen, cx) {
-        with_window(cx, |shell, _, cx| shell.say_what_is_new(cx));
+        with_window(cx, crate::window::Shell::open_news);
     }
 }
 

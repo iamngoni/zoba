@@ -86,7 +86,8 @@ const PARTS: readonly Part[] = [
           pen. <Key>⇧A</Key> gives a frame a layout, so that what is in it arranges itself.
         </p>
         <p>
-          <Key>⌘K</Key> finds any command, layer or design.
+          <Key>⌘K</Key> finds any command, layer or design. On the start screen, <Key>⌘F</Key> finds a design, and a right click on one
+          renames, duplicates or removes it.
         </p>
       </>
     ),
@@ -174,7 +175,8 @@ const PARTS: readonly Part[] = [
       <>
         <p>
           Once a day Zoba looks for a newer version, and fetches it in the background. When it is there, “Update ready” appears at the top of
-          the window. Press it to see what is new and to restart, or go on working: it goes in when you quit.
+          the window. Press it to see what is new and to restart, or go on working: it goes in when you quit. After that Zoba shows what is new,
+          and “What’s new” in the menu does so at any time.
         </p>
         <p>
           “Check for updates…” in the menu looks right away, and so does <code>zoba update</code> in a terminal. On Windows and Linux, the

@@ -22,6 +22,8 @@ use crate::look::Look;
 
 /// How tall it is.
 const TALL: f32 = 40.0;
+/// The same for one beside other things.
+const SLIM: f32 = 30.0;
 
 actions!(
     seek,
@@ -77,6 +79,7 @@ pub struct Seek {
     /// Whether the arrow keys that go sideways are for the results, and not
     /// for the words.
     is_among: bool,
+    is_slim: bool,
     scroll: UniformListScrollHandle,
     _heard: Subscription,
 }
@@ -125,9 +128,22 @@ impl Seek {
             count: 0,
             across: across.max(1),
             is_among: false,
+            is_slim: false,
             scroll: UniformListScrollHandle::new(),
             _heard: heard,
         }
+    }
+
+    /// The same for a place beside other things, with less room around it.
+    #[must_use]
+    pub const fn slim(mut self) -> Self {
+        self.is_slim = true;
+        self
+    }
+
+    /// Says how many results are side by side by now.
+    pub const fn set_across(&mut self, across: usize) {
+        self.across = if across == 0 { 1 } else { across };
     }
 
     /// What somebody looks for.
@@ -204,14 +220,19 @@ impl Render for Seek {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
         let across = isize::try_from(self.across).unwrap_or(1);
+        let (tall, side, inner) = if self.is_slim {
+            (SLIM, 9.0, SLIM - 6.0)
+        } else {
+            (TALL, 12.0, TALL - 12.0)
+        };
         div()
             .key_context("Seek")
             .flex()
             .flex_none()
             .items_center()
             .gap(px(8.0))
-            .h(px(TALL))
-            .px(px(12.0))
+            .h(px(tall))
+            .px(px(side))
             .on_action(cx.listener(move |seek, _: &Up, _, cx| seek.step(-across, cx)))
             .on_action(cx.listener(move |seek, _: &Down, _, cx| seek.step(across, cx)))
             .on_action(cx.listener(|seek, _: &Before, _, cx| seek.step_aside(-1, cx)))
@@ -226,7 +247,7 @@ impl Render for Seek {
                         .bordered(false)
                         .focus_bordered(false)
                         .aria_label(self.label.clone())
-                        .h(px(TALL - 12.0))
+                        .h(px(inner))
                         .p_0(),
                 ),
             )

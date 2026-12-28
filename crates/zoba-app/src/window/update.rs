@@ -15,10 +15,11 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
-use zoba_update::{Version, notes};
+use zoba_update::Version;
 
-use super::{Offer, Shell, files::sentence};
+use super::{Shell, files::sentence};
 use crate::{
+    keys::WhatsNew,
     look::{Look, SMALL},
     settings,
     ui::{
@@ -145,13 +146,6 @@ impl Shell {
         });
     }
 
-    /// Says that Zoba is a newer one since it was open the last time.
-    pub(crate) fn say_what_is_new(&mut self, cx: &mut Context<Self>) {
-        let own = Version::OWN;
-        let offer = Offer::new("What's new", move |_, cx| cx.open_url(&notes(own)));
-        self.say_with(format!("This is Zoba {own} now."), offer, cx);
-    }
-
     /// The sign at the end of the tabs, when there is something to do.
     pub(super) fn draw_update(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let look = Look::of(cx);
@@ -215,10 +209,13 @@ impl Card {
             }
             _ => None,
         };
-        let news = about.map(|version| {
+        // One that says nothing about itself has nothing to show.
+        let news = updates::news(cx);
+        let about = about.filter(|version| news.iter().any(|own| own.version == *version));
+        let news = about.map(|_| {
             press::word("update/news", "What's new", cx)
                 .text_color(look.link)
-                .on_click(move |_, _, cx| cx.open_url(&notes(version)))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(WhatsNew), cx))
         });
         let does = match known {
             Known::Ready(_) => Some(

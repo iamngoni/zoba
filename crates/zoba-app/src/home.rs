@@ -10,17 +10,20 @@
 //! designs there were, and the agents that can draw here.
 
 mod cards;
+mod search;
 
 use std::{
+    cell::Cell,
     collections::HashMap,
     path::{Path as FilePath, PathBuf},
+    rc::Rc,
     sync::Arc,
 };
 
 use gpui_kit::{
     Action, AppContext as _, Context, Entity, EventEmitter, FontWeight, InteractiveElement as _,
-    IntoElement, MouseDownEvent, ParentElement as _, Render, RenderImage, Role, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    IntoElement, MouseDownEvent, ParentElement as _, Render, RenderImage, Role, ScrollHandle,
+    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px,
 };
 use zoba_engine::Known;
@@ -34,6 +37,7 @@ use crate::{
     ui::{
         floats::Floats,
         icon, known,
+        seek::Seek,
         typist::{Typed, Typist},
     },
 };
@@ -42,6 +46,10 @@ use crate::{
 const MOST: usize = 60;
 /// How wide the part with the buttons is.
 const LEFT: f32 = 264.0;
+/// How far everything is from the sides of the window.
+const SIDE: f32 = 56.0;
+/// How far the designs are from what is left of them.
+const SPACE: f32 = 72.0;
 /// How large the name is.
 const LARGE: f32 = 26.0;
 
@@ -72,6 +80,12 @@ pub struct Home {
     connect: Entity<Connect>,
     floats: Entity<Floats>,
     typist: Entity<Typist>,
+    /// Where somebody types what they look for.
+    seek: Entity<Seek>,
+    scroll: ScrollHandle,
+    /// Whether somebody has just gone to another design with the keyboard.
+    has_gone: Rc<Cell<bool>>,
+    /// Every design there was, the latest first.
     recent: Vec<Known>,
     covers: HashMap<PathBuf, Arc<RenderImage>>,
     /// Whether it is known which designs there were.
@@ -85,7 +99,7 @@ pub struct Home {
     /// Whether somebody was typing when they pressed the mouse. That press
     /// only ends the typing.
     was_typing: bool,
-    _heard: [Subscription; 3],
+    _heard: [Subscription; 5],
 }
 
 impl EventEmitter<Wish> for Home {}
@@ -109,7 +123,15 @@ impl Home {
         cx: &mut Context<Self>,
     ) -> Self {
         let typist = cx.new(|cx| Typist::new(window, cx));
+        let seek = cx.new(|cx| Seek::new("Find a design", 1, window, cx).slim());
         let heard = [
+            cx.subscribe_in(&seek, window, |home, _, sought, window, cx| {
+                home.sought(sought, window, cx);
+            }),
+            cx.observe(&seek, |home, _, cx| {
+                home.has_gone.set(true);
+                cx.notify();
+            }),
             cx.observe(&typist, |_, _, cx| cx.notify()),
             // What a menu is about shows that.
             cx.observe(&floats, |_, _, cx| cx.notify()),
@@ -124,6 +146,9 @@ impl Home {
             connect,
             floats,
             typist,
+            seek,
+            scroll: ScrollHandle::new(),
+            has_gone: Rc::default(),
             recent: Vec::new(),
             covers: HashMap::new(),
             has_looked: false,
@@ -147,9 +172,9 @@ impl Home {
         let look = self.looks;
         let engine = self.desk.engine().clone();
         let read = cx.background_spawn(async move {
-            let mut recent = engine.recent();
-            recent.truncate(MOST);
-            let paths: Vec<PathBuf> = recent.iter().map(|own| own.path.clone()).collect();
+            let recent = engine.recent();
+            let shown = recent.iter().take(MOST);
+            let paths: Vec<PathBuf> = shown.map(|own| own.path.clone()).collect();
             let covers = covers::read(&covers::folder(engine.places()), &paths);
             (recent, covers)
         });
@@ -161,6 +186,9 @@ impl Home {
                     home.covers = covers;
                     home.has_looked = true;
                     home.renaming = None;
+                    if home.is_looking(cx) {
+                        home.look_up(cx);
+                    }
                     cx.notify();
                 }
             });
@@ -189,6 +217,9 @@ impl Home {
         self.recent.retain(|own| own.path != path);
         // Whoever looks right now has still seen it.
         self.looks += 1;
+        if self.is_looking(cx) {
+            self.look_up(cx);
+        }
         cx.notify();
     }
 }
@@ -265,7 +296,7 @@ fn heading(words: &'static str) -> gpui_kit::Div {
 }
 
 impl Render for Home {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
         let title = div()
             .text_size(px(LARGE))
@@ -297,7 +328,7 @@ impl Render for Home {
                 own.child(agents.child(self.connect.clone()))
             });
         let right = div().flex_1().min_w_0().when(self.has_looked, |own| {
-            own.child(heading("Designs"))
+            own.child(self.draw_heading(look, window, cx))
                 .child(self.draw_designs(look, cx))
         });
         let mark = cx.listener(|home: &mut Self, _: &MouseDownEvent, _, cx| {
@@ -308,12 +339,13 @@ impl Render for Home {
             .capture_any_mouse_down(mark)
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .bg(look.panel)
             .child(
                 div()
                     .flex()
-                    .gap(px(72.0))
-                    .px(px(56.0))
+                    .gap(px(SPACE))
+                    .px(px(SIDE))
                     .py(px(52.0))
                     .child(left)
                     .child(right),

@@ -100,7 +100,7 @@ describe("reading SHA256SUMS", () => {
       const [whole, inside] = /\{([^}]*)\}/.exec(word) ?? [];
       return whole && inside ? inside.split(",").flatMap((own) => spread(word.replace(whole, own))) : [word];
     };
-    const updates = ["macos-arm64.tar.xz", "macos-x64.tar.xz"];
+    const updates = ["macos-arm64.tar.xz", "macos-x64.tar.xz", "news.json"];
     expect(wanted.split(" ").flatMap(spread).toSorted()).toEqual([...ends, ...updates].toSorted());
     for (const own of updates) expect(parseSums(`${SUM}  Zoba-0.2.0-${own}`)).toBeNull();
   });

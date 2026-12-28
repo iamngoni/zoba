@@ -68,6 +68,11 @@ pub(super) fn about(name: &str) -> Option<(&'static str, &'static str, Needs)> {
             "update upgrade newer version new release",
             Needs::Nothing,
         ),
+        "WhatsNew" => (
+            "sparkles",
+            "changelog changes release notes version update",
+            Needs::Nothing,
+        ),
         "NewDesign" => ("file-plus", "create file document blank", Needs::Nothing),
         "OpenDesign" => ("folder-open", "file design", Needs::Nothing),
         "Import" => ("file-input", "pencil pen.dev convert", Needs::Nothing),

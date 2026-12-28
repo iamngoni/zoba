@@ -18,7 +18,7 @@ use std::{
 
 use zoba_engine::{Clock, Engine, EngineError, Places};
 use zoba_mcp::{Asked, Door};
-use zoba_update::{CantUpdate, Progress, Stuck, Updates, Version};
+use zoba_update::{CantUpdate, News, Progress, Stuck, Updates, Version};
 
 /// Where people get Zoba.
 const DOWNLOAD: &str = "https://zoba.dev/download";
@@ -52,7 +52,9 @@ fn bring(
     };
     let version = newer.version();
     say(format!("Zoba {version} is out, and this is {own}"))?;
-    say(format!("What is new: {}", newer.notes()))?;
+    for line in what_is_new(newer.news()) {
+        say(line)?;
+    }
     if let Some(why) = newer.stuck() {
         say(format!(
             "It can't take the place of this one by itself: {why}"
@@ -84,6 +86,21 @@ fn bring(
     updates.tidy();
     say(format!("Zoba is {version} now"))?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// What is new since this Zoba, a line for each thing.
+fn what_is_new(news: &[News]) -> Vec<String> {
+    let mut lines = Vec::new();
+    for own in news.iter().filter(|own| own.version > Version::OWN) {
+        lines.push(format!("\nNew in {}: {}", own.version, own.about));
+        for item in own.parts().iter().flat_map(|(_, items)| *items) {
+            lines.push(format!("- {}. {}", item.title, item.words));
+        }
+    }
+    if !lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
 }
 
 /// Makes sure that no Zoba is at work, for as long as this is held. One that has

@@ -40,6 +40,11 @@ impl Shell {
                 shell.with_board(cx, Board::redo);
             }))
             .on_action(cx.listener(|shell, _: &keys::FindLayer, window, cx| {
+                if shell.board().is_none() {
+                    let home = shell.home.clone();
+                    home.update(cx, |home, cx| home.begin_to_find(window, cx));
+                    return;
+                }
                 shell.has_panels = true;
                 shell
                     .layers
@@ -129,6 +134,9 @@ impl Shell {
         }))
         .on_action(cx.listener(|shell, _: &keys::CheckForUpdates, window, cx| {
             shell.check_for_updates(window, cx);
+        }))
+        .on_action(cx.listener(|shell, _: &keys::WhatsNew, window, cx| {
+            shell.open_news(window, cx);
         }))
         .on_action(cx.listener(|shell, _: &keys::Variables, window, cx| {
             shell.open_variables(window, cx);

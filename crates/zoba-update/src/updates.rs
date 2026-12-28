@@ -26,6 +26,7 @@ use crate::{
     keys::Keys,
     list::{List, Sum},
     net::{Progress, Releases, Tell, sum_of},
+    news::{self, News},
     place::{self, New, Place},
     room::whole,
 };
@@ -50,6 +51,9 @@ pub const IS_RELEASED: bool = option_env!("ZOBA_RELEASED").is_some();
 /// The folder in Zoba's own where updates arrive.
 const FOLDER: &str = "Updates";
 
+/// The file of a release that says what is new in it, after the version.
+const NEWS: &str = "news.json";
+
 /// How long somebody may be busy there before it counts. A program that is just
 /// being started holds on to everything Zoba has open, for an instant.
 const MOMENT: Duration = Duration::from_millis(500);
@@ -64,6 +68,7 @@ pub struct Newer {
     /// Its file for here, or why there is none that can take the place of this
     /// Zoba.
     file: Result<(String, Sum), Stuck>,
+    news: Vec<News>,
 }
 
 impl Newer {
@@ -79,17 +84,12 @@ impl Newer {
         self.file.as_ref().err()
     }
 
-    /// Where to read what is new about it.
+    /// What is new in it and in those before it, the newest first. Nothing when
+    /// that didn't arrive.
     #[must_use]
-    pub fn notes(&self) -> String {
-        notes(self.version)
+    pub fn news(&self) -> &[News] {
+        &self.news
     }
-}
-
-/// Where to read what is new about a version.
-#[must_use]
-pub fn notes(version: Version) -> String {
-    format!("https://github.com/iamngoni/zoba/releases/tag/v{version}")
 }
 
 /// Finds newer versions and gets them ready.
@@ -195,7 +195,24 @@ impl Updates {
             let file = list.file(&place.kind());
             file.ok_or(Stuck::NothingHere(version))
         });
-        Ok(Some(Newer { version, file }))
+        let news = self.news(&list);
+        Ok(Some(Newer {
+            version,
+            file,
+            news,
+        }))
+    }
+
+    /// What a release says about itself. A newer version doesn't have to wait
+    /// for that, so nothing is wrong when it can't be read.
+    fn news(&self, list: &List) -> Vec<News> {
+        let version = list.version();
+        let own = list.file(NEWS);
+        let own = own.and_then(|(name, sum)| self.releases.glance(version, (&name, sum)).ok());
+        let news = own.map_or_default(|bytes| news::read(&bytes));
+        // It isn't about this one otherwise.
+        let is_it = news.first().is_some_and(|own| own.version == version);
+        if is_it { news } else { Vec::new() }
     }
 
     /// The list of the newest release, when it is signed.

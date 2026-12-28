@@ -14,7 +14,6 @@
 
 use std::{collections::BTreeMap, fmt};
 
-#[cfg(any(test, feature = "testing"))]
 use sha2::{Digest as _, Sha256};
 use thiserror::Error;
 
@@ -82,7 +81,6 @@ fn line(line: &str) -> Option<(Sum, Version, &str)> {
 
 impl Sum {
     /// What these bytes add up to.
-    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn of(bytes: &[u8]) -> Self {
         Self(Sha256::digest(bytes).into())
     }

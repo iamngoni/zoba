@@ -41,6 +41,11 @@ use crate::{
 /// How large a cover is.
 const COVER: (f32, f32) = (224.0, 148.0);
 
+/// How wide a card is, with the room around its cover.
+pub(super) const WIDE: f32 = COVER.0 + 12.0;
+/// How far they are from each other.
+pub(super) const GAP: f32 = 14.0;
+
 /// The field with the name of a file, and the menu about it.
 fn key_of(path: &FilePath) -> SharedString {
     format!("design/{}", path.display()).into()
@@ -110,7 +115,13 @@ impl Home {
                     });
                 });
             });
-            menu.item(item("Open", Wish::Open))
+            let (own, opened) = (home.clone(), path.clone());
+            let open = PopupMenuItem::new("Open").on_click(move |_, window, cx| {
+                own.update(cx, |home, cx| {
+                    home.open(home.now_at(opened.clone()), window, cx);
+                });
+            });
+            menu.item(open)
                 .item(rename)
                 .item(item("Duplicate", Wish::Copy))
                 .separator()
@@ -156,6 +167,7 @@ impl Home {
         &self,
         at: usize,
         own: &Known,
+        is_next: bool,
         look: &'static Look,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -179,7 +191,7 @@ impl Home {
             .overflow_hidden()
             .rounded(px(9.0))
             .border_1()
-            .border_color(look.line)
+            .border_color(if is_next { look.pick } else { look.line })
             .bg(paint(look.canvas))
             .flex()
             .items_center()
@@ -198,10 +210,12 @@ impl Home {
             .aria_label(file.clone())
             .flex()
             .flex_col()
-            .w(px(COVER.0 + 12.0))
+            .w(px(WIDE))
             .p(px(6.0))
             .rounded(px(13.0))
-            .when(has_menu, |own| own.bg(look.raise))
+            .aria_selected(is_next)
+            .when(has_menu || is_next, |own| own.bg(look.raise))
+            .when(is_next, |own| own.relative().child(self.follow()))
             .hover(move |own| own.bg(look.raise))
             .child(paper)
             .child(self.draw_name(&own.path, file, look, cx))
@@ -214,10 +228,10 @@ impl Home {
                     .text_color(look.mute)
                     .child(SharedString::from(format!("{folder}, {opened}"))),
             )
-            .on_click(cx.listener(move |home, event: &ClickEvent, _, cx| {
+            .on_click(cx.listener(move |home, event: &ClickEvent, window, cx| {
                 let is_press = !matches!(event, ClickEvent::Keyboard(_));
                 if !(is_press && home.was_typing) {
-                    cx.emit(Wish::Open(path.clone()));
+                    home.open(path.clone(), window, cx);
                 }
             }))
             .on_mouse_down(
@@ -235,17 +249,26 @@ impl Home {
         if self.recent.is_empty() {
             return draw_nothing(look).into_any_element();
         }
-        let cards = self.recent.iter().enumerate();
+        let shown = self.shown(cx);
+        if shown.is_empty() {
+            return self.draw_none(look, cx);
+        }
+        // The one that ⏎ opens.
+        let next = self.is_looking(cx).then(|| self.seek.read(cx).at());
+        let cards = shown.iter().enumerate();
         let cards: Vec<_> = cards
-            .map(|(at, own)| self.draw_card(at, own, look, cx))
+            .map(|(at, own)| self.draw_card(at, own, next == Some(at), look, cx))
             .collect();
-        div()
+        let all = div()
             .flex()
             .flex_wrap()
-            .gap(px(14.0))
+            .gap(px(GAP))
             // The cards' own edges only show under the pointer.
             .mx(px(-6.0))
-            .children(cards)
+            .children(cards);
+        div()
+            .child(all)
+            .children(self.draw_more(look, cx))
             .into_any_element()
     }
 }

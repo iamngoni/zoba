@@ -14,7 +14,17 @@ use super::*;
 
 /// A Zoba that is at work in a folder.
 fn zoba(places: &Places) -> (Desk, Door) {
-    let engine = Engine::start(places.clone(), Clock::default()).unwrap();
+    // A program that another test starts right now holds on to what the last one
+    // here had open, for an instant.
+    let until = Instant::now() + Duration::from_secs(5);
+    let engine = loop {
+        match Engine::start(places.clone(), Clock::default()) {
+            Err(EngineError::Running) if Instant::now() < until => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            done => break done.unwrap(),
+        }
+    };
     let studio = Studio::open(places.fonts()).unwrap();
     let desk = Desk::new(engine, studio);
     let door = Door::open(&desk, places).unwrap();
@@ -34,9 +44,7 @@ fn told(
 
 /// What it says first when Zoba 9.0.0 is out.
 fn is_out() -> String {
-    let notes = "https://github.com/iamngoni/zoba/releases/tag/v9.0.0";
-    let own = Version::OWN;
-    format!("Zoba 9.0.0 is out, and this is {own}\nWhat is new: {notes}\n")
+    format!("Zoba 9.0.0 is out, and this is {}\n", Version::OWN)
 }
 
 #[test]
@@ -56,6 +64,27 @@ fn a_newer_one_takes_the_place_of_this_one() {
     assert_eq!(stage.installed(), "the new one");
     // Whoever comes next can work.
     drop(Engine::start(places, Clock::default()).unwrap());
+}
+
+#[test]
+fn it_says_what_is_new_since_this_one() {
+    let home = tempfile::tempdir().unwrap();
+    let places = Places::in_home(home.path());
+    let stage = Stage::new(&home.path().join("there"));
+    let news = format!(
+        r#"[{{"version": "9.0.0", "about": "Much is new.",
+              "new": [{{"title": "Wings", "words": "It flies."}}],
+              "know": [{{"title": "Wind", "words": "It needs some."}}]}},
+            {{"version": "8.0.0", "about": "A little."}},
+            {{"version": "{}", "about": "Known already."}}]"#,
+        Version::OWN
+    );
+    stage.publish_with_news("9.0.0", "the new one", &news);
+    let (end, words) = told(&stage.updates(), &places, true);
+    assert_eq!(end, Ok(ExitCode::SUCCESS));
+    let wanted = "\nNew in 9.0.0: Much is new.\n- Wings. It flies.\n- Wind. It needs some.\n\n\
+                  New in 8.0.0: A little.\n\n";
+    assert_eq!(words, is_out() + wanted);
 }
 
 #[test]

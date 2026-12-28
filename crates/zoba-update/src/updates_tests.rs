@@ -74,7 +74,7 @@ fn a_newer_version_takes_the_place_of_this_one() {
     let newer = desk.updates.look().unwrap().unwrap();
     assert_eq!(newer.version().to_string(), "0.3.0");
     assert_eq!(newer.stuck(), None);
-    assert!(newer.notes().ends_with("/releases/tag/v0.3.0"));
+    assert_eq!(newer.news(), [], "it says nothing about itself");
     let ready = desk.updates.prepare(&newer, &mut quietly).unwrap();
     assert_eq!(ready.version(), newer.version());
     assert_eq!(desk.installed(), "the old one");
@@ -82,6 +82,39 @@ fn a_newer_version_takes_the_place_of_this_one() {
     assert_eq!(app, desk.home.path().join("Zoba"));
     assert_eq!(desk.installed(), "the new one");
     assert_eq!(desk.arrived(), ["room"]);
+}
+
+#[test]
+fn a_newer_version_says_what_is_new() {
+    let desk = Desk::new();
+    let news = r#"[{"version": "0.3.0", "about": "All of it."}, {"version": "0.2.0"}]"#;
+    let publish = |news: &str| {
+        let files = [
+            ("a.txt", &b"the new one"[..]),
+            ("news.json", news.as_bytes()),
+        ];
+        desk.site.publish("0.3.0", &files);
+        let newer = desk.updates.look().unwrap().unwrap();
+        assert_eq!(newer.stuck(), None, "it can go in all the same");
+        newer
+    };
+    let newer = publish(news);
+    let versions = newer.news().iter().map(|own| own.version.to_string());
+    assert_eq!(versions.collect::<Vec<_>>(), ["0.3.0", "0.2.0"]);
+    assert_eq!(newer.news()[0].about, "All of it.");
+    // What is about another version isn't about this one.
+    assert_eq!(publish(r#"[{"version": "0.2.9"}]"#).news(), []);
+    assert_eq!(publish("whatever").news(), []);
+    // Nobody signed this.
+    publish(news);
+    desk.site.put(
+        "0.3.0",
+        "Zoba-0.3.0-news.json",
+        b"[{\"version\": \"0.3.0\"}]",
+    );
+    assert_eq!(desk.updates.look().unwrap().unwrap().news(), []);
+    desk.site.take_away("0.3.0", "Zoba-0.3.0-news.json");
+    assert_eq!(desk.updates.look().unwrap().unwrap().news(), []);
 }
 
 #[test]
@@ -282,7 +315,6 @@ fn a_real_one_asks_github_and_goes_by_zobas_keys() {
     assert!(here.is_own_build());
     assert_eq!(here.place.unwrap_err(), Stuck::OwnBuild);
     assert_eq!(PUBLISHED, "https://github.com/iamngoni/zoba/releases");
-    assert!(notes(Version::OWN).starts_with(PUBLISHED));
     assert!(here.signers.count() > 0);
     assert_eq!(
         SIGNERS.matches("BEGIN PUBLIC KEY").count(),

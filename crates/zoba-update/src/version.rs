@@ -10,6 +10,8 @@
 
 use std::fmt;
 
+use serde::{Deserialize, Deserializer, de::Error as _};
+
 /// A version, such as 0.3.0. Later ones are larger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Version([u32; 3]);
@@ -32,6 +34,13 @@ impl Version {
         });
         let version = Self([parts.next()??, parts.next()??, parts.next()??]);
         parts.next().is_none().then_some(version)
+    }
+}
+
+impl<'de> Deserialize<'de> for Version {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(from)?;
+        Self::read(&text).ok_or_else(|| D::Error::custom("a version is three numbers"))
     }
 }
 

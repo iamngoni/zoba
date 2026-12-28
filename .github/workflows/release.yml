@@ -7,7 +7,7 @@
 #
 # A `v*` tag builds Zoba for every system, has Apple check the Mac's and
 # publishes a GitHub release with all of the downloads, or with none when one of
-# them fails. What is new in it is the message of the tag. Run by hand on main,
+# them fails. What is new in it is in crates/zoba-update/news.json. Run by hand on main,
 # it only makes the downloads, which stay with the run for a week.
 # tools/package.sh does the work for the Mac and tools/bundle-linux.sh and
 # tools/bundle-windows.ps1 for the others, here and on any computer of that kind.
@@ -69,19 +69,24 @@ jobs:
           fi
           echo "name=$name" >>"$GITHUB_OUTPUT"
 
-      # A checkout knows where a tag leads, and not always what it says.
-      - name: Notes
-        if: github.ref_type == 'tag'
+      # What is new, for the page of the release, and for every Zoba that finds
+      # it: with the other files, so that it is signed as they are.
+      - name: News
         env:
-          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.name.outputs.name }}
         run: |
-          read -r kind sha < <(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" \
-            --jq '.object | "\(.type) \(.sha)"')
-          if [ "$kind" != tag ]; then
-            echo "::error::$GITHUB_REF_NAME says nothing. Make it with git tag -a, and what is new as its message."
-            exit 1
-          fi
-          gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq .message >notes.md
+          tools/news.sh >notes.md
+          cat notes.md
+          mkdir dist
+          cp crates/zoba-update/news.json "dist/Zoba-$NAME-news.json"
+          cd dist
+          sha256sum -- Zoba-* >SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Zoba-${{ steps.name.outputs.name }}-news
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: github.ref_type == 'tag'
         with:
@@ -292,7 +297,7 @@ jobs:
             mv "$part"Zoba-* dist/
           done
           cd dist
-          for file in macos-{arm64,x64}.{dmg,tar.xz} linux-{x64,arm64}.{tar.gz,AppImage} windows-{x64,arm64}{.zip,-setup.exe}; do
+          for file in macos-{arm64,x64}.{dmg,tar.xz} linux-{x64,arm64}.{tar.gz,AppImage} windows-{x64,arm64}{.zip,-setup.exe} news.json; do
             [ -f "Zoba-$NAME-$file" ] || { echo "::error::Zoba-$NAME-$file is missing"; exit 1; }
           done
           sha256sum -- Zoba-* >SHA256SUMS

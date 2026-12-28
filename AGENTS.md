@@ -42,7 +42,9 @@ Nothing below `zoba-app` may depend on GPUI.
 `tools/bundle-linux.sh` makes the tarball and the AppImage for Linux, with what is in `tools/linux`.
 `tools/package.sh` makes the disk image for the Mac, and the archive that updates come in.
 `.github/workflows/release.yml` makes all of it for x64 and arm64, signs the list of it, and publishes it
-for a `v*` tag, whose message says what is new.
+for a `v*` tag.
+`crates/zoba-update/news.json` says what is new in each version, in plain words. Zoba shows it after an
+update, and `tools/news.sh` makes the text of the release from it. A test wants it for every new version.
 
 Only what the pipeline builds looks for newer versions by itself (`ZOBA_RELEASED`). `cargo run` and
 `tools/bundle.sh` make a Zoba that looks when somebody asks, and never replaces itself.
@@ -61,6 +63,8 @@ more, or those people stay on the version they have:
   `…/releases/download/v<version>/<file>`. So the newest version is the release that GitHub calls the latest.
 - The names `Zoba-<version>-macos-<p>.tar.xz`, `-linux-<p>.tar.gz`, `-linux-<p>.AppImage`,
   `-windows-<p>-setup.exe` and `-windows-<p>.zip`, with `x64` or `arm64` for `<p>`, and a version of three numbers.
+- `Zoba-<version>-news.json`, which people read before an update goes in: a list, the newest version first,
+  with `version`, `date`, `about`, and `new`, `better` and `know` as lists of `title` and `words`.
 - `SHA256SUMS` as `sha256sum` writes it, with the files of one version, and `SHA256SUMS.sig`: Ed25519 over
   every byte of it, in Base64. `crates/zoba-update/keys/releases.pem` is the public half of that key. It can hold
   several, so a new key goes into a release first, and only the one after that is signed with it.

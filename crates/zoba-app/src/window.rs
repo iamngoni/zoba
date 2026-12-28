@@ -18,6 +18,7 @@ pub(crate) mod files;
 mod finding;
 mod foot;
 mod life;
+mod news;
 mod picks;
 mod prefs;
 mod remarks;

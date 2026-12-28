@@ -59,12 +59,14 @@ actions!(
         CopyReference,
         /// Finds a command, a layer, or a design.
         Palette,
-        /// Finds a layer.
+        /// Finds a layer, or a design on the start screen.
         FindLayer,
         /// Opens the settings.
         Settings,
         /// Looks for a newer version of Zoba.
         CheckForUpdates,
+        /// Shows what is new in Zoba.
+        WhatsNew,
         /// A new design.
         NewDesign,
         /// A design that is there.
@@ -513,6 +515,7 @@ fn about_zoba() -> Vec<MenuItem> {
     let mut all = vec![
         MenuItem::action("Settings…", Settings),
         MenuItem::action("Check for updates…", CheckForUpdates),
+        MenuItem::action("What's new", WhatsNew),
         MenuItem::separator(),
     ];
     if cfg!(target_os = "macos") {

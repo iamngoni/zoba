@@ -123,6 +123,21 @@ impl Releases {
         }
     }
 
+    /// Reads a short file of a release, when it is the one with this sum. This is
+    /// for what nobody has to wait for, so it is only tried once.
+    pub(crate) fn glance(
+        &self,
+        version: Version,
+        (name, sum): (&str, Sum),
+    ) -> Result<Vec<u8>, CantUpdate> {
+        let bytes = self.read(&format!("{}/download/v{version}/{name}", self.at))?;
+        if Sum::of(&bytes) == sum {
+            Ok(bytes)
+        } else {
+            Err(CantUpdate::Damaged)
+        }
+    }
+
     fn read(&self, address: &str) -> Result<Vec<u8>, CantUpdate> {
         let mut answer = self.agent.get(address).call()?;
         match answer.status().as_u16() {

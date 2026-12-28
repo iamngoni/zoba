@@ -1,0 +1,99 @@
+[
+  {
+    "version": "0.2.2",
+    "date": "2026-12-29",
+    "about": "Your designs are easier to find and to look after on the start screen.",
+    "new": [
+      {
+        "title": "Right-click a design",
+        "words": "Open it, rename it, duplicate it, show its file, copy its path, take it off the list, or throw it away. Undo brings back what you threw away or took off the list."
+      },
+      {
+        "title": "Search on the start screen",
+        "words": "Type a part of a name or a folder, and only the designs that fit stay. The arrow keys go through them, and Enter opens one. It finds older designs too that the start screen doesn't show."
+      },
+      {
+        "title": "What's new, in Zoba itself",
+        "words": "After every update Zoba shows what has changed. You can read it before an update goes in, too, and at any time from the menu."
+      }
+    ],
+    "better": [
+      {
+        "title": "A renamed design stays itself",
+        "words": "A design you rename on the start screen keeps its picture and its place, and your agents know it by the new name."
+      },
+      {
+        "title": "Steady letters",
+        "words": "Letters no longer get smaller while you type in a field of one line."
+      },
+      {
+        "title": "Menus close quietly",
+        "words": "A click beside an open menu only closes it. It used to press what was under it as well."
+      }
+    ]
+  },
+  {
+    "version": "0.2.1",
+    "date": "2026-12-26",
+    "about": "Web pages become layers you can edit, and the start screen has a tab of its own.",
+    "new": [
+      {
+        "title": "Web pages become layers",
+        "words": "Choose \"Import a web page…\", give an address, and pick a desktop, a tablet, a phone or all three. Words stay words, and colours, pictures and layouts come along. HTML files work too."
+      },
+      {
+        "title": "Agents can do the same",
+        "words": "They bring in an address, a file, or HTML they write themselves. In a terminal it is \"zoba import stripe.com\"."
+      },
+      {
+        "title": "A home button",
+        "words": "It stands before the first tab and leads to the start screen. Your designs stay open beside it."
+      }
+    ],
+    "know": [
+      {
+        "title": "Your browser reads the pages",
+        "words": "Zoba uses the Chrome, Edge, Brave, Vivaldi or Chromium on your computer, with a profile of its own. No window opens, and it knows nothing of your tabs or where you are signed in."
+      },
+      {
+        "title": "An icon in the Dock on macOS 26 and older",
+        "words": "The browser's icon is there for half a second when it starts, and it can stay among the recent apps."
+      }
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-12-25",
+    "about": "Zoba runs on Macs with Apple silicon or Intel, on Linux and on Windows, and it keeps itself up to date.",
+    "new": [
+      {
+        "title": "Linux, Windows and Macs with Intel",
+        "words": "Linux and Windows on x64 and ARM, and Macs with Intel from macOS 13 on."
+      },
+      {
+        "title": "Updates",
+        "words": "Once a day Zoba looks for a newer version and fetches it while you work. It goes in when you quit, or at once if you like. If anything goes wrong, the version you have stays."
+      },
+      {
+        "title": "Raised letters",
+        "words": "Letters can stand above or below their line, for prices, powers and the numbers of notes."
+      }
+    ],
+    "better": [
+      {
+        "title": "PDFs",
+        "words": "Gradients that fade out look right in them, whichever program shows them."
+      },
+      {
+        "title": "Traced pictures",
+        "words": "They keep their holes and their faint parts."
+      }
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-25",
+    "about": "The first Zoba: a design tool for you and your agents.",
+    "new": []
+  }
+]

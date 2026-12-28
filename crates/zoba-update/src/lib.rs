@@ -11,6 +11,7 @@
 mod keys;
 mod list;
 mod net;
+mod news;
 mod place;
 mod room;
 #[cfg(any(test, feature = "testing"))]
@@ -21,6 +22,7 @@ mod version;
 
 pub use list::BadList;
 pub use net::{Progress, Tell};
+pub use news::{Item, News, own_news};
 pub use trouble::{CantUpdate, Stuck};
-pub use updates::{IS_RELEASED, Newer, Ready, Updates, notes, quietly};
+pub use updates::{IS_RELEASED, Newer, Ready, Updates, quietly};
 pub use version::Version;

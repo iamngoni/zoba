@@ -34,7 +34,7 @@ use crate::{
     connect::Ways,
     keys::{
         CheckForUpdates, HideOthers, HideZoba, Import, ImportPage, NewDesign, OpenDesign, Quit,
-        Settings as OpenSettings, ShowAllApps,
+        Settings as OpenSettings, ShowAllApps, WhatsNew,
     },
     look, settings, updates,
     window::{Drawn, Shell},
@@ -208,7 +208,8 @@ fn hear_actions(cx: &mut App) {
         .on_action(|_: &Import, cx| later(cx, Shell::choose_files))
         .on_action(|_: &ImportPage, cx| later(cx, Shell::open_import))
         .on_action(|_: &OpenSettings, cx| later(cx, Shell::open_settings))
-        .on_action(|_: &CheckForUpdates, cx| later(cx, Shell::check_for_updates));
+        .on_action(|_: &CheckForUpdates, cx| later(cx, Shell::check_for_updates))
+        .on_action(|_: &WhatsNew, cx| later(cx, Shell::open_news));
 }
 
 /// Does something in the window once whatever goes on now is over.

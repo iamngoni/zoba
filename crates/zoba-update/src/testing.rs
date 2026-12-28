@@ -359,6 +359,12 @@ impl Stage {
         self.site.publish(version, &[("a.txt", words.as_bytes())]);
     }
 
+    /// The same, with what `news.json` says about it.
+    pub fn publish_with_news(&self, version: &str, words: &str, news: &str) {
+        let files = [("a.txt", words.as_bytes()), ("news.json", news.as_bytes())];
+        self.site.publish(version, &files);
+    }
+
     /// Where the Zoba is that is installed.
     #[must_use]
     pub fn app(&self) -> PathBuf {

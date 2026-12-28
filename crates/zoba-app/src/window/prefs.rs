@@ -19,7 +19,7 @@ use zoba_image::Painter;
 use super::{Shell, update};
 use crate::{
     connect::Connect,
-    keys::CheckForUpdates,
+    keys::{CheckForUpdates, WhatsNew},
     look::{self, FIELD, Look, Wanted},
     settings,
     ui::{
@@ -131,10 +131,19 @@ fn draw_updates(look: &'static Look, cx: &gpui_kit::App) -> gpui_kit::Div {
     let check = press::word("updates/check", "Check now", cx)
         .text_color(look.link)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(CheckForUpdates), cx));
+    let news = press::word("updates/news", "What's new", cx)
+        .text_color(look.link)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(WhatsNew), cx));
     let head = div()
         .flex()
-        .justify_between()
-        .child(div().font_weight(FontWeight::MEDIUM).child("Updates"))
+        .gap(px(14.0))
+        .child(
+            div()
+                .flex_1()
+                .font_weight(FontWeight::MEDIUM)
+                .child("Updates"),
+        )
+        .child(news)
         .child(check);
     // One that somebody built never looks by itself.
     let whens = (!updates::is_own_build(cx)).then_some(whens);

@@ -208,7 +208,7 @@ fn everything_that_is_known_has_words() {
 #[gpui_kit::test]
 fn zoba_says_once_that_it_is_a_newer_one(cx: &mut TestAppContext) {
     let room = Room::new();
-    let (shell, mut cx) = asked(&room, cx);
+    let (_shell, mut cx) = asked(&room, cx);
     let own = Version::OWN.to_string();
     for (before, says) in [
         (None, false),
@@ -229,19 +229,6 @@ fn zoba_says_once_that_it_is_a_newer_one(cx: &mut TestAppContext) {
         let ran = cx.update(|_, cx| settings::of(cx).updates.ran);
         assert_eq!(ran.as_ref(), Some(&own));
     }
-    cx.update(|_, cx| shell.update(cx, Shell::say_what_is_new));
-    cx.run_until_parked();
-    let offer = shell.read_with(&cx, |shell, _| {
-        let message = shell.message.as_ref().unwrap();
-        assert_eq!(message.words, format!("This is Zoba {own} now."));
-        std::rc::Rc::clone(&message.offer.as_ref().unwrap().does)
-    });
-    cx.update(|window, cx| offer(window, cx));
-    let opened = cx.opened_url().unwrap();
-    assert!(
-        opened.ends_with(&format!("/releases/tag/v{own}")),
-        "{opened}"
-    );
 }
 
 #[test]
