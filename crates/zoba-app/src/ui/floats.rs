@@ -16,10 +16,10 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
     Anchor, AnyView, App, AppContext as _, Bounds, Context, DismissEvent, Entity, EventEmitter,
-    FocusHandle, Focusable, InteractiveElement as _, IntoElement, KeyDownEvent, MouseDownEvent,
-    ParentElement as _, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window, anchored, canvas, component::menu::PopupMenu, deferred, div,
-    point, prelude::FluentBuilder as _, px,
+    FocusHandle, Focusable, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
+    MouseDownEvent, ParentElement as _, Pixels, Point, Render, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, anchored, canvas,
+    component::menu::PopupMenu, deferred, div, point, prelude::FluentBuilder as _, px,
 };
 
 use super::known;
@@ -134,7 +134,8 @@ impl Floats {
         self.open.iter().any(|own| own.key == key)
     }
 
-    /// Opens a menu. When it is open already, that closes it.
+    /// Opens a menu. When it is open already, that closes it, unless it is
+    /// about a point: then it is wanted there now.
     pub fn menu(
         &mut self,
         key: impl Into<SharedString>,
@@ -144,7 +145,9 @@ impl Floats {
         build: impl FnOnce(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static,
     ) {
         let key = key.into();
-        if self.is_a_second_press(&key, window, cx) {
+        if matches!(place, Place::At(_)) {
+            self.close(&key, window, cx);
+        } else if self.is_a_second_press(&key, window, cx) {
             return;
         }
         let before = window.focused(cx);
@@ -395,6 +398,16 @@ impl Render for Floats {
         let margin = frame.origin.x + px(MARGIN);
         let mut all = Vec::new();
         for (at, own) in self.open.iter().enumerate() {
+            if own.is_menu {
+                // Somebody who presses beside a menu only wants it to go, so
+                // nothing else hears of that. The menu does before this.
+                let around = div()
+                    .w(size.width)
+                    .h(size.height)
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+                let around = anchored().position(frame.origin).child(around);
+                all.push(deferred(around).with_priority(1 + at));
+            }
             let inner = Self::draw(own, look, cx);
             let is_top = own.place == Place::Top;
             let element = if own.place == Place::Middle || is_top {

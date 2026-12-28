@@ -9,7 +9,11 @@
 //! How a Mac tells shortcuts, and how it shows them.
 
 /// What shows a file in the folder it is in.
-pub(super) const SHOW_FILE: &str = "Show in Finder";
+pub(crate) const SHOW_FILE: &str = "Show in Finder";
+/// What throws a file away.
+pub(crate) const THROW_AWAY: &str = "Move to Trash";
+/// Where it is then.
+pub(crate) const TRASH: &str = "the Trash";
 
 /// How a Mac tells what is typed with ⇧ on a key that has no letter: as what
 /// that gives, without the ⇧.

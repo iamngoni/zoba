@@ -31,7 +31,7 @@ use crate::{
     keys,
     look::{self, Wanted},
     settings,
-    testing::{Room, claude},
+    testing::{Room, claude, rect},
     ui::swatch::Swatches,
     window::{Drawn, Shell},
 };
@@ -88,6 +88,18 @@ impl Shot {
         own
     }
 
+    /// The start screen, after somebody had these designs open one after the
+    /// other.
+    pub fn at_home(names: &[&str]) -> Self {
+        let mut own = Self::blind();
+        for name in names {
+            own.room.clock.advance(60_000);
+            own.open(name, &[rect("one00000", 0.0, 0.0, 300.0, 200.0)]);
+            own.press("cmd-w");
+        }
+        own
+    }
+
     fn drawn(drawn: Drawn, wanted: Wanted, (w, h): (f32, f32)) -> Self {
         let room = Room::new();
         let mut cx = HeadlessAppContext::with_platform(
@@ -113,6 +125,12 @@ impl Shot {
             shell,
             room,
         }
+    }
+
+    /// Somebody turns to the window. Only then does a field hear that they
+    /// have gone elsewhere in it.
+    pub fn come_to_front(&mut self) {
+        self.with(|_, window, _| window.activate_window());
     }
 
     /// Does something with the window.
@@ -202,6 +220,42 @@ impl Shot {
                 window.hover(id, cx);
             }
         });
+    }
+
+    /// What the menu that is open offers, from top to bottom.
+    pub fn offers(&mut self) -> Vec<String> {
+        let all = self.window(|window, _| window.find_all_by_role(Role::MenuItem));
+        let words = all.iter().filter_map(ElementSnapshot::label);
+        words.map(ToOwned::to_owned).collect()
+    }
+
+    /// The names of the designs on the start screen, the first one first.
+    pub fn cards(&mut self) -> Vec<String> {
+        let mut all = Vec::new();
+        while self.has(("recent", all.len())) {
+            all.push(self.label(("recent", all.len())));
+        }
+        all
+    }
+
+    /// One of them.
+    pub fn card(&mut self, name: &str) -> ElementId {
+        let all = self.cards();
+        let at = all.iter().position(|own| own == name);
+        let at = at.unwrap_or_else(|| panic!("{name} isn't one of {all:?}"));
+        ("recent", at).into()
+    }
+
+    /// Opens the menu of one of them and chooses something in it.
+    pub fn choose_for(&mut self, name: &str, label: &str) {
+        let card = self.card(name);
+        self.click_right(card);
+        self.choose(label);
+    }
+
+    /// What the window says right now.
+    pub fn message(&mut self) -> Option<String> {
+        self.has("message").then(|| self.label("message"))
     }
 
     /// Clicks what says this, such as something in a menu.

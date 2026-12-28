@@ -25,6 +25,7 @@ use gpui_kit::{
 };
 use zoba_hand::{Act, Menu, Shape, Tool};
 
+pub(crate) use self::system::{SHOW_FILE, THROW_AWAY, TRASH};
 pub use self::system::{shown, typed};
 
 actions!(
@@ -424,7 +425,7 @@ pub fn menus() -> Vec<Bar> {
                 MenuItem::action("Save", Save),
                 MenuItem::action("Save a copy…", CopyDesign),
                 MenuItem::action("Rename or move…", MoveDesign),
-                MenuItem::action(system::SHOW_FILE, ShowFile),
+                MenuItem::action(SHOW_FILE, ShowFile),
                 MenuItem::action("History", History),
                 MenuItem::separator(),
                 MenuItem::action("Close", CloseDesign),

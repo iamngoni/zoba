@@ -11,6 +11,7 @@
 
 mod acts;
 mod ago;
+mod cards;
 mod clip;
 mod exports;
 pub(crate) mod files;
@@ -45,7 +46,7 @@ use crate::{
     canvas::{self, CanvasView, Easel, Sheet},
     cells::Wish,
     connect::{Connect, Told},
-    home::{Home, Open},
+    home::Home,
     inspector::Inspector,
     left::{self, Agents, Layers, Pages},
     look::{Look, SIZE, Wearing},
@@ -151,6 +152,8 @@ pub struct Shell {
     look: Option<String>,
     /// Which version of a design has a cover, and when that was made.
     covered: HashMap<EntityId, (u64, i64)>,
+    /// What went from the start screen, the latest last.
+    gone: Vec<cards::Gone>,
     _watches: Vec<Subscription>,
 }
 
@@ -185,7 +188,7 @@ impl Shell {
         let floats = floats::floats(cx);
         let connect = cx.new(|_| Connect::default());
         let home = cx.new(|cx| {
-            let mut home = Home::new(desk, connect.clone());
+            let mut home = Home::new(desk, connect.clone(), floats.clone(), window, cx);
             home.refresh(cx);
             home
         });
@@ -210,9 +213,7 @@ impl Shell {
             cx.subscribe_in(&agents, window, Self::agents_wish),
             cx.subscribe_in(&inspector, window, Self::cells_wish),
             cx.subscribe_in(&floats, window, Self::float_closed),
-            cx.subscribe_in(&home, window, |shell, _, Open(path), window, cx| {
-                shell.open_design(path.clone(), window, cx);
-            }),
+            cx.subscribe_in(&home, window, Self::home_wish),
             cx.subscribe(&connect, |shell, _, Told(words), cx| {
                 shell.say(words.clone(), false, cx);
             }),
@@ -246,6 +247,7 @@ impl Shell {
             address: String::new(),
             look: None,
             covered: HashMap::new(),
+            gone: Vec::new(),
             _watches: watches,
         }
     }
@@ -482,7 +484,14 @@ impl Shell {
                 }
                 cx.notify();
             }
-            Event::Moved(_) => {
+            Event::Moved(design) => {
+                if let Some(board) = own(design, cx) {
+                    // Its cover is that of a file that isn't there any more.
+                    self.covered.remove(&board.entity_id());
+                    if self.front.is_none() {
+                        self.cover(&board, true, cx);
+                    }
+                }
                 self.look_home(cx);
                 self.keep_tabs(cx);
                 cx.notify();

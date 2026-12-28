@@ -15,8 +15,10 @@ use crate::{
 };
 
 /// Designs that somebody had open, with pictures of them.
-fn after_work(shot: &mut Shot) {
+pub(super) fn after_work(shot: &mut Shot) {
+    let clock = shot.room.clock.clone();
     shot.open("dueo-mobile.zob", &dueo());
+    clock.advance(60_000);
     shot.open(
         "site.zob",
         &[
@@ -25,6 +27,7 @@ fn after_work(shot: &mut Shot) {
                     "size": 120, "weight": 700, "fill": "#F3F8F5", "x": 120, "y": 360}]}),
         ],
     );
+    clock.advance(60_000);
     shot.open("empty.zob", &[]);
     for _ in 0..3 {
         shot.press("cmd-w");

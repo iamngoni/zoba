@@ -94,6 +94,24 @@ pub fn make(view: &View, page: Id, design: &FilePath, folder: &FilePath) -> io::
     fs::rename(new, place)
 }
 
+/// Has the cover of a design go along when its file gets another name.
+///
+/// # Errors
+///
+/// Says why it can't, such as when there is none.
+pub fn follow(folder: &FilePath, from: &FilePath, to: &FilePath) -> io::Result<()> {
+    fs::rename(place(folder, from), place(folder, to))
+}
+
+/// Gives a copy of a design the cover of that one.
+///
+/// # Errors
+///
+/// Says why it can't, such as when there is none.
+pub fn copy(folder: &FilePath, from: &FilePath, to: &FilePath) -> io::Result<()> {
+    fs::copy(place(folder, from), place(folder, to)).map(drop)
+}
+
 /// The covers there are of some designs.
 #[must_use]
 pub fn read(folder: &FilePath, designs: &[PathBuf]) -> HashMap<PathBuf, Arc<RenderImage>> {

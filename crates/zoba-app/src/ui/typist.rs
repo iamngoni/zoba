@@ -469,7 +469,9 @@ impl Typist {
                     .focus_bordered(false)
                     .aria_label(label.clone())
                     .h(px(FIELD - 4.0))
-                    .p_0(),
+                    .p_0()
+                    // As large as the words it stands in for.
+                    .text_size(px(SIZE)),
             )
         };
         Some(own.into_any_element())

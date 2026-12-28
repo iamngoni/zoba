@@ -6,7 +6,10 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
-use gpui_kit::{Bounds, point, px, size};
+use gpui_kit::{
+    Bounds, point, px, size,
+    test::{TestEventExt as _, TestQueryExt as _},
+};
 use serde_json::json;
 
 use super::*;
@@ -104,6 +107,44 @@ fn a_press_beside_it_closes_it() {
         shot.click_at(spot(300.0, 850.0));
         assert!(!has(&mut shot, "ask"), "{place:?}");
     }
+}
+
+/// As in every other program: somebody who clicks beside a menu has changed
+/// their mind, and doesn't want what is under it.
+#[test]
+fn a_press_beside_a_menu_does_nothing_else() {
+    let mut shot = Shot::with_design(&[
+        rect("one00000", 0.0, 0.0, 50.0, 50.0),
+        rect("two00000", 200.0, 0.0, 50.0, 50.0),
+    ]);
+    shot.pick(&["one00000"]);
+    let [one, two] = [25.0, 225.0].map(|x| {
+        let at = shot.hand(|hand| hand.camera().canvas((x, 25.0)));
+        shot.on_canvas(at)
+    });
+    shot.click("zoom");
+    shot.click_at(two);
+    assert!(!has(&mut shot, "zoom"));
+    assert_eq!(shot.picked(), ["one00000"]);
+    shot.click_at(two);
+    assert_eq!(shot.picked(), ["two00000"]);
+    // With the other button, that is where the next one is wanted.
+    let right = |shot: &mut Shot, at| {
+        shot.window(|window, cx| {
+            window.pointer_move(at, None, cx);
+            window.pointer_down(at, MouseButton::Right, cx);
+            window.pointer_up(at, MouseButton::Right, cx);
+        });
+    };
+    right(&mut shot, two);
+    assert!(has(&mut shot, "canvas"));
+    right(&mut shot, one);
+    assert!(has(&mut shot, "canvas"));
+    assert_eq!(shot.picked(), ["one00000"]);
+    let first = shot.window(|window, _| window.find_all_by_role(Role::MenuItem).remove(0));
+    assert!(first.bounds().origin.x < two.x, "it is about the first one");
+    shot.press("escape");
+    assert!(!has(&mut shot, "canvas"));
 }
 
 #[test]

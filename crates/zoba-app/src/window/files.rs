@@ -11,13 +11,14 @@
 use std::path::{Path as FilePath, PathBuf};
 
 use gpui_kit::{AppContext as _, Context, PathPromptOptions, Window};
-use zoba_engine::{Author, Design, EngineError};
+use zoba_engine::{Author, Design, EngineError, Trouble};
 use zoba_hand::Spot;
 use zoba_mcp::{CantBring, Desk};
 use zoba_web::unescaped;
 
 use super::Shell;
 use crate::{
+    covers,
     importer::{Choice, Order},
     settings,
 };
@@ -283,7 +284,14 @@ impl Shell {
         board.update(cx, |board, cx| {
             board.with(cx, zoba_hand::Hand::keep_tried);
         });
-        let moved = cx.background_spawn(async move { design.move_to(&to) });
+        let covers = covers::folder(self.desk.engine().places());
+        let moved = cx.background_spawn(async move {
+            let from = design.path();
+            design.move_to(&to)?;
+            // Without one, the start screen shows an icon.
+            let _ = covers::follow(&covers, &from, &design.path());
+            Ok::<_, Trouble>(())
+        });
         cx.spawn(async move |shell, cx| {
             let moved = moved.await;
             let done = shell.update(cx, |shell, cx| {

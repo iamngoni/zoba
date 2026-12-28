@@ -30,7 +30,11 @@ impl Shell {
                 shell.take(*kind, window, cx);
             }))
             .on_action(cx.listener(|shell, _: &keys::Undo, _, cx| {
-                shell.with_board(cx, Board::undo);
+                if shell.board().is_some() {
+                    shell.with_board(cx, Board::undo);
+                } else {
+                    shell.bring_back(cx);
+                }
             }))
             .on_action(cx.listener(|shell, _: &keys::Redo, _, cx| {
                 shell.with_board(cx, Board::redo);
@@ -227,8 +231,19 @@ impl Shell {
 
     /// Closes a tab. The design is saved first.
     pub fn close(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_tab(at, window, cx);
+    }
+
+    /// The same. Says whether it is closed: a design that can't be saved stays
+    /// open, and then the window says so.
+    pub(super) fn close_tab(
+        &mut self,
+        at: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some((board, _)) = self.boards.get(at) else {
-            return;
+            return false;
         };
         let board = board.clone();
         board.update(cx, |board, cx| {
@@ -237,7 +252,7 @@ impl Shell {
         let design = board.read(cx).design().clone();
         if let Err(trouble) = self.desk.engine().close(&design, &Author::User) {
             self.say(format!("This stays open. {trouble}."), true, cx);
-            return;
+            return false;
         }
         self.cover(&board, true, cx);
         self.covered.remove(&board.entity_id());
@@ -253,5 +268,6 @@ impl Shell {
             }
         });
         self.turn(next, window, cx);
+        true
     }
 }

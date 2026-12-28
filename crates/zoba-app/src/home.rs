@@ -9,6 +9,8 @@
 //! What the window shows while no design is in front: where to begin, the
 //! designs there were, and the agents that can draw here.
 
+mod cards;
+
 use std::{
     collections::HashMap,
     path::{Path as FilePath, PathBuf},
@@ -16,48 +18,77 @@ use std::{
 };
 
 use gpui_kit::{
-    Action, AnyElement, AppContext as _, Context, Entity, EventEmitter, FontWeight,
-    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render, RenderImage, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img,
+    Action, AppContext as _, Context, Entity, EventEmitter, FontWeight, InteractiveElement as _,
+    IntoElement, MouseDownEvent, ParentElement as _, Render, RenderImage, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, px,
 };
-use jiff::tz::TimeZone;
 use zoba_engine::Known;
 use zoba_mcp::Desk;
-use zoba_panel::when::when;
 
 use crate::{
     connect::Connect,
     covers,
     keys::{Import, ImportPage, NewDesign, OpenDesign, key_of},
-    look::{Look, SMALL, paint},
-    ui::{icon, known},
+    look::Look,
+    ui::{
+        floats::Floats,
+        icon, known,
+        typist::{Typed, Typist},
+    },
 };
 
 /// How many designs are shown.
 const MOST: usize = 60;
 /// How wide the part with the buttons is.
 const LEFT: f32 = 264.0;
-/// How large a cover is.
-const COVER: (f32, f32) = (224.0, 148.0);
 /// How large the name is.
 const LARGE: f32 = 26.0;
 
-/// Somebody wants to open a design.
+/// What somebody wants of a design that is shown here.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Open(pub PathBuf);
+pub enum Wish {
+    /// To open it.
+    Open(PathBuf),
+    /// Another name for its file.
+    Rename(PathBuf, SharedString),
+    /// Another one like it.
+    Copy(PathBuf),
+    /// To see its file in the folder it is in.
+    Show(PathBuf),
+    /// To tell somebody where it is.
+    CopyPath(PathBuf),
+    /// Not to see it here any more.
+    LeaveOut(PathBuf),
+    /// To be rid of it.
+    Throw(PathBuf),
+    /// Nothing more: the window gets the keyboard back.
+    Leave,
+}
 
 /// The start screen.
 pub struct Home {
     desk: Desk,
     connect: Entity<Connect>,
+    floats: Entity<Floats>,
+    typist: Entity<Typist>,
     recent: Vec<Known>,
     covers: HashMap<PathBuf, Arc<RenderImage>>,
     /// Whether it is known which designs there were.
     has_looked: bool,
+    /// How often that was looked at. Only what was seen last counts.
+    looks: usize,
+    /// The file that is getting another name, and that name.
+    renaming: Option<(PathBuf, SharedString)>,
+    /// The file that got another name last: what it was, and what it is.
+    renamed: Option<(PathBuf, PathBuf)>,
+    /// Whether somebody was typing when they pressed the mouse. That press
+    /// only ends the typing.
+    was_typing: bool,
+    _heard: [Subscription; 3],
 }
 
-impl EventEmitter<Open> for Home {}
+impl EventEmitter<Wish> for Home {}
 
 impl std::fmt::Debug for Home {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -70,14 +101,37 @@ impl std::fmt::Debug for Home {
 
 impl Home {
     /// A start screen that doesn't know anything yet.
-    #[must_use]
-    pub fn new(desk: &Desk, connect: Entity<Connect>) -> Self {
+    pub fn new(
+        desk: &Desk,
+        connect: Entity<Connect>,
+        floats: Entity<Floats>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let typist = cx.new(|cx| Typist::new(window, cx));
+        let heard = [
+            cx.observe(&typist, |_, _, cx| cx.notify()),
+            // What a menu is about shows that.
+            cx.observe(&floats, |_, _, cx| cx.notify()),
+            cx.subscribe(&typist, |home, _, event, cx| match event {
+                Typed::Done { id, words } => home.name(id, words, cx),
+                Typed::Over { .. } => cx.emit(Wish::Leave),
+                Typed::Step { .. } | Typed::Next { .. } => {}
+            }),
+        ];
         Self {
             desk: desk.clone(),
             connect,
+            floats,
+            typist,
             recent: Vec::new(),
             covers: HashMap::new(),
             has_looked: false,
+            looks: 0,
+            renaming: None,
+            renamed: None,
+            was_typing: false,
+            _heard: heard,
         }
     }
 
@@ -89,6 +143,8 @@ impl Home {
 
     /// Looks which designs there were.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.looks += 1;
+        let look = self.looks;
         let engine = self.desk.engine().clone();
         let read = cx.background_spawn(async move {
             let mut recent = engine.recent();
@@ -100,10 +156,13 @@ impl Home {
         cx.spawn(async move |home, cx| {
             let (recent, covers) = read.await;
             let done = home.update(cx, |home, cx| {
-                home.recent = recent;
-                home.covers = covers;
-                home.has_looked = true;
-                cx.notify();
+                if home.looks == look {
+                    home.recent = recent;
+                    home.covers = covers;
+                    home.has_looked = true;
+                    home.renaming = None;
+                    cx.notify();
+                }
             });
             // The window may be gone by now.
             done.ok();
@@ -111,87 +170,26 @@ impl Home {
         .detach();
     }
 
-    fn draw_card(
-        &self,
-        at: usize,
-        own: &Known,
-        look: &'static Look,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let now = self.desk.engine().now() / 1000;
-        let file = own.path.file_name().unwrap_or_default().to_string_lossy();
-        let folder = own.path.parent().and_then(FilePath::file_name);
-        let folder = folder.unwrap_or_default().to_string_lossy();
-        let opened = when(own.opened / 1000, now, &TimeZone::system());
-        let path = own.path.clone();
-        let paper = div()
-            .w(px(COVER.0))
-            .h(px(COVER.1))
-            .flex_none()
-            .overflow_hidden()
-            .rounded(px(9.0))
-            .border_1()
-            .border_color(look.line)
-            .bg(paint(look.canvas))
-            .flex()
-            .items_center()
-            .justify_center();
-        let paper = match self.covers.get(&own.path) {
-            Some(cover) => paper.child(
-                img(Arc::clone(cover))
-                    .size_full()
-                    .rounded(px(8.0))
-                    .object_fit(ObjectFit::Cover),
-            ),
-            None => paper.text_color(look.faint).child(icon("pen-tool", 22.0)),
-        };
-        known(("recent", at))
-            .role(Role::Button)
-            .aria_label(SharedString::from(file.to_string()))
-            .flex()
-            .flex_col()
-            .w(px(COVER.0 + 12.0))
-            .p(px(6.0))
-            .rounded(px(13.0))
-            .hover(move |own| own.bg(look.raise))
-            .child(paper)
-            .child(
-                div()
-                    .px(px(3.0))
-                    .pt(px(8.0))
-                    .truncate()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(SharedString::from(file.to_string())),
-            )
-            .child(
-                div()
-                    .px(px(3.0))
-                    .pb(px(2.0))
-                    .truncate()
-                    .text_size(px(SMALL))
-                    .text_color(look.mute)
-                    .child(SharedString::from(format!("{folder}, {opened}"))),
-            )
-            .on_click(cx.listener(move |_, _, _, cx| cx.emit(Open(path.clone()))))
-            .into_any_element()
+    /// A file has another name now.
+    pub fn renamed(&mut self, from: &FilePath, to: &FilePath, cx: &mut Context<Self>) {
+        for own in self.recent.iter_mut().filter(|own| own.path == from) {
+            to.clone_into(&mut own.path);
+        }
+        if let Some(cover) = self.covers.remove(from) {
+            self.covers.insert(to.to_owned(), cover);
+        }
+        self.renaming = None;
+        self.renamed = Some((from.to_owned(), to.to_owned()));
+        self.refresh(cx);
+        cx.notify();
     }
 
-    fn draw_designs(&self, look: &'static Look, cx: &mut Context<Self>) -> AnyElement {
-        if self.recent.is_empty() {
-            return draw_nothing(look).into_any_element();
-        }
-        let cards = self.recent.iter().enumerate();
-        let cards: Vec<_> = cards
-            .map(|(at, own)| self.draw_card(at, own, look, cx))
-            .collect();
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(px(14.0))
-            // The cards' own edges only show under the pointer.
-            .mx(px(-6.0))
-            .children(cards)
-            .into_any_element()
+    /// A design isn't here any more, or won't be in a moment.
+    pub fn take_away(&mut self, path: &FilePath, cx: &mut Context<Self>) {
+        self.recent.retain(|own| own.path != path);
+        // Whoever looks right now has still seen it.
+        self.looks += 1;
+        cx.notify();
     }
 }
 
@@ -302,8 +300,12 @@ impl Render for Home {
             own.child(heading("Designs"))
                 .child(self.draw_designs(look, cx))
         });
+        let mark = cx.listener(|home: &mut Self, _: &MouseDownEvent, _, cx| {
+            home.was_typing = home.typist.read(cx).id().is_some();
+        });
         div()
             .id("home")
+            .capture_any_mouse_down(mark)
             .size_full()
             .overflow_y_scroll()
             .bg(look.panel)
