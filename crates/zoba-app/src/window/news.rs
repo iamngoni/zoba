@@ -59,6 +59,12 @@ impl Focusable for Card {
 }
 
 impl Shell {
+    /// Whether that is open.
+    #[cfg(test)]
+    pub(crate) fn has_news(&self, cx: &App) -> bool {
+        self.floats.read(cx).has(CARD)
+    }
+
     /// Shows what is new, in this Zoba and in one that could take its place.
     pub fn open_news(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.floats.read(cx).has(CARD) {

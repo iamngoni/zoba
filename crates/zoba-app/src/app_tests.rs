@@ -192,6 +192,36 @@ fn a_design_is_shown_once_when_who_made_it_left_at_once() {
 }
 
 #[test]
+fn what_is_new_waits_until_somebody_sees_the_window() {
+    let mut run = Run::new();
+    let ran = |run: &mut Run| run.cx.update(|cx| settings::of(cx).updates.ran);
+    let has_news = |run: &mut Run| {
+        run.cx.update(|cx| {
+            let Place::Open(_, shell) = &cx.global::<Zoba>().place else {
+                unreachable!()
+            };
+            shell.read(cx).has_news(cx)
+        })
+    };
+    run.cx.update(|cx| {
+        settings::change(cx, |kept| kept.updates.ran = Some("0.0.1".to_owned()));
+        // An agent starts it.
+        open(false, Vec::new(), cx);
+        updates::greet(false, cx);
+    });
+    run.settle();
+    assert!(!has_news(&mut run));
+    assert_eq!(ran(&mut run).as_deref(), Some("0.0.1"));
+    // Somebody comes to see what it did.
+    run.cx
+        .update(|cx| with_window(cx, |_, window, _| window.activate_window()));
+    run.settle();
+    assert!(has_news(&mut run));
+    let own = zoba_update::Version::OWN.to_string();
+    assert_eq!(ran(&mut run), Some(own));
+}
+
+#[test]
 fn what_happens_reaches_the_window() {
     let mut run = Run::new();
     let design = run

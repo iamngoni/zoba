@@ -304,6 +304,15 @@ pub fn open(is_in_front: bool, files: Vec<PathBuf>, cx: &mut App) {
                 look::wear(settings::of(cx).look, window.appearance(), cx);
             })
             .detach();
+        // An agent may have started this Zoba, and nobody has seen it before.
+        shell.update(cx, |_, cx| {
+            cx.observe_window_activation(window, |_, window, cx| {
+                if window.is_window_active() {
+                    cx.defer(|cx| updates::greet(true, cx));
+                }
+            })
+            .detach();
+        });
         cx.new(|cx| {
             let root = Root::new(shell, window, cx);
             if system::background() == WindowBackgroundAppearance::Opaque {

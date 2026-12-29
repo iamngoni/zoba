@@ -9898,7 +9898,7 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zoba-app"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ash",
  "ashpd 0.13.13",
@@ -9949,7 +9949,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-cli"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "clap",
@@ -9971,7 +9971,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-doc"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "imbl",
  "proptest",
@@ -9983,7 +9983,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-draw"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -10006,7 +10006,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-engine"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "fastrand",
  "flate2",
@@ -10027,7 +10027,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-export"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "serde",
@@ -10044,7 +10044,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-file"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "csscolorparser",
@@ -10059,7 +10059,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-fonts"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "flate2",
  "proptest",
@@ -10073,7 +10073,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-hand"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "serde_json",
@@ -10088,7 +10088,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-html"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "serde",
@@ -10106,7 +10106,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-image"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "fastrand",
@@ -10142,7 +10142,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-layout"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "serde_json",
@@ -10152,7 +10152,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-library"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "csscolorparser",
  "proptest",
@@ -10166,7 +10166,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-linux"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "tempfile",
@@ -10176,7 +10176,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-mcp"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "jiff 1.1.1",
@@ -10206,7 +10206,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-panel"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "csscolorparser",
  "jiff 1.1.1",
@@ -10225,7 +10225,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-pen"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "serde_json",
@@ -10238,7 +10238,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-script"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "rquickjs",
@@ -10254,7 +10254,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-update"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -10272,7 +10272,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-view"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "proptest",
  "rayon",
@@ -10290,7 +10290,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-web"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -10308,7 +10308,7 @@ dependencies = [
 
 [[package]]
 name = "zoba-windows"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "fastrand",
  "proptest",

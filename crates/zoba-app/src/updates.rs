@@ -471,7 +471,7 @@ pub fn leave(cx: &mut App) {
 }
 
 /// Says so when this Zoba is newer than the one that ran here before. Where nobody
-/// sees the window, they hear of it the next time.
+/// sees the window, they hear of it once they do.
 pub fn greet(is_seen: bool, cx: &mut App) {
     if is_newer_than_before(is_seen, cx) {
         with_window(cx, crate::window::Shell::open_news);

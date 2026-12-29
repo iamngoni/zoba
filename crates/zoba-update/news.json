@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.2.3",
+    "date": "2026-12-29",
+    "about": "A small one, so that you never miss what is new.",
+    "better": [
+      {
+        "title": "What's new waits for you",
+        "words": "When an agent starts Zoba after an update, this window opens once you look at Zoba. In 0.2.2 it didn't open at all then."
+      }
+    ]
+  },
+  {
     "version": "0.2.2",
     "date": "2026-12-29",
     "about": "Your designs are easier to find and to look after on the start screen.",
