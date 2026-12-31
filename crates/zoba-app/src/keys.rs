@@ -107,6 +107,8 @@ actions!(
         History,
         /// The variables of the design.
         Variables,
+        /// Plays the page, one screen at a time.
+        Play,
         /// Hides the panels, or shows them again.
         Panels,
         /// Puts the window away.
@@ -329,7 +331,7 @@ fn shortcuts() -> Vec<Shortcut> {
 
 /// The shortcuts of what isn't in the hand's list.
 fn own_shortcuts() -> Vec<(&'static str, Box<dyn Action>)> {
-    let usual: [(&str, Box<dyn Action>); 30] = [
+    let usual: [(&str, Box<dyn Action>); 31] = [
         ("cmd-z", Box::new(Undo)),
         ("cmd-shift-z", Box::new(Redo)),
         ("cmd-c", Box::new(Copy)),
@@ -358,6 +360,7 @@ fn own_shortcuts() -> Vec<(&'static str, Box<dyn Action>)> {
         ("cmd-shift-[", Box::new(PreviousTab)),
         ("ctrl-tab", Box::new(NextTab)),
         ("ctrl-shift-tab", Box::new(PreviousTab)),
+        ("cmd-alt-enter", Box::new(Play)),
         ("cmd-\\", Box::new(Panels)),
         ("cmd-q", Box::new(Quit)),
     ];
@@ -486,6 +489,8 @@ pub fn menus() -> Vec<Bar> {
             [
                 MenuItem::action("Find anything…", Palette),
                 MenuItem::action("Find a layer", FindLayer),
+                MenuItem::separator(),
+                MenuItem::action("Play", Play),
                 MenuItem::separator(),
             ]
             .into_iter()

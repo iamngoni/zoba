@@ -102,6 +102,13 @@ fn inside(view: &View, page: zoba_file::Id, holder: Option<&Path>) -> Vec<Path> 
     order.map(|at| found[at].0.clone()).collect()
 }
 
+/// The screens of a page, in the order one reads them.
+pub(crate) fn screens(view: &View, page: zoba_file::Id) -> Vec<Path> {
+    let mut all = inside(view, page, None);
+    all.retain(|path| view.holder(path).is_some_and(|laid| is_screen(&laid)));
+    all
+}
+
 /// The one so many places further on, from the start again after the last.
 pub(crate) fn onward<T>(all: &[T], from: Option<usize>, by: isize) -> Option<&T> {
     let count = isize::try_from(all.len()).ok().filter(|count| *count > 0)?;
@@ -265,10 +272,7 @@ impl Hand {
     /// Shows the next screen on the page, or the one before.
     pub(super) fn show_screen(&mut self, by: isize) {
         let view = Arc::clone(self.view());
-        let screens: Vec<Path> = inside(&view, self.page, None)
-            .into_iter()
-            .filter(|path| view.holder(path).is_some_and(|laid| is_screen(&laid)))
-            .collect();
+        let screens = screens(&view, self.page);
         // From the one that is selected, or else the one in the middle.
         let middle = self.camera.page((self.size.0 / 2.0, self.size.1 / 2.0));
         let now = self

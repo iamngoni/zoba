@@ -42,6 +42,66 @@ fn keeps_what_it_does_not_know() {
 }
 
 #[test]
+fn a_later_key_in_a_use_leaves_the_others_alone() {
+    let json = json!({"layer": "r3nt8901", "in": "h0me1234", "type": "use", "of": "b1llrow2", "override": {
+        "ic0n4567": {"fill": "#C8452F", "go": "pay12345", "opacity": "much"},
+        "am0unt12": {"go": {"to": "back"}},
+        "t1tle567": {"text": "Rent"},
+        "title": {"text": "Gas"},
+        "l1ne5678": 4,
+    }});
+    let (layer, odd) = read(&json);
+    let Some(Value::Overrides(known)) = layer.get(Key::Override) else {
+        panic!("it has none");
+    };
+    let known: Vec<String> = known.0.keys().map(ToString::to_string).collect();
+    assert_eq!(known, ["ic0n4567", "t1tle567"]);
+    // A key from later is nothing wrong, and what doesn't fit is.
+    assert_eq!(odd.len(), 3, "{odd:?}");
+    let says = |words: &[&str]| {
+        odd.iter()
+            .any(|own| words.iter().all(|word| own.contains(word)))
+    };
+    assert!(says(&["override", "ic0n4567", "opacity"]), "{odd:?}");
+    assert!(
+        says(&["override", "title", "a part's ID or path"]),
+        "{odd:?}"
+    );
+    assert!(
+        says(&["override", "l1ne5678", "an object of keys"]),
+        "{odd:?}"
+    );
+    // All of it is written back, the same way every time.
+    let line = layer.to_json();
+    assert_eq!(line["override"], json["override"]);
+    let parts: Vec<&String> = line["override"].as_object().unwrap().keys().collect();
+    assert_eq!(
+        parts,
+        ["am0unt12", "ic0n4567", "l1ne5678", "t1tle567", "title"]
+    );
+    assert_eq!(read(&Json::Object(line)).0, layer);
+}
+
+#[test]
+fn what_is_set_in_a_use_wins_over_what_did_not_fit() {
+    let json = json!({"layer": "r3nt8901", "in": "h0me1234", "type": "use", "override": {
+        "ic0n4567": {"opacity": "much", "zebra": 1},
+    }});
+    let (layer, _) = read(&json);
+    let mended = Key::Override.read(&json!({"ic0n4567": {"opacity": 0.5}}));
+    let mended = layer.with(Key::Override, mended.unwrap());
+    assert_eq!(
+        mended.to_json()["override"],
+        json!({"ic0n4567": {"opacity": 0.5, "zebra": 1}})
+    );
+    // What isn't an object at all is kept as it is.
+    let json = json!({"layer": "r3nt8901", "in": "h0me1234", "type": "use", "override": 4});
+    let (layer, odd) = read(&json);
+    assert_eq!((odd.len(), layer.get(Key::Override)), (1, None));
+    assert_eq!(Json::Object(layer.to_json()), json);
+}
+
+#[test]
 fn needs_an_id_a_parent_and_a_type() {
     for (json, says) in [
         (
@@ -163,5 +223,34 @@ proptest! {
         prop_assert!(odd.is_empty(), "{:?}", odd);
         prop_assert_eq!(&again, &layer);
         prop_assert_eq!(serde_json::to_string(&again.to_json()).unwrap(), line);
+    }
+
+    /// Whatever a later version adds to the parts of a use, this one reads the
+    /// rest as if it weren't there, and writes all of it back.
+    #[test]
+    fn later_keys_change_nothing_about_a_use(
+        parts in prop::collection::btree_map(
+            "[a-z][a-z0-9]{7}",
+            (prop::option::of(0..100_i32), prop::option::of(0..100_i32)),
+            0..6,
+        ),
+    ) {
+        let written = |with_later: bool| {
+            let parts = parts.iter().filter_map(|(part, (known, later))| {
+                let mut keys = JsonMap::new();
+                keys.extend(known.map(|own| ("x".to_owned(), json!(own))));
+                keys.extend(later.filter(|_| with_later).map(|own| ("later".to_owned(), json!(own))));
+                (!keys.is_empty()).then(|| (part.clone(), Json::Object(keys)))
+            });
+            let parts: JsonMap = parts.collect();
+            json!({"layer": "r3nt8901", "in": "h0me1234", "type": "use", "override": parts})
+        };
+        let ((plain, _), (layer, odd)) = (read(&written(false)), read(&written(true)));
+        prop_assert!(odd.is_empty(), "{:?}", odd);
+        prop_assert_eq!(layer.props(), plain.props());
+        let line = layer.to_json();
+        let own = line.get("override").cloned().unwrap_or_else(|| json!({}));
+        prop_assert_eq!(&own, &written(true)["override"]);
+        prop_assert_eq!(read(&Json::Object(line)).0, layer);
     }
 }

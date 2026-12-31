@@ -62,6 +62,7 @@ impl Shell {
                         .update(cx, |layers, cx| layers.begin_to_name(&path, window, cx));
                 }
             }))
+            .on_action(cx.listener(|shell, _: &keys::Play, window, cx| shell.play(window, cx)))
             .on_action(cx.listener(|shell, _: &keys::Panels, _, cx| {
                 shell.has_panels = !shell.has_panels;
                 cx.notify();

@@ -11,6 +11,7 @@
 
 mod easel;
 mod painter;
+pub mod player;
 mod press;
 pub mod surface;
 mod view;

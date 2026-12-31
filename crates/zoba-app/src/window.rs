@@ -20,6 +20,7 @@ mod foot;
 mod life;
 mod news;
 mod picks;
+mod playing;
 mod prefs;
 mod remarks;
 mod tabs;
@@ -143,6 +144,8 @@ pub struct Shell {
     strip: Strip,
     focus: FocusHandle,
     has_panels: bool,
+    /// Whether it fills the display only while a page is played.
+    is_filled: bool,
     message: Option<Message>,
     /// What takes a while and goes on beside everything else, the latest last.
     going: Vec<web::Going>,
@@ -242,6 +245,7 @@ impl Shell {
             strip: Strip::default(),
             focus,
             has_panels: true,
+            is_filled: false,
             message: None,
             going: Vec::new(),
             said: 0,
@@ -334,6 +338,7 @@ impl Shell {
             cx.subscribe_in(&board, window, Self::board_said),
             cx.observe_in(&board, window, |shell, _, window, cx| {
                 shell.follow_remark(window, cx);
+                shell.settle_playing(window, cx);
                 cx.notify();
             }),
         ];
@@ -417,7 +422,9 @@ impl Shell {
     }
 
     fn turn(&mut self, to: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_playing(cx);
         self.front = to.filter(|at| *at < self.boards.len());
+        self.settle_playing(window, cx);
         self.floats
             .update(cx, |floats, cx| floats.close_all(window, cx));
         let board = self.board().cloned();
@@ -813,6 +820,9 @@ fn draw_note(role: Role, words: SharedString, edge: Hsla, look: &'static Look) -
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.is_playing(cx) {
+            return self.draw_player(cx);
+        }
         let look = Look::of(cx);
         let has_board = self.board().is_some();
         let has_panels = self.has_panels && has_board;

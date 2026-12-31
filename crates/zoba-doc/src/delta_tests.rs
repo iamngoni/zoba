@@ -666,6 +666,36 @@ proptest! {
 }
 
 #[test]
+fn a_later_key_in_a_use_outlives_edits() {
+    let written = concat!(
+        r#"{"zob":1,"id":"k7q2mx4a","name":"Later"}"#,
+        "\n",
+        r#"{"page":"p1scrn00","name":"Screens"}"#,
+        "\n",
+        r#"{"layer":"b1llrow2","in":"p1scrn00","type":"frame","component":true}"#,
+        "\n",
+        r#"{"layer":"t1tle567","in":"b1llrow2","type":"text","text":"Bill"}"#,
+        "\n",
+        r#"{"layer":"r3nt8901","in":"p1scrn00","type":"use","of":"b1llrow2","override":{"t1tle567":{"text":"Rent","later":{"to":"back"}}}}"#,
+        "\n",
+    );
+    let reading = zoba_file::read(written).expect("a design");
+    assert_eq!(reading.problems, []);
+    let doc = Document::from_file(reading.file);
+    let part = |doc: &Document| {
+        let line = doc.layer(id("r3nt8901")).expect("a use").to_json();
+        line["override"]["t1tle567"].clone()
+    };
+    let (after, delta) = edit(&doc, update("r3nt8901/t1tle567", json!({"text": "Gas"})));
+    assert_eq!(
+        part(&after),
+        json!({"text": "Gas", "later": {"to": "back"}})
+    );
+    let before = undo(delta, &after, Removing::Always).doc;
+    assert_eq!(zoba_file::write(&before.to_file(|_| true)), written);
+}
+
+#[test]
 fn says_what_it_holds() {
     let doc = design(&[json!({"id": "a0000001", "type": "frame", "name": "A"})]);
     let mut draft = Draft::new(&doc);

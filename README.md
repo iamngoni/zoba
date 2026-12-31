@@ -17,6 +17,7 @@
 - **Design properly.** Layouts that adapt, components, variables, themes such as light and dark, gradients, shaders, and layers drawn by scripts. Google's fonts are there when a design asks for them.
 - **Give agents taste.** Zoba comes with 30 looks and 26 guides, from type and colour to charts and phone screens, and tells an agent what is wrong with what it just drew.
 - **Find and make pictures.** Agents find photos and art that anybody may use, cut things out of their background, and turn pictures into shapes. New pictures are made by your own Codex or Antigravity.
+- **Show it.** Play a page one screen at a time, as large as the window or the display: slides, or the screens of an app.
 - **Bring your work along.** Web pages become layers you can edit, as a desktop, a tablet or a phone shows them. `.pen` files come in with their components and variables, and SVGs as layers too.
 - **Take it anywhere.** Layers go out as PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind or CSS.
 - **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. Zoba also copies designs to your own iCloud Drive or OneDrive while you work.

@@ -80,6 +80,8 @@ pub struct CanvasView {
     caret: (bool, Option<Task<()>>),
     /// Whether the window is the one that is used, so shaders move.
     is_active: bool,
+    /// Takes the player's bar away. The bar is there for as long as this is.
+    pub(super) bar: Option<Task<()>>,
 }
 
 impl EventEmitter<Wish> for CanvasView {}
@@ -132,6 +134,7 @@ impl CanvasView {
             hidden: None,
             caret: (true, None),
             is_active: window.is_window_active(),
+            bar: None,
         }
     }
 
@@ -219,6 +222,9 @@ impl CanvasView {
             board.update(cx, |board, _| {
                 board.paint(&mut shown, look.inks(), look.canvas, frame);
                 self.turn = board.turn();
+                if board.playing().is_some() {
+                    return;
+                }
                 let hand = board.hand();
                 worn.cursor = hand.cursor();
                 worn.hint = hint(hand);
@@ -250,15 +256,15 @@ impl CanvasView {
         }
     }
 
-    /// Does something with the hand.
+    /// Does something with the hand. While a page is played, the hand rests.
     pub(super) fn work<R>(
         &mut self,
         cx: &mut Context<Self>,
         work: impl FnOnce(&mut Hand) -> R,
     ) -> Option<R> {
         let board = self.board.clone()?;
-        let is_ready = board.read(cx).is_ready();
-        let result = is_ready.then(|| board.update(cx, |board, cx| board.with(cx, work)));
+        let can_work = board.read(cx).is_ready() && board.read(cx).playing().is_none();
+        let result = can_work.then(|| board.update(cx, |board, cx| board.with(cx, work)));
         self.refresh(cx);
         result
     }
@@ -303,6 +309,12 @@ impl CanvasView {
         cx: &mut Context<Self>,
     ) {
         self.focus.focus(window, cx);
+        if self.is_playing(cx) {
+            if press.button == Button::Left {
+                self.play_on(cx, |play| play.step(1));
+            }
+            return;
+        }
         self.stay_seen();
         cx.emit(Wish::Pressed);
         self.sheet.lock().pointer = Some(press.at);
@@ -324,6 +336,14 @@ impl CanvasView {
         is_over: bool,
         cx: &mut Context<Self>,
     ) {
+        if self.is_playing(cx) {
+            // It also hears of a pointer that rests, whenever it is drawn.
+            if self.sheet.lock().pointer.replace(at) != Some(at) {
+                self.show_bar(cx);
+                self.easel.redraw();
+            }
+            return;
+        }
         let Some(board) = &self.board else { return };
         let hand = board.read(cx).hand();
         if hand.is_busy() && is_down {
@@ -364,6 +384,7 @@ impl CanvasView {
 
     /// Moves the page.
     pub(super) fn scroll(&mut self, by: (f64, f64), cx: &mut Context<Self>) {
+        self.play_on(cx, |play| play.scroll(by.1));
         self.work(cx, |hand| hand.scroll(by));
     }
 
@@ -383,6 +404,10 @@ impl CanvasView {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if self.is_playing(cx) {
+            // Its keys are shortcuts, and no other key does anything.
+            return;
+        }
         let Some(board) = &self.board else { return };
         let is_typing = board.read(cx).hand().is_typing();
         let key = &event.keystroke;
@@ -542,6 +567,7 @@ impl Render for CanvasView {
             .child(press::pane(cx.entity()))
             .child(super::write::ear(cx.entity()))
             .children(self.draw_hint(cx))
+            .children(self.draw_bar(cx))
     }
 }
 

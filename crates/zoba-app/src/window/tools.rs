@@ -17,7 +17,7 @@ use zoba_hand::{Act, Shape, Tool};
 
 use super::{Shell, picks};
 use crate::{
-    keys::{Components, Do, Export, Icons, Kind, PlacePicture, Take, key_of, shown},
+    keys::{Components, Do, Export, Icons, Kind, PlacePicture, Play, Take, key_of, shown},
     look::Look,
     ui::{
         Spot,
@@ -118,6 +118,10 @@ impl Shell {
             .children(self.draw_modes(look, cx))
             .when(board.is_some(), |own| {
                 own.child(
+                    press::tool("play/begin", "play", "Play", key_of(&Play), Lit::Off, cx)
+                        .on_click(|_, window, cx| window.dispatch_action(Box::new(Play), cx)),
+                )
+                .child(
                     press::button("export", "Export", cx)
                         .relative()
                         .child(self.strip.export.mark())

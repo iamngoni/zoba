@@ -13,7 +13,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use serde_json::{Value as Json, json};
 
 use crate::{
-    Color, Expected, Id, Key, Name, Path, Props, Real,
+    Color, Expected, Id, JsonMap, Key, Name, Path, Props, Real,
     json::{list, object, text},
 };
 
@@ -826,6 +826,57 @@ impl Overrides {
             })
             .collect::<Result<_, _>>()
             .map(Self)
+    }
+
+    /// Reads what this version knows, and gives the rest back as it came: keys
+    /// from a later version, and values that don't fit. `odd` is told about
+    /// those that don't fit.
+    ///
+    /// # Errors
+    ///
+    /// Says so when it isn't an object at all.
+    pub(crate) fn read_known(
+        json: &Json,
+        odd: &mut dyn FnMut(Expected),
+    ) -> Result<(Self, JsonMap), Expected> {
+        let (mut all, mut rest) = (Self::default(), JsonMap::new());
+        for (name, keys) in object(
+            json,
+            "an object such as {\"sh4pe123\":{\"fill\":\"#C8452F\"}}",
+        )? {
+            let part = name
+                .parse::<Path>()
+                .map_err(|_| Expected::new("a part's ID or path", &Json::String(name.clone())));
+            let read = part.and_then(|part| Ok((part, object(keys, "an object of keys")?)));
+            let (part, keys) = match read {
+                Ok(read) => read,
+                Err(error) => {
+                    odd(error.at(name));
+                    rest.insert(name.clone(), keys.clone());
+                    continue;
+                }
+            };
+            let (mut props, mut others) = (Props::default(), JsonMap::new());
+            for (own, value) in keys {
+                match own.parse::<Key>().map(|key| (key, key.read(value))) {
+                    Ok((key, Ok(value))) => props.set(key, value),
+                    Ok((_, Err(error))) => {
+                        odd(error.at(name));
+                        others.insert(own.clone(), value.clone());
+                    }
+                    Err(()) => {
+                        others.insert(own.clone(), value.clone());
+                    }
+                }
+            }
+            if others.is_empty() || props != Props::default() {
+                all.0.insert(part, props);
+            }
+            if !others.is_empty() {
+                rest.insert(name.clone(), Json::Object(others));
+            }
+        }
+        Ok((all, rest))
     }
 
     pub(crate) fn to_json(&self) -> Json {

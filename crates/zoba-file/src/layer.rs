@@ -13,7 +13,8 @@ use std::sync::Arc;
 use serde_json::{Value as Json, json};
 
 use crate::{
-    Bind, Color, Expected, Id, JsonMap, Key, LayoutMode, Name, Path, Real, Size, Theme, Value,
+    Bind, Color, Expected, Id, JsonMap, Key, LayoutMode, Name, Overrides, Path, Real, Size, Theme,
+    Value,
 };
 
 /// What a layer is.
@@ -248,6 +249,18 @@ impl Layer {
             if matches!(name.as_str(), "layer" | "in" | "type") {
                 continue;
             }
+            if name == Key::Override.name()
+                && let Ok((known, rest)) =
+                    Overrides::read_known(json, &mut |error| odd(error.at(name)))
+            {
+                // One key from a later version is no reason to show a use
+                // without all the others.
+                layer.set(Key::Override, Value::Overrides(known.into()));
+                if !rest.is_empty() {
+                    extra.insert(name.clone(), Json::Object(rest));
+                }
+                continue;
+            }
             match name.parse::<Key>().map(|key| (key, key.read(json))) {
                 Ok((key, Ok(value))) => layer.set(key, value),
                 Ok((_, Err(error))) => {
@@ -278,7 +291,13 @@ impl Layer {
         }
         if let Some(extra) = &self.extra {
             for (name, json) in extra.iter() {
-                map.entry(name.clone()).or_insert_with(|| json.clone());
+                match map.get_mut(name) {
+                    None => {
+                        map.insert(name.clone(), json.clone());
+                    }
+                    Some(known) if name == Key::Override.name() => add_unknown(known, json),
+                    Some(_) => {}
+                }
             }
         }
         map
@@ -378,6 +397,24 @@ impl Layer {
         self.set(Key::X, Value::Number(Bind::Is(Real::clamped(x))));
         self.set(Key::Y, Value::Number(Bind::Is(Real::clamped(y))));
     }
+}
+
+/// Puts back what a later version said about parts of a use, beside what this
+/// one knows of them.
+fn add_unknown(known: &mut Json, unknown: &Json) {
+    let (Some(parts), Some(others)) = (known.as_object_mut(), unknown.as_object()) else {
+        return;
+    };
+    for (part, others) in others {
+        let Some(keys) = parts.get_mut(part).and_then(Json::as_object_mut) else {
+            parts.insert(part.clone(), others.clone());
+            continue;
+        };
+        for (key, value) in others.as_object().into_iter().flatten() {
+            keys.entry(key.clone()).or_insert_with(|| value.clone());
+        }
+    }
+    parts.sort_keys();
 }
 
 /// A canvas of its own.

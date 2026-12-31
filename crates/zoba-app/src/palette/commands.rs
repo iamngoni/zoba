@@ -127,6 +127,11 @@ pub(super) fn about(name: &str) -> Option<(&'static str, &'static str, Needs)> {
             Needs::Design,
         ),
         "FindLayer" => ("layers", "search", Needs::Design),
+        "Play" => (
+            "play",
+            "present presentation prototype preview slides slideshow full screen",
+            Needs::Design,
+        ),
         "Panels" => ("panel-left", "sidebar full screen canvas", Needs::Design),
         "Home" => (
             "house",

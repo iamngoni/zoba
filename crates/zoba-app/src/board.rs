@@ -25,7 +25,7 @@ use skia_safe::{PictureRecorder, Rect as Bounds};
 use zoba_doc::{Delta, Document, Rect};
 use zoba_engine::{Author, Design, Edit, Moment, Selection, Stopped, Undone, Worker};
 use zoba_file::{Color, Id, Path, Theme};
-use zoba_hand::{Act, Busy, Deed, Extras, Hand, Inks, Made, Remark, Showing, Tool};
+use zoba_hand::{Act, Busy, Deed, Extras, Hand, Inks, Made, Play, Remark, Showing, Tool};
 use zoba_mcp::Desk;
 use zoba_view::{Scene, View};
 
@@ -126,6 +126,8 @@ pub struct Board {
     /// Layers to show as soon as they can be seen.
     wanted: Vec<Path>,
     size: (f64, f64),
+    /// The page, while it is played.
+    playing: Option<Play>,
     workers: Vec<Worker>,
     /// Goes up whenever the canvas may have to show something else.
     turn: u64,
@@ -150,6 +152,7 @@ impl Board {
             is_new: true,
             wanted: Vec::new(),
             size: (0.0, 0.0),
+            playing: None,
             turn: 0,
         };
         board.warm(cx);
@@ -321,6 +324,7 @@ impl Board {
         self.turn += 1;
         self.warm(cx);
         self.see_the_first_time();
+        self.meet_playing(cx);
         let seen = Seen::of(&self.hand);
         let is_the_same = self.seen.is_the_same(&seen);
         self.seen = seen;
@@ -406,7 +410,66 @@ impl Board {
         if self.size != size {
             self.size = size;
             self.hand.resize(size);
+            if let Some(play) = &mut self.playing {
+                play.resize(size);
+            }
             self.show(cx);
+        }
+    }
+
+    /// Plays the page from the screen on that something is selected in, or
+    /// from the first. Says whether there is anything to play.
+    pub fn play(&mut self, cx: &mut Context<Self>) -> bool {
+        self.with(cx, |hand| {
+            hand.keep_tried();
+            hand.take(Tool::Move);
+        });
+        if !self.is_ready() {
+            return false;
+        }
+        let from = self.hand.picked().first().map(Path::first);
+        self.playing = Play::new(self.hand.view(), self.hand.page(), from);
+        if let Some(play) = &mut self.playing {
+            play.resize(self.size);
+        }
+        self.turn += 1;
+        cx.notify();
+        self.playing.is_some()
+    }
+
+    /// The page that is being played.
+    #[must_use]
+    pub const fn playing(&self) -> Option<&Play> {
+        self.playing.as_ref()
+    }
+
+    /// Goes somewhere in the page that is being played.
+    pub fn play_on(&mut self, cx: &mut Context<Self>, go: impl FnOnce(&mut Play)) {
+        if let Some(play) = &mut self.playing {
+            go(play);
+            self.turn += 1;
+            cx.notify();
+        }
+    }
+
+    /// Goes back to the canvas, which is as it was.
+    pub fn stop_playing(&mut self, cx: &mut Context<Self>) {
+        if self.playing.take().is_some() {
+            self.turn += 1;
+            cx.notify();
+        }
+    }
+
+    /// What is played is the design as it is now. When nothing is left of it,
+    /// that is over.
+    fn meet_playing(&mut self, cx: &mut Context<Self>) {
+        // A page that isn't laid out yet comes here again once it is.
+        if !self.is_ready() {
+            return;
+        }
+        let view = Arc::clone(self.hand.view());
+        if self.playing.as_mut().is_some_and(|play| !play.meet(&view)) {
+            self.stop_playing(cx);
         }
     }
 
@@ -473,8 +536,28 @@ impl Board {
             // What was there stays until this can be seen.
             return;
         }
-        let page = self.hand.page();
+        let mut recorder = PictureRecorder::new();
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a canvas is a few thousand points wide"
+        )]
+        let all = Bounds::from_wh(self.size.0 as f32, self.size.1 as f32);
         let folder = self.folder();
+        if let Some(play) = &self.playing {
+            shown.scene = Some(Scene {
+                design: self.number,
+                tops: play.tops(),
+                ground: play.ground(),
+                camera: play.camera(),
+                folder: folder.as_deref().map(Arc::from),
+                live: None,
+                plays: frame.plays,
+            });
+            play.draw(recorder.begin_recording(all, false));
+            shown.marks = recorder.finish_recording_as_picture(None);
+            return;
+        }
+        let page = self.hand.page();
         shown.scene = Some(Scene {
             design: self.number,
             tops: self.hand.view().page(page),
@@ -509,12 +592,6 @@ impl Board {
             folder: folder.as_deref(),
             caret: frame.caret,
         };
-        let mut recorder = PictureRecorder::new();
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a canvas is a few thousand points wide"
-        )]
-        let all = Bounds::from_wh(self.size.0 as f32, self.size.1 as f32);
         self.hand
             .draw(recorder.begin_recording(all, false), &showing);
         shown.marks = recorder.finish_recording_as_picture(None);

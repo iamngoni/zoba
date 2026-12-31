@@ -1,0 +1,178 @@
+//
+//  Zoba
+//  player.rs
+//
+//  Created by Ngonidzashe Mangudya on 31/12/2026.
+//  Copyright (c) 2026 Codecraft Solutions.
+//
+
+//! What the canvas does while a page is played: the keys that go from screen
+//! to screen, and the small bar that says which one is shown. The bar is there
+//! for as long as the pointer moves, so that it isn't in anybody's way.
+
+use std::time::Duration;
+
+use gpui_kit::{
+    AnyElement, App, Context, InteractiveElement as _, IntoElement as _, KeyBinding,
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, Task, actions, div, px,
+};
+use zoba_hand::Play;
+
+use crate::{
+    canvas::CanvasView,
+    keys::shown,
+    look::Look,
+    ui::{known, press},
+};
+
+/// How long the bar stays when the pointer rests.
+const REST: Duration = Duration::from_millis(2500);
+
+/// Where the keys of the player work, and nowhere else. None of the others
+/// that are about layers does anything there.
+pub const PLAYER: &str = "Player";
+
+actions!(
+    player,
+    [
+        /// Shows the next screen.
+        Next,
+        /// Shows the screen before.
+        Before,
+        /// Goes on reading, down the screen and then to the next.
+        Down,
+        /// Goes the other way.
+        Up,
+        /// Goes back to where one came from.
+        Back,
+        /// Shows the first screen.
+        First,
+        /// Shows the last screen.
+        Last,
+        /// Fills the whole display, or no longer.
+        Fill,
+        /// Goes back to the canvas.
+        Stop,
+    ]
+);
+
+/// The keys that work while a page is played.
+pub fn init(cx: &mut App) {
+    let here = Some(PLAYER);
+    cx.bind_keys([
+        KeyBinding::new("right", Next, here),
+        KeyBinding::new("enter", Next, here),
+        KeyBinding::new("left", Before, here),
+        KeyBinding::new("down", Down, here),
+        KeyBinding::new("space", Down, here),
+        KeyBinding::new("pagedown", Down, here),
+        KeyBinding::new("up", Up, here),
+        KeyBinding::new("shift-space", Up, here),
+        KeyBinding::new("pageup", Up, here),
+        KeyBinding::new("backspace", Back, here),
+        KeyBinding::new("home", First, here),
+        KeyBinding::new("end", Last, here),
+        KeyBinding::new("f", Fill, here),
+        KeyBinding::new("escape", Stop, here),
+    ]);
+}
+
+impl CanvasView {
+    /// Whether it shows a page that is being played.
+    pub(super) fn is_playing(&self, cx: &App) -> bool {
+        let board = self.board().map(|board| board.read(cx));
+        board.is_some_and(|board| board.playing().is_some())
+    }
+
+    /// Goes somewhere in the page that is being played.
+    pub fn play_on(&mut self, cx: &mut Context<Self>, go: impl FnOnce(&mut Play)) {
+        if let Some(board) = self.board().cloned() {
+            board.update(cx, |board, cx| board.play_on(cx, go));
+            self.refresh(cx);
+        }
+    }
+
+    /// Shows the bar, until nothing has moved for a while.
+    pub fn show_bar(&mut self, cx: &mut Context<Self>) {
+        if self.bar.is_none() {
+            cx.notify();
+        }
+        self.bar = Some(self.hide_bar_later(cx));
+    }
+
+    #[expect(clippy::unused_self, reason = "it is about this canvas")]
+    fn hide_bar_later(&self, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(REST).await;
+            let done = view.update(cx, |view, cx| {
+                view.bar = None;
+                cx.notify();
+            });
+            // The window may be gone by now.
+            done.ok();
+        })
+    }
+
+    /// Which screen is shown, and what the keys do, for those who would
+    /// rather click.
+    pub(super) fn draw_bar(&self, cx: &App) -> Option<AnyElement> {
+        self.bar.as_ref()?;
+        let place = self.board()?.read(cx).playing()?.place();
+        let look = Look::of(cx);
+        let words = format!("{} of {}", place.at, place.of);
+        let button = |id: &'static str, icon, title: &'static str, key| {
+            press::keyed(id, icon, title, Some(shown(key)), cx).size(px(28.0))
+        };
+        let bar = known("play")
+            .role(Role::Toolbar)
+            .aria_label("Playing")
+            .occlude()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .px(px(8.0))
+            .py(px(5.0))
+            .rounded(px(10.0))
+            .bg(look.raise)
+            .border_1()
+            .border_color(look.line)
+            .shadow_lg()
+            .text_color(look.text)
+            .child(
+                button("play/before", "chevron-left", "Screen before", "left")
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(Before), cx)),
+            )
+            .child(
+                known("play/place")
+                    .aria_label(words.clone())
+                    .min_w(px(56.0))
+                    .text_center()
+                    .child(words),
+            )
+            .child(
+                button("play/next", "chevron-right", "Next screen", "right")
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(Next), cx)),
+            )
+            .child(
+                button("play/fill", "maximize", "Full screen", "f")
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(Fill), cx)),
+            )
+            .child(
+                button("play/stop", "x", "Stop playing", "escape")
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(Stop), cx)),
+            );
+        let own = div()
+            .absolute()
+            .bottom_4()
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .child(bar);
+        Some(own.into_any_element())
+    }
+}
+
+#[cfg(test)]
+#[path = "player_tests.rs"]
+mod tests;
