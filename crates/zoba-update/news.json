@@ -1,5 +1,42 @@
 [
   {
+    "version": "0.3.0",
+    "date": "2027-01-02",
+    "about": "Your designs come alive: play them, click from screen to screen, and send the whole thing to anybody.",
+    "new": [
+      {
+        "title": "Play a page",
+        "words": "Press ⌥⌘↩, or Ctrl+Alt+Enter on Linux and Windows, and the page is shown one screen at a time. A click or an arrow key leads on, F fills the display, and Esc ends it. Slides need nothing more."
+      },
+      {
+        "title": "When clicked",
+        "words": "Select a button and choose the screen it leads to, or to go back. The next screen can fade in, push the old one away or come up from below. Arrows on the canvas show where what you selected leads."
+      },
+      {
+        "title": "Sheets, switches and bars",
+        "words": "A screen can lie over the one before it. A component with variants can change when it is clicked, as switches and tabs do. And a bar that is set to stay keeps its place while a long screen scrolls."
+      },
+      {
+        "title": "Send it as one web page",
+        "words": "Export a page as a prototype, and you get one HTML file with every screen in it. It can be clicked through in any browser, on phones too, without Zoba."
+      },
+      {
+        "title": "Agents link screens too",
+        "words": "Ask for a flow you can click through. A new guide tells them how, and a check finds links that lead nowhere and screens nobody can get to."
+      }
+    ],
+    "know": [
+      {
+        "title": "Older versions",
+        "words": "Zoba 0.2.3 and older open designs with links and keep them, but can't play them."
+      },
+      {
+        "title": "Letters in a prototype",
+        "words": "The file gets its fonts from Google Fonts. Without the internet, a browser uses others that it has."
+      }
+    ]
+  },
+  {
     "version": "0.2.3",
     "date": "2026-12-29",
     "about": "A small one, so that you never miss what is new.",
