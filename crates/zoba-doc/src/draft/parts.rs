@@ -437,6 +437,10 @@ impl Draft {
             (Key::Set, Some(json)) => self.set_by_name(&path, json),
             (Key::Override, Some(json)) => self.set_parts(&path, json),
             (Key::Props, Some(json)) => self.set_props(id, json),
+            (Key::Go, Some(json)) => {
+                let go = self.go_wanted(json)?;
+                self.set(&path, key, Some(go))
+            }
             (Key::Theme, Some(json)) => {
                 let theme = self.theme_wanted(json)?;
                 self.set(&path, key, Some(Value::Theme(theme.into())))
@@ -486,6 +490,10 @@ impl Draft {
             (Key::Variant, Some(json)) => {
                 let variant = self.variant_wanted(path, json)?;
                 self.set_part(path, Key::Variant, Some(Value::Theme(variant.into())))
+            }
+            (Key::Go, Some(json)) => {
+                let go = self.go_wanted(json)?;
+                self.set_part(path, key, Some(go))
             }
             (Key::Theme, Some(json)) => {
                 let theme = self.theme_wanted(json)?;
@@ -605,6 +613,9 @@ impl Draft {
             return self
                 .component_named(wanted)
                 .map(|(of, _)| Value::Ref(of.into()));
+        }
+        if key == Key::Go {
+            return self.go_wanted(json).map_err(|error| error.on(name));
         }
         let now = Arc::clone(&self.part(target)?.layer);
         let kind = now.kind.clone();

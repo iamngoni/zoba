@@ -15,7 +15,7 @@
 use std::{collections::BTreeMap, sync::Arc};
 
 use zoba_file::{
-    Align, Asset, AssetId, Blend, Cap, Color, Combine, Device, FillRule, Fit, Flip, Id, Inputs,
+    Align, Asset, AssetId, Blend, Cap, Color, Combine, Device, FillRule, Fit, Flip, Go, Id, Inputs,
     Join, Justify, LayoutMode, MeshPoint, Pack, Path, Pin, Ref, StrokeAlign, TextAlign, Theme,
     VAlign,
 };
@@ -665,6 +665,10 @@ pub struct Node {
     pub clip: bool,
     /// Whether it can't be picked by hand.
     pub locked: bool,
+    /// Where a click on it leads while the page is played.
+    pub go: Option<Arc<Go>>,
+    /// Whether it stays where it is in the window while its screen scrolls.
+    pub stays: bool,
     /// Its fills, with the last one on top.
     pub fills: Arc<[Fill]>,
     /// Its borders, with the last one on top.
@@ -708,6 +712,8 @@ impl Node {
             mask: false,
             clip: false,
             locked: false,
+            go: None,
+            stays: false,
             fills: Arc::from([]),
             borders: Arc::from([]),
             effects: Arc::from([]),

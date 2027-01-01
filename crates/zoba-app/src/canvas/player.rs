@@ -28,6 +28,9 @@ use crate::{
 /// How long the bar stays when the pointer rests.
 const REST: Duration = Duration::from_millis(2500);
 
+/// How long a moment is when something moves: about sixty in a second.
+const MOMENT: Duration = Duration::from_millis(16);
+
 /// Where the keys of the player work, and nowhere else. None of the others
 /// that are about layers does anything there.
 pub const PLAYER: &str = "Player";
@@ -92,6 +95,32 @@ impl CanvasView {
         }
     }
 
+    /// Goes on with what moves by itself, until it is where it should be.
+    pub(super) fn move_on(&mut self, cx: &mut Context<Self>) {
+        let play = self.board().and_then(|board| board.read(cx).playing());
+        if !play.is_some_and(Play::is_moving) {
+            self.moving = None;
+            return;
+        }
+        if self.moving.is_some() {
+            return;
+        }
+        self.moving = Some(cx.spawn(async move |view, cx| {
+            let clock = cx.background_executor().clone();
+            let start = clock.now();
+            clock.timer(MOMENT).await;
+            let passed = clock.now().duration_since(start);
+            let done = view.update(cx, |view, cx| {
+                view.moving = None;
+                view.play_on(cx, |play| {
+                    play.pass(passed);
+                });
+            });
+            // The window may be gone by now.
+            done.ok();
+        }));
+    }
+
     /// Shows the bar, until nothing has moved for a while.
     pub fn show_bar(&mut self, cx: &mut Context<Self>) {
         if self.bar.is_none() {
@@ -117,9 +146,15 @@ impl CanvasView {
     /// rather click.
     pub(super) fn draw_bar(&self, cx: &App) -> Option<AnyElement> {
         self.bar.as_ref()?;
-        let place = self.board()?.read(cx).playing()?.place();
+        let play = self.board()?.read(cx).playing()?;
+        let place = play.place();
         let look = Look::of(cx);
-        let words = format!("{} of {}", place.at, place.of);
+        // A click can lead to what isn't one of the page's own screens.
+        let words = if place.at == 0 {
+            play.name()
+        } else {
+            format!("{} of {}", place.at, place.of)
+        };
         let button = |id: &'static str, icon, title: &'static str, key| {
             press::keyed(id, icon, title, Some(shown(key)), cx).size(px(28.0))
         };

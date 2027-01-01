@@ -18,7 +18,7 @@ use serde_json::{Value as Json, json};
 
 use crate::{
     Align, AssetId, Bind, Blend, Case, Combine, Corners, Device, Edges, Effect, Expected, FillRule,
-    Flip, Gap, Inputs, JsonMap, Justify, Kind, LayoutMode, Overrides, Pack, Paints, Path, Pin,
+    Flip, Gap, Go, Inputs, JsonMap, Justify, Kind, LayoutMode, Overrides, Pack, Paints, Path, Pin,
     Place, PropDefs, Real, Ref, Run, Size, Stroke, TextAlign, TextValue, Theme, Tracks, VAlign,
     VariantAxes,
     json::{list, object, text},
@@ -108,6 +108,8 @@ pub enum Value {
     Pack(Pack),
     /// The device a web page sees.
     Device(Device),
+    /// Where a click leads.
+    Go(Arc<Go>),
     /// Something Zoba keeps without reading.
     Opaque(Opaque),
 }
@@ -455,6 +457,10 @@ keys! {
     Variants = "variants", |json| VariantAxes::from_json(json).map(|axes| Value::VariantAxes(axes.into()));
     /// The component's named parts.
     Props = "props", |json| PropDefs::from_json(json).map(|props| Value::PropDefs(props.into()));
+    /// Where a click on it leads while the page is played.
+    Go = "go", |json| Go::from_json(json).map(|go| Value::Go(go.into()));
+    /// Whether it stays where it is in the window while its screen scrolls.
+    Stay = "stay", toggle;
     /// A note for agents.
     About = "about", words;
     /// What an imported layer had that Zoba doesn't use.
@@ -513,6 +519,8 @@ pub fn alias(name: &str) -> Option<&'static str> {
         "blendMode" | "mixBlendMode" => "blend",
         "context" | "notes" => "about",
         "reusable" => "component",
+        "onClick" | "onTap" | "goTo" | "navigateTo" => "go",
+        "sticky" | "stays" => "stay",
         _ => return None,
     })
 }
@@ -594,6 +602,7 @@ impl Key {
             | Self::Clip
             | Self::Mask
             | Self::Hidden
+            | Self::Stay
             | Self::Slot => *value == Value::Toggle(Bind::Is(false)),
             _ => false,
         }
@@ -710,6 +719,7 @@ impl Value {
             Self::Case(value) => value.to_json(),
             Self::Pack(value) => value.to_json(),
             Self::Device(value) => value.to_json(),
+            Self::Go(go) => go.to_json(),
             Self::Opaque(json) => (*json.0).clone(),
         }
     }

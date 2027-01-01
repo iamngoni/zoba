@@ -15,7 +15,7 @@ use zoba_doc::{Rect, Shape};
 use zoba_file::{Key, LayoutMode, Path, Ref};
 use zoba_view::{View, rows};
 
-use crate::{hand::Hand, landing::Landing, pick::is_screen, typing::words_in};
+use crate::{hand::Hand, landing::Landing, typing::words_in};
 
 /// What layers can have in common.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,9 +103,9 @@ fn inside(view: &View, page: zoba_file::Id, holder: Option<&Path>) -> Vec<Path> 
 }
 
 /// The screens of a page, in the order one reads them.
-pub(crate) fn screens(view: &View, page: zoba_file::Id) -> Vec<Path> {
+fn screens(view: &View, page: zoba_file::Id) -> Vec<Path> {
     let mut all = inside(view, page, None);
-    all.retain(|path| view.holder(path).is_some_and(|laid| is_screen(&laid)));
+    all.retain(|path| view.holder(path).is_some_and(|laid| laid.is_screen()));
     all
 }
 

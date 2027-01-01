@@ -82,6 +82,8 @@ pub struct CanvasView {
     is_active: bool,
     /// Takes the player's bar away. The bar is there for as long as this is.
     pub(super) bar: Option<Task<()>>,
+    /// Draws the next moment of what moves by itself while a page is played.
+    pub(super) moving: Option<Task<()>>,
 }
 
 impl EventEmitter<Wish> for CanvasView {}
@@ -135,6 +137,7 @@ impl CanvasView {
             caret: (true, None),
             is_active: window.is_window_active(),
             bar: None,
+            moving: None,
         }
     }
 
@@ -222,7 +225,10 @@ impl CanvasView {
             board.update(cx, |board, _| {
                 board.paint(&mut shown, look.inks(), look.canvas, frame);
                 self.turn = board.turn();
-                if board.playing().is_some() {
+                if let Some(play) = board.playing() {
+                    if shown.pointer.is_some_and(|at| play.can_click(at)) {
+                        worn.cursor = Cursor::Finger;
+                    }
                     return;
                 }
                 let hand = board.hand();
@@ -250,6 +256,7 @@ impl CanvasView {
         }
         self.easel.redraw();
         self.blink(cx);
+        self.move_on(cx);
         if worn != self.worn || matches!(self.easel, Easel::Still { .. }) {
             self.worn = worn;
             cx.notify();
@@ -311,7 +318,9 @@ impl CanvasView {
         self.focus.focus(window, cx);
         if self.is_playing(cx) {
             if press.button == Button::Left {
-                self.play_on(cx, |play| play.step(1));
+                self.play_on(cx, |play| {
+                    play.click(press.at);
+                });
             }
             return;
         }
@@ -340,7 +349,8 @@ impl CanvasView {
             // It also hears of a pointer that rests, whenever it is drawn.
             if self.sheet.lock().pointer.replace(at) != Some(at) {
                 self.show_bar(cx);
-                self.easel.redraw();
+                // What is under it may be something to click.
+                self.refresh(cx);
             }
             return;
         }

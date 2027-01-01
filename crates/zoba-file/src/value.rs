@@ -886,6 +886,13 @@ impl Overrides {
             .collect()
     }
 
+    /// Adds what others change, which wins.
+    pub(crate) fn extend(&mut self, others: Self) {
+        for (path, props) in others.0 {
+            self.0.entry(path).or_default().extend(&props);
+        }
+    }
+
     /// Every layer the overrides reach, for finding ones that have gone.
     pub fn parts(&self) -> impl Iterator<Item = (Id, &Path)> {
         self.0.keys().map(|path| (path.last(), path))

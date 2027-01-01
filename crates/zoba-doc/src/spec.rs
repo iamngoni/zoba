@@ -29,6 +29,7 @@ pub(crate) const LATER: &[Key] = &[
     Key::Override,
     Key::Replaces,
     Key::Theme,
+    Key::Go,
 ];
 
 /// A layer to make, with everything that goes inside it.

@@ -16,9 +16,9 @@ use std::sync::Arc;
 use serde_json::Value as Json;
 
 use crate::{
-    AssetId, Bind, Corners, Edges, Effect, EffectKind, Gap, Input, Inputs, Key, Layer, Name,
-    Overrides, Paint, PaintKind, Paints, Props, Ref, Run, Size, Stop, Stroke, TextValue, Theme,
-    Track, Tracks, Value, VarValue, key::SetValues,
+    AssetId, Bind, Corners, Edges, Effect, EffectKind, Gap, Go, Id, Input, Inputs, Key, Layer,
+    Name, Overrides, Paint, PaintKind, Paints, Props, Ref, Run, Size, Stop, Stroke, TextValue,
+    Theme, Track, Tracks, Value, VarValue, key::SetValues,
 };
 
 /// Is shown each thing a value refers to. Giving something back puts it in
@@ -40,6 +40,11 @@ pub trait Refs {
 
     /// Sees a component.
     fn component(&mut self, _of: &Ref) -> Option<Ref> {
+        None
+    }
+
+    /// Sees a screen that a click leads to.
+    fn screen(&mut self, _id: Id) -> Option<Id> {
         None
     }
 
@@ -219,6 +224,9 @@ fn json(value: &Json, refs: &mut dyn Refs) -> Option<Json> {
             if let Some(of) = words.parse().ok().and_then(|of| refs.component(&of)) {
                 return Some(Json::String(of.to_string()));
             }
+            if let Some(to) = words.parse().ok().and_then(|id| refs.screen(id)) {
+                return Some(Json::String(to.to_string()));
+            }
             words
                 .parse()
                 .ok()
@@ -277,6 +285,10 @@ impl Value {
             }
             Self::Ref(of) => refs.component(of).map(|of| Self::Ref(of.into())),
             Self::Asset(id) => refs.asset(id).map(Self::Asset),
+            Self::Go(go) => {
+                let to = refs.screen(go.screen()?)?;
+                Some(Self::Go(Go::leading_to(go, to).into()))
+            }
             Self::Set(set) => {
                 let mut new = None;
                 for (name, value) in &set.0 {

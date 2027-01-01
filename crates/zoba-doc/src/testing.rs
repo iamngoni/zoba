@@ -53,13 +53,39 @@ pub fn design_with(assets: &[Asset], layers: &[Json]) -> Document {
     for asset in assets {
         draft.add_asset(asset.clone());
     }
+    // Screens lead to each other, whichever of them is made first.
+    let mut links = Vec::new();
     for layer in layers {
+        let mut layer = layer.clone();
+        take_links(&mut layer, &mut links);
         draft
-            .insert_json(&path(PAGE), At::End, layer)
+            .insert_json(&path(PAGE), At::End, &layer)
             .expect("a layer that can be made");
+    }
+    for (layer, go) in links {
+        let go = Key::Go.read(&go).expect("a link");
+        draft
+            .set(&layer, Key::Go, Some(go))
+            .expect("a layer that is there");
     }
     assert_eq!(draft.warnings(), &[] as &[String]);
     draft.finish().0
+}
+
+/// Takes the links out of a layer and what is in it. Those that have one need
+/// an ID.
+fn take_links(layer: &mut Json, links: &mut Vec<(Path, Json)>) {
+    let go = layer
+        .as_object_mut()
+        .and_then(|map| map.shift_remove("go"))
+        .filter(|go| !go.is_null());
+    if let (Some(go), Some(own)) = (go, layer["id"].as_str()) {
+        links.push((path(own), go));
+    }
+    let children = layer.get_mut("children").and_then(Json::as_array_mut);
+    for child in children.into_iter().flatten() {
+        take_links(child, links);
+    }
 }
 
 /// The object inside some JSON.
@@ -121,6 +147,7 @@ const KEYS: &[Key] = &[
     Key::Theme,
     Key::Slot,
     Key::About,
+    Key::Stay,
     Key::Stroke,
 ];
 

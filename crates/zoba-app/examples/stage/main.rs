@@ -155,6 +155,8 @@ fn main() {
         scene: Scene {
             design: 1,
             tops: laid,
+            shifts: Vec::new(),
+            fade: None,
             ground: Color::rgb(0xF2, 0xF2, 0xF0),
             camera: Camera::on(&all, points, 40.0, 1.0),
             folder: Path::new(&file).parent().map(Arc::from),

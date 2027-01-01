@@ -37,6 +37,8 @@ fn sheet() -> (Sheet, Stock) {
         scene: Some(Scene {
             design: 1,
             tops: view.page(id(PAGE)),
+            shifts: Vec::new(),
+            fade: None,
             ground: Color::rgb(0, 0, 255),
             camera: Camera::default(),
             folder: None,

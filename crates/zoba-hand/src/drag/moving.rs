@@ -183,6 +183,7 @@ impl Moving {
         copies: bool,
     ) -> Result<Vec<Path>, EditError> {
         let mut now = Vec::new();
+        let mut made = Vec::new();
         for part in &self.parts {
             let node = part.node();
             let into = landing.map_or(&part.parent, |landing| &landing.into);
@@ -195,7 +196,9 @@ impl Moving {
                     _ if part.path.as_id().is_some() => At::After(part.path.last()),
                     _ => At::End,
                 };
-                own = draft.copy(&part.path, into, at, &JsonMap::new())?.into();
+                let copy = draft.copy(&part.path, into, at, &JsonMap::new())?;
+                made.extend(part.path.as_id().map(|from| (from, copy)));
+                own = copy.into();
             }
             let keys = match landing {
                 _ if shifts => {
@@ -221,6 +224,7 @@ impl Moving {
             }
             now.push(own);
         }
+        draft.link_copies(&made);
         Ok(now)
     }
 

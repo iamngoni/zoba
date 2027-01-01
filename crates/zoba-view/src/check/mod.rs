@@ -48,7 +48,7 @@ pub struct Finding {
 }
 
 impl Finding {
-    fn new(node: &Node, problem: Problem) -> Self {
+    pub(crate) fn new(node: &Node, problem: Problem) -> Self {
         Self {
             places: vec![node.into()],
             problem,
@@ -183,6 +183,7 @@ impl View {
         for page in pages {
             fit::screens(&self.page(page), tops, &mut found);
         }
+        self.check_links(tops, &mut found);
         tidied(found)
     }
 

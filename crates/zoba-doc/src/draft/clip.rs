@@ -60,6 +60,10 @@ impl Refs for Settle {
         self.assets.get(id).cloned()
     }
 
+    fn screen(&mut self, id: Id) -> Option<Id> {
+        self.layers.get(&id).copied()
+    }
+
     fn component(&mut self, of: &Ref) -> Option<Ref> {
         match &of.library {
             None => self.layers.get(&of.id).map(|id| Ref::from(*id)),
@@ -234,6 +238,12 @@ impl Draft {
             new.push(id);
         }
         self.settle(clip, &new, settle)?;
+        // In the design it came from, whoever took a screen out can put it back.
+        if clip.id() != self.doc.id() {
+            let layers = new.iter().flat_map(|id| self.doc.subtree(*id));
+            let layers: Vec<Id> = layers.map(|layer| layer.id).collect();
+            self.unlink_strangers(layers);
+        }
         self.named = None;
         for id in &new {
             self.check_loops(*id)?;

@@ -12,8 +12,6 @@ use zoba_doc::{At, Node, Rect, Shape};
 use zoba_file::{Id, Key, LayoutMode, Path};
 use zoba_view::{Affine, Placed, View};
 
-use crate::pick;
-
 /// Where layers go when they are let go of.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Landing {
@@ -291,7 +289,7 @@ pub(crate) fn cargo<'a>(view: &View, moving: &'a [Path], home: Option<&'a Path>)
         let Some(placed) = laid.find(path) else {
             continue;
         };
-        is_screen |= laid.node.path == *path && pick::is_screen(&laid);
+        is_screen |= laid.node.path == *path && laid.is_screen();
         let bounds = placed.bounds();
         around = Some(around.map_or(bounds, |around| around.union(&bounds)));
     }

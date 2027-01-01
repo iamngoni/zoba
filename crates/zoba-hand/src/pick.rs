@@ -14,9 +14,8 @@
 //! selected, a click on its neighbour means that neighbour. A double click
 //! goes one deeper, and ⌘ goes all the way.
 
-use zoba_doc::Shape;
 use zoba_file::Path;
-use zoba_view::{Laid, View};
+use zoba_view::View;
 
 /// The layers around each selected one, the outermost first.
 pub(crate) fn around(view: &View, picked: &[Path]) -> Vec<Path> {
@@ -36,14 +35,6 @@ pub(crate) fn around(view: &View, picked: &[Path]) -> Vec<Path> {
     all
 }
 
-/// Whether a layer directly on a page is something to work on, rather than a
-/// thing to pick up.
-pub(crate) fn is_screen(laid: &Laid) -> bool {
-    matches!(laid.node.shape, Shape::Frame)
-        && laid.node.of.is_none()
-        && !laid.node.children.is_empty()
-}
-
 /// The layer a click means. `chain` has the layers it hits, the outermost
 /// first.
 pub(crate) fn meant(view: &View, chain: &[Path], picked: &[Path], deep: bool) -> Option<Path> {
@@ -58,7 +49,7 @@ pub(crate) fn meant(view: &View, chain: &[Path], picked: &[Path], deep: bool) ->
     if let Some(index) = beside {
         return Some(chain[index].clone());
     }
-    let is_on_screen = view.holder(&chain[0]).is_some_and(|laid| is_screen(&laid));
+    let is_on_screen = view.holder(&chain[0]).is_some_and(|laid| laid.is_screen());
     chain.get(usize::from(is_on_screen)).or(Some(last)).cloned()
 }
 

@@ -24,7 +24,6 @@ use crate::{
     frame::Frame,
     hand::Hand,
     landing::{Cargo, Landing},
-    pick::is_screen,
     tool::Ready,
     typing::words_in,
 };
@@ -166,7 +165,7 @@ impl Clip {
         // On its page every frame stands by itself, so where it was counts.
         let stood_alone = origin.holder.is_none();
         Some(Self {
-            is_screen: stood_alone && parts.values().any(|part| is_screen(&part.laid)),
+            is_screen: stood_alone && parts.values().any(|part| part.laid.is_screen()),
             doc,
             tops,
             parts,
@@ -216,7 +215,7 @@ pub(crate) fn space_between(view: &View, page: Id) -> f64 {
     let tops = view.page(page);
     let boxes: Vec<Rect> = tops
         .iter()
-        .filter(|laid| is_screen(laid))
+        .filter(|laid| laid.is_screen())
         .map(|laid| laid.node.bounds())
         .collect();
     let mut gaps: Vec<f64> = rows(&boxes)
@@ -738,7 +737,7 @@ impl Hand {
         let is_on_page = parts.iter().all(|part| part.room.is_none());
         let by = if let Some(by) = self.last_step(&paths, &bounds) {
             by
-        } else if is_on_page && parts.iter().any(|part| is_screen(&part.laid)) {
+        } else if is_on_page && parts.iter().any(|part| part.laid.is_screen()) {
             let view = self.view();
             let room = Room {
                 w: bounds.w,
@@ -756,12 +755,14 @@ impl Hand {
         let what = format!("Duplicated {}", self.called(&paths));
         let mut made = Vec::new();
         let is_done = self.change(what, |draft, _| {
+            let mut copies = Vec::new();
             for part in &parts {
                 let at = match part.path.as_id() {
                     Some(id) => At::After(id),
                     None => At::End,
                 };
                 let own = draft.copy(&part.path, &part.parent, at, &JsonMap::new())?;
+                copies.extend(part.path.as_id().map(|from| (from, own)));
                 let own = Path::from(own);
                 if !part.flows {
                     let node = part.node();
@@ -773,6 +774,7 @@ impl Hand {
                 }
                 made.push(own);
             }
+            draft.link_copies(&copies);
             Ok(())
         });
         if is_done {

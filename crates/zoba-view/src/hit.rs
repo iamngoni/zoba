@@ -14,7 +14,7 @@ use zoba_doc::Shape;
 use zoba_draw::Artist;
 use zoba_file::{Id, Path};
 
-use crate::{Laid, View, laid::Placed};
+use crate::{Laid, Studio, View, laid::Placed};
 
 impl View {
     /// The layers at a point of a page, from the one on the page itself to
@@ -50,6 +50,7 @@ impl View {
                 at: (x, y),
                 near,
                 skip,
+                plays: false,
                 chain: Vec::new(),
             };
             for top in close {
@@ -63,12 +64,36 @@ impl View {
     }
 }
 
+impl Laid {
+    /// The layers at a point of the page, from this one to the innermost, as
+    /// somebody hits them who plays the page. Empty when it isn't hit.
+    #[must_use]
+    pub fn touched(&self, studio: &Studio, at: (f64, f64)) -> Vec<Path> {
+        studio.draw(|artist| {
+            let mut search = Search {
+                artist,
+                at,
+                near: 0.0,
+                skip: &|_| false,
+                plays: true,
+                chain: Vec::new(),
+            };
+            search.hit(self.placed());
+            search.chain.reverse();
+            search.chain
+        })
+    }
+}
+
 /// Looks for what is at a point.
 struct Search<'a> {
     artist: &'a mut Artist,
     at: (f64, f64),
     near: f64,
     skip: &'a (dyn Fn(&Path) -> bool + Sync),
+    /// Whether it is about what a click does while the page is played. Locked
+    /// layers count then, and what leads somewhere is hit anywhere in its box.
+    plays: bool,
     /// What is hit, the innermost first.
     chain: Vec<Path>,
 }
@@ -76,7 +101,7 @@ struct Search<'a> {
 impl Search<'_> {
     fn hit(&mut self, placed: Placed<'_>) -> bool {
         let node = placed.node;
-        if node.locked || node.opacity <= 0.0 || (self.skip)(&node.path) {
+        if node.locked && !self.plays || node.opacity <= 0.0 || (self.skip)(&node.path) {
             return false;
         }
         let Some(back) = placed.way.back() else {
@@ -89,6 +114,7 @@ impl Search<'_> {
         }
         let is_hit = self.inside(placed)
             || self.artist.touches(node, x, y, self.near * back.scale())
+            || self.plays && is_in_box && node.go.is_some()
             // A screen can be picked up anywhere, even where it is empty.
             || placed.parent.is_none() && is_in_box && !node.children.is_empty();
         if is_hit {

@@ -44,8 +44,8 @@ fn keeps_what_it_does_not_know() {
 #[test]
 fn a_later_key_in_a_use_leaves_the_others_alone() {
     let json = json!({"layer": "r3nt8901", "in": "h0me1234", "type": "use", "of": "b1llrow2", "override": {
-        "ic0n4567": {"fill": "#C8452F", "go": "pay12345", "opacity": "much"},
-        "am0unt12": {"go": {"to": "back"}},
+        "ic0n4567": {"fill": "#C8452F", "later": "pay12345", "opacity": "much"},
+        "am0unt12": {"later": {"to": "back"}},
         "t1tle567": {"text": "Rent"},
         "title": {"text": "Gas"},
         "l1ne5678": 4,
@@ -80,6 +80,29 @@ fn a_later_key_in_a_use_leaves_the_others_alone() {
         ["am0unt12", "ic0n4567", "l1ne5678", "t1tle567", "title"]
     );
     assert_eq!(read(&Json::Object(line)).0, layer);
+}
+
+#[test]
+fn what_older_versions_do_not_know_stays_out_of_their_way() {
+    // They show a use without any of its changes for one key they don't know.
+    let json = json!({"layer": "r3nt8901", "in": "h0me1234", "type": "use", "of": "b1llrow2", "override": {
+        "ic0n4567": {"fill": "#C8452F", "go": "pay12345", "stay": true},
+        "am0unt12": {"go": "back"},
+    }});
+    let (layer, odd) = read(&json);
+    assert!(odd.is_empty(), "{odd:?}");
+    let line = layer.to_json();
+    assert_eq!(line["override"], json!({"ic0n4567": {"fill": "#C8452F"}}));
+    assert_eq!(
+        line["parts"],
+        json!({"am0unt12": {"go": "back"}, "ic0n4567": {"go": "pay12345", "stay": true}})
+    );
+    assert_eq!(read(&Json::Object(line.clone())).0, layer);
+
+    // With nothing else to change, there is no `override` at all.
+    let only = json!({"layer": "r3nt8901", "in": "h0me1234", "type": "use", "parts": {"am0unt12": {"go": "back", "later": 1}}});
+    let (layer, _) = read(&only);
+    assert_eq!(Json::Object(layer.to_json()), only);
 }
 
 #[test]

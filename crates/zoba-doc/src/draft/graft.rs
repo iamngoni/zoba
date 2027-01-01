@@ -190,6 +190,9 @@ impl Draft {
             }
         };
         self.doc.attach(id, into, index);
+        if let Some(from) = from.as_id() {
+            self.link_copies(&[(from, id)]);
+        }
         // It stands in for a part only in the use it was made for.
         self.change(id, |layer| {
             layer.remove(Key::Replaces);
@@ -227,9 +230,12 @@ impl Draft {
         to.id = new;
         to.name = name.into();
         self.put_page(to);
+        let mut copies = Vec::new();
         for child in self.doc.children(&page.into()).to_vec() {
-            self.copy(&child.into(), &new.into(), At::End, &JsonMap::new())?;
+            let copy = self.copy(&child.into(), &new.into(), At::End, &JsonMap::new())?;
+            copies.push((child, copy));
         }
+        self.link_copies(&copies);
         Ok(new)
     }
 
@@ -298,6 +304,10 @@ impl Draft {
             };
             if let Some(changed) = bring.as_mut().and_then(|bring| layer.map_refs(bring)) {
                 layer = changed;
+            }
+            if bring.is_some() {
+                // The screens of a library aren't in this design.
+                super::links::unlink(&mut layer, |_| false);
             }
             layer.id = ids[&old.id];
             if let Some(parent) = moved(&old.parent) {
@@ -371,6 +381,9 @@ impl Draft {
             } else {
                 home.name_for(from)
             };
+            if library.is_some() && matches!(value, Value::Go(go) if go.screen().is_some()) {
+                continue;
+            }
             let brought = library.and_then(|library| {
                 let mut bring = Bring {
                     from,

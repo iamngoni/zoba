@@ -42,7 +42,7 @@ fn play(layers: &[Json], from: Option<&str>) -> Play {
 
 /// The part of the screen that can be seen, from its own top left.
 fn seen(play: &Play) -> Rect {
-    let (area, seen) = (play.area(), play.camera().seen(play.size));
+    let (area, seen) = (play.area(play.now()), play.camera().seen(play.size));
     seen.moved(-area.x, -area.y)
 }
 
@@ -65,8 +65,8 @@ fn a_page_is_played_in_the_order_one_reads_it() {
     assert_eq!(on(&mut play, 1), "slide003");
     assert_eq!(on(&mut play, 1), "slide003", "there is nothing after it");
     assert_eq!(on(&mut play, -1), "slide002");
-    assert_eq!(play.tops().len(), 1);
-    assert_eq!(play.tops()[0].node.path.first(), play.now());
+    assert_eq!(play.cast().tops.len(), 1);
+    assert_eq!(play.cast().tops[0].node.path.first(), play.now());
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn a_slide_fills_the_window() {
 fn a_phone_is_as_high_as_the_window() {
     let short = play(&[screen("phone001", 0, (402, 874))], None);
     near(short.camera().zoom, 900.0 / 874.0);
-    near(short.most_down(), 0.0);
+    near(short.most_down(short.now()), 0.0);
     // A long page is as large as that, and moves.
     let mut long = play(&[screen("phone001", 0, (400, 2000))], None);
     near(long.camera().zoom, 900.0 / 868.0);
@@ -164,18 +164,18 @@ fn a_long_page_is_as_wide_as_the_window() {
     let mut way = Vec::new();
     for _ in 0..4 {
         play.read_on(1.0);
-        way.push((play.place().at, play.down.round()));
+        way.push((play.place().at, play.now.base.down.round()));
     }
     assert_eq!(way, [(1, 810.0), (1, 1600.0), (2, 0.0), (2, 0.0)]);
     play.read_on(-1.0);
-    assert_eq!((play.place().at, play.down), (1, 0.0));
+    assert_eq!((play.place().at, play.now.base.down), (1, 0.0));
     play.read_on(1.0);
     play.read_on(-0.5);
-    near(play.down, 405.0);
+    near(play.now.base.down, 405.0);
     // A window that becomes larger shows no more than there is.
     play.scroll(1e9);
     play.resize((1440.0, 2400.0));
-    near(play.down, 100.0);
+    near(play.now.base.down, 100.0);
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn others_go_on_changing_it() {
     assert!(play.meet(&view(&[all[2].clone(), all[3].clone()])));
     assert_eq!(play.now().as_str(), "slide001");
     // The same version again is nothing new.
-    let same = Arc::clone(&play.view);
+    let same = Arc::clone(&play.real);
     assert!(play.meet(&same));
     assert!(!play.meet(&view(&[])), "nothing is left");
 }
@@ -254,12 +254,12 @@ proptest! {
                 _ => play.scroll(f64::from(by)),
             }
             if play.past.len() > count {
-                prop_assert_eq!(play.past.last(), Some(&was));
+                prop_assert_eq!(play.past.last().map(|spot| spot.base.screen), Some(was));
             }
-            prop_assert_eq!(play.tops().len(), 1);
+            prop_assert_eq!(play.cast().tops.len(), 1);
             let seen = seen(&play);
-            let area = play.area();
-            prop_assert!(play.down >= 0.0 && play.down <= play.most_down());
+            let area = play.area(play.now());
+            prop_assert!(play.now.base.down >= 0.0 && play.now.base.down <= play.most_down(play.now()));
             prop_assert!(seen.w >= area.w - 1e-6, "all of its width is there");
             prop_assert!(seen.h >= area.h - 1e-6 || seen.bottom() <= area.h + 1e-6);
         }
@@ -270,7 +270,7 @@ proptest! {
         let is_left = play.meet(&view(&left));
         prop_assert_eq!(is_left, !left.is_empty());
         if is_left {
-            prop_assert_eq!(play.tops().len(), 1);
+            prop_assert_eq!(play.cast().tops.len(), 1);
             let count = play.past.len();
             for _ in 0..=count {
                 play.back();

@@ -17,6 +17,14 @@ use crate::{
     Value,
 };
 
+/// Where a use keeps those changes to its parts that Zoba 0.2.3 and older
+/// don't know. Those show a use without any of its changes when they find such
+/// a key in `override`, and keep a key that they don't know on the use itself.
+const PARTS: &str = "parts";
+
+/// The keys that belong there.
+const NEWER: [Key; 2] = [Key::Go, Key::Stay];
+
 /// What a layer is.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -249,13 +257,18 @@ impl Layer {
             if matches!(name.as_str(), "layer" | "in" | "type") {
                 continue;
             }
-            if name == Key::Override.name()
+            if (name == Key::Override.name() || name == PARTS)
                 && let Ok((known, rest)) =
                     Overrides::read_known(json, &mut |error| odd(error.at(name)))
             {
                 // One key from a later version is no reason to show a use
                 // without all the others.
-                layer.set(Key::Override, Value::Overrides(known.into()));
+                let mut all = match layer.get(Key::Override) {
+                    Some(Value::Overrides(all)) => (**all).clone(),
+                    _ => Overrides::default(),
+                };
+                all.extend(known);
+                layer.set(Key::Override, Value::Overrides(all.into()));
                 if !rest.is_empty() {
                     extra.insert(name.clone(), Json::Object(rest));
                 }
@@ -289,13 +302,22 @@ impl Layer {
         for (key, value) in self.props.iter() {
             map.insert(key.name().into(), value.to_json());
         }
+        if let Some(newer) = map.get_mut(Key::Override.name()).and_then(take_newer) {
+            let own = map.get(Key::Override.name()).and_then(Json::as_object);
+            if own.is_some_and(JsonMap::is_empty) {
+                map.shift_remove(Key::Override.name());
+            }
+            map.insert(PARTS.into(), newer);
+        }
         if let Some(extra) = &self.extra {
             for (name, json) in extra.iter() {
                 match map.get_mut(name) {
                     None => {
                         map.insert(name.clone(), json.clone());
                     }
-                    Some(known) if name == Key::Override.name() => add_unknown(known, json),
+                    Some(known) if name == Key::Override.name() || name == PARTS => {
+                        add_unknown(known, json);
+                    }
                     Some(_) => {}
                 }
             }
@@ -397,6 +419,28 @@ impl Layer {
         self.set(Key::X, Value::Number(Bind::Is(Real::clamped(x))));
         self.set(Key::Y, Value::Number(Bind::Is(Real::clamped(y))));
     }
+}
+
+/// Takes out of the changes to parts of a use what older versions don't know.
+fn take_newer(known: &mut Json) -> Option<Json> {
+    let parts = known.as_object_mut()?;
+    let mut newer = JsonMap::new();
+    for (part, keys) in parts.iter_mut() {
+        let Some(keys) = keys.as_object_mut() else {
+            continue;
+        };
+        let own: JsonMap = NEWER
+            .iter()
+            .filter_map(|key| Some((key.name().to_owned(), keys.shift_remove(key.name())?)))
+            .collect();
+        if !own.is_empty() {
+            newer.insert(part.clone(), own.into());
+        }
+    }
+    parts.retain(|part, keys| {
+        !newer.contains_key(part) || keys.as_object().is_none_or(|keys| !keys.is_empty())
+    });
+    (!newer.is_empty()).then(|| newer.into())
 }
 
 /// Puts back what a later version said about parts of a use, beside what this

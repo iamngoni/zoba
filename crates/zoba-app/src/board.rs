@@ -431,6 +431,7 @@ impl Board {
         self.playing = Play::new(self.hand.view(), self.hand.page(), from);
         if let Some(play) = &mut self.playing {
             play.resize(self.size);
+            play.calm(cx.reduce_motion());
         }
         self.turn += 1;
         cx.notify();
@@ -544,9 +545,12 @@ impl Board {
         let all = Bounds::from_wh(self.size.0 as f32, self.size.1 as f32);
         let folder = self.folder();
         if let Some(play) = &self.playing {
+            let cast = play.cast();
             shown.scene = Some(Scene {
                 design: self.number,
-                tops: play.tops(),
+                tops: cast.tops,
+                shifts: cast.shifts,
+                fade: cast.fade,
                 ground: play.ground(),
                 camera: play.camera(),
                 folder: folder.as_deref().map(Arc::from),
@@ -561,6 +565,8 @@ impl Board {
         shown.scene = Some(Scene {
             design: self.number,
             tops: self.hand.view().page(page),
+            shifts: Vec::new(),
+            fade: None,
             ground: self
                 .hand
                 .view()

@@ -39,7 +39,7 @@ use crate::{
     frame::{Grip, Hold},
     guiding::Guiding,
     hand::{Deed, Hand, STILL},
-    pick::{self, is_screen},
+    pick,
     points::{Pulling, Sketch},
     snap::Caught,
     spacing::Spacing,
@@ -306,7 +306,7 @@ impl Select {
         match &self.inside {
             None => {
                 for laid in view.page(hand.page) {
-                    look(laid.placed(), is_screen(&laid));
+                    look(laid.placed(), laid.is_screen());
                 }
             }
             Some(inside) => {
@@ -397,7 +397,7 @@ impl Hand {
         let is_over_picked = self.frame().is_some_and(|frame| frame.holds(at));
         let is_ground = |target: &Path| {
             let laid = view.holder(target);
-            laid.is_some_and(|laid| laid.node.path == *target && is_screen(&laid))
+            laid.is_some_and(|laid| laid.node.path == *target && laid.is_screen())
         };
         let (then, click) = match target {
             None => {

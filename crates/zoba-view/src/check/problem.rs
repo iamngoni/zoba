@@ -12,7 +12,7 @@ use std::{fmt, sync::Arc};
 
 use zoba_doc::{HERE, Node, TroubleKind};
 use zoba_draw::ShaderError;
-use zoba_file::{AssetId, Color, Name, Pack, Path};
+use zoba_file::{AssetId, Color, Id, Name, Pack, Path};
 use zoba_script::ScriptError;
 
 /// How sure it is that something is wrong.
@@ -127,6 +127,14 @@ impl fmt::Display for Line {
 pub enum Problem {
     /// It refers to something that isn't there.
     Reference(TroubleKind),
+    /// A click on it leads to a screen that isn't there.
+    NoScreen(Id),
+    /// A click on it shows another variant, and there is none to show.
+    NothingToShow,
+    /// Nobody can click their way to this screen.
+    NoWayIn,
+    /// Nobody can click their way out of this screen.
+    NoWayOut,
     /// Its script doesn't run.
     Script(ScriptError),
     /// Its script may not draw what was meant.
@@ -263,9 +271,12 @@ impl Problem {
     #[must_use]
     pub const fn weight(&self) -> Weight {
         match self {
-            Self::Reference(_) | Self::Script(_) | Self::Shader { .. } | Self::Icon { .. } => {
-                Weight::Broken
-            }
+            Self::Reference(_)
+            | Self::NoScreen(_)
+            | Self::NothingToShow
+            | Self::Script(_)
+            | Self::Shader { .. }
+            | Self::Icon { .. } => Weight::Broken,
             Self::OddScript(_)
             | Self::ShaderInput { .. }
             | Self::Font(_)
@@ -301,6 +312,8 @@ impl Problem {
             }
             Self::OutOfSight(_)
             | Self::NotInLine { .. }
+            | Self::NoWayIn
+            | Self::NoWayOut
             | Self::Tiny
             | Self::UnusedVariable(_)
             | Self::UnusedAsset(_) => Weight::Maybe,
@@ -350,6 +363,19 @@ impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Reference(kind) => kind.fmt(f),
+            Self::NoScreen(id) => write!(
+                f,
+                "a click on it leads to `{id}`, and there is no such screen any more, or it is hidden"
+            ),
+            Self::NothingToShow => f.write_str(
+                "a click on it should show another variant, but it isn't in a use of a component",
+            ),
+            Self::NoWayIn => f.write_str(
+                "nothing leads to this screen, so nobody gets to it by clicking. Link to it with `go`",
+            ),
+            Self::NoWayOut => f.write_str(
+                "there is no way out of this screen. Give something in it a `go`, such as \"back\"",
+            ),
             Self::Script(error) => write!(f, "its script doesn't run: {error}"),
             Self::OddScript(what) => write!(f, "its script says: {what}"),
             Self::Shader { asset, error } => write!(f, "the shader `{asset}` can't run: {error}"),

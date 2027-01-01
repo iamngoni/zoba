@@ -121,15 +121,17 @@ enum Filled {
 }
 
 impl Stand {
-    /// Where a layer is from `camera`, when a unit takes `scale` pixels.
-    pub fn new(camera: &Camera, laid: &Laid, scale: f64) -> Self {
+    /// Where a layer is from `camera`, when a unit takes `scale` pixels. It is
+    /// `shift` away from where it lies on the page, in whole pixels, so that
+    /// pictures of it still fit.
+    pub fn new(camera: &Camera, laid: &Laid, scale: f64, shift: (f64, f64)) -> Self {
         // The same place comes out a hair's breadth off from frame to frame.
         let steady = |at: f64| (at * scale * 256.0).round() / 256.0;
         Self {
             scale,
             start: (
-                steady(laid.node.rect.x - camera.x),
-                steady(laid.node.rect.y - camera.y),
+                steady(laid.node.rect.x - camera.x) + (shift.0 * scale).round(),
+                steady(laid.node.rect.y - camera.y) + (shift.1 * scale).round(),
             ),
         }
     }

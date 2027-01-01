@@ -42,6 +42,8 @@ impl Window {
         let scene = Scene {
             design: 1,
             tops: view.page(page()),
+            shifts: Vec::new(),
+            fade: None,
             ground: Color::rgb(0xF2, 0xF2, 0xF0),
             camera: Camera::default(),
             folder: None,

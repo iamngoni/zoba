@@ -15,6 +15,7 @@
 mod color;
 mod comment;
 mod file;
+mod go;
 mod id;
 mod json;
 mod key;
@@ -38,6 +39,7 @@ pub use file::{
     Asset, AssetData, DEEPEST, File, Header, Library, Line, NotAPicture, NotZob, PageLines,
     Problem, Reading, VERSION, read, write, write_comment, write_layer, write_page, write_var,
 };
+pub use go::{Go, Motion};
 pub use id::{AssetId, Id, IdMaker, Name, Path, Ref};
 pub use json::{Expected, JsonMap};
 pub use key::{Key, Opaque, SetValues, Value, alias};

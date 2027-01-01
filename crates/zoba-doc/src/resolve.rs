@@ -662,6 +662,12 @@ impl<'a> Around<'_, 'a> {
                 (Key::Mask, Value::Toggle(on)) => node.mask = self.toggle(key, on),
                 (Key::Clip, Value::Toggle(on)) => node.clip = self.toggle(key, on),
                 (Key::Locked, Value::Toggle(on)) => node.locked = self.toggle(key, on),
+                (Key::Go, Value::Go(go)) => {
+                    // The screens of a library aren't in this design.
+                    let is_own = std::ptr::eq(part.doc_for(key), self.resolver.sources[0].doc);
+                    node.go = (is_own || go.screen().is_none()).then(|| Arc::clone(go));
+                }
+                (Key::Stay, Value::Toggle(on)) => node.stays = self.toggle(key, on),
                 (Key::Fill, Value::Paints(paints)) => node.fills = self.paints(key, paints).into(),
                 (Key::Stroke, Value::Strokes(strokes)) => {
                     node.borders = strokes

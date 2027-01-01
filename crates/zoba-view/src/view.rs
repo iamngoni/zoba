@@ -121,6 +121,16 @@ impl View {
         &self.studio
     }
 
+    /// Views that go their own way from this one.
+    #[must_use]
+    pub fn branch(self: &Arc<Self>) -> Views {
+        Views {
+            studio: self.studio.clone(),
+            theme: self.theme.clone(),
+            last: Mutex::new(Some(Arc::clone(self))),
+        }
+    }
+
     /// Whether a layer on a page has been laid out already, so asking for it
     /// takes no time.
     #[must_use]

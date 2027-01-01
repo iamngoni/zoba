@@ -31,7 +31,7 @@ use std::{
 use skia_safe::{Canvas, Color4f, IRect, Image};
 use zoba_doc::Node;
 use zoba_draw::{Artist, Pictures, Stock};
-use zoba_file::{Color, Id};
+use zoba_file::Color;
 
 use self::shown::{Shown, Stand};
 use crate::{Camera, Laid};
@@ -66,6 +66,11 @@ pub struct Scene {
     pub design: u64,
     /// The layers on the page, the lowest first.
     pub tops: Vec<Arc<Laid>>,
+    /// How far each of them is from where it lies on the page. Those that
+    /// aren't in the list are where they lie.
+    pub shifts: Vec<(f64, f64)>,
+    /// From which layer on they are drawn together, and how solid that is.
+    pub fade: Option<(usize, f32)>,
     /// The colour of the page behind them.
     pub ground: Color,
     /// From where the page is looked at.
@@ -128,7 +133,7 @@ pub struct Work {
 pub struct Stage {
     artist: Artist,
     pictures: Pictures,
-    shown: HashMap<(u64, Id), Shown>,
+    shown: HashMap<(u64, zoba_file::Path), Shown>,
     /// How many frames there have been.
     count: u64,
     /// The zoom of the last frame, and when it last changed.
@@ -232,30 +237,39 @@ impl Stage {
         };
 
         let mut ways = Vec::with_capacity(scene.tops.len());
-        for laid in &scene.tops {
-            let key = (scene.design, laid.node.path.first());
+        for (at, laid) in scene.tops.iter().enumerate() {
+            let key = (scene.design, laid.node.path.clone());
             let shown = self
                 .shown
-                .entry(key)
+                .entry(key.clone())
                 .or_insert_with(|| Shown::new(laid, &mut frame));
             shown.meet(laid, &mut frame);
-            let stand = Stand::new(&camera, laid, scale);
+            let shift = scene.shifts.get(at).copied().unwrap_or_default();
+            let stand = Stand::new(&camera, laid, scale, shift);
             if shown.is_in_sight(&stand, &frame) {
                 let (way, after) = shown.choose(&stand, &mut frame);
                 next = next.min(after);
-                ways.push((key, stand, way));
+                ways.push((key, stand, way, at));
             }
         }
         // Tiles are made before anything goes on the canvas, so the graphics
         // card doesn't have to go back and forth.
-        for (key, stand, way) in &ways {
+        let mut is_faded = false;
+        for (key, stand, way, at) in &ways {
+            if let Some((_, solid)) = scene.fade.filter(|(from, _)| !is_faded && at >= from) {
+                canvas.save_layer_alpha_f(None, solid.clamp(0.0, 1.0));
+                is_faded = true;
+            }
             if let Some(shown) = self.shown.get_mut(key) {
                 next = next.min(shown.show(*way, stand, &mut frame));
             }
         }
+        if is_faded {
+            canvas.restore();
+        }
         if frame.is_settled && next != Next::Again {
             let around = frame.window.with_outset((AHEAD, AHEAD));
-            for (key, stand, way) in &ways {
+            for (key, stand, way, _) in &ways {
                 let shown = self.shown.get_mut(key);
                 if shown.is_some_and(|shown| !shown.look_ahead(*way, stand, &around, &mut frame)) {
                     next = Next::Again;

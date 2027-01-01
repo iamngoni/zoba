@@ -10,13 +10,13 @@
 
 use std::{collections::BTreeSet, ops::ControlFlow, sync::Arc};
 
-use zoba_doc::{Document, Node, Rect, Resolver, Trouble, Used};
+use zoba_doc::{Document, Fill, Node, Rect, Resolver, Shape, Trouble, Used};
 use zoba_draw::{Artist, families};
-use zoba_file::{Id, Path};
+use zoba_file::{Color, Id, Path};
 use zoba_layout::place;
 use zoba_script::{ScriptNote, Scripted, Scripts};
 
-use crate::{Affine, check::Kept};
+use crate::{Affine, Studio, check::Kept};
 
 /// A layer on a page with everything in it, laid out.
 #[derive(Debug)]
@@ -129,6 +129,55 @@ impl Laid {
             fonts: self.fonts,
             kept: Kept::default(),
         }
+    }
+
+    /// A box of one colour, for what lies between two screens.
+    #[must_use]
+    pub fn shade(area: Rect, color: Color) -> Self {
+        let mut node = Node::new(Id::from_hash("shade").into(), "", Shape::Rect);
+        node.rect = area;
+        node.fills = Arc::from([Fill::from(color)]);
+        Self::of(node, area, 0)
+    }
+
+    fn of(node: Node, reach: Rect, fonts: u64) -> Self {
+        Self {
+            node,
+            used: Used::default(),
+            troubles: Vec::new(),
+            notes: Vec::new(),
+            reach,
+            families: BTreeSet::new(),
+            fonts,
+            kept: Kept::default(),
+        }
+    }
+
+    /// A screen without what stays where it is while it scrolls, and each of
+    /// those layers by itself, where it lies on the page. `None` when it has
+    /// none.
+    #[must_use]
+    pub fn apart(&self, studio: &Studio) -> Option<(Self, Vec<Self>)> {
+        let children = &self.node.children;
+        if self.node.rotate != 0.0 || !children.iter().any(|child| child.stays) {
+            return None;
+        }
+        let mut rest = self.node.clone();
+        let (stays, scrolls) = std::mem::take(&mut rest.children)
+            .into_iter()
+            .partition(|child| child.stays);
+        rest.children = scrolls;
+        let (x, y) = (
+            self.node.rect.x + self.node.origin.0,
+            self.node.rect.y + self.node.origin.1,
+        );
+        let stays: Vec<Node> = stays;
+        let stays = stays.into_iter().map(|mut node| {
+            node.rect = node.rect.moved(x, y);
+            let reach = studio.draw(|artist| artist.reach(&node));
+            Self::of(node, reach, self.fonts)
+        });
+        Some((Self::of(rest, self.reach, self.fonts), stays.collect()))
     }
 
     /// Itself, in its place.
