@@ -25,6 +25,7 @@
 )]
 
 mod acts;
+mod arrows;
 mod coat;
 mod comments;
 mod crowd;

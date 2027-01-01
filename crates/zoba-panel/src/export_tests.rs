@@ -103,7 +103,8 @@ fn keys_go_from_kind_to_kind() {
     assert_eq!(go(4, 0), (Of::Layers, Kind::Pdf));
     assert_eq!(go(1, 0), (Of::Layers, Kind::Pdf));
     // The line below is shorter.
-    assert_eq!(go(0, 1), (Of::Layers, Kind::Css));
+    assert_eq!(go(0, 1), (Of::Layers, Kind::Prototype));
+    assert_eq!(go(-1, 0), (Of::Layers, Kind::Css));
     assert_eq!(go(0, 1), (Of::Variables, Kind::Dart));
     assert_eq!(go(0, 1), (Of::Variables, Kind::Dart));
     assert_eq!(go(0, -9), (Of::Layers, Kind::Webp));

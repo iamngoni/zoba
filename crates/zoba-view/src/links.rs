@@ -10,11 +10,12 @@
 
 use std::{collections::HashSet, sync::Arc};
 
-use zoba_doc::{Document, Rect, Shape};
-use zoba_file::{Go, Id, Path, Refs};
+use serde_json::json;
+use zoba_doc::{Document, Draft, Rect, Shape};
+use zoba_file::{Go, Id, JsonMap, Path, Refs, Theme};
 
 use crate::{
-    Laid, Placed, View,
+    Laid, Placed, View, Views,
     check::{Finding, Problem},
     rows,
 };
@@ -77,6 +78,34 @@ impl Laid {
     }
 }
 
+/// What a use shows after a click that wants it to show `to`. `now` is what
+/// clicks have made of it so far, and `None` is the way it is in the design. A
+/// use that leads to what it shows already turns back, like a switch.
+#[must_use]
+pub fn turn(now: Option<&Theme>, to: &Theme, is_its_own: bool) -> Option<Theme> {
+    match now {
+        Some(now) if is_its_own && to.holds_in(now) => None,
+        Some(now) => Some(now.with(to)),
+        None => Some(to.clone()),
+    }
+}
+
+impl Views {
+    /// A design in which uses of components show other variants. Those that
+    /// can't are taken out of `turned`.
+    pub fn turned(&self, doc: &Document, turned: &mut Vec<(Path, Theme)>) -> Arc<View> {
+        let mut draft = Draft::new(doc);
+        turned.retain(|(path, theme)| {
+            let all = theme.0.iter();
+            let all = all.map(|(axis, value)| (axis.to_string(), json!(**value)));
+            let keys =
+                JsonMap::from_iter([("variant".to_owned(), all.collect::<JsonMap>().into())]);
+            draft.update(path, &keys).is_ok()
+        });
+        self.of(&draft.finish().0)
+    }
+}
+
 /// Whether a layer is a component. Those lie beside the screens to be used,
 /// and not to be shown.
 fn is_part(doc: &Document, id: Id) -> bool {
@@ -106,6 +135,22 @@ impl View {
         self.doc().is_screen(id) && self.top(id).is_some()
     }
 
+    /// Whether a layer is made to be led to: a frame or a use of a component
+    /// that can be shown, and not a component that lies there to be used.
+    #[must_use]
+    pub fn is_for_showing(&self, id: Id) -> bool {
+        let top = self.top(id);
+        let is_made_so =
+            top.is_some_and(|own| matches!(own.node.shape, Shape::Frame) || own.node.of.is_some());
+        is_made_so && self.can_show(id) && !is_part(self.doc(), id)
+    }
+
+    /// Whether a layer is a component, or is drawn in one.
+    fn is_in_part(&self, id: Id) -> bool {
+        let doc = self.doc();
+        is_part(doc, id) || doc.above(id).any(|own| is_part(doc, own.id))
+    }
+
     /// What is wrong with links from and to `tops`.
     pub(crate) fn check_links(&self, tops: &[Id], found: &mut Vec<Finding>) {
         let all = self.tops(tops);
@@ -113,7 +158,13 @@ impl View {
             for link in laid.links() {
                 let problem = match &*link.go {
                     Go::To { screen, .. } if !self.can_show(*screen) => Problem::NoScreen(*screen),
-                    Go::Show(_) if laid.use_around(&link.path).is_none() => Problem::NothingToShow,
+                    // In a component it is for the uses of that.
+                    Go::Show(_)
+                        if laid.use_around(&link.path).is_none()
+                            && !self.is_in_part(link.path.first()) =>
+                    {
+                        Problem::NothingToShow
+                    }
                     _ => continue,
                 };
                 let node = laid.find(&link.path).map(|placed| placed.node);

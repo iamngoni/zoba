@@ -115,6 +115,7 @@ impl<'a> Writer<'a, '_> {
             title: title(view, layer),
             fonts: self.fonts(),
             themes: themes(view),
+            tail: String::new(),
         };
         Ok(if kind == Kind::Tailwind {
             self.with_tailwind(&head, root, &body)
@@ -124,7 +125,7 @@ impl<'a> Writer<'a, '_> {
     }
 
     /// The variables a page needs, in every theme.
-    fn variables(&self) -> String {
+    pub(super) fn variables(&self) -> String {
         let used = self.vars.sheet.with_followed(&self.vars.used);
         if used.is_empty() {
             return String::new();
@@ -197,7 +198,7 @@ impl<'a> Writer<'a, '_> {
 
     /// The link to the fonts of a page, and notes about those that can't be
     /// had.
-    fn fonts(&mut self) -> Option<String> {
+    pub(super) fn fonts(&mut self) -> Option<String> {
         let (link, unknown) = self.faces.link();
         for name in unknown {
             self.note(format!(
@@ -236,13 +237,13 @@ fn ground(
 }
 
 /// Which themes a view was asked for.
-fn themes(view: &View) -> Vec<(String, String)> {
+pub(super) fn themes(view: &View) -> Vec<(String, String)> {
     let set = view.theme().0.iter();
     set.map(|(axis, value)| attribute(axis, value)).collect()
 }
 
 /// A style sheet as it stands in a page, which ends it at the first `</`.
-fn indented(text: &str) -> String {
+pub(super) fn indented(text: &str) -> String {
     let mut out = String::with_capacity(text.len() * 5 / 4);
     for line in text.lines() {
         if !line.is_empty() {
@@ -255,15 +256,17 @@ fn indented(text: &str) -> String {
 }
 
 /// What a page says about itself.
-struct Head {
-    title: String,
+pub(super) struct Head {
+    pub title: String,
     /// Where its fonts are.
-    fonts: Option<String>,
-    themes: Vec<(String, String)>,
+    pub fonts: Option<String>,
+    pub themes: Vec<(String, String)>,
+    /// What comes after everything else.
+    pub tail: String,
 }
 
 impl Head {
-    fn page(&self, styles: &str, class: &str, root: &Element) -> String {
+    pub fn page(&self, styles: &str, class: &str, root: &Element) -> String {
         let mut out = String::from("<!doctype html>\n<html");
         for (name, value) in &self.themes {
             let _ = write!(out, " {name}=\"{}\"", escaped(value));
@@ -288,13 +291,15 @@ impl Head {
         }
         out.push_str(">\n");
         root.write(&mut out, 1);
-        out.push_str("\n</body>\n</html>\n");
+        out.push('\n');
+        out.push_str(&self.tail);
+        out.push_str("</body>\n</html>\n");
         out
     }
 }
 
 /// The font that most of the words are set in.
-fn main_font(root: &Element) -> Option<String> {
+pub(super) fn main_font(root: &Element) -> Option<String> {
     let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
     let mut place = 0;
     root.walk(&mut |element| {
@@ -310,7 +315,7 @@ fn main_font(root: &Element) -> Option<String> {
 }
 
 /// Takes out a font wherever it is the one that is used anyway.
-fn hoist(element: &mut Element, around: &str) {
+pub(super) fn hoist(element: &mut Element, around: &str) {
     if element.style.get("font-family") == Some(around) {
         element.style.take("font-family");
     }
@@ -361,6 +366,13 @@ impl Faces {
             }
         });
         faces
+    }
+
+    /// Takes in the fonts of another layer on the same page.
+    pub(super) fn join(&mut self, others: Self) {
+        for (name, axes) in others.axes {
+            self.axes.entry(name).or_default().extend(axes);
+        }
     }
 
     /// Remembers what a style needs.

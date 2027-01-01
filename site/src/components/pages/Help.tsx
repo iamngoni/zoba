@@ -141,6 +141,27 @@ const PARTS: readonly Part[] = [
     ),
   },
   {
+    id: "playing",
+    title: "Playing a design",
+    body: (
+      <>
+        <p>
+          <Key>⌥⌘↩</Key> plays the page, one screen at a time. Every frame that lies directly on it is a screen. Without links, a click or an
+          arrow key shows the next one, which is all that slides need.
+        </p>
+        <p>
+          To lead somewhere else, select what one would click and choose a screen under “When clicked”. It can come in place of the one that
+          is there or lie over it, and it can move. “Go back” goes to where one came from. A component with variants can show another one,
+          such as a switch that turns on. What is set to stay doesn’t scroll away with a long screen.
+        </p>
+        <p>
+          While you play, <Key>⌫</Key> goes back, <Key>F</Key> fills the display and <Key>esc</Key> ends it. To show it to somebody without
+          Zoba, export the page as a prototype: one web page that works in any browser.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "in-and-out",
     title: "In and out",
     body: (
@@ -163,6 +184,7 @@ const PARTS: readonly Part[] = [
         </p>
         <p>
           <b>Out.</b> <Key>⇧⌘E</Key> writes what is selected as PNG, JPEG, WebP, SVG or PDF, or as a web page, with plain CSS or with Tailwind.
+          A prototype is one web page with all screens in it.
           Variables become CSS, Tailwind, Swift, Dart or Rust.
         </p>
       </>

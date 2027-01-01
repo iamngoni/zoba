@@ -22,7 +22,7 @@ fn asked(json: &Json) -> Answer<Order> {
     read.map(|asked| asked.order)
 }
 
-const KNOWN: &str = "png, jpeg, webp, svg, pdf, html, tailwind, css, dart, swift, rust";
+const KNOWN: &str = "png, jpeg, webp, svg, pdf, html, tailwind, css, prototype, dart, swift, rust";
 
 #[test]
 fn the_ending_says_what_to_write() {

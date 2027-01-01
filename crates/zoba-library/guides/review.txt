@@ -37,7 +37,7 @@ Look three times: from far away, at normal size, and close up. Most faults are o
 
 ## In the numbers
 
-`check` looks at the whole design: contrast in every theme, text that is cut or overlaps, layers outside their frame, edges that miss each other by a little, fonts and pictures that aren't there, variables nobody uses. "Likely" is almost always a fault. "Maybe" is for you to decide.
+`check` looks at the whole design: contrast in every theme, text that is cut or overlaps, layers outside their frame, edges that miss each other by a little, fonts and pictures that aren't there, variables nobody uses, links that lead nowhere. "Likely" is almost always a fault. "Maybe" is for you to decide.
 
 ## With other contents
 

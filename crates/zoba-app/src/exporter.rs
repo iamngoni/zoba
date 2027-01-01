@@ -479,7 +479,7 @@ impl Exporter {
                     .on_click(cx.listener(|own, _, _, cx| own.wish(Wish::Copy, cx)))
             } else {
                 copy.opacity(0.4).tooltip(tip(
-                    "Only one file at a time can be copied, and no PDF",
+                    "Only one picture or page of code at a time can be copied",
                     None,
                 ))
             })

@@ -217,7 +217,7 @@ describe("the download page", () => {
 
 describe("the pages to read", () => {
   it.each([
-    ["help", <Help key="help" />, 9],
+    ["help", <Help key="help" />, 10],
     ["privacy", <Privacy key="privacy" />, 4],
   ])("lists the parts of the %s page, and each link leads to one", (_, page, count) => {
     render(page);

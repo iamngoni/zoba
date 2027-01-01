@@ -42,7 +42,7 @@ pub use camera::Camera;
 pub use check::{Edge, Finding, Line, Problem, Spot, Weight};
 pub use flow::rows;
 pub use laid::{Laid, Placed};
-pub use links::Link;
+pub use links::{Link, turn};
 pub use scale::stretch;
 pub use shot::{Behind, NoPicture, Subject, Taken, Wish};
 pub use space::{Room, Side};

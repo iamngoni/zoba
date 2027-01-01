@@ -130,6 +130,27 @@ fn what_is_picked_has_a_line_and_handles() {
 }
 
 #[test]
+fn an_arrow_shows_where_a_click_leads() {
+    let mut row = rect("row00000", 20, 20, 60, 20);
+    row["go"] = json!("bill0000");
+    let mut table = table(&[
+        json!({"id": "list0000", "type": "frame", "x": 20, "y": 60, "w": 100, "h": 200, "children": [row]}),
+        json!({"id": "bill0000", "type": "frame", "x": 260, "y": 60, "w": 100, "h": 200}),
+    ]);
+    let between = Rect::new(130.0, 60.0, 120.0, 60.0);
+    let bare = shot(&mut table, &plain());
+    assert_eq!(count(&bare, between, INKS.pick), 0);
+    table.pick(&["row00000"]);
+    let image = shot(&mut table, &plain());
+    assert!(count(&image, between, INKS.pick) > 100);
+    // Nothing is drawn beyond the edge it comes to.
+    assert_eq!(
+        count(&image, Rect::new(262.0, 62.0, 90.0, 190.0), INKS.pick),
+        0
+    );
+}
+
+#[test]
 fn a_line_goes_around_what_the_pointer_is_over() {
     let mut table = table(&[
         json!({"id": "round000", "type": "ellipse", "x": 100, "y": 60, "w": 100, "h": 100,

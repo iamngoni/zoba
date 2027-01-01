@@ -48,7 +48,7 @@ pub const LINES: [Line; 3] = [
     Line {
         title: "Code",
         of: Of::Layers,
-        kinds: &[Kind::Html, Kind::Tailwind, Kind::Css],
+        kinds: &[Kind::Html, Kind::Tailwind, Kind::Css, Kind::Prototype],
     },
     Line {
         title: "Variables",
@@ -253,7 +253,7 @@ impl Choice {
     #[must_use]
     pub const fn can_be_copied(&self, things: &Things) -> bool {
         match self.of {
-            Of::Layers => things.layers.len() == 1 && !matches!(self.layers, Kind::Pdf),
+            Of::Layers => things.layers.len() == 1 && !self.layers.is_for_all(),
             Of::Variables => things.has(Of::Variables),
         }
     }

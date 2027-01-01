@@ -136,6 +136,9 @@ pub enum CantMake {
     /// No layers were given, or pages with nothing on them.
     #[error("there is nothing to export")]
     Nothing,
+    /// There is nothing to begin with.
+    #[error("there is no screen to begin with. A screen is a frame that lies directly on a page")]
+    NoScreens,
     /// A kind that only variables can be written as.
     #[error("{} is for a design's variables, not for layers", .0.name())]
     NotForLayers(Kind),
@@ -194,6 +197,17 @@ pub fn layers_of(doc: &Document, targets: &[Path]) -> Vec<Path> {
     layers
 }
 
+/// The layers that have to be laid out, with their fonts there, to write some
+/// as a kind of file. Links lead from a prototype's screens to any other.
+#[must_use]
+pub fn needed(doc: &Document, kind: Kind, layers: &[Path]) -> Vec<Path> {
+    if kind != Kind::Prototype {
+        return layers.to_vec();
+    }
+    let pages: Vec<Path> = doc.pages().iter().map(|page| page.id.into()).collect();
+    layers_of(doc, &pages)
+}
+
 /// What a file with several layers in it is called.
 fn name_of_all(view: &View, layers: &[Path]) -> String {
     match layers {
@@ -222,8 +236,9 @@ impl Order {
         if !self.kind.is_for_layers() {
             return Err(CantMake::NotForLayers(self.kind));
         }
-        if self.kind == Kind::Pdf {
-            return Ok(vec![self.to.only(&name_of_all(view, layers), "pdf")]);
+        if self.kind.is_for_all() {
+            let name = name_of_all(view, layers);
+            return Ok(vec![self.to.only(&name, self.kind.ending())]);
         }
         let jobs = self.jobs(view, layers)?;
         Ok(jobs.into_iter().map(|job| job.path).collect())
@@ -277,6 +292,7 @@ impl Order {
                 })?
             }
             Kind::Html | Kind::Tailwind | Kind::Css => return self.pages(view, layers, look),
+            Kind::Prototype => return self.prototype(view, layers, look),
             kind => return Err(CantMake::NotForLayers(kind)),
         };
         Ok(Done {
@@ -304,6 +320,22 @@ impl Order {
         Ok(Done {
             files: pages.collect(),
             extras: pictures.collect(),
+            notes: made.notes,
+        })
+    }
+
+    /// Makes one page with all screens in it, to click through.
+    fn prototype(&self, view: &View, layers: &[Path], look: &Look<'_>) -> Result<Done, CantMake> {
+        let name = name_of_all(view, layers);
+        let made = page::flow(view, layers, &name, look)?;
+        let screens = if made.count == 1 { "screen" } else { "screens" };
+        Ok(Done {
+            files: vec![Made {
+                path: self.to.only(&name, self.kind.ending()),
+                data: made.text.into_bytes(),
+                what: format!("{} {screens} to click through", made.count),
+            }],
+            extras: Vec::new(),
             notes: made.notes,
         })
     }

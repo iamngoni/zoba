@@ -8,11 +8,13 @@ with: drawing
 
 ## Every layer
 
-`type`, `name`, `x`, `y`, `w`, `h` (a number, "hug" or "fill"), `minW`, `maxW`, `minH`, `maxH`, `rotate` (degrees clockwise about the middle), `flip` ("x", "y", "xy"), `place` ("flow" or "free"), `pin` (["left" | "right" | "center", "top" | "bottom" | "middle"]), `span` (columns, or [columns, rows]), `opacity` (0 to 1), `blend`, `mask`, `hidden`, `locked`, `theme` ({mode: "dark"}), `about` (a note for agents, never shown).
+`type`, `name`, `x`, `y`, `w`, `h` (a number, "hug" or "fill"), `minW`, `maxW`, `minH`, `maxH`, `rotate` (degrees clockwise about the middle), `flip` ("x", "y", "xy"), `place` ("flow" or "free"), `pin` (["left" | "right" | "center", "top" | "bottom" | "middle"]), `span` (columns, or [columns, rows]), `opacity` (0 to 1), `blend`, `mask`, `hidden`, `locked`, `theme` ({mode: "dark"}), `go` (where a click leads), `stay` (stays while its screen scrolls), `about` (a note for agents, never shown).
 
 `blend` is normal, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, linear-dodge, linear-burn, hard-light, soft-light, difference, exclusion, hue, saturation, color or luminosity.
 
 `mask: true` makes a layer hide what is outside its shape, for the layers after it beside it.
+
+`go` is a screen's ID or name, "back", "next", `{to: "Pay", as: "over", move: "fade" | "push" | "up"}` or `{show: {state: "on"}}`. See `prototype`. In a file, what a use says for the `go` and `stay` of its parts is under `parts`, beside `override`.
 
 ## Kinds
 

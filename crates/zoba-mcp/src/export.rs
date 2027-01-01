@@ -15,7 +15,7 @@ use std::path::{MAIN_SEPARATOR, PathBuf};
 
 use serde_json::Value as Json;
 use zoba_draw::Letters;
-use zoba_export::{CantMake, Done, Kind, Made, Order, To, layers_of, weight};
+use zoba_export::{CantMake, Done, Kind, Made, Order, To, layers_of, needed, weight};
 use zoba_file::Path;
 
 use crate::{
@@ -98,7 +98,8 @@ impl Asked {
         if layers.is_empty() {
             return Err(said(&CantMake::Nothing));
         }
-        let view = camera.settled(&layers, self.theme.as_ref())?;
+        let wanted = needed(camera.doc, self.order.kind, &layers);
+        let view = camera.settled(&wanted, self.theme.as_ref())?;
         let done = self.order.make(&view, &layers, &camera.around.look());
         let mut done = done.map_err(|error| said(&error))?;
         if self.is_shown && !done.extras.is_empty() {
@@ -120,6 +121,10 @@ fn said(error: &CantMake) -> String {
     match error {
         CantMake::Nothing => {
             "there is nothing to export. `layers` takes IDs, paths or names".to_owned()
+        }
+        CantMake::NoScreens => {
+            "there is no screen to begin with. A screen is a frame that lies directly on a page"
+                .to_owned()
         }
         CantMake::NotForLayers(kind) => format!(
             "{} is for a design's variables. Leave out `layers` to have them",

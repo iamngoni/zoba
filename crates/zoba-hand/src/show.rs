@@ -260,6 +260,7 @@ impl Hand {
         } else if self.painting.is_some() {
             self.draw_coat(&easel, showing);
         } else {
+            self.draw_links(&easel, &view, inks);
             self.draw_picked(&easel, &view, inks, is_moving);
         }
         self.draw_ghosts(&easel, showing);

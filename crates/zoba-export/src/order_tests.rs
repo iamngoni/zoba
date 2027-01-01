@@ -227,6 +227,43 @@ fn where_files_go_is_known_before_they_are_made() {
 }
 
 #[test]
+fn a_prototype_is_one_page_with_every_screen_it_leads_to() {
+    let leads = |id: &str, name: &str, x: i32, to: &str| {
+        json!({"id": id, "type": "frame", "name": name, "x": x, "w": 100, "h": 200, "children": [
+            {"type": "rect", "w": 50, "h": 50, "go": to},
+        ]})
+    };
+    let view = view(&[
+        leads("home0001", "Home", 0, "bill0001"),
+        leads("bill0001", "Bill", 200, "back"),
+        json!({"id": "badge001", "type": "component", "x": 400, "w": 20, "h": 20}),
+    ]);
+    let order = Order::new(Kind::Prototype, to("out"));
+    let layers = paths(&["home0001"]);
+    let done = order.make(&view, &layers, &Look::default()).unwrap();
+    assert_eq!(names(&done), ["out/Home.html"]);
+    assert_eq!(done.files[0].what, "2 screens to click through");
+    assert!(done.extras.is_empty());
+    let text = String::from_utf8(done.files[0].data.clone()).unwrap();
+    assert!(text.starts_with("<!doctype html>"), "{}", &text[..40]);
+    // Every screen has to be laid out for that, and only for that.
+    let all = paths(&["home0001", "bill0001", "badge001"]);
+    assert_eq!(needed(view.doc(), Kind::Prototype, &layers), all);
+    assert_eq!(needed(view.doc(), Kind::Html, &layers), layers);
+}
+
+#[test]
+fn one_screen_alone_is_a_prototype_too() {
+    let order = Order::new(Kind::Prototype, To::File("out/try.html".into()));
+    let view = view(&[screen()]);
+    let done = order
+        .make(&view, &paths(&["screen01"]), &Look::default())
+        .unwrap();
+    assert_eq!(names(&done), ["out/try.html"]);
+    assert_eq!(done.files[0].what, "1 screen to click through");
+}
+
+#[test]
 fn what_cannot_be_drawn_is_named() {
     let view = view(&[
         screen(),

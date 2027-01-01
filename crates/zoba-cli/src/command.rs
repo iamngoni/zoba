@@ -54,14 +54,14 @@ pub(crate) enum Command {
         #[arg(long)]
         dark: bool,
     },
-    /// Write layers as png, jpeg, webp or pdf files
+    /// Write layers as pictures, documents, web pages or a prototype
     Export {
         #[command(flatten)]
         what: Layers,
         /// The file to write, or a folder when there are several
         #[arg(short, long)]
         to: PathBuf,
-        /// png, jpeg, webp or pdf. Not needed when the file ends with it
+        /// png, jpeg, webp, svg, pdf, html, tailwind, css or prototype. Not needed when the file ends with it
         #[arg(long)]
         format: Option<String>,
         /// How many pixels a unit takes. Several, such as 1,2,3, write a file

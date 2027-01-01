@@ -1,0 +1,75 @@
+title: Prototypes
+about: Screens that lead to each other when somebody clicks: links, going back, sheets, switches, bars that stay, and how to check the flow
+also: prototyping, prototypes, clickable, interactive, interactions, user-flow, flows, links
+words: prototype, prototypes, clickable, click through, clickthrough, interactive, interaction, user flow, onboarding flow, checkout flow, play the flow
+with: drawing, phone, motion
+---
+A page plays as it is: each frame directly on it is a screen, and without links a click shows the next one, left to right and row by row. That is all a slide deck needs. An app needs links: `go` on whatever one clicks.
+
+People play a page with ⌘⌥↩ (Ctrl+Alt+Enter on Windows and Linux), from the screen where something is selected. You can't start that for them. Say that it is ready, and where it starts.
+
+## Where a click leads
+
+| `go` | A click |
+|---|---|
+| `"Bill"`, or the screen's ID | shows that screen |
+| `"back"` | goes back to where one came from, and closes what lies over a screen |
+| `"next"` | shows the next screen of the page |
+| `{to: "Pay", move: "push"}` | the same, and it moves: "fade", "push" from the right, "up" from below |
+| `{to: "Choose bank", as: "over", move: "up"}` | lays a sheet or a dialog over the screen, which gets darker |
+| `{show: {state: "on"}}` | shows another variant of the component that is used there |
+| `null` | does nothing any more |
+
+Any layer can have one. The innermost counts: a button in a row that leads somewhere itself. A link leads to a screen, so the screen has to be there first. Make all the screens, and then link them:
+
+```js
+const screen = (name, label) => insert({ type: "frame", name, w: 402, h: 874, fill: "#FFFFFF", layout: "column", gap: 16, padding: [72, 20], children: [
+  { type: "text", name: "Heading", text: name, size: 32, weight: 700 },
+  { type: "frame", name: `${label} button`, w: "fill", h: 52, radius: 14, fill: "#17231F", layout: "row", justify: "center", align: "center", children: [
+    { type: "text", text: label, weight: 600, fill: "#FFFFFF" },
+  ] },
+] });
+const bills = screen("Bills", "Pay rent");
+const pay = screen("Pay rent", "Pay $420");
+const paid = screen("Paid", "Done");
+update(`${bills}`, { about: "The flow starts here" });
+update(find({ name: "Pay rent button" }), { go: { to: pay, move: "push" } });
+update(find({ name: "Pay $420 button" }), { go: { to: paid, move: "up" } });
+update(find({ name: "Done button" }), { go: bills });
+```
+
+- Inside a component a link works in every use of it, so a tab bar is linked once. A use can lead elsewhere: `update("useId", {go: "Pay"})`, or a part of it, `update("useId/partId", {go: …})`.
+- Screens that are copied together lead to each other's copies. One that is copied by itself leads to where the first one does.
+- A web address isn't a screen. That is `link`, on text.
+
+## Switches, tabs and ticks
+
+Make a component with its states as variants, and let each lead to the other:
+
+```js
+const look = (state, fill, x) => ({ type: "frame", name: state, component: true, variant: { state }, w: 52, h: 32, radius: 16, fill, go: { show: { state: state === "on" ? "off" : "on" } }, children: [
+  { type: "ellipse", name: "Knob", x, y: 3, w: 26, h: 26, fill: "#FFFFFF" },
+] });
+insert({ type: "frame", name: "Switch", variants: { state: ["off", "on"] }, layout: "row", gap: 16, padding: 16, children: [look("off", "#C9D1CD", 3), look("on", "#2F9E80", 23)] });
+```
+
+Every use of it turns by itself from then on, and each stays the way somebody left it while they play. The design doesn't change. Use this for what changes in place. What changes the whole screen is another screen.
+
+## Long screens
+
+A screen higher than a phone scrolls. What should stay there, such as the title bar and the tab bar, gets `stay: true`. It has to lie directly in the screen. Draw the tab bar at the very bottom of the long screen, where it would be at the end: while one plays, it is at the bottom of the window all the time.
+
+## A flow that holds up
+
+- Decide first who does what, in one sentence: "Tariro pays the rent from the list". Only link what that needs, and do it all the way to the end.
+- Every screen except the first has something that leads to it, and every one has a way out: back, done, or a tab.
+- The same thing always moves the same way. Deeper is "push", a short task on top is `as: "over"` with "up", tabs don't move at all.
+- What was chosen on one screen is on the next: the name, the sum, the day.
+- Leave what isn't part of it without a link. A click on nothing shows what can be clicked.
+- Let the thing one would press first look like it. If you have to explain where to click, the design is wrong, not the prototype.
+
+## Before you say it is ready
+
+`check` says which links lead to a screen that is gone, which can't show what they name, and, as "Maybe", which screens nothing leads to and which have no way out. Then follow the flow in your head from the first screen, link by link: `findAll({type: "frame"})` and `get(screen)` show every `go`.
+
+To send it to somebody without Zoba, `export` the page as "prototype": one web page with every screen in it that works in any browser, on a phone as well.

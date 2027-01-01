@@ -58,6 +58,8 @@ fn the_panel_says_everything_about_a_layer() {
         "  #FFFFFF, 100%",
         "Border",
         "Effects",
+        "When clicked",
+        "",
         "Note for agents",
         "",
     ];

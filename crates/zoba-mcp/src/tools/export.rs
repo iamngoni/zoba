@@ -35,7 +35,8 @@ pub(super) const TOOL: Tool = Tool {
     title: "Export layers and variables",
     about: "\
 Writes layers as pictures (png, jpeg, webp, svg, pdf) or as code: html is a web page with a style sheet, \
-tailwind the same page with Tailwind's classes, and css only the rules. Several layers, or a page with \
+tailwind the same page with Tailwind's classes, css only the rules, and prototype one web page with all \
+screens of the page in it, to click through in any browser (one layer says where it begins). Several layers, or a page with \
 several screens, go in a folder with a file for each, named after the layer. A pdf has a page for each \
 layer instead. Pictures are see-through where the layer is, and twice as big as the layer unless `scale` \
 says otherwise. Without `layers` it writes the design's variables as code, in every theme: css, tailwind, \
@@ -49,7 +50,7 @@ to read what a layer would be in code.",
     "version": {"type": "number", "description": "See an earlier version, from `history`"},
     "layers": {"type": "array", "items": {"type": "string"}, "description": "Layers or pages, by ID, path or name. Leave it out for the design's variables"},
     "to": {"type": "string", "description": "The file to write, or the folder when there are several"},
-    "format": {"type": "string", "enum": ["png", "jpeg", "webp", "svg", "pdf", "html", "tailwind", "css", "dart", "swift", "rust"], "description": "Not needed when `to` ends with it"},
+    "format": {"type": "string", "enum": ["png", "jpeg", "webp", "svg", "pdf", "html", "tailwind", "css", "prototype", "dart", "swift", "rust"], "description": "Not needed when `to` ends with it"},
     "scale": {"description": "Pixels to a unit: 2 without it. A list such as [1, 2, 3] writes one file for each", "anyOf": [{"type": "number"}, {"type": "array", "items": {"type": "number"}}]},
     "quality": {"type": "number", "description": "For jpeg and webp, from 1 to 100: 90 without it"},
     "background": {"type": "string", "description": "A colour to put behind it"},

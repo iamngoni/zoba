@@ -82,7 +82,7 @@ screenshot(poster);`,
 
 /** All tools, and what each does. */
 export const TOOLS: readonly (readonly [name: string, does: string])[] = [
-  ["guide", "What to know before drawing. There are 26 guides, from type and colour to charts and phone screens."],
+  ["guide", "What to know before drawing. There are 27 guides, from type and colour to charts and phone screens."],
   ["style", "The 30 looks, and what each is good for."],
   ["files", "Finds designs, opens them and makes new ones."],
   ["selection", "What you have selected right now, so that “this one” means something."],
@@ -94,6 +94,6 @@ export const TOOLS: readonly (readonly [name: string, does: string])[] = [
   ["asset", "Scripts and shaders that draw a layer."],
   ["comments", "What you wrote on the design, and the answers."],
   ["import", "Turns web pages, HTML, .pen files and SVGs into layers, and brings in pictures."],
-  ["export", "PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind, CSS, and variables as code."],
+  ["export", "PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind, CSS, a whole flow as one page to click through, and variables as code."],
   ["history", "Who did what, and any version back."],
 ];

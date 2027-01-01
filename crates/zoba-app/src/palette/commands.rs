@@ -88,7 +88,7 @@ pub(super) fn about(name: &str) -> Option<(&'static str, &'static str, Needs)> {
         ),
         "Export" => (
             "download",
-            "save as png jpeg svg pdf html css code picture",
+            "save as png jpeg svg pdf html css code picture prototype clickable share",
             Needs::Design,
         ),
         "Save" => ("save", "write file", Needs::Design),

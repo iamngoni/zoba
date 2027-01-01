@@ -12,7 +12,7 @@ use std::{rc::Rc, sync::Arc};
 
 use serde_json::{Value as Json, json};
 use zoba_doc::{Component, Document, EditError, Why, expand};
-use zoba_file::{Id, JsonMap, Key, Name, Path, PropDef, SetValues, Theme, Value};
+use zoba_file::{Id, JsonMap, Key, Kind, Layer, Name, Path, PropDef, SetValues, Theme, Value};
 use zoba_hand::name_of;
 
 use super::{
@@ -22,6 +22,7 @@ use super::{
     coats, given, kinds, place,
     several::Shape,
 };
+use crate::rows::chain;
 
 /// The component that a use shows, and the design that is in.
 fn shown<'a>(doc: &'a Document, one: &One) -> Option<Component<'a>> {
@@ -29,7 +30,22 @@ fn shown<'a>(doc: &'a Document, one: &One) -> Option<Component<'a>> {
     whole.find(&one.path)?.shows.first().copied()
 }
 
-fn variant(layer: &zoba_file::Layer) -> Theme {
+/// The set of variants that a layer can have another one shown of: that of the
+/// use it is or is in, or that of the component it is drawn in.
+pub(super) fn set_around(doc: &Document, path: &Path) -> Option<Arc<Layer>> {
+    let first = doc.layer(path.first())?;
+    if first.kind == Kind::Use {
+        let whole = expand(doc, first.id)?;
+        let line = chain(&whole, path);
+        let user = line.into_iter().rev().find(|own| !own.shows.is_empty())?;
+        let shown = user.shows.first()?;
+        return shown.doc.variant_set(shown.layer).cloned();
+    }
+    let mut line = std::iter::once(first).chain(doc.above(first.id));
+    line.find_map(|own| doc.variant_set(own)).cloned()
+}
+
+fn variant(layer: &Layer) -> Theme {
     match layer.get(Key::Variant) {
         Some(Value::Theme(own)) => (**own).clone(),
         _ => Theme::default(),

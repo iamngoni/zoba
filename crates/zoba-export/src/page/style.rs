@@ -82,6 +82,7 @@ const ORDER: &[&str] = &[
     "text-shadow",
     "-webkit-text-stroke",
     "paint-order",
+    "visibility",
     "opacity",
     "mix-blend-mode",
     "filter",

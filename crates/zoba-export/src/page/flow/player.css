@@ -1,0 +1,78 @@
+/*
+ * Zoba
+ * player.css
+ *
+ * Created by Ngonidzashe Mangudya on 02/01/2027.
+ * Copyright (c) 2027 Codecraft Solutions.
+ */
+/* What is around the screens of a page that can be clicked through. */
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-flow] {
+  display: none;
+}
+
+[data-frame] {
+  position: relative;
+  overflow: hidden;
+}
+
+[data-stage] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+[data-screen] {
+  position: absolute;
+  overflow: hidden;
+  outline: none;
+}
+
+[data-scroll] {
+  height: 100%;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+[data-bar] {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-shade] {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.45);
+}
+
+[data-go],
+[data-turn] {
+  cursor: pointer;
+}
+
+[data-hint] [data-go],
+[data-hint] [data-turn] {
+  outline: 2px solid #2f9e80;
+  outline-offset: 2px;
+}

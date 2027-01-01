@@ -47,6 +47,8 @@ If it is one app for both, design one look of its own and let these differ: the 
 
 Set the screens of one task side by side, 80 apart, in the order they are met, each with the state the one before led to: the amount that was typed is on the next screen. Include the end ("Paid. Tariro gets a message") and one thing that goes wrong. Name them "Pay 1, Who", "Pay 2, How much".
 
+Let them lead to each other, so that the flow can be played: see `prototype`.
+
 Then other states on a row below: empty, offline, first time. In places with weak networks, show what works without one: "Saved on this phone. Sends when you are back online".
 
 ## Tablets

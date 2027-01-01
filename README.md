@@ -15,11 +15,11 @@
 
 - **Draw together.** Any number of agents can work at once, in one design or in many. Every change is kept with the name of who made it, and can be taken back.
 - **Design properly.** Layouts that adapt, components, variables, themes such as light and dark, gradients, shaders, and layers drawn by scripts. Google's fonts are there when a design asks for them.
-- **Give agents taste.** Zoba comes with 30 looks and 26 guides, from type and colour to charts and phone screens, and tells an agent what is wrong with what it just drew.
+- **Give agents taste.** Zoba comes with 30 looks and 27 guides, from type and colour to charts and phone screens, and tells an agent what is wrong with what it just drew.
 - **Find and make pictures.** Agents find photos and art that anybody may use, cut things out of their background, and turn pictures into shapes. New pictures are made by your own Codex or Antigravity.
-- **Show it.** Play a page one screen at a time, as large as the window or the display: slides, or the screens of an app.
+- **Show how it works.** Say where a click leads, and play a page one screen at a time: slides, or an app with sheets, switches and bars that stay while a screen scrolls. Send it to anybody as one web page to click through.
 - **Bring your work along.** Web pages become layers you can edit, as a desktop, a tablet or a phone shows them. `.pen` files come in with their components and variables, and SVGs as layers too.
-- **Take it anywhere.** Layers go out as PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind or CSS.
+- **Take it anywhere.** Layers go out as PNG, JPEG, WebP, SVG, PDF, HTML, Tailwind or CSS, and a whole flow as one web page.
 - **Keep your files.** A design is a `.zob` file in your project: plain text with one line per layer, so git can compare and merge it. Zoba also copies designs to your own iCloud Drive or OneDrive while you work.
 
 It is a native app, written in Rust with [GPUI](https://www.gpui.rs) for the window and [Skia](https://skia.org) for the canvas.

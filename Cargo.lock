@@ -10029,7 +10029,9 @@ dependencies = [
 name = "zoba-export"
 version = "0.2.3"
 dependencies = [
+ "base64 0.22.1",
  "proptest",
+ "rquickjs",
  "serde",
  "serde_json",
  "tempfile",
@@ -10038,6 +10040,7 @@ dependencies = [
  "zoba-draw",
  "zoba-file",
  "zoba-fonts",
+ "zoba-hand",
  "zoba-layout",
  "zoba-view",
 ]

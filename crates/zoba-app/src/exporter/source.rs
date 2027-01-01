@@ -138,7 +138,10 @@ impl Source {
     fn make_of(&self, choice: &Choice, to: To, layers: &[Path]) -> Result<Done, CantMake> {
         let order = choice.order(to, self.page);
         match choice.of {
-            Of::Layers => order.make(&self.view(layers), layers, &self.look()),
+            Of::Layers => {
+                let wanted = zoba_export::needed(&self.doc, order.kind, layers);
+                order.make(&self.view(&wanted), layers, &self.look())
+            }
             Of::Variables => order.variables(&self.doc),
         }
     }
@@ -271,6 +274,9 @@ impl Source {
 
 /// How big the pictures are, or how many there are of them.
 fn about(order: &Order, layers: usize, files: usize, (w, h): (f64, f64)) -> String {
+    if order.kind == Kind::Prototype {
+        return "One page to click through, with every screen in it".to_owned();
+    }
     if layers > 1 {
         let what = if order.kind == Kind::Pdf {
             return format!("One file with {layers} pages");

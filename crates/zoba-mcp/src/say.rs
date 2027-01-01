@@ -21,7 +21,7 @@ use crate::args::Answer;
 /// others do.
 const WORDS: &[&str] = &[
     "id", "type", "name", "text", "about", "of", "set", "override", "props", "variants", "variant",
-    "theme", "replaces", "link", "url", "d", "icon",
+    "theme", "replaces", "link", "url", "d", "icon", "go", "stay",
 ];
 
 /// How much of a layer to show.

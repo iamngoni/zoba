@@ -70,7 +70,8 @@ const FILES: &[(Shelf, &str, &str)] = guides!(
     Basics: "drawing" "format" "layout" "components" "themes";
     Craft: "start" "type" "colour" "composition" "pictures" "shaders" "scripts" "charts" "tables"
         "words" "review";
-    Jobs: "website" "app" "phone" "slides" "logo" "poster" "code" "tailwind" "responsive" "motion";
+    Jobs: "website" "app" "phone" "slides" "logo" "poster" "code" "tailwind" "responsive" "motion"
+        "prototype";
 );
 
 impl Guide {

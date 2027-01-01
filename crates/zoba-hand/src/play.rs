@@ -18,10 +18,9 @@ mod cast;
 
 use std::{sync::Arc, time::Duration};
 
-use serde_json::json;
-use zoba_doc::{Draft, Rect};
-use zoba_file::{Color, Go, Id, JsonMap, Motion, Path, Theme};
-use zoba_view::{Camera, View};
+use zoba_doc::Rect;
+use zoba_file::{Color, Go, Id, Motion, Path, Theme};
+use zoba_view::{Camera, View, turn};
 
 pub use self::cast::Cast;
 use self::cast::Halves;
@@ -275,13 +274,8 @@ impl Play {
             self.view = Arc::clone(&self.real);
             return;
         }
-        let mut draft = Draft::new(self.real.doc());
-        self.turned.retain(|(path, theme)| {
-            let variant = json!({"variant": theme.0.iter().map(|(axis, value)| (axis.to_string(), json!(**value))).collect::<JsonMap>()});
-            let keys = variant.as_object().cloned().unwrap_or_default();
-            draft.update(path, &keys).is_ok()
-        });
-        self.view = self.view.branch().of(&draft.finish().0);
+        let views = self.view.branch();
+        self.view = views.turned(self.real.doc(), &mut self.turned);
     }
 
     /// Says how big the window is, in points.
@@ -474,11 +468,9 @@ impl Play {
             return;
         };
         let at = self.turned.iter().position(|(own, _)| *own == user);
-        let is_so = at.is_some_and(|at| theme.holds_in(&self.turned[at].1));
-        match at {
-            Some(at) if is_so && *path == user => drop(self.turned.remove(at)),
-            Some(at) => self.turned[at].1 = self.turned[at].1.with(theme),
-            None => self.turned.push((user, theme.clone())),
+        let now = at.map(|at| self.turned.remove(at).1);
+        if let Some(next) = turn(now.as_ref(), theme, *path == user) {
+            self.turned.push((user, next));
         }
         self.turn_all();
         self.look_around();

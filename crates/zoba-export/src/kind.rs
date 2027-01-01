@@ -30,6 +30,8 @@ pub enum Kind {
     Tailwind,
     /// The styles of layers, or variables for style sheets.
     Css,
+    /// A web page with all screens in it, to click through.
+    Prototype,
     /// Variables for Flutter.
     Dart,
     /// Variables for `SwiftUI`.
@@ -40,7 +42,7 @@ pub enum Kind {
 
 impl Kind {
     /// All of them, those for layers first.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Png,
         Self::Jpeg,
         Self::Webp,
@@ -49,6 +51,7 @@ impl Kind {
         Self::Html,
         Self::Tailwind,
         Self::Css,
+        Self::Prototype,
         Self::Dart,
         Self::Swift,
         Self::Rust,
@@ -66,6 +69,7 @@ impl Kind {
             Self::Html => "html",
             Self::Tailwind => "tailwind",
             Self::Css => "css",
+            Self::Prototype => "prototype",
             Self::Dart => "dart",
             Self::Swift => "swift",
             Self::Rust => "rust",
@@ -84,6 +88,7 @@ impl Kind {
             Self::Html => "HTML",
             Self::Tailwind => "Tailwind",
             Self::Css => "CSS",
+            Self::Prototype => "Prototype",
             Self::Dart => "Dart",
             Self::Swift => "Swift",
             Self::Rust => "Rust",
@@ -96,7 +101,7 @@ impl Kind {
     pub const fn ending(self) -> &'static str {
         match self {
             Self::Jpeg => "jpg",
-            Self::Tailwind => "html",
+            Self::Tailwind | Self::Prototype => "html",
             Self::Rust => "rs",
             _ => self.name(),
         }
@@ -123,7 +128,7 @@ impl Kind {
         let ending = ending.to_lowercase();
         match self {
             Self::Jpeg => matches!(&*ending, "jpg" | "jpeg"),
-            Self::Html => matches!(&*ending, "html" | "htm"),
+            Self::Html | Self::Prototype => matches!(&*ending, "html" | "htm"),
             Self::Tailwind => matches!(&*ending, "html" | "htm" | "css"),
             _ => ending == self.ending(),
         }
@@ -142,6 +147,12 @@ impl Kind {
             self,
             Self::Css | Self::Tailwind | Self::Dart | Self::Swift | Self::Rust
         )
+    }
+
+    /// Whether all layers go in one file.
+    #[must_use]
+    pub const fn is_for_all(self) -> bool {
+        matches!(self, Self::Pdf | Self::Prototype)
     }
 
     /// Whether it is made of pixels, so that it needs a size.

@@ -1,6 +1,6 @@
 Reads and changes a design with JavaScript. A snippet is one step for undo, and changes nothing when it fails. The answer has what it printed and returned, the IDs of what it made, and what looks wrong now.
 
-A target is a layer's ID, its name when only one layer has it, "useId/partId" or "Bill/Label" for a part of a component that is used, or a layer that find gave. Most functions take a list of targets too.
+A target is a layer's ID, its name when only one layer has it, "useId/partId" or "Bill/Label" for a part of a component that is used, or a layer that find gave. Most take a list too.
 
 insert(parent, layer, at?) → id. Without a parent it goes on the page the user sees. at: 0, "start", "end", {before: target} or {after: target}
 update(target, changes) · replace(target, layer) → id · move(target, parent, at?) · remove(target)
@@ -14,18 +14,19 @@ wrap(targets, frame?) → id, puts a frame around layers where they are · unwra
 emptySpace({w, h, near?, side?, gap?}) → {x, y} · screenshot(targets, {size: "detail"}) · exportTo(targets, "png", "folder/")
 writeAsset("dots.js", text) → id · readAsset(id) · editAsset(id, [{find, replace}]) → id · addPicture(path) → id
 svg("logo.svg", {w: 120}) · picture("a.jpg") · html("stripe.com", {w: 402, part: "#pricing"}) → a layer to insert. "<svg…>" and "<div…>" are layers too
-fill: {photo: "bread on a table"} finds a photo, {new: "…"} has one made, and {drawing: "a bicycle", w: 320} is a layer of shapes. They come a little later · image(target, {cut: true} or {change: "…"}) changes one
+fill: {photo: "bread on a table"} finds a photo, {new: "…"} has one made, and {drawing: "a bicycle", w: 320} is a layer of shapes. They come later · image(target, {cut: true} or {change: "…"}) changes one
 useLibrary("kit", "../kit.zob"), then of: "kit:Button"
-print(…) shows values, and without it so does the last line, such as find("Total"). A global without const, such as ids = {}, is still there in the next snippet.
+print(…) shows values, and without it so does the last line. A global without const, such as ids = {}, is still there in the next snippet.
 
-More with examples is in the guides "drawing" and "format".
+More is in the guides "drawing" and "format".
 
-Layers are {type, name, …}: frame, group, rect, ellipse, polygon, path, text, icon, use, script or note, with what is in them in `children`. Names from CSS, Figma and Pen are understood too.
+Layers are {type, name, …}: frame, group, rect, ellipse, polygon, path, text, icon, use, script or note, with what is in them in `children`.
 Place and size: x, y, w, h. A size is a number, "hug" or "fill". minW, maxW, rotate, place: "free", pin: ["right", "top"]
 Frames: layout: "row"|"column"|"grid", gap, padding: 16 or [24, 20], justify: "start"|"center"|"end"|"between", align: "start"|"center"|"end"|"stretch", wrap, columns: 3 or ["1fr", 200], clip
 Look: fill: "#17231F", "$ink", {paint: "linear", angle: 180, stops: [["#FFF", 0], ["#000", 1]]}, {paint: "image", asset: id, fit: "cover"} or {paint: "shader", asset: "zoba:paper"}, or a list. stroke: {paint: "$line", width: 1}. radius: 12. effects: [{effect: "shadow", y: 4, blur: 16, color: "#0002"}]. opacity, blend
 Text: text, font: "Inter", size, weight, lineHeight: 1.4, tracking, textAlign, lines: 2, case: "upper", runs: [{text: "Due "}, {text: "Friday", weight: 700}]
 Icons: {type: "icon", pack: "lucide", icon: "house", w: 20, h: 20, fill: "$ink"}
 Components: component: true and props: {label: "Title"} on a frame. Then {type: "use", of: "Button", set: {label: "Pay"}}. variants: {tone: ["primary", "quiet"]} on a frame that holds one of each
+Clicks: go: "Bill", "back", {to: "Pay", as: "over", move: "up"} or {show: {state: "on"}}. See the guide "prototype"
 
 A screen without x and y goes next to the others. Give layers names, use layouts instead of x and y inside screens, and variables for colours that come back.

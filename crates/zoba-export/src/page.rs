@@ -13,6 +13,7 @@
 //! their own, or with Tailwind's classes.
 
 mod element;
+mod flow;
 mod ink;
 mod layout;
 mod names;
@@ -51,7 +52,7 @@ use self::{
     vars::{Said, Vars},
     whole::Faces,
 };
-pub(crate) use self::{pictures::FOLDER, whole::pages};
+pub(crate) use self::{flow::flow, pictures::FOLDER, whole::pages};
 #[cfg(test)]
 pub(crate) use self::{pictures::Picture, whole::Pages};
 use crate::vars::css::attribute;
@@ -68,6 +69,8 @@ pub(crate) struct Writer<'a, 'l> {
     naturals: HashMap<(usize, Side), f64>,
     /// Whether something on the page is in a theme of its own.
     has_themes: bool,
+    /// Whether elements say which layers they are.
+    says_layers: bool,
     /// The layers whose own styles somebody wants to have.
     asked: Asked,
     /// What isn't quite as it is in the design.
@@ -204,6 +207,7 @@ impl<'a, 'l> Writer<'a, 'l> {
             faces: Faces::default(),
             naturals: HashMap::new(),
             has_themes: false,
+            says_layers: false,
             asked: Asked::default(),
             notes: Vec::new(),
         }
@@ -243,6 +247,9 @@ impl<'a, 'l> Writer<'a, 'l> {
         let name = name.unwrap_or_else(|| format!("{}-{}", around.name, form.word(node)));
         let mut element = Element::new(tag(node, form, part, around), name);
         self.themed(&mut element, part);
+        if self.says_layers {
+            element.put(flow::LAYER, node.path.to_string());
+        }
         self.put(&mut element, node, part, around);
         let mut holds_lifted = false;
         match form {

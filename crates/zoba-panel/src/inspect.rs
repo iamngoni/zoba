@@ -16,6 +16,7 @@
 mod cells;
 mod change;
 mod chosen;
+mod click;
 mod coats;
 mod effects;
 mod given;
@@ -408,6 +409,7 @@ impl Panel {
         sections.extend(coats::fills(&chosen));
         sections.extend(coats::borders(&chosen));
         sections.extend(effects::section(&chosen));
+        sections.extend(click::section(&chosen));
         sections.extend(kinds::theme(&chosen));
         sections.push(kinds::about(&chosen));
         Some(Self {
