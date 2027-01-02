@@ -58,7 +58,7 @@ pub use event::{Button, Keys, Press};
 pub use frame::{Frame, Grip, Hold};
 pub use hand::{Deed, Hand, Made};
 pub use names::name_of;
-pub use play::{Cast, Clicked, Place, Play};
+pub use play::{Cast, Clicked, GROUND, Place, Play};
 pub use screens::{Screen, with_screens};
 pub use show::{Extras, Inks, Showing};
 pub use tool::{Ready, Shape, Tool};

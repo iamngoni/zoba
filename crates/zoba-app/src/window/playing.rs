@@ -11,17 +11,23 @@
 //! agent.
 
 use gpui_kit::{
-    App, Context, Div, InteractiveElement as _, IntoElement as _, ParentElement as _, Stateful,
-    Styled as _, Window, div,
+    App, Context, Div, InteractiveElement as _, ParentElement as _, Stateful, Styled as _, Window,
+    div, prelude::FluentBuilder as _, px,
 };
-use zoba_hand::Play;
+use zoba_hand::{GROUND, Play};
 
 use super::Shell;
 use crate::{
     board::Board,
     canvas::player::{Back, Before, Down, Fill, First, Last, Next, PLAYER, Stop, Up},
     keys,
+    look::{SIZE, paint},
 };
+
+/// How far a screen stays from the edges of the window.
+const EDGE: f32 = 16.0;
+/// How much room the bar has below it.
+const BELOW: f32 = 64.0;
 
 impl Shell {
     /// Whether the page is being played.
@@ -78,14 +84,48 @@ impl Shell {
     }
 
     /// The window while a page is played: the canvas, and nothing that changes
-    /// the design.
-    pub(super) fn draw_player(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// the design. In a window nothing lies over a screen, neither the window's
+    /// buttons nor the bar, and its corners cut nothing off.
+    pub(super) fn draw_player(&self, window: &mut Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let is_free = window.is_fullscreen();
+        let steps = self.canvas.read(cx).draw_steps(cx).filter(|_| !is_free);
+        // Where nothing but the canvas is, the canvas may be under the window.
+        let edge = || div().flex_none().bg(paint(GROUND));
+        let side = || edge().w(px(if is_free { 0.0 } else { EDGE }));
+        let middle = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .child(side())
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(self.canvas.clone()),
+            )
+            .child(side());
+        let below = steps.map(|steps| {
+            edge()
+                .flex()
+                .items_center()
+                .justify_center()
+                .h(px(BELOW))
+                .child(steps)
+        });
         let own = div()
             .id("zoba")
             .key_context(PLAYER)
             .track_focus(&self.focus)
+            .flex()
+            .flex_col()
             .size_full()
-            .child(self.canvas.clone().into_any_element());
+            .text_size(px(SIZE))
+            .children(self.draw_play_top(window, cx))
+            .when(!is_free, |own| own.child(edge().h(px(EDGE))))
+            .child(middle)
+            .children(below);
         own.on_action(cx.listener(|shell, _: &Next, _, cx| {
             shell.play_on(cx, |play| play.step(1));
         }))

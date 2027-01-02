@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.3.1",
+    "date": "2027-01-02",
+    "about": "A page you play has room around it in the window.",
+    "better": [
+      {
+        "title": "Nothing lies over a screen you play",
+        "words": "In a window, the window's buttons are above the screen and the bar with the arrows is below it. Both used to lie on the design. Press F and the screen has the whole display, as before."
+      }
+    ]
+  },
+  {
     "version": "0.3.0",
     "date": "2027-01-02",
     "about": "Your designs come alive: play them, click from screen to screen, and send the whole thing to anybody.",

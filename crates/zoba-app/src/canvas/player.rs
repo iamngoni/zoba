@@ -7,14 +7,16 @@
 //
 
 //! What the canvas does while a page is played: the keys that go from screen
-//! to screen, and the small bar that says which one is shown. The bar is there
-//! for as long as the pointer moves, so that it isn't in anybody's way.
+//! to screen, and the small bar that says which one is shown. In a window the
+//! bar has a place of its own below the screen. On the full display it is over
+//! the screen for as long as the pointer moves.
 
 use std::time::Duration;
 
 use gpui_kit::{
     AnyElement, App, Context, InteractiveElement as _, IntoElement as _, KeyBinding,
-    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, Task, actions, div, px,
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, Task, Window, actions,
+    div, px,
 };
 use zoba_hand::Play;
 
@@ -142,10 +144,26 @@ impl CanvasView {
         })
     }
 
+    /// The bar over the screen, where there is no room beside it.
+    pub(super) fn draw_bar(&self, window: &Window, cx: &App) -> Option<AnyElement> {
+        self.bar.as_ref()?;
+        if !window.is_fullscreen() {
+            return None;
+        }
+        let own = div()
+            .absolute()
+            .bottom_4()
+            .left_0()
+            .right_0()
+            .flex()
+            .justify_center()
+            .child(self.draw_steps(cx)?);
+        Some(own.into_any_element())
+    }
+
     /// Which screen is shown, and what the keys do, for those who would
     /// rather click.
-    pub(super) fn draw_bar(&self, cx: &App) -> Option<AnyElement> {
-        self.bar.as_ref()?;
+    pub fn draw_steps(&self, cx: &App) -> Option<AnyElement> {
         let play = self.board()?.read(cx).playing()?;
         let place = play.place();
         let look = Look::of(cx);
@@ -196,15 +214,7 @@ impl CanvasView {
                 button("play/stop", "x", "Stop playing", "escape")
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(Stop), cx)),
             );
-        let own = div()
-            .absolute()
-            .bottom_4()
-            .left_0()
-            .right_0()
-            .flex()
-            .justify_center()
-            .child(bar);
-        Some(own.into_any_element())
+        Some(bar.into_any_element())
     }
 }
 

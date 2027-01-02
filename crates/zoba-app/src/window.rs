@@ -821,7 +821,7 @@ fn draw_note(role: Role, words: SharedString, edge: Hsla, look: &'static Look) -
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.is_playing(cx) {
-            return self.draw_player(cx);
+            return self.draw_player(window, cx);
         }
         let look = Look::of(cx);
         let has_board = self.board().is_some();

@@ -554,7 +554,7 @@ impl CanvasView {
 }
 
 impl Render for CanvasView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
         let context = if self.is_typing() {
             "Canvas Typing"
@@ -577,7 +577,7 @@ impl Render for CanvasView {
             .child(press::pane(cx.entity()))
             .child(super::write::ear(cx.entity()))
             .children(self.draw_hint(cx))
-            .children(self.draw_bar(cx))
+            .children(self.draw_bar(window, cx))
     }
 }
 

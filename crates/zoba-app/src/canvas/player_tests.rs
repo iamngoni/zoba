@@ -28,10 +28,12 @@ fn slides() -> Vec<serde_json::Value> {
 }
 
 #[test]
-fn a_slide_is_all_there_is_in_the_window() {
+fn a_slide_is_all_there_is_on_the_display() {
     let mut shot = Shot::new(Wanted::Light, (800.0, 600.0));
     shot.open("deck.zob", &slides());
     shot.press("cmd-alt-enter");
+    shot.take("play-window");
+    shot.press("f");
     // The bar goes when nothing has moved for a while.
     for _ in 0..6 {
         shot.settle();

@@ -26,7 +26,7 @@ pub use self::cast::Cast;
 use self::cast::Halves;
 
 /// What is around a screen.
-const GROUND: Color = Color::rgb(0, 0, 0);
+pub const GROUND: Color = Color::rgb(0, 0, 0);
 
 /// How wide a phone's screen is at most.
 const PHONE: f64 = 600.0;

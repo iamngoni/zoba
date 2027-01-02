@@ -10,6 +10,7 @@
 
 use serde_json::{Value as Json, json};
 
+use super::*;
 use crate::{
     shots::Shot,
     testing::{claude, edit, rect},
@@ -97,6 +98,43 @@ fn the_bar_does_the_same() {
     shot.click("play/stop");
     assert_eq!(now(&mut shot), None);
     assert!(!is_large(&mut shot), "the window is as it was");
+}
+
+/// Where the canvas is in the window: its left, top, right and bottom, and
+/// how big the window is.
+fn room(shot: &mut Shot) -> ([f32; 4], (f32, f32)) {
+    let own = shot.canvas();
+    let size = shot.with(|_, window, _| window.viewport_size());
+    let (right, bottom) = (
+        own.origin.x + own.size.width,
+        own.origin.y + own.size.height,
+    );
+    let all = [own.origin.x, own.origin.y, right, bottom].map(f32::from);
+    (all, (size.width.into(), size.height.into()))
+}
+
+#[test]
+fn nothing_lies_over_a_screen_in_a_window() {
+    let mut shot = deck();
+    shot.press("cmd-alt-enter");
+    assert_eq!(shot.label("play/title"), "home.zob");
+    let ([left, top, right, bottom], (w, h)) = room(&mut shot);
+    let near = |one: f32, other: f32| (one - other).abs() < 0.5;
+    assert!(near(left, EDGE) && near(right, w - EDGE), "{left} {right}");
+    assert!(near(top, super::super::tabs::TALL + EDGE), "{top}");
+    assert!(near(bottom, h - BELOW), "{bottom}");
+    // The bar has room of its own, so it can stay.
+    for _ in 0..6 {
+        shot.settle();
+    }
+    assert!(shot.has("play"));
+    // A screen has the whole display, when it is to fill that.
+    shot.press("f");
+    assert!(!shot.has("play/title"));
+    let (all, (w, h)) = room(&mut shot);
+    assert_eq!(all, [0.0, 0.0, w, h]);
+    shot.press("f");
+    assert!(shot.has("play/title"));
 }
 
 #[test]

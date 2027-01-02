@@ -16,12 +16,14 @@ mod system;
 #[cfg(not(target_os = "linux"))]
 use gpui_kit::MouseDownEvent;
 use gpui_kit::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, MouseButton,
-    ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    div, prelude::FluentBuilder as _, px,
+    AnyElement, App, Context, Div, InteractiveElement as _, IntoElement as _, MouseButton,
+    ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use zoba_hand::Busy;
 
+#[cfg(target_os = "linux")]
+use self::system::hold;
 use super::Shell;
 use crate::{
     app::system::BEFORE_TABS,
@@ -39,7 +41,63 @@ const fn tall(is_front: bool) -> f32 {
     if is_front { TALL } else { TALL - 1.0 }
 }
 
+/// Lets somebody take hold of the window here.
+#[cfg(not(target_os = "linux"))]
+fn hold(own: Stateful<Div>, _: &mut Window, _: &mut App) -> Stateful<Div> {
+    own.on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
+        if event.click_count > 1 {
+            window.titlebar_double_click();
+        } else {
+            window.start_window_move();
+        }
+    })
+}
+
+/// What is at the top of the window: room for the Mac's buttons, and the
+/// place to take hold of the window.
+fn top(id: &'static str, look: &'static Look, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+    let start = if window.is_fullscreen() {
+        12.0
+    } else {
+        BEFORE_TABS
+    };
+    let bar = div()
+        .id(id)
+        .relative()
+        .flex()
+        .flex_none()
+        .h(px(TALL))
+        .pl(px(start))
+        .bg(look.chrome);
+    hold(bar, window, cx)
+}
+
 impl Shell {
+    /// What is over a page that is played: the name of the design, and the
+    /// window's own buttons, which would lie on the screen otherwise. Nothing
+    /// is there when it fills the display.
+    pub(super) fn draw_play_top(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if window.is_fullscreen() {
+            return None;
+        }
+        let look = Look::of(cx);
+        let title = self.board()?.read(cx).title();
+        let words = known("play/title")
+            .aria_label(title.clone())
+            .flex()
+            .min_w_0()
+            .items_center()
+            .text_color(look.mute)
+            .child(div().min_w_0().truncate().child(title));
+        let bar = top("play/top", look, window, cx).child(words);
+        let bar = bar.children(system::after(None, window, cx));
+        Some(bar.into_any_element())
+    }
+
     pub(super) fn draw_tabs(
         &self,
         look: &'static Look,
@@ -58,11 +116,6 @@ impl Shell {
             let title = board.title();
             tabs.push(self.draw_tab(at, title, dot, look, cx));
         }
-        let start = if window.is_fullscreen() {
-            12.0
-        } else {
-            BEFORE_TABS
-        };
         // A border would go over the tab in front.
         let line = div()
             .absolute()
@@ -71,25 +124,7 @@ impl Shell {
             .right_0()
             .h(px(1.0))
             .bg(look.line);
-        let bar = div()
-            .id("tabs")
-            .relative()
-            .flex()
-            .flex_none()
-            .h(px(TALL))
-            .pl(px(start))
-            .bg(look.chrome)
-            .child(line);
-        #[cfg(target_os = "linux")]
-        let bar = system::hold(bar, window, cx);
-        #[cfg(not(target_os = "linux"))]
-        let bar = bar.on_mouse_down(MouseButton::Left, |event: &MouseDownEvent, window, _| {
-            if event.click_count > 1 {
-                window.titlebar_double_click();
-            } else {
-                window.start_window_move();
-            }
-        });
+        let bar = top("tabs", look, window, cx).child(line);
         bar.children(system::before(&self.floats, cx))
             .child(self.draw_home(look, cx))
             .children(tabs)
