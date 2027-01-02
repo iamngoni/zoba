@@ -25,6 +25,12 @@
         "words": "Ask for a flow you can click through. A new guide tells them how, and a check finds links that lead nowhere and screens nobody can get to."
       }
     ],
+    "better": [
+      {
+        "title": "Names and headings keep apart",
+        "words": "When you zoom out, the name of a screen no longer lies on a heading above it. You see the heading while it can be read, and the name from further away."
+      }
+    ],
     "know": [
       {
         "title": "Older versions",

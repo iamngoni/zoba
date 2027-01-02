@@ -20,7 +20,7 @@ use zoba_view::{Affine, View};
 use crate::{
     crowd::Busy,
     drag::Drag,
-    easel::{Easel, Hang, Pen, boxed, fill, label, number, px},
+    easel::{Easel, Hang, LETTERS, Pen, boxed, fill, label, number, px},
     frame::{Frame, Grip},
     hand::Hand,
     names::name_of,
@@ -53,6 +53,8 @@ pub struct Inks {
     pub title: Color,
     /// What handles are filled with, and words on a colour.
     pub paper: Color,
+    /// The page itself.
+    pub behind: Color,
     /// Rulers.
     pub ruler: Color,
     /// What is on rulers.
@@ -67,6 +69,7 @@ impl Default for Inks {
             near: Color::rgb(0xF2, 0x3D, 0x5E),
             title: Color::rgb(0x6E, 0x6E, 0x6A),
             paper: Color::WHITE,
+            behind: Color::rgb(0xF2, 0xF2, 0xF0),
             ruler: Color::rgb(0xFB, 0xFB, 0xFA),
             scale: Color::rgb(0x8A, 0x8A, 0x86),
         }
@@ -132,11 +135,23 @@ struct Title {
     at: Rect,
     set: Arc<SetText>,
     is_reuse: bool,
+    /// Words of the design that it lies on, as far as they are above the
+    /// screen. They are too small to read, and make room for it.
+    over: Vec<Rect>,
 }
 
 /// Whether a layer directly on a page has its name above it.
 fn is_titled(node: &Node) -> bool {
     node.of.is_some() || matches!(node.shape, Shape::Frame | Shape::Web { .. })
+}
+
+/// How big the largest letters of a text are. `None` for anything else.
+fn letters(node: &Node) -> Option<f64> {
+    let Shape::Text(words) = &node.shape else {
+        return None;
+    };
+    let sizes = words.runs.iter().map(|run| f64::from(run.style.size));
+    sizes.max_by(f64::total_cmp)
 }
 
 impl Hand {
@@ -151,12 +166,25 @@ impl Hand {
         self.extras = extras;
     }
 
+    /// The names of the screens that can be seen. They are as big from far
+    /// away as from close by, so they come to lie on words that stand above a
+    /// screen. Then those can be read, or else the name.
     fn titles(&mut self) -> Vec<Title> {
         let view = Arc::clone(self.view());
         let camera = self.camera;
         let canvas = Rect::new(-200.0, 0.0, self.size.0 + 400.0, self.size.1 + 40.0);
+        let page = view.page(self.page);
+        let texts: Vec<(Rect, bool)> = page
+            .iter()
+            .filter_map(|laid| {
+                let place = camera.on_canvas(&laid.node.bounds());
+                let size = letters(&laid.node)? * camera.zoom;
+                let is_picked = self.picked.contains(&laid.node.path);
+                Some((place, is_picked || size >= f64::from(LETTERS)))
+            })
+            .collect();
         let mut titles = Vec::new();
-        for laid in view.page(self.page) {
+        for laid in page {
             let node = &laid.node;
             let place = camera.on_canvas(&node.bounds());
             let line = Rect::new(place.x, place.y - 20.0, place.w, 20.0);
@@ -173,7 +201,22 @@ impl Hand {
                 set.size.w.min(place.w),
                 set.size.h,
             );
+            let below: Vec<_> = texts
+                .iter()
+                .filter(|(text, _)| text.overlaps(&at))
+                .collect();
+            let is_taken = below.iter().any(|(_, stays)| *stays);
+            if is_taken && !self.picked.contains(&node.path) {
+                continue;
+            }
+            let over = below.iter().map(|(text, _)| {
+                // Letters reach a little over their box.
+                let text = text.grown(1.0);
+                let bottom = text.bottom().min(place.y);
+                Rect::new(text.x, text.y, text.w, bottom - text.y)
+            });
             titles.push(Title {
+                over: over.collect(),
                 is_reuse: node.of.is_some()
                     || layer.is_some_and(|layer| layer.is_component() || layer.has_variants()),
                 path: node.path.clone(),
@@ -227,6 +270,9 @@ impl Hand {
             } else {
                 inks.title
             };
+            for over in &title.over {
+                easel.canvas.draw_rect(boxed(over), &fill(inks.behind));
+            }
             easel.words(&title.set, (title.at.x, title.at.y), color);
         }
         for busy in showing.others {

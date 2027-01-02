@@ -6,6 +6,7 @@
 //  Copyright (c) 2026 Codecraft Solutions.
 //
 
+use proptest::{prelude::*, test_runner::RngSeed};
 use serde_json::{Value as Json, json};
 use skia_safe::{Image, surfaces};
 use zoba_doc::testing::path;
@@ -90,6 +91,7 @@ const INKS: Inks = Inks {
     near: Color::rgb(255, 0, 0),
     title: Color::rgb(90, 90, 90),
     paper: Color::WHITE,
+    behind: Color::rgb(0xF2, 0xF2, 0xF0),
     ruler: Color::rgb(250, 250, 250),
     scale: Color::rgb(130, 130, 130),
 };
@@ -244,6 +246,86 @@ fn screens_have_their_names_above_them() {
     // From far away there is no room for them.
     table.zoom(0.1);
     assert_eq!(table.hand.title_at((10.0, 5.0)), None);
+}
+
+/// A screen with a heading above it, as people put them beside each other.
+fn headed(size: f64, above: f64) -> Table {
+    table(&[
+        json!({"id": "heading0", "type": "text", "text": "Nothing is running", "x": 0,
+            "y": 1000.0 - above, "size": size, "fill": "#FF0000"}),
+        json!({"id": "screen00", "type": "frame", "name": "Welcome", "x": 0, "y": 1000,
+            "w": 1400, "h": 900, "fill": "#FFFFFF"}),
+    ])
+}
+
+/// Brings the top of the screen 100 points down from the top of the canvas.
+fn look_from(table: &mut Table, zoom: f64) {
+    table.hand.zoom_to(zoom);
+    let top = Rect::new(0.0, 1000.0, 1.0, 1.0);
+    let place = table.hand.camera().on_canvas(&top);
+    table.hand.scroll((place.x, place.y - 100.0));
+    let place = table.hand.camera().on_canvas(&top);
+    assert!((place.x.abs() < 0.01) && (place.y - 100.0).abs() < 0.01);
+}
+
+#[test]
+fn names_and_headings_are_never_on_each_other() {
+    let red = Color::rgb(255, 0, 0);
+    let mut table = headed(40.0, 70.0);
+    let look = |table: &mut Table, zoom: f64| {
+        look_from(table, zoom);
+        let image = shot(table, &plain());
+        let line = Rect::new(0.0, 78.0, 100.0, 20.0);
+        let name = table.hand.title_place(&path("screen00"));
+        (
+            count(&image, line, INKS.title) > 10,
+            count(&image, line, red) > 10,
+            name.is_some(),
+        )
+    };
+    // From close by there is room for both.
+    assert_eq!(look(&mut table, 1.0), (true, false, true));
+    // Then the heading is what can be read, and there is no name to press.
+    assert_eq!(look(&mut table, 0.5), (false, true, false));
+    // From far away it is the name.
+    assert_eq!(look(&mut table, 0.2), (true, false, true));
+    let image = shot(&mut table, &plain());
+    let under = Rect::new(0.0, 95.0, 200.0, 4.0);
+    let bare = count(&image, under, INKS.behind);
+    assert_eq!(bare, 400 * 8, "nothing of it is left");
+    // Unless it is the heading that somebody is at.
+    table.pick(&["heading0"]);
+    assert_eq!(look(&mut table, 0.2), (false, true, false));
+    // What is selected always has its name, which can be written in.
+    table.pick(&["screen00"]);
+    look_from(&mut table, 0.5);
+    assert!(table.hand.title_place(&path("screen00")).is_some());
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: 128,
+        rng_seed: RngSeed::Fixed(71),
+        failure_persistence: None,
+        ..ProptestConfig::default()
+    })]
+
+    /// Wherever a heading is and however far away one is, a name never lies
+    /// on letters that are as big as its own.
+    #[test]
+    fn a_name_never_covers_what_can_be_read(size in 8.0..90.0, above in 0.0..200.0, zoom in 0.1..3.0) {
+        let mut table = headed(size, above);
+        look_from(&mut table, zoom);
+        let camera = table.hand.camera();
+        let heading = table.hand.view().page(table.hand.page())[0].node.bounds();
+        let heading = camera.on_canvas(&heading);
+        let name = table.hand.title_place(&path("screen00"));
+        if let Some(name) = name {
+            prop_assert!(!name.overlaps(&heading) || size * zoom < 11.0);
+        } else {
+            prop_assert!(size * zoom >= 11.0, "only for what can be read");
+        }
+    }
 }
 
 #[test]

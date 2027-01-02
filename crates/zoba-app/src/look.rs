@@ -156,6 +156,7 @@ impl Look {
             near: Color::rgb(0xFF, 0x4D, 0x6D),
             title: Color::rgb(0xA1, 0xA5, 0xAE),
             paper: Color::WHITE,
+            behind: self.canvas,
             ruler: Color::rgb(0x20, 0x22, 0x26),
             scale: Color::rgb(0x88, 0x8D, 0x98),
         }

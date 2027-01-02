@@ -562,16 +562,17 @@ impl Board {
             return;
         }
         let page = self.hand.page();
+        let ground = self
+            .hand
+            .view()
+            .behind(page)
+            .map_or(ground, |own| own.over(ground));
         shown.scene = Some(Scene {
             design: self.number,
             tops: self.hand.view().page(page),
             shifts: Vec::new(),
             fade: None,
-            ground: self
-                .hand
-                .view()
-                .behind(page)
-                .map_or(ground, |own| own.over(ground)),
+            ground,
             camera: self.hand.camera(),
             folder: folder.as_deref().map(Arc::from),
             live: None,
@@ -593,7 +594,10 @@ impl Board {
             .collect();
         let showing = Showing {
             scale: frame.scale,
-            inks,
+            inks: Inks {
+                behind: ground,
+                ..inks
+            },
             others: &others,
             folder: folder.as_deref(),
             caret: frame.caret,

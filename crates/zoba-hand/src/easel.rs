@@ -20,7 +20,7 @@ use zoba_file::Color;
 use zoba_view::Affine;
 
 /// The size of the letters of labels.
-const LETTERS: f32 = 11.0;
+pub(crate) const LETTERS: f32 = 11.0;
 
 /// Where a label is about its place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
