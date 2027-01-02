@@ -2,11 +2,15 @@
   {
     "version": "0.3.1",
     "date": "2027-01-02",
-    "about": "A page you play has room around it in the window.",
+    "about": "A page you play has room around it in the window, and panels can be dragged wider or taller.",
     "better": [
       {
         "title": "Nothing lies over a screen you play",
         "words": "In a window, the window's buttons are above the screen and the bar with the arrows is below it. Both used to lie on the design. Press F and the screen has the whole display, as before."
+      },
+      {
+        "title": "Panels and lists can be resized",
+        "words": "Drag the edge of either sidebar, the dividers between Pages, Layers and Agents at work, or the split in History to make them wider or taller. Double-click a divider to put it back, and Zoba remembers the sizes you chose."
       }
     ]
   },
