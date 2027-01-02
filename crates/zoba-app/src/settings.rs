@@ -21,7 +21,7 @@ use serde_json::Value as Json;
 use zoba_image::Painter;
 use zoba_panel::export::Choice;
 
-use crate::{importer, look::Wanted, updates};
+use crate::{importer, look::Wanted, ui::split::Panels, updates};
 
 /// Everything that is kept.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -60,6 +60,9 @@ pub struct Settings {
     /// What is about newer versions of Zoba.
     #[serde(deserialize_with = "or_usual")]
     pub updates: updates::Kept,
+    /// How wide and tall the panels of the window are.
+    #[serde(deserialize_with = "or_usual")]
+    pub panels: Panels,
 }
 
 /// Something that can't be understood is as if it wasn't there, and doesn't

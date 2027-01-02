@@ -15,6 +15,7 @@ pub mod follow;
 pub mod icon;
 pub mod press;
 pub mod seek;
+pub mod split;
 pub mod swatch;
 pub mod tip;
 pub mod typist;

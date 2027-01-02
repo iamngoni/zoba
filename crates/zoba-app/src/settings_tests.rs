@@ -15,6 +15,7 @@ use super::{Choice, Painter, PathBuf, SOON, Settings, change, flush, fs, of, ope
 use crate::{
     importer::{self, On},
     look::Wanted,
+    ui::split::Panels,
     updates,
 };
 
@@ -49,6 +50,13 @@ fn what_is_written_is_read_again() {
             looked: Some(1_800_000_000_000),
             ran: Some("0.2.0".to_owned()),
             told: Some("0.3.0".to_owned()),
+        },
+        panels: Panels {
+            left: Some(300.0),
+            right: Some(320.0),
+            pages: Some(180.0),
+            agents: Some(140.0),
+            history: Some(380.0),
         },
     };
     own.write(&path).unwrap();

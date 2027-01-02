@@ -16,7 +16,7 @@ use std::{ops::Range, sync::Arc, time::Duration};
 
 use gpui_kit::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding,
-    ScrollStrategy, Subscription, Task, UniformListScrollHandle, Window, actions,
+    MouseDownEvent, ScrollStrategy, Subscription, Task, UniformListScrollHandle, Window, actions,
 };
 use jiff::tz::TimeZone;
 use zoba_engine::{Author, Version};
@@ -29,11 +29,14 @@ use self::pictures::{Maker, Shown, Wanted};
 use crate::{
     board::Board,
     look::Look,
+    settings,
     ui::{
         ask::{Question, ask},
         floats::{Floating, Floats, Leave, Place},
+        follow::Dragged,
         frame,
         seek::{Seek, Sought},
+        split,
     },
 };
 
@@ -108,6 +111,10 @@ pub struct History {
     wanted: Option<Wanted>,
     shown: Option<Shown>,
     making: Option<Task<()>>,
+    /// How wide somebody dragged the list of changes, or `None` for the usual.
+    list_wide: Option<f32>,
+    /// Start width and pointer x while the divider is dragged.
+    sizing: Option<(f32, f32)>,
     _watches: [Subscription; 4],
 }
 
@@ -193,6 +200,8 @@ impl History {
             wanted: None,
             shown: None,
             making: None,
+            list_wide: settings::of(cx).panels.history,
+            sizing: None,
             _watches: watches,
         };
         own.read(window, cx);
@@ -351,7 +360,7 @@ impl History {
             versions: (*step.versions.start(), *step.versions.end()),
             has_before: step.by.is_some(),
             room: (
-                wide - list_of(wide) - EDGE * 2.0,
+                wide - self.list_width(wide) - EDGE * 2.0,
                 high - HEAD - FOOT - EDGE * 2.0,
             ),
             scale: window.scale_factor(),
@@ -470,6 +479,53 @@ impl History {
     /// Goes to one of the lines.
     fn go_to(&self, at: usize, cx: &mut Context<Self>) {
         self.seek.update(cx, |seek, cx| seek.go_to(at, cx));
+    }
+
+    /// How wide the list of changes is inside a dialog `wide` points across.
+    fn list_width(&self, wide: f32) -> f32 {
+        split::history_list(self.list_wide, list_of(wide), wide)
+    }
+
+    /// Starts dragging the divider between the list and the pictures, or resets
+    /// it on a double click.
+    fn press_split(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.click_count >= 2 {
+            self.list_wide = None;
+            self.sizing = None;
+            settings::change(cx, |kept| kept.panels.history = None);
+            self.look(window, cx);
+            cx.notify();
+            return;
+        }
+        let (wide, _) = size(window);
+        self.sizing = Some((self.list_width(wide), f32::from(event.position.x)));
+        cx.notify();
+    }
+
+    /// Follows the pointer while the divider is dragged.
+    fn drag_split(&mut self, dragged: Dragged, window: &mut Window, cx: &mut Context<Self>) {
+        match dragged {
+            Dragged::Done => {
+                if self.sizing.take().is_some() {
+                    let wide = self.list_wide;
+                    settings::change(cx, |kept| kept.panels.history = wide);
+                    self.look(window, cx);
+                    cx.notify();
+                }
+            }
+            Dragged::To(at, _) => {
+                let Some((start_size, start_x)) = self.sizing else {
+                    return;
+                };
+                let (wide, _) = size(window);
+                let max = split::history_max(wide);
+                let min = split::HISTORY_MIN.min(max);
+                let next = split::moved(start_size, start_x, f32::from(at.x), 1.0, min, max);
+                self.list_wide = Some(next);
+                self.look(window, cx);
+                cx.notify();
+            }
+        }
     }
 }
 

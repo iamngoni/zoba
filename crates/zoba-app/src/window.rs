@@ -23,6 +23,7 @@ mod picks;
 mod playing;
 mod prefs;
 mod remarks;
+mod splits;
 mod tabs;
 mod tools;
 mod update;
@@ -54,18 +55,16 @@ use crate::{
     look::{Look, SIZE, Wearing},
     menus, paintbox,
     pick::Carried,
+    settings,
     ui::{
         Known, Spot,
         floats::{self, Floats, Place, open_menu},
-        frame, known, press,
+        follow::follow,
+        frame, known, press, split,
     },
     updates::Updater,
 };
 
-/// How wide the panel on the left is.
-const LEFT: f32 = 252.0;
-/// How wide the panel on the right is.
-const RIGHT: f32 = 276.0;
 /// How long a message stays.
 const READ: Duration = Duration::from_secs(6);
 /// How long when there is something to do about it.
@@ -142,6 +141,7 @@ pub struct Shell {
     /// What is open about a comment.
     remark: Option<remarks::Open>,
     strip: Strip,
+    splits: splits::State,
     focus: FocusHandle,
     has_panels: bool,
     /// Whether it fills the display only while a page is played.
@@ -196,9 +196,18 @@ impl Shell {
             home.refresh(cx);
             home
         });
-        let pages = cx.new(|cx| Pages::new(floats.clone(), window, cx));
+        let panels = settings::of(cx).panels;
+        let pages = cx.new(|cx| {
+            let mut own = Pages::new(floats.clone(), window, cx);
+            own.set_sized(panels.pages.is_some(), cx);
+            own
+        });
         let layers = cx.new(|cx| Layers::new(floats.clone(), window, cx));
-        let agents = cx.new(|_| Agents::new(desk));
+        let agents = cx.new(|cx| {
+            let mut own = Agents::new(desk);
+            own.set_sized(panels.agents.is_some(), cx);
+            own
+        });
         let inspector = cx.new(|cx| Inspector::new(desk, floats.clone(), keyboard, window, cx));
         let watches = vec![
             cx.subscribe_in(&canvas, window, Self::canvas_wishes),
@@ -243,6 +252,7 @@ impl Shell {
             floats,
             remark: None,
             strip: Strip::default(),
+            splits: splits::State::new(panels),
             focus,
             has_panels: true,
             is_filled: false,
@@ -693,7 +703,7 @@ impl Shell {
             Wish::Export(None) => self.export_again(window, cx),
             Wish::Export(Some(at)) => {
                 let mut beside = *at;
-                beside.origin.x = frame(window).right() - px(RIGHT);
+                beside.origin.x = frame(window).right() - px(self.panel_widths(window).1);
                 self.open_export(Place::LeftOf(beside), window, cx);
             }
             Wish::All => {}
@@ -718,7 +728,7 @@ impl Shell {
             let is_there = canvas.read(cx).bounds().contains(&at);
             is_there && own.read(cx).hand().coat().is_some()
         };
-        let edge = frame(window).right() - px(RIGHT);
+        let edge = frame(window).right() - px(self.panel_widths(window).1);
         let view = paintbox::open(
             name,
             paintbox::in_panel(name),
@@ -734,35 +744,6 @@ impl Shell {
             shell.say(files::sentence(&wrong.0), true, cx);
         })
         .detach();
-    }
-
-    fn draw_left(&self, look: &'static Look) -> AnyElement {
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .w(px(LEFT))
-            .h_full()
-            .bg(look.panel)
-            .border_r_1()
-            .border_color(look.line)
-            .child(self.pages.clone())
-            .child(div().h(px(1.0)).flex_none().mt(px(10.0)).bg(look.line))
-            .child(self.layers.clone())
-            .child(self.agents.clone())
-            .into_any_element()
-    }
-
-    fn draw_right(&self, look: &'static Look) -> AnyElement {
-        div()
-            .flex_none()
-            .w(px(RIGHT))
-            .h_full()
-            .bg(look.panel)
-            .border_l_1()
-            .border_color(look.line)
-            .child(self.inspector.clone())
-            .into_any_element()
     }
 
     /// What the window says for a moment, over the canvas, or what goes on.
@@ -865,13 +846,19 @@ impl Render for Shell {
                 .child(drops)
                 .child(self.floats.clone());
         }
+        let (left_w, right_w) = self.panel_widths(window);
+        let sizing = self.splits.active_way();
+        let shell = cx.entity();
         own.child(self.draw_tools(look, cx))
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .when(has_panels, |own| own.child(self.draw_left(look)))
+                    .when(has_panels, |own| {
+                        own.child(self.draw_left(left_w, look, window, cx))
+                    })
                     .child(
                         div()
                             .relative()
@@ -881,9 +868,17 @@ impl Render for Shell {
                             .child(self.canvas.clone())
                             .children(self.draw_message(look, cx)),
                     )
-                    .when(has_panels, |own| own.child(self.draw_right(look))),
+                    .when(has_panels, |own| own.child(self.draw_right(right_w, look)))
+                    .when(has_panels, |own| {
+                        own.child(self.draw_left_handle(left_w, look, cx))
+                            .child(self.draw_right_handle(right_w, look, cx))
+                    }),
             )
             .child(self.draw_foot(look, cx))
+            .when_some(sizing, |own, way| {
+                own.child(split::veil(way))
+                    .child(follow(&shell, Self::drag_split))
+            })
             .child(drops)
             .child(self.floats.clone())
     }

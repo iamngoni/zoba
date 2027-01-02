@@ -419,3 +419,31 @@ fn the_page_it_was_on_is_named_when_there_are_several() {
     shot.click("history");
     assert!(shot.has("history/before") && !shot.has("history/after"));
 }
+
+#[test]
+fn the_list_in_history_can_be_resized() {
+    use gpui_kit::{Modifiers, point, px};
+
+    let mut shot = Shot::blind();
+    let path = shot.room.folder.join("settings.json");
+    shot.with(|_, _, cx| settings::open(path.clone(), cx));
+    worked_on(&mut shot);
+    shot.click("history");
+    let before = shot.place("split/history").center();
+    shot.drag(
+        before,
+        before + point(px(90.0), px(0.0)),
+        Modifiers::default(),
+    );
+    let after = shot.place("split/history").center();
+    assert!((f32::from(after.x - before.x) - 90.0).abs() < 1.5);
+    assert!(
+        shot.with(|_, _, cx| settings::of(cx).panels.history)
+            .is_some()
+    );
+    // Double-click restores the usual width.
+    shot.click_twice("split/history");
+    let reset = shot.place("split/history").center();
+    assert!((f32::from(reset.x - before.x)).abs() < 1.5);
+    assert_eq!(shot.with(|_, _, cx| settings::of(cx).panels.history), None);
+}

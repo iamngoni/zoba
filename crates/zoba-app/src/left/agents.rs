@@ -42,6 +42,8 @@ pub struct Agents {
     /// The design that is shown in the window.
     front: Option<Design>,
     all: Vec<(Design, Worker)>,
+    /// Whether somebody dragged the divider above the list to a chosen height.
+    is_sized: bool,
 }
 
 impl EventEmitter<Wish> for Agents {}
@@ -62,6 +64,16 @@ impl Agents {
             desk: desk.clone(),
             front: None,
             all: Vec::new(),
+            is_sized: false,
+        }
+    }
+
+    /// Whether the list fills a height that somebody dragged it to, or grows
+    /// with its rows.
+    pub fn set_sized(&mut self, is_sized: bool, cx: &mut Context<Self>) {
+        if self.is_sized != is_sized {
+            self.is_sized = is_sized;
+            cx.notify();
         }
     }
 
@@ -206,15 +218,21 @@ impl Render for Agents {
             .collect();
         let count = rows.len();
         let is_connected = !self.desk.engine().agents().is_empty();
+        let is_sized = self.is_sized;
         div()
             .flex()
             .flex_col()
-            .flex_none()
-            .border_t_1()
-            .border_color(look.line)
+            .map(|own| {
+                if is_sized {
+                    own.flex_1().min_h_0()
+                } else {
+                    own.flex_none()
+                }
+            })
             .child(
                 div()
                     .flex()
+                    .flex_none()
                     .justify_between()
                     .px(px(SIDE))
                     .pt(px(SIDE))
@@ -237,6 +255,7 @@ impl Render for Agents {
                     "None is connected"
                 };
                 div()
+                    .when(is_sized, |own| own.flex_1().min_h_0().overflow_hidden())
                     .px(px(SIDE))
                     .pb(px(16.0))
                     .text_color(look.faint)
@@ -247,7 +266,13 @@ impl Render for Agents {
                     .id("agents")
                     .flex()
                     .flex_col()
-                    .max_h(px(SEEN * 52.0))
+                    .map(|own| {
+                        if is_sized {
+                            own.flex_1().min_h_0()
+                        } else {
+                            own.max_h(px(SEEN * 52.0))
+                        }
+                    })
                     .pb(px(7.0))
                     .overflow_y_scroll()
                     .children(rows)

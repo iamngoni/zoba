@@ -23,14 +23,22 @@ use zoba_panel::{
 };
 
 use super::{
-    FOOT, GoBack, HEAD, History, Wish, list_of,
+    FOOT, GoBack, HEAD, History, Wish,
     pictures::{GAP, Shown, Side, TITLE},
     size,
 };
 use crate::{
     keys::shown,
     look::{Look, SIDE, SMALL, paint},
-    ui::{Spot, face::face, floats::Place, icon, known, press, rule, tip::tip},
+    ui::{
+        Spot,
+        face::face,
+        floats::Place,
+        follow::follow,
+        icon, known, press, rule,
+        split::{self, Way},
+        tip::tip,
+    },
 };
 
 /// How tall a line is.
@@ -328,7 +336,7 @@ impl Render for History {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = Look::of(cx);
         let (wide, high) = size(window);
-        let list = list_of(wide);
+        let list = self.list_width(wide);
         let step = self.step(cx).cloned();
         let is_late = {
             let of = self.shown.as_ref().map(|own| own.of);
@@ -366,8 +374,11 @@ impl Render for History {
         };
         // The field, the line under it and the border of the dialog.
         let rows = high - 43.0;
+        let is_sizing = self.sizing.is_some();
+        let own = cx.entity();
         div()
             .key_context("History")
+            .relative()
             .flex()
             .w(px(wide))
             .h(px(high))
@@ -388,5 +399,24 @@ impl Render for History {
                     .child(self.draw_list(rows, look, cx)),
             )
             .child(side)
+            .child(
+                split::handle(
+                    "split/history",
+                    "Resize changes list",
+                    Way::Across,
+                    is_sizing,
+                    look,
+                    cx.listener(Self::press_split),
+                )
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(list - split::HALF))
+                .w(px(split::GRIP)),
+            )
+            .when(is_sizing, |div| {
+                div.child(split::veil(Way::Across))
+                    .child(follow(&own, Self::drag_split))
+            })
     }
 }

@@ -36,6 +36,8 @@ pub struct Pages {
     watch: Option<Subscription>,
     typist: Entity<Typist>,
     floats: Entity<Floats>,
+    /// Whether somebody dragged the divider below the list to a chosen height.
+    is_sized: bool,
     _heard: Subscription,
 }
 
@@ -62,7 +64,17 @@ impl Pages {
             watch: None,
             typist,
             floats,
+            is_sized: false,
             _heard: heard,
+        }
+    }
+
+    /// Whether the list fills a height that somebody dragged it to, or grows
+    /// with its pages.
+    pub fn set_sized(&mut self, is_sized: bool, cx: &mut Context<Self>) {
+        if self.is_sized != is_sized {
+            self.is_sized = is_sized;
+            cx.notify();
         }
     }
 
@@ -277,13 +289,22 @@ impl Render for Pages {
                 self.draw_page(page, is_now, look, cx)
             })
             .collect();
+        let is_sized = self.is_sized;
         div()
             .flex()
             .flex_col()
-            .flex_none()
+            .map(|own| {
+                if is_sized {
+                    own.flex_1().min_h_0()
+                } else {
+                    own.flex_none()
+                }
+            })
+            .pb(px(10.0))
             .child(
                 div()
                     .flex()
+                    .flex_none()
                     .justify_between()
                     .px(px(SIDE))
                     .pt(px(SIDE))
@@ -301,7 +322,13 @@ impl Render for Pages {
                     .role(Role::ListBox)
                     .flex()
                     .flex_col()
-                    .max_h(px(ROW * 7.5))
+                    .map(|own| {
+                        if is_sized {
+                            own.flex_1().min_h_0()
+                        } else {
+                            own.max_h(px(ROW * 7.5))
+                        }
+                    })
                     .overflow_y_scroll()
                     .children(rows),
             )
